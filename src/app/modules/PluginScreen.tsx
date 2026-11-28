@@ -12,6 +12,7 @@ import { MenuItem, Screen } from '../ui';
 import { AlwaysSwitch, UsedBy, useModuleEditor } from './ModuleScreen';
 import { PluginExport } from './PluginExport';
 import { PluginSection } from './PluginSection';
+import { PluginUpdate } from './PluginUpdate';
 
 export function PluginScreen({ stored, back }: { stored: Stored<'module'>; back: Back }) {
   const [exporting, setExporting] = useState(false);
@@ -39,6 +40,7 @@ export function PluginScreen({ stored, back }: { stored: Stored<'module'>; back:
   ));
   return (
     <Screen width="form" top={top}>
+      {tool?.value.source && <PluginUpdate tool={tool} name={name} />}
       {describing}
       <AlwaysSwitch id={stored.id} />
       <PluginSection module={stored} />

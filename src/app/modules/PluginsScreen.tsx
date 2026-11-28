@@ -11,6 +11,7 @@ import { Button, Empty, NavBar, Row, Screen, Section, Stack, Table, Tag, type Ta
 import { useModuleUse } from './ModulesScreen';
 import { DRAFT_STATES, draftTitle } from './studio';
 import { StudioPlaces } from './StudioPlaces';
+import { useUpdates } from './useUpdates';
 
 const COLUMNS: TableColumn[] = [
   { label: PAGES.plugins, track: 'name' },
@@ -48,6 +49,8 @@ export function PluginsScreen({ back }: { back: Back | null }) {
   const { pick } = useImport();
   const { plugins } = useModulesAndPlugins();
   const use = useModuleUse();
+  const updates = useUpdates();
+  const newer = (id: string) => updates.of(id)?.kind === 'newer';
   const search = useSearch(plugins, searchOf(TOOL), ({ module }) => [moduleName(module.value.name)]);
   const importing = (
     <Button variant="secondary" icon={ACTS.import.icon} onClick={pick}>
@@ -69,6 +72,8 @@ export function PluginsScreen({ back }: { back: Back | null }) {
           {moduleName(value.name)}
           {manifest.risu && ' '}
           {manifest.risu && <Tag>Risu</Tag>}
+          {newer(id) && ' '}
+          {newer(id) && <Tag tone="accent">{ACTS.update.label}</Tag>}
         </>,
         toolVersion(manifest.version),
         use.cell(id),

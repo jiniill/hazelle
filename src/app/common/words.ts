@@ -507,4 +507,6 @@ export const SHARE = {
   publish: '게시',
   publishAgain: '새 버전 게시',
   take: '받기',
+  // A plugin's 업데이트 undone: the version it had before.
+  previous: '이전 버전으로',
 };
