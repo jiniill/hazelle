@@ -111,6 +111,14 @@ it('requires stored vectors to have usable timestamps, quantization scales and c
   expect(isValue('vectors', { ...vectors, items: { record: { ...vector, at: '1' } } })).toBe(false);
 });
 
+it('reads a tool with no source as one from a file, accepts the link it was taken from, and refuses a source that lost its key', () => {
+  const tool = { manifest: { api: 1, name: 'n', author: 'a', displayName: '이름', version: '0.1.0', description: '', uses: [], page: null, menu: [], settings: [] }, file: { id: 'f', key: 'k' }, size: 1, settings: {} };
+  const source = { share: 's', key: 'k', version: 2, file: 'f' };
+  expect(isValue('tool', tool)).toBe(true);
+  expect(isValue('tool', { ...tool, source })).toBe(true);
+  expect(isValue('tool', { ...tool, source: { ...source, key: undefined } })).toBe(false);
+});
+
 it('accepts an account-level tool draft with typed ask history, and refuses incomplete drafts', () => {
   const identity = { name: 'n', author: 'a', displayName: '이름', version: '0.1.0', description: '' };
   const draft = { identity, body: 'code', module: null, applied: null, asks: [{ ask: 'write', note: 'done', model: { connection: 'c', model: 'm' }, cost: null, at: 1 }], at: 2 };

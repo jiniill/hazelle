@@ -206,12 +206,12 @@ shares.get('/:id', countVisit('reads'), async (c) => {
   if (!SHARE_ID.test(id)) return fail(c, 400, 'bad-input');
   const row = await c.env.db
     .prepare(
-      `SELECT ${HELD} AS held, s.cut_at IS NULL AND s.removed_at IS NULL AS open, s.received, v.version, v.manifest
+      `SELECT ${HELD} AS held, s.cut_at IS NULL AND s.removed_at IS NULL AS open, s.removed_at IS NOT NULL AS removed, s.received, v.version, v.manifest
        FROM shares s JOIN share_versions v ON v.share = s.id WHERE s.id = ? ORDER BY v.version DESC LIMIT 1`,
     )
     .bind(id)
-    .first<{ held: number; open: number; received: number; version: number; manifest: string }>();
-  const state: ShareState = !row?.open ? { state: 'gone' } : row.held ? { state: 'held' } : { state: 'live', version: row.version, manifest: row.manifest, received: row.received };
+    .first<{ held: number; open: number; removed: number; received: number; version: number; manifest: string }>();
+  const state: ShareState = !row?.open ? { state: 'gone', removed: Boolean(row?.removed) } : row.held ? { state: 'held' } : { state: 'live', version: row.version, manifest: row.manifest, received: row.received };
   return c.json(state, 200, FRESH);
 });
 

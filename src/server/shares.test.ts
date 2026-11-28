@@ -117,7 +117,7 @@ describe('a share link', () => {
     const blocked = await t.post(`admin/shares/${id}/block`, { version: 1, notice: '미성년자 성적 묘사로 차단했어요.', suspend: true }, operator.cookie);
     expect(blocked.status).toBe(204);
     expect(await t.env.db.prepare('SELECT id FROM file_blocks').all()).toMatchObject({ results: [{ id: picture }] });
-    expect(await state(id)).toBe('gone');
+    expect(await (await t.get(`shares/${id}`)).json()).toEqual({ state: 'gone', removed: true });
     expect((await t.get(`files/${picture}`, sharer.cookie)).status).toBe(403);
 
     const again = await t.post('shares', { manifest, files: [picture], cover: null }, operator.cookie);
@@ -133,7 +133,7 @@ describe('a share link', () => {
     const { operator, sharer, manifest, id } = await published();
     await report(id);
     expect((await t.delete(`shares/${id}`, undefined, sharer.cookie)).status).toBe(204);
-    expect(await state(id)).toBe('gone');
+    expect(await (await t.get(`shares/${id}`)).json()).toEqual({ state: 'gone', removed: false });
     expect((await t.get(`shares/${id}/files/${manifest}`)).status).toBe(404);
     const opened = await t.get(`admin/shares/${id}/files/${manifest}`, operator.cookie);
     expect([opened.status, [...new Uint8Array(await opened.arrayBuffer())]]).toEqual([200, [1, 1, 1]]);

@@ -4,7 +4,10 @@ import type { Json, Settings, ToolManifest } from '../tool-api/manifest';
 import type { FileRef } from '../vault/files';
 import { firstInverted } from './memory';
 
-export type Tool = { manifest: ToolManifest; file: FileRef; size: number; settings: Settings };
+// source: the share link a plugin was taken from, the whole of its subscription (runtime/tools/source); absent for one
+// from a file or the studio, which has no updates. file: the id the taken version named, so code changed here is told.
+export type ToolSource = { share: string; key: string; version: number; file: string };
+export type Tool = { manifest: ToolManifest; file: FileRef; size: number; settings: Settings; source?: ToolSource };
 export type DraftAsk = { ask: string; note: string; model: ModelRef; cost: Cost | null; at: number };
 export type ToolIdentity = { name: string; author: string; displayName: string; version: string; description: string };
 // applied: the whole file as last applied, identity lines included.

@@ -70,7 +70,7 @@ describe('a share link', () => {
     holdAccount(accountId);
     expect(await purgeNow(store, unswept, 'character', id, () => {})).toEqual({ ok: true, data: null });
     holdAccount(null);
-    expect(await readShareState(share)).toEqual({ ok: true, data: { state: 'gone' } });
+    expect(await readShareState(share)).toEqual({ ok: true, data: { state: 'gone', removed: false } });
     expect(store.list('share')).toHaveLength(0);
   });
 });
