@@ -1,4 +1,4 @@
-import { ArrowUp } from 'lucide-react';
+import { ArrowUp, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelRef } from '../../connectors/assignment';
 import { entryName } from '../../connectors/types';
@@ -9,7 +9,7 @@ import type { DraftAsk, ToolDraft, ToolIdentity } from '../../model/tool';
 import type { ObjectStore } from '../../runtime/store/store';
 import { routeOf, sharedModel } from '../../runtime/models/assignment';
 import { writeWhole } from '../../runtime/export/export-file';
-import { addDraftAsk, applyPreview, deleteDraft, restoreDraft, saveDraft, type DraftFile } from '../../runtime/tools/drafts';
+import { addDraftAsk, applyPreview, deleteDraft, draftState, restoreDraft, saveDraft, type DraftFile } from '../../runtime/tools/drafts';
 import { askPlugin, type PluginAsked, type TestRun } from '../../runtime/tools/plugin-writer';
 import { ACTS } from '../common/acts';
 import { jsLanguage } from '../common/code/javascript';
@@ -20,7 +20,7 @@ import { ModelMenu } from '../common/ModelMenu';
 import { FileExport } from '../common/FileExport';
 import { cost } from '../common/receipt';
 import { useAutosave } from '../common/useAutosave';
-import { SAVE_FAILED, STOP, TOOL, TOOL_FACTS, toolVersion, GENERATING, TRIAL } from '../common/words';
+import { SAVE_FAILED, SHARE, STOP, TOOL, TOOL_FACTS, toolVersion, GENERATING, TRIAL } from '../common/words';
 import { UseTags } from '../common/UseTags';
 import { useChats, useConnections, useSession, useStore } from '../session';
 import { backBar, navigate } from '../shell/router';
@@ -52,6 +52,8 @@ export function StudioScreen({ stored, back }: { stored: Stored<'tooldraft'>; ba
   const [exporting, setExporting] = useState(false);
   const [fix, setFix] = useState<Fix | null>(null);
   const [setup, setSetup] = useState<TestSetup>({ chat: null, calling: false, model: null });
+  // 게시 sends the installed file, so only a draft that is what is installed offers it.
+  const published = draftState(draft) === 'applied' ? draft.module : null;
 
   const remove = () =>
     removal({ name: () => title, noun: '초안', task: () => deleteDraft(store, id), queue: autosave.remove, restore: () => restoreDraft(store, id, draft), then: () => navigate({ kind: 'plugins' }) });
@@ -101,6 +103,7 @@ export function StudioScreen({ stored, back }: { stored: Stored<'tooldraft'>; ba
             of: '초안',
             items: (
               <>
+                {published && <MenuItem icon={Link2} label={SHARE.publish} onClick={() => navigate({ kind: 'plugin-publish', id: published })} />}
                 <MenuItem icon={ACTS.export.icon} label={ACTS.export.label} onClick={() => setExporting(true)} />
                 <MenuItem icon={ACTS.remove.icon} label={`초안 ${ACTS.remove.label}`} tone="warn" onClick={() => void remove()} />
               </>

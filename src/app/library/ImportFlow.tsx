@@ -74,6 +74,7 @@ function pageOf(route: Route): ImportPage | null {
     case 'plugin':
     case 'plugin-page':
     case 'plugin-test':
+    case 'plugin-publish':
       return { kind: 'always' };
     default:
       return null;

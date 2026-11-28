@@ -4,7 +4,7 @@ import { cutShare, readShares } from '../../runtime/export/share-link';
 import { ago } from '../common/time';
 import { count } from '../common/typedNumber';
 import { useLoaded } from '../common/useLoaded';
-import { ACCOUNT_ONLY, SHARE, UNKNOWN } from '../common/words';
+import { ACCOUNT_ONLY, moduleName, SHARE, UNKNOWN } from '../common/words';
 import { useAccount, useShares, useStore } from '../session';
 import { useToast } from '../toast';
 import { Button, Empty, List, ListItem, Panel } from '../ui';
@@ -37,9 +37,12 @@ function SharedLinks() {
     loaded.reload();
   }
 
+  // A plugin's link is named by its module.
   const nameOf = (id: string) => {
     const parent = own.find(({ value }) => value.share === id)?.parent;
-    return (parent && live(store.get('character', parent))?.value.card.name) ?? UNKNOWN;
+    if (!parent) return UNKNOWN;
+    const module = live(store.get('module', parent));
+    return module ? moduleName(module.value.name) : (live(store.get('character', parent))?.value.card.name ?? UNKNOWN);
   };
   const links = loaded.data?.shares;
   return (

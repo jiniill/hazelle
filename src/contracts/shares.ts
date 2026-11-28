@@ -1,5 +1,5 @@
 // Bump when consent text changes: publishing requires the current version, asking existing sharers again.
-export const SHARE_CONSENT = 1;
+export const SHARE_CONSENT = 2;
 
 // A share's id: 12 random bytes in base64url, made by the server.
 export const SHARE_ID = /^[A-Za-z0-9_-]{16}$/;
