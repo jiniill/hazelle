@@ -60,6 +60,7 @@ const EXAMPLES = {
   plugin: [{ kind: 'plugin', id: CHAT }],
   'plugin-page': [{ kind: 'plugin-page', id: CHAT }],
   'plugin-test': [{ kind: 'plugin-test', id: CHAT }],
+  'plugin-publish': [{ kind: 'plugin-publish', id: CHAT }],
   'plugin-new': [{ kind: 'plugin-new', place: null }, { kind: 'plugin-new', place: 'badge' }],
   'plugin-draft': [{ kind: 'plugin-draft', id: CHAT }],
   models: [{ kind: 'models' }],
@@ -164,6 +165,14 @@ it("opens a plugin's page without a list pane or chat, with the plugin as the wa
   expect(listOf(route)).toBeNull();
   expect(settingsPage(route)).toBe('plugins');
   expect(shelfOf(route)).toBeUndefined();
+});
+
+it("opens a plugin's 게시 in 설정 › 플러그인, the plugin as the way back", () => {
+  const route = { kind: 'plugin-publish', id: CHAT } as const;
+  expect(parseRoute(`/plugins/${CHAT}/publish`)).toEqual(route);
+  expect(href(route)).toBe(`/plugins/${CHAT}/publish`);
+  expect(up(route)).toEqual({ kind: 'plugin', id: CHAT });
+  expect(settingsPage(route)).toBe('plugins');
 });
 
 it("goes back from a module's 토글 page to the module", () => {

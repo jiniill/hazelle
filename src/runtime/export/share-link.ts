@@ -17,7 +17,8 @@ export function readShareLink(path: string, hash: string): { id: string; key: st
   return { id, key: SHARE_KEY.test(key) ? key : null };
 }
 
-export const shareOf = (store: ObjectStore, character: string): Stored<'share'> | null => store.children('share', character)[0] ?? null;
+// parent: the character or the plugin's module the link shares.
+export const shareOf = (store: ObjectStore, parent: string): Stored<'share'> | null => store.children('share', parent)[0] ?? null;
 
 export const readShares = () => api<MyShares>('GET', 'shares/mine');
 export const agreeToShare = () => api<undefined>('PUT', 'shares/consent');

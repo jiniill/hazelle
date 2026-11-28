@@ -8,7 +8,7 @@ import { sha256Hex, sha256Id } from '../../hex';
 import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
 import { live, type Module } from '../../model/library';
-import { badgesOf, toolId, type Badges, type Tool } from '../../model/tool';
+import { badgesOf, toolId, type Badges, type Tool, type ToolSource } from '../../model/tool';
 import { callsModels, dataBytes, TOOL_KEY_CHARS, TOOL_ROW_BYTES, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import type { BackupOutput } from '../export/backup-zip';
@@ -62,7 +62,9 @@ const manifestCopy = (current: Pick<Module, 'name' | 'description'>, from: ToolM
   ...(current.description === from.description && to.description !== from.description && { description: to.description }),
 });
 
-export async function importTool(store: ObjectStore, files: Files, { manifest, bytes }: ImportedTool): Promise<ApiResult<ToolImport>> {
+// from: the share version the file was taken from, which becomes the plugin's source; an import from anywhere else
+// keeps the source the plugin already holds.
+export async function importTool(store: ObjectStore, files: Files, { manifest, bytes }: ImportedTool, from?: Omit<ToolSource, 'file'>): Promise<ApiResult<ToolImport>> {
   const existing = sameTool(store, manifest);
   // Reimport never revives a binned identity or leaves a second live copy beside it.
   if (existing && !live(store.get('module', existing.parent!))) return { ok: false, error: 'gone' };
@@ -72,7 +74,8 @@ export async function importTool(store: ObjectStore, files: Files, { manifest, b
   if (!file) return { ok: false, error: 'tool-file-refused' };
   const id = existing?.parent ?? crypto.randomUUID();
   const previous = existing?.value ?? null;
-  const value: Tool = { manifest, file, size: bytes.byteLength, settings: toolSettings(manifest, previous?.settings ?? {}) };
+  const source = from ? { ...from, file: file.id } : previous?.source;
+  const value: Tool = { manifest, file, size: bytes.byteLength, settings: toolSettings(manifest, previous?.settings ?? {}), ...(source && { source }) };
   if (existing) {
     // Reset new-use consent before exposing code; failed saves may re-ask but must never grant silently.
     // Re-ask only affected uses: adding memory must preserve model consent.

@@ -4,7 +4,7 @@ import type { Stored } from '../../model/kinds';
 import { without } from '../../model/fields';
 import { live } from '../../model/library';
 import { toolId, type DraftAsk, type Tool, type ToolDraft, type ToolIdentity } from '../../model/tool';
-import { TOOL_ROW_BYTES, type ToolManifest, type ToolUse } from '../../tool-api/manifest';
+import { TOOL_ROW_BYTES, type ToolManifest } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import type { Files } from '../files/files';
 import type { ObjectStore } from '../store/store';
@@ -94,13 +94,13 @@ export type FileImport = ToolImport & { carried: Stored<'tooldraft'> | null };
 // hold the file, stays as it was, and installedDiffers tells 적용 so.
 // The identity is a name the file states of itself, so what its module answered was answered to other code: every
 // consent is asked again, and reset before this code is exposed. A draft applied is the user's own edit (applyDraft).
-export async function importFile(store: ObjectStore, files: Files, tool: ImportedTool): Promise<ApiResult<FileImport>> {
+export async function importFile(store: ObjectStore, files: Files, tool: ImportedTool, from?: Parameters<typeof importTool>[3]): Promise<ApiResult<FileImport>> {
   const module = sameTool(store, tool.manifest)?.parent;
   if (module && live(store.get('module', module))) {
     const reset = await store.update('module', module, (current) => (['botModels', 'takesMemory', 'takesIllustrate', 'network'] as const).reduce((value, answer) => without(value, answer), current));
     if (!reset.ok) return reset;
   }
-  const installed = await importTool(store, files, tool);
+  const installed = await importTool(store, files, tool, from);
   if (!installed.ok) return installed;
   const draft = draftsOf(store).find(({ value }) => value.module === installed.data.id);
   const file = fileOf(tool.manifest, new TextDecoder().decode(tool.bytes));
@@ -149,12 +149,12 @@ function prepare(store: Pick<ObjectStore, 'list' | 'get'>, draft: ToolDraft): Pr
   return again.ok ? { ok: true, file, tool: again.tool, previous } : again;
 }
 
-export type ApplyPreview = { ok: true; manifest: ToolManifest; previous: { module: string; manifest: ToolManifest } | null; added: ToolUse[] } | { ok: false; failure: ImportFailure };
+export type ApplyPreview = { ok: true; manifest: ToolManifest; previous: { module: string; manifest: ToolManifest } | null } | { ok: false; failure: ImportFailure };
 export function applyPreview(store: Pick<ObjectStore, 'list' | 'get'>, draft: ToolDraft): ApplyPreview {
   const prepared = prepare(store, draft);
   if (!prepared.ok) return prepared;
   const { tool: { manifest }, previous } = prepared;
-  return { ok: true, manifest, previous: previous ? { module: previous.parent!, manifest: previous.value.manifest } : null, added: manifest.uses.filter((use) => !previous?.value.manifest.uses.includes(use)) };
+  return { ok: true, manifest, previous: previous ? { module: previous.parent!, manifest: previous.value.manifest } : null };
 }
 
 // A draft as a test runs it: the file 적용 would install, on the settings and over the stored data of the installed

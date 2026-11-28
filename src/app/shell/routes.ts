@@ -50,6 +50,8 @@ export type Route =
   | { kind: 'plugin-page'; id: string }
   // The installed file run on a chat, saving nothing.
   | { kind: 'plugin-test'; id: string }
+  // 게시: the plugin's share link, its first version or the next.
+  | { kind: 'plugin-publish'; id: string }
   // place: the studio card it was opened from, which fills the ask.
   | { kind: 'plugin-new'; place: string | null }
   // A plugin being written in the studio (a tooldraft row), not yet one or not yet applied.
@@ -186,6 +188,7 @@ export function parseRoute(at: string): Route {
     if (!ID.test(id)) return HOME;
     if (sub === 'page') return { kind: 'plugin-page', id };
     if (sub === 'test') return { kind: 'plugin-test', id };
+    if (sub === 'publish') return { kind: 'plugin-publish', id };
     return sub === undefined ? { kind: 'plugin', id } : HOME;
   }
   if (top === 'models') {
@@ -301,6 +304,8 @@ export function href(route: Route): string {
       return `/plugins/${route.id}/page`;
     case 'plugin-test':
       return `/plugins/${route.id}/test`;
+    case 'plugin-publish':
+      return `/plugins/${route.id}/publish`;
     case 'plugin-new':
       return route.place === null ? '/plugins/new' : `/plugins/new?place=${encodeURIComponent(route.place)}`;
     case 'plugin-draft':
@@ -405,6 +410,7 @@ export function settingsPage(route: Route): SettingsPage | 'list' | null {
     case 'plugin':
     case 'plugin-page':
     case 'plugin-test':
+    case 'plugin-publish':
     case 'plugin-new':
     case 'plugin-draft':
       return 'plugins';
@@ -557,6 +563,7 @@ export function up(route: Below, chatShelf?: string | null): Route {
       return { kind: 'plugins' };
     case 'plugin-page':
     case 'plugin-test':
+    case 'plugin-publish':
       return { kind: 'plugin', id: route.id };
     case 'profile':
     case 'model':

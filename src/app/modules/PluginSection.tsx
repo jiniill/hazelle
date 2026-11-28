@@ -11,7 +11,7 @@ import { ToolSetting } from '../common/ToolSetting';
 import { opensPage } from '../common/ToolView';
 import type { Write } from '../common/saveQueue';
 import { useAutosave } from '../common/useAutosave';
-import { ILLUSTRATE_CLAIM_HELP, ILLUSTRATE_CLAIM_LABEL, MEMORY_CLAIM_HELP, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK, NETWORK_CALLED, NETWORK_HELP, SAVE_FAILED, TOOL, toolVersion, type Asker } from '../common/words';
+import { ILLUSTRATE_CLAIM_HELP, ILLUSTRATE_CLAIM_LABEL, MEMORY_CLAIM_HELP, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK, NETWORK_CALLED, NETWORK_HELP, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
 import { useSession, useSettings, useTool, useToolHosts } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
@@ -73,7 +73,7 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
       action={opensPage(manifest) && <Button variant="secondary" icon={ExternalLink} onClick={() => navigate({ kind: 'plugin-page', id: module.id })}>열기</Button>}
     >
       <Stack gap="group">
-        <Facts items={[{ label: '버전', value: toolVersion(manifest.version) }, { label: '제작자', value: manifest.author }]} />
+        <Facts items={[{ label: TOOL_FACTS.version, value: toolVersion(manifest.version) }, { label: TOOL_FACTS.author, value: manifest.author }]} />
         {(models || memory || illustrate || network || manifest.settings.length > 0) && <SettingGroup label={`${TOOL} 설정`}>
           {models && <ModelsRow module={module} asker="plugin" />}
           {(hasLua(module) || manifest.uses.includes('model')) && <OwnModel module={module} />}

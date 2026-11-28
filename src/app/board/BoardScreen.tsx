@@ -7,7 +7,7 @@ import { ago } from '../common/time';
 import { count } from '../common/typedNumber';
 import { useLoaded } from '../common/useLoaded';
 import { useSettled } from '../common/useSettled';
-import { ACCOUNT_ONLY, BOARD, noResults, searchOf } from '../common/words';
+import { accountOnly, BOARD, noResults, searchOf } from '../common/words';
 import { useAccount, useStanding } from '../session';
 import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
@@ -75,7 +75,7 @@ export function BoardScreen({ operator, category, query, back }: { operator: boo
         />
       }
     >
-      <GuestLine note={`${BOARD.vote}은 ${ACCOUNT_ONLY}.`} />
+      <GuestLine note={accountOnly(BOARD.vote)} />
       <Row kind="spread">
         <Tabs
           label="분류"

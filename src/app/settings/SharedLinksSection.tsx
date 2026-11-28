@@ -4,7 +4,7 @@ import { cutShare, readShares } from '../../runtime/export/share-link';
 import { ago } from '../common/time';
 import { count } from '../common/typedNumber';
 import { useLoaded } from '../common/useLoaded';
-import { ACCOUNT_ONLY, SHARE, UNKNOWN } from '../common/words';
+import { accountOnly, moduleName, SHARE, UNKNOWN } from '../common/words';
 import { useAccount, useShares, useStore } from '../session';
 import { useToast } from '../toast';
 import { Button, Empty, List, ListItem, Panel } from '../ui';
@@ -15,7 +15,7 @@ export function SharedLinksSection() {
   if (!guest) return <SharedLinks />;
   return (
     <Panel title={SHARE.list}>
-      <Empty variant="section">{`${SHARE.act}는 ${ACCOUNT_ONLY}.`}</Empty>
+      <Empty variant="section">{accountOnly(SHARE.act)}</Empty>
     </Panel>
   );
 }
@@ -33,13 +33,16 @@ function SharedLinks() {
     const done = await cutShare(store, id);
     setCutting(null);
     if (!done.ok) return toast.failed(done, '링크를 끊지 못했어요.');
-    toast.show('링크를 끊었어요.');
+    toast.show(SHARE.cutDone);
     loaded.reload();
   }
 
+  // A plugin's link is named by its module.
   const nameOf = (id: string) => {
     const parent = own.find(({ value }) => value.share === id)?.parent;
-    return (parent && live(store.get('character', parent))?.value.card.name) ?? UNKNOWN;
+    if (!parent) return UNKNOWN;
+    const module = live(store.get('module', parent));
+    return module ? moduleName(module.value.name) : (live(store.get('character', parent))?.value.card.name ?? UNKNOWN);
   };
   const links = loaded.data?.shares;
   return (

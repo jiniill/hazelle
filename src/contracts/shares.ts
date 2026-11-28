@@ -1,5 +1,5 @@
 // Bump when consent text changes: publishing requires the current version, asking existing sharers again.
-export const SHARE_CONSENT = 1;
+export const SHARE_CONSENT = 2;
 
 // A share's id: 12 random bytes in base64url, made by the server.
 export const SHARE_ID = /^[A-Za-z0-9_-]{16}$/;
@@ -20,4 +20,6 @@ export const COVER_LENGTH = { name: 100, creator: 100, line: 200 } as const sati
 export type SharedLink = { id: string; createdAt: number; received: number; held: boolean; removed: boolean; covered: boolean; version: number };
 export type MyShares = { consent: number | null; shares: SharedLink[] };
 
-export type ShareState = { state: 'live'; version: number; manifest: string; received: number } | { state: 'held' } | { state: 'gone' };
+// gone: cut by its sharer, gone with its account, or (removed) blocked by the operator; only the last turns a taken
+// plugin off (runtime/tools/source).
+export type ShareState = { state: 'live'; version: number; manifest: string; received: number } | { state: 'held' } | { state: 'gone'; removed: boolean };

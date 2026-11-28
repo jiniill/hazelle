@@ -3,6 +3,7 @@ import type { ModelRef } from '../../connectors/assignment';
 import { without } from '../../model/fields';
 import type { PackOwner } from '../../model/library';
 import type { ToggleLine, TogglePreset } from '../../model/prompt';
+import { callsModels, type ToolUse } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import { evaluationFailure } from '../evaluation/evaluation';
 import type { ObjectStore } from '../store/store';
@@ -142,6 +143,13 @@ export const setModuleModel = (store: ObjectStore, module: string, model: ModelR
 // What a plugin's one card answers (design §6.10), each kept in its own field, which its switch edits alone.
 export const GRANTS = { network: 'network', model: 'botModels', memory: 'takesMemory', illustrate: 'takesIllustrate' } as const;
 export type Grant = keyof typeof GRANTS;
+// What a plugin's uses ask of the card, in the card's order: the network first.
+export const grantsOf = (uses: readonly ToolUse[]): Grant[] => [
+  ...(uses.includes('network') ? ['network' as const] : []),
+  ...(callsModels(uses) ? ['model' as const] : []),
+  ...(uses.includes('memory') ? ['memory' as const] : []),
+  ...(uses.includes('illustrate') ? ['illustrate' as const] : []),
+];
 
 // A switch answered while the card waited keeps its answer.
 export const setGrants = (store: ObjectStore, module: string, grants: Grant[], yes: boolean): Promise<ApiResult<unknown>> =>

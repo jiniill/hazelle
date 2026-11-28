@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PLAIN_LUA, type RegexScript } from '../../engine/import/types';
-import { addLua, editRegex, moveScript, removeScript, restoreScript, setBackground, setScriptOff } from './pack';
+import { addLua, editRegex, grantsOf, moveScript, removeScript, restoreScript, setBackground, setScriptOff } from './pack';
 import type { PackOwner } from '../../model/library';
 import type { ObjectStore } from '../store/store';
 import { testServer } from '../testing';
@@ -83,4 +83,9 @@ describe('pack scripts', () => {
     await setBackground(store, module, '  \n');
     expect(store.get('module', module.id)!.value).not.toHaveProperty('background');
   });
+});
+
+it("asks a plugin's uses as the card's grants, every model use as one and the network first", () => {
+  expect(grantsOf(['memory', 'draw', 'embed', 'network'])).toEqual(['network', 'model', 'memory']);
+  expect(grantsOf([])).toEqual([]);
 });

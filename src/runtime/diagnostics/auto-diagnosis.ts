@@ -1,4 +1,4 @@
-import { AUTO_BROWSER_MESSAGES, AUTO_ERROR_NAMES, AUTO_OPEN_FAILURES, closedWord, readAutoReport, type AutoChat, type AutoDetail, type AutoErrorCause, type AutoErrorName, type AutoEvent, type AutoFrame, type AutoJob, type AutoReport, type AutoScript } from '../../contracts/auto-diagnosis';
+import { AUTO_BROWSER_MESSAGES, AUTO_ERROR_NAMES, AUTO_OPEN_FAILURES, AUTO_SHARE_FAILURES, closedWord, readAutoReport, type AutoChat, type AutoDetail, type AutoErrorCause, type AutoErrorName, type AutoEvent, type AutoFrame, type AutoJob, type AutoReport, type AutoScript } from '../../contracts/auto-diagnosis';
 import { stalls } from './frames';
 import type { Place } from './diagnostic-state';
 import { without } from '../../model/fields';
@@ -129,7 +129,14 @@ export function errorFacts(error: object): { detail: AutoErrorName; cause: AutoE
   return { detail: AUTO_ERROR_NAMES.find((known) => known === name) ?? 'other', cause, place: frames[0] ?? null, frames: frames.join(' ') || null };
 }
 
-export const openFailure = (error: string): AutoDetail => AUTO_OPEN_FAILURES.find((known) => known === error) ?? 'other';
+const known = (list: readonly AutoDetail[], error: string): AutoDetail => list.find((each) => each === error) ?? 'other';
+export const openFailure = (error: string): AutoDetail => known(AUTO_OPEN_FAILURES, error);
+
+// A plugin's share link workflow that went wrong, told by its failure's code alone, once a page for each plugin
+// (module), whose id is not sent. One the user stopped is no failure.
+export function shareFailed(event: Extract<AutoEvent, `plugin-${string}`>, error: string, module: string) {
+  if (error !== 'stopped') autoDiagnose({ event, detail: known(AUTO_SHARE_FAILURES, error), id: module });
+}
 
 export type AutoOrigin = NonNullable<AutoReport['origin']>;
 

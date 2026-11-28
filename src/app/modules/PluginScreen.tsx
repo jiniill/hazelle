@@ -12,6 +12,8 @@ import { MenuItem, Screen } from '../ui';
 import { AlwaysSwitch, UsedBy, useModuleEditor } from './ModuleScreen';
 import { PluginExport } from './PluginExport';
 import { PluginSection } from './PluginSection';
+import { PluginUpdate } from './PluginUpdate';
+import { PublishItem } from './PublishItem';
 
 export function PluginScreen({ stored, back }: { stored: Stored<'module'>; back: Back }) {
   const [exporting, setExporting] = useState(false);
@@ -31,6 +33,7 @@ export function PluginScreen({ stored, back }: { stored: Stored<'module'>; back:
         <>
           <MenuItem icon={Code2} label="코드 편집" onClick={() => void edit()} />
           <MenuItem icon={TestTube} label={TRIAL.name} onClick={() => navigate({ kind: 'plugin-test', id: stored.id })} />
+          <PublishItem module={stored.id} />
         </>
       )}
       <MenuItem icon={ACTS.export.icon} label={ACTS.export.label} onClick={() => setExporting(true)} />
@@ -38,6 +41,7 @@ export function PluginScreen({ stored, back }: { stored: Stored<'module'>; back:
   ));
   return (
     <Screen width="form" top={top}>
+      {tool?.value.source && <PluginUpdate tool={tool} name={name} />}
       {describing}
       <AlwaysSwitch id={stored.id} />
       <PluginSection module={stored} />
