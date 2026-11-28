@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EMPTY_SETTINGS } from '../../model/settings';
 import { holdAccount } from '../api';
-import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, sharesDiagnosis } from './auto-diagnosis';
+import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, shareFailed, sharesDiagnosis } from './auto-diagnosis';
 import { markSelfHost } from '../installation';
 import { stubBrowser } from '../testing';
 
@@ -104,4 +104,15 @@ it('names why a chat did not open by its own words, any other server code as oth
   expect(JSON.parse(sent.mock.calls[0]![1].body as string).detail).toBe('bot-stuck');
   expect(openFailure('offline')).toBe('offline');
   expect(openFailure('account-locked: abc')).toBe('other');
+});
+
+it("tells a plugin's failed share link by its code alone, once a page for each plugin, and nothing for one stopped", () => {
+  holdDiagnosis(true);
+  shareFailed('plugin-update-failed', 'not-author', 'first');
+  shareFailed('plugin-update-failed', 'not-author', 'first');
+  shareFailed('plugin-take-failed', 'tool-file-refused: private name', 'second');
+  shareFailed('plugin-publish-failed', 'stopped', 'third');
+  const bodies = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as Record<string, unknown>);
+  expect(bodies.map(({ event, detail }) => [event, detail])).toEqual([['plugin-update-failed', 'not-author'], ['plugin-take-failed', 'other']]);
+  expect(JSON.stringify(bodies)).not.toMatch(/first|second|private/);
 });

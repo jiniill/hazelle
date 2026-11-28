@@ -16,6 +16,7 @@ import type { BackupOutput } from './backup-zip';
 import { transfers, type Files } from '../files/files';
 import { shareOf } from './share-link';
 import type { ObjectStore } from '../store/store';
+import { noteStep, shareFailed } from '../diagnostics/auto-diagnosis';
 
 // Version manifests are sealed with a key kept only in link fragments/vaults.
 // Only a report sends the full keyed link to the server (server/shares).
@@ -100,6 +101,13 @@ export async function publishShare(store: ObjectStore, files: Files, character: 
 // 게시 and 새 버전 게시: the plugin's installed file as it is now. Only its author publishes it (username), since an
 // update lands on the plugin of the same name and author; a RisuAI plugin travels as a file.
 export async function publishTool(store: ObjectStore, files: Files, module: string, change: string, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
+  noteStep('share:publish');
+  const published = await publishOwn(store, files, module, change, username, signal);
+  if (!published.ok) shareFailed('plugin-publish-failed', published.error, module);
+  return published;
+}
+
+async function publishOwn(store: ObjectStore, files: Files, module: string, change: string, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
   const tool = live(store.get('module', module)) ? store.get('tool', toolId(module))?.value : undefined;
   if (!tool) return { ok: false, error: 'gone' };
   if (tool.manifest.risu) return { ok: false, error: 'not-native' };

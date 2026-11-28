@@ -3,9 +3,8 @@ import type { ImportedTool } from '../../engine/import/tool';
 import { live } from '../../model/library';
 import { openVersion, sharedFile } from '../../runtime/export/share';
 import { countReceived, readShareState } from '../../runtime/export/share-link';
-import { saveTool } from '../../runtime/import/save';
 import type { ModulePlace } from '../../runtime/library/modules';
-import { heldElsewhere } from '../../runtime/tools/source';
+import { heldElsewhere, takeTool } from '../../runtime/tools/source';
 import { sameTool } from '../../runtime/tools/store';
 import { describeFailure } from '../common/failure';
 import { fileNamed } from '../common/download';
@@ -84,7 +83,7 @@ function TakeDialog({ share, taking: { tool, key, version } }: { share: string; 
   const leave = () => navigate(HOME, { replace: true });
 
   async function take(place: ModulePlace | null) {
-    const saved = await saveTool({ store, files }, tool, place, { share, key, version });
+    const saved = await takeTool({ store, files }, tool, place, { share, key, version });
     if (!saved.ok) return toast.failed(saved, `${TOOL}을 받지 못했어요.`);
     void countReceived(share);
     navigate({ kind: 'plugin', id: saved.data.saved.id }, { replace: true });

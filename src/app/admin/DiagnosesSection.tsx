@@ -6,7 +6,7 @@ import { HEAD_ROWS, PagedList, SeeAll, usePages } from '../common/useLoaded';
 import { navigate } from '../shell/router';
 import { ListItem, Panel, TextField } from '../ui';
 import { seoulMonthDay } from './seoul';
-import { TURN_FAILED, FEATURE_NAMES, MEMORY_GAP, CACHE_BROKEN } from '../common/words';
+import { TURN_FAILED, FEATURE_NAMES, MEMORY_GAP, CACHE_BROKEN, TOOL } from '../common/words';
 
 export const DIAGNOSES = '자동 진단';
 const EVENTS: Record<AutoEvent, string> = {
@@ -22,6 +22,10 @@ const EVENTS: Record<AutoEvent, string> = {
   'memory-gap-ended': `${MEMORY_GAP} 사라짐`,
   'chat-unopened': '채팅 열기 실패',
   'cache-broken': CACHE_BROKEN,
+  'plugin-publish-failed': `${TOOL} 게시 실패`,
+  'plugin-take-failed': `${TOOL} 받기 실패`,
+  'plugin-update-failed': `${TOOL} 업데이트 실패`,
+  'plugin-removed': `운영자가 내린 ${TOOL}`,
 };
 const HELP = '문제별로 그날 겪은 사람 수와 횟수를 보여 줘요. 사람은 날마다 새로 세요.';
 

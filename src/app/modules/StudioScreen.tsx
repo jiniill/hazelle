@@ -1,4 +1,4 @@
-import { ArrowUp, Link2 } from 'lucide-react';
+import { ArrowUp } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelRef } from '../../connectors/assignment';
 import { entryName } from '../../connectors/types';
@@ -20,7 +20,7 @@ import { ModelMenu } from '../common/ModelMenu';
 import { FileExport } from '../common/FileExport';
 import { cost } from '../common/receipt';
 import { useAutosave } from '../common/useAutosave';
-import { SAVE_FAILED, SHARE, STOP, TOOL, TOOL_FACTS, toolVersion, GENERATING, TRIAL } from '../common/words';
+import { SAVE_FAILED, STOP, TOOL, TOOL_FACTS, toolVersion, GENERATING, TRIAL } from '../common/words';
 import { UseTags } from '../common/UseTags';
 import { useChats, useConnections, useSession, useStore } from '../session';
 import { backBar, navigate } from '../shell/router';
@@ -30,6 +30,7 @@ import { useToast } from '../toast';
 import { Button, Callout, CodeField, CommentBox, Empty, Exchange, Facts, MenuItem, NavBar, Row, Screen, Section, Stack, TextDiff, TextField, type CodeAside } from '../ui';
 import { ApplyDialog } from './ApplyDialog';
 import { draftTitle, lineRange, SEE_IN_CODE } from './studio';
+import { PublishItem } from './PublishItem';
 import { askHint, useAskEstimate } from './useAskEstimate';
 import { TestPane, TestRuns, testRunner, type TestSetup } from './StudioTest';
 import { useSendKeys } from '../shortcuts';
@@ -103,7 +104,7 @@ export function StudioScreen({ stored, back }: { stored: Stored<'tooldraft'>; ba
             of: '초안',
             items: (
               <>
-                {published && <MenuItem icon={Link2} label={SHARE.publish} onClick={() => navigate({ kind: 'plugin-publish', id: published })} />}
+                {published && <PublishItem module={published} />}
                 <MenuItem icon={ACTS.export.icon} label={ACTS.export.label} onClick={() => setExporting(true)} />
                 <MenuItem icon={ACTS.remove.icon} label={`초안 ${ACTS.remove.label}`} tone="warn" onClick={() => void remove()} />
               </>

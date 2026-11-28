@@ -1,4 +1,7 @@
 import type { ImportedTool } from '../../engine/import/tool';
+import { autoDiagnose, noteStep, shareFailed } from '../diagnostics/auto-diagnosis';
+import { saveTool } from '../import/save';
+import type { ModulePlace } from '../library/modules';
 import type { Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { toolId, type ToolSource } from '../../model/tool';
@@ -51,7 +54,10 @@ export async function readUpdate(store: ObjectStore, module: string): Promise<Up
     const marked = await store.update('tool', taken.id, (current) => (current.source ? { ...current, source: { ...current.source, removed: true } } : null));
     if (!marked.ok) return { kind: 'failed', failure: marked };
     const binned = await setModuleDeleted(store, module, Date.now());
-    return binned.ok ? { kind: 'removed' } : { kind: 'failed', failure: binned };
+    if (!binned.ok) return { kind: 'failed', failure: binned };
+    noteStep('share:removed');
+    autoDiagnose({ event: 'plugin-removed', id: module });
+    return { kind: 'removed' };
   }
   if (state.data.version <= source.version) return { kind: 'current' };
   const opened = await openVersion({ id: source.share, operator: false }, state.data.manifest, source.key);
@@ -64,8 +70,17 @@ export async function readUpdate(store: ObjectStore, module: string): Promise<Up
 
 // 업데이트: the version readUpdate found, through the one import path. Its 이전 버전으로 is undoToolImport with previous.
 export async function updateTool(store: ObjectStore, files: Files, module: string, { version, tool }: Extract<Update, { kind: 'newer' }>): Promise<ApiResult<ToolImport>> {
+  noteStep('share:update');
   const taken = takenOf(store, module);
-  if (!taken) return { ok: false, error: 'gone' };
-  const { share, key } = taken.value.source;
-  return importTool(store, files, tool, { share, key, version });
+  const updated: ApiResult<ToolImport> = taken ? await importTool(store, files, tool, { share: taken.value.source.share, key: taken.value.source.key, version }) : { ok: false, error: 'gone' };
+  if (!updated.ok) shareFailed('plugin-update-failed', updated.error, module);
+  return updated;
+}
+
+// 받기 from a link's page: the one import path, the version's link kept as the plugin's source.
+export async function takeTool(sink: { store: ObjectStore; files: Files }, tool: ImportedTool, place: ModulePlace | null, from: Omit<ToolSource, 'file'>) {
+  noteStep('share:take');
+  const saved = await saveTool(sink, tool, place, from);
+  if (!saved.ok) shareFailed('plugin-take-failed', saved.error, from.share);
+  return saved;
 }

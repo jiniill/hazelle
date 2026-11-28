@@ -10,7 +10,7 @@ import { ShareLinkFacts, useShareLink } from '../common/ShareLink';
 import { counted } from '../common/TextDialog';
 import { toolFacts } from '../common/toolFacts';
 import { useAttempt } from '../common/useAttempt';
-import { ACCOUNT_ONLY, moduleName, SHARE, TOOL, TOOL_FACTS } from '../common/words';
+import { accountOnly, moduleName, SHARE, TOOL, TOOL_FACTS } from '../common/words';
 import { useAccount, useFiles, useSession, useTool } from '../session';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
@@ -26,7 +26,7 @@ export function PluginPublishScreen({ stored, back }: { stored: Stored<'module'>
   if (!tool) return <Missing what="module" back={back} />;
   return (
     <Screen width="form" top={top}>
-      {guest ? <Empty>{`${SHARE.publish}는 ${ACCOUNT_ONLY}.`}</Empty> : <Publish module={stored.id} tool={tool.value} />}
+      {guest ? <Empty>{accountOnly(SHARE.publish)}</Empty> : <Publish module={stored.id} tool={tool.value} />}
     </Screen>
   );
 }
@@ -69,7 +69,7 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
     void run(async () => {
       const done = await shared.cut();
       if (!done.ok) return describeFailure(done);
-      toast.show('링크를 끊었어요.');
+      toast.show(SHARE.cutDone);
       loaded.reload();
       return null;
     });
@@ -93,7 +93,7 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
       )}
       {address && link && (
         <Section
-          title="링크"
+          title={SHARE.link}
           action={
             <Button variant="danger" icon={ACTS.unlink.icon} busy={spins('cut')} disabled={busy} onClick={cut}>
               {ACTS.unlink.label}

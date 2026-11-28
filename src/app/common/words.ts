@@ -102,6 +102,8 @@ export const SAVING_FILE = '파일 저장';
 export const DIRECT_CONNECTION = '직접 연결';
 export const NEEDS_ACCOUNT = '계정이 필요해요';
 export const ACCOUNT_ONLY = '계정을 만들면 돼요';
+// What a guest cannot do, said where its control would stand.
+export const accountOnly = (act: string) => `${withParticle(act, '은/는')} ${ACCOUNT_ONLY}.`;
 
 export const PULSE = { ...PULSE_PAGE, sharing: `${PULSE_PAGE.title} 집계 참여` };
 // The times a restore can go back to (contracts/admin).
@@ -509,4 +511,6 @@ export const SHARE = {
   take: '받기',
   // A plugin's 업데이트 undone: the version it had before.
   previous: '이전 버전으로',
+  link: '링크',
+  cutDone: '링크를 끊었어요.',
 };

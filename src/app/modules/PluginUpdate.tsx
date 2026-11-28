@@ -11,6 +11,8 @@ import { useToast } from '../toast';
 import { Callout } from '../ui';
 import { useUpdates } from './useUpdates';
 
+const NO_UPDATES = '더 이상 업데이트를 받을 수 없어요.';
+
 // What a plugin taken from a link hears from it on its page: a newer version to install, or why none will come.
 export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: string }) {
   const store = useStore();
@@ -25,11 +27,11 @@ export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: strin
     case 'current':
       return null;
     case 'cut':
-      return <Callout tone="warn">{`${SHARE.goneNote} 더 이상 업데이트를 받을 수 없어요.`}</Callout>;
+      return <Callout tone="warn">{`${SHARE.goneNote} ${NO_UPDATES}`}</Callout>;
     case 'held':
       return <Callout tone="warn">{`${SHARE.heldNote} 확인이 끝날 때까지 업데이트를 받을 수 없어요.`}</Callout>;
     case 'removed':
-      return <Callout tone="warn">{`${SHARE.removedNote} 더 이상 업데이트를 받을 수 없어요.`}</Callout>;
+      return <Callout tone="warn">{`${SHARE.removedNote} ${NO_UPDATES}`}</Callout>;
     case 'failed':
       return <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: () => updates.retry(module) }}>{`업데이트를 확인하지 못했어요. ${describeFailure(update.failure)}`}</Callout>;
   }
@@ -42,7 +44,7 @@ export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: strin
     setAsking(false);
     const { previous } = updated.data;
     const done = `'${moduleName(name)}' ${TOOL}을 업데이트했어요.`;
-    toast.show(done, previous ? { action: { label: SHARE.previous, onClick: () => toast.settled(undoToolImport(store, module, previous), '이전 버전으로 되돌리지 못했어요.') } } : undefined);
+    toast.show(done, previous ? { action: { label: SHARE.previous, onClick: () => toast.settled(undoToolImport(store, module, previous), `${SHARE.previous} 되돌리지 못했어요.`) } } : undefined);
   }
 
   return (

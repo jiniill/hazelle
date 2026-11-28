@@ -32,7 +32,7 @@ export function ShareLinkFacts({ address, link }: { address: string; link: Share
   return (
     <>
       <TextField
-        label="링크"
+        label={SHARE.link}
         kind="key"
         readOnly
         value={address}
