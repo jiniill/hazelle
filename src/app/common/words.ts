@@ -11,6 +11,7 @@ import { ADDITIONAL_MOST } from '../../engine/additional';
 import { PULSE_PAGE } from '../../contracts/pulse';
 import { NEWEST_RESTORE_MINUTES, OLDEST_RESTORE_DAYS } from '../../contracts/admin';
 import type { Category, Status } from '../../contracts/board';
+import type { ToolUse } from '../../tool-api/manifest';
 import { withParticle } from './particles';
 
 // Sentences stay in their screen and are built from these; the phrases these replaced are refused by lint
@@ -49,6 +50,8 @@ export const BOT_STUCK = '봇 스크립트가 끝나지 않아서 멈췄어요';
 export const REGEX_OFF = '봇 스크립트가 끝나지 않아서 정규식을 껐어요';
 
 export const TOOL = '플러그인';
+// What a plugin's file says of itself, as its page, its share and 게시 list it.
+export const TOOL_FACTS = { name: '이름', version: '버전', author: '제작자', uses: '권한', none: '권한 없음', change: '바뀐 점' };
 export const RISU_PLUGIN = 'Risu 플러그인';
 export const MODULE_MODELS = '모델 호출';
 export const DECIDE_CALLS = `${MODEL_ROLES.decide} 호출`;
@@ -110,6 +113,7 @@ export const SAVE_FAILED = '저장하지 못했어요.';
 export const REMOVE_FAILED = '삭제하지 못했어요.';
 export const CHANGE_FAILED = '바꾸지 못했어요.';
 export const APPLY_FAILED = '적용하지 못했어요.';
+export const INSTALL_NEW = `새 ${TOOL}으로 설치할까요?`;
 export const UNDO_FAILED = '되돌리지 못했어요.';
 export const MOVE_FAILED = '순서를 바꾸지 못했어요.';
 // Goes to what a notice or a row points at; not the 보기 a status panel is drawn in (statusWords).
@@ -142,6 +146,8 @@ export const PRESET = { noun: '프리셋', save: '프리셋으로 저장', renam
 export const CHAT_PRESET = '대화 프리셋';
 
 export const BIN = '휴지통';
+// importTool refuses an identity whose module is in 휴지통 rather than revive it or keep a second copy.
+export const TOOL_IN_BIN = `${BIN}에 같은 ${TOOL}이 있어요. 복원한 뒤에 다시 가져와 주세요.`;
 export const PURGE = '영구 삭제';
 export const BIN_KEEPS = `${KEEP_DAYS}일 안에 '${BIN}'에서 복원할 수 있어요.`;
 export const PURGE_FREES = `${BIN}에서 ${PURGE}하면 공간이 생겨요.`;
@@ -314,6 +320,8 @@ export const STATUS_RANGE = (min: number, max: number) => `${min}에서 ${max} �
 export const STATUS_DONE = '끝낸 것';
 export const STATUS_HELP = '봇이나 프롬프트가 정해 둔 상태(호감도, 장소 등)를 응답마다 기록해요. 만드는 중인 기능이라 아직 일부만 동작해요.';
 export const FEATURE_NAMES: Record<Feature, string> = { translate: '번역', illustrate: '삽화', speech: '음성', memory: '장기 기억', mascot: '마스코트', preread: PRE_READ, agents: AGENTS, status: STATUS };
+// A plugin's uses, as its header declares them, wherever they are listed.
+export const USE_TAGS: Record<ToolUse, string> = { model: MODULE_MODELS, embed: ROLE_TAGS.embed, decide: ROLE_TAGS.decide, draw: PLUGIN_DRAWS, memory: FEATURE_NAMES.memory, illustrate: FEATURE_NAMES.illustrate, network: NETWORK };
 // A feature's own model row; an agent's model is its prompt's.
 export const TASK_MODELS = { translate: '번역 모델', illustrate: '장면 모델', memory: '기억 모델', mascot: '대사 모델', preread: `${PRE_READ} 모델`, status: `${STATUS} 모델` } as const satisfies Partial<Record<Feature, string>>;
 
@@ -495,4 +503,8 @@ export const SHARE = {
   goneNote: '공유가 중단됐거나 운영자가 내린 링크예요.',
   download: '파일로 받기',
   bring: '헤이젤로 가져오기',
+  // A plugin's link (게시): its first version and every one after.
+  publish: '게시',
+  publishAgain: '새 버전 게시',
+  take: '받기',
 };

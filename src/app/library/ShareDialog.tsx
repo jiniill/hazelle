@@ -1,4 +1,4 @@
-import { Link2, Unlink } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { useState } from 'react';
 import { SHARE_CONSENT } from '../../contracts/shares';
 import { publishShare, setShareCover } from '../../runtime/export/share';
@@ -141,8 +141,8 @@ function LinkDialog({ character, name, links, reload, onClose }: { character: st
       actions={
         link ? (
           <>
-            <Button variant="danger" icon={Unlink} busy={spins('cut')} disabled={busy} onClick={cut}>
-              {SHARE.cut}
+            <Button variant="danger" icon={ACTS.unlink.icon} busy={spins('cut')} disabled={busy} onClick={cut}>
+              {ACTS.unlink.label}
             </Button>
             <Button variant="secondary" busy={spins('publish')} disabled={busy || link.held || link.removed} onClick={publish}>
               {SHARE.update}

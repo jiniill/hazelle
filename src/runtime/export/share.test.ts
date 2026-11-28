@@ -42,6 +42,7 @@ describe('a share link', () => {
     if (!state.ok || state.data.state !== 'live') throw new Error('not live');
     const opened = await openVersion({ id: share, operator: false }, state.data.manifest, key);
     if (!opened.ok) throw new Error(opened.error);
+    if (opened.data.kind !== 'character') throw new Error(opened.data.kind);
     expect({ ...opened.data.preview, avatar: opened.data.preview.avatar?.type }).toEqual({ name: '루나', creator: 'jin', notes: '등대지기\n둘째 줄', avatar: 'image/png' });
     expect((await openVersion({ id: share, operator: false }, state.data.manifest, key.replace(/^./, (char) => (char === 'A' ? 'B' : 'A')))).ok).toBe(false);
 

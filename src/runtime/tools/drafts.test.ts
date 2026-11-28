@@ -60,7 +60,7 @@ it('applies through the importer, raising an unchanged version once per change, 
   const id = crypto.randomUUID();
   await createDraft(store, id, file);
   const current = () => store.get('tooldraft', id)!.value;
-  expect(applyPreview(store, current())).toMatchObject({ ok: true, previous: null, added: [] });
+  expect(applyPreview(store, current())).toMatchObject({ ok: true, previous: null });
   const installed = await applyDraft(store, files, id);
   if (!installed.ok) throw new Error(installed.error);
   const module = installed.data.id;
@@ -68,7 +68,7 @@ it('applies through the importer, raising an unchanged version once per change, 
   expect(await files.read(store.get('tool', toolId(module))!.value.file)).toEqual({ ok: true, data: new TextEncoder().encode(text) });
   await store.update('module', module, (value) => ({ ...value, botModels: true }));
   await saveDraft(store, id, { identity: { ...current().identity, displayName: '바꾼 이름', description: '바꾼 설명' }, body: `//@uses model\n\n${file.body}` });
-  expect(applyPreview(store, current())).toMatchObject({ ok: true, manifest: { version: '0.1.1', displayName: '바꾼 이름', description: '바꾼 설명' }, previous: { module, manifest: { version: '0.1.0' } }, added: ['model'] });
+  expect(applyPreview(store, current())).toMatchObject({ ok: true, manifest: { version: '0.1.1', displayName: '바꾼 이름', description: '바꾼 설명' }, previous: { module, manifest: { version: '0.1.0' } } });
   const updated = await applyDraft(store, files, id);
   expect(updated).toMatchObject({ ok: true, data: { id: module, previous: { manifest: { version: '0.1.0' } } } });
   expect(store.get('module', module)!.value).toMatchObject({ name: '바꾼 이름', description: '바꾼 설명' });

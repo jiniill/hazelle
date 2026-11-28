@@ -20,15 +20,16 @@ import { ModelMenu } from '../common/ModelMenu';
 import { FileExport } from '../common/FileExport';
 import { cost } from '../common/receipt';
 import { useAutosave } from '../common/useAutosave';
-import { SAVE_FAILED, STOP, TOOL, toolVersion, GENERATING, TRIAL } from '../common/words';
+import { SAVE_FAILED, STOP, TOOL, TOOL_FACTS, toolVersion, GENERATING, TRIAL } from '../common/words';
+import { UseTags } from '../common/UseTags';
 import { useChats, useConnections, useSession, useStore } from '../session';
 import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
-import { Button, Callout, CodeField, CommentBox, Empty, Exchange, Facts, MenuItem, NavBar, Row, Screen, Section, Stack, Tag, TextDiff, TextField, type CodeAside } from '../ui';
+import { Button, Callout, CodeField, CommentBox, Empty, Exchange, Facts, MenuItem, NavBar, Row, Screen, Section, Stack, TextDiff, TextField, type CodeAside } from '../ui';
 import { ApplyDialog } from './ApplyDialog';
-import { draftTitle, lineRange, USE_TAGS, SEE_IN_CODE } from './studio';
+import { draftTitle, lineRange, SEE_IN_CODE } from './studio';
 import { askHint, useAskEstimate } from './useAskEstimate';
 import { TestPane, TestRuns, testRunner, type TestSetup } from './StudioTest';
 import { useSendKeys } from '../shortcuts';
@@ -255,15 +256,15 @@ function InfoPane({ draft, onIdentity, reveal }: { draft: ToolDraft; onIdentity:
   return (
     <Stack gap="group">
       <Stack gap="related">
-        <TextField label="이름" value={identity.displayName} onChange={(displayName) => onIdentity({ ...identity, displayName })} />
+        <TextField label={TOOL_FACTS.name} value={identity.displayName} onChange={(displayName) => onIdentity({ ...identity, displayName })} />
         <TextField label="설명" value={identity.description} onChange={(description) => onIdentity({ ...identity, description })} />
-        <TextField label="버전" value={identity.version} onChange={(version) => onIdentity({ ...identity, version })} help="바꾸지 않으면 적용할 때마다 자동으로 올라가요." />
-        <Facts items={[{ label: '제작자', value: identity.author }]} />
+        <TextField label={TOOL_FACTS.version} value={identity.version} onChange={(version) => onIdentity({ ...identity, version })} help="바꾸지 않으면 적용할 때마다 자동으로 올라가요." />
+        <Facts items={[{ label: TOOL_FACTS.author, value: identity.author }]} />
       </Stack>
       {preview.ok ? (
         <>
-          <Section title="권한" level={3}>
-            {preview.manifest.uses.length > 0 ? <Row kind="tags">{preview.manifest.uses.map((use) => <Tag key={use} tone="accent">{USE_TAGS[use]}</Tag>)}</Row> : <Empty>{none}</Empty>}
+          <Section title={TOOL_FACTS.uses} level={3}>
+            {preview.manifest.uses.length > 0 ? <UseTags uses={preview.manifest.uses} /> : <Empty>{none}</Empty>}
           </Section>
           <Section title="설정" level={3} note={preview.manifest.settings.length > 0 ? `${preview.manifest.settings.length}개` : undefined}>
             {preview.manifest.settings.length > 0 ? <Facts items={preview.manifest.settings.map((field) => ({ label: field.label, value: field.type }))} /> : <Empty>{none}</Empty>}

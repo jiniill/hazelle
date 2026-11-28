@@ -12,7 +12,7 @@ import type { OriginalFile } from '../../runtime/import/originals';
 import type { ObjectStore } from '../../runtime/store/store';
 import { sameTool } from '../../runtime/tools/store';
 import { aliased } from '../common/alias';
-import { BIN, moduleName, namedObject, opens, promptName, THINGS, TOOL } from '../common/words';
+import { moduleName, namedObject, opens, promptName, THINGS, TOOL, TOOL_IN_BIN } from '../common/words';
 import type { Route } from '../shell/routes';
 import { characterOutcome, characterPreview, chatOutcome, chatPreview, failureOf, moduleOutcome, modulePreview, personaOutcome, personaPreview, placement, promptOutcome, promptPreview, toolOutcome, toolPreview, unsaved, withOriginal, type ImportKind, type ImportOutcome, type Line, type Preview } from './importOutcome';
 import { chatMissed, missedLines, moveMissed } from './missed';
@@ -98,8 +98,7 @@ export const IMPORTERS: Record<ImportKind, Importer> = {
     of: (parsed) => ('tool' in parsed ? parsed.tool : null),
     preview: (tool, { store, place }) => {
       const previous = sameTool(store, tool.manifest);
-      // importTool refuses an identity whose module is in 휴지통 rather than revive it or keep a second copy.
-      if (previous && !live(store.get('module', previous.parent!))) return `${BIN}에 같은 ${TOOL}이 있어요. 복원한 뒤에 다시 가져와 주세요.`;
+      if (previous && !live(store.get('module', previous.parent!))) return TOOL_IN_BIN;
       return { preview: toolPreview(tool.manifest, previous?.value ?? null, place?.kind ?? null), choice: null };
     },
     save: async (tool, { sink, file, title, place, offer }) => {

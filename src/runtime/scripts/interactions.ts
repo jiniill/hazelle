@@ -2,7 +2,6 @@ import { autoDiagnose, noteStep } from '../diagnostics/auto-diagnosis';
 import { ChangeSignal } from '../../change-signal';
 import type { Role } from '../../connectors/assignment';
 import type { Costs } from '../../connectors/types';
-import { callsModels } from '../../tool-api/manifest';
 import { Runaway } from '../../engine/cbs/evaluate';
 import type { Outcome, Question } from '../../engine/script-api';
 import { live, type PackOwner } from '../../model/library';
@@ -11,7 +10,7 @@ import type { ApiFailure, ApiResult } from '../api';
 import { EvaluationStuck } from '../evaluation/evaluation';
 import { LuaStuck } from './lua/client';
 import { setCardWrites } from '../library/characters';
-import { GRANTS, setGrants, setModels, type Grant } from '../library/pack';
+import { GRANTS, grantsOf, setGrants, setModels, type Grant } from '../library/pack';
 import { ToolLate, ToolStopped, ToolStuck, until } from './binding';
 import type { ObjectStore } from '../store/store';
 import { toolsOf, ToolRate, TOOL_NOTICES_PER_MINUTE } from '../tools/store';
@@ -157,15 +156,9 @@ export class ScriptInteractions {
 
   // What module's tool declares and its module has not answered.
   private unanswered(module: string): Grant[] {
-    const uses = this.store.get('tool', toolId(module))?.value.manifest.uses ?? [];
     const value = this.store.get('module', module)?.value;
     if (!value) return [];
-    return [
-      ...(uses.includes('network') && value.network === undefined ? ['network' as const] : []),
-      ...(callsModels(uses) && value.botModels === undefined ? ['model' as const] : []),
-      ...(uses.includes('memory') && value.takesMemory === undefined ? ['memory' as const] : []),
-      ...(uses.includes('illustrate') && value.takesIllustrate === undefined ? ['illustrate' as const] : []),
-    ];
+    return grantsOf(this.store.get('tool', toolId(module))?.value.manifest.uses ?? []).filter((grant) => value[GRANTS[grant]] === undefined);
   }
 
   // One shared plugin/account card (user, 2026-10-21), never owned by one waiter.

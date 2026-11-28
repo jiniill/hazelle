@@ -5,8 +5,10 @@ import type { FileRef } from '../vault/files';
 import { firstInverted } from './memory';
 
 // source: the share link a plugin was taken from, the whole of its subscription (runtime/tools/source); absent for one
-// from a file or the studio, which has no updates. file: the id the taken version named, so code changed here is told.
-export type ToolSource = { share: string; key: string; version: number; file: string };
+// from a file or the studio, which has no updates. file: the installed file as it was taken, so code changed here since
+// is told from it.
+// removed: the operator blocked the link, and the plugin was put in 휴지통 for it once.
+export type ToolSource = { share: string; key: string; version: number; file: string; removed?: true };
 export type Tool = { manifest: ToolManifest; file: FileRef; size: number; settings: Settings; source?: ToolSource };
 export type DraftAsk = { ask: string; note: string; model: ModelRef; cost: Cost | null; at: number };
 export type ToolIdentity = { name: string; author: string; displayName: string; version: string; description: string };
