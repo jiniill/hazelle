@@ -1,9 +1,8 @@
 .toast {
   position: relative;
-  width: var(--behind-width, fit-content);
+  width: fit-content;
   max-width: 100%;
-  margin-left: auto;
-  /* The stack's closed box takes no pointer (ToastStack). */
+  /* The stack's box takes no pointer (ToastStack). */
   pointer-events: auto;
 }
 
@@ -20,11 +19,6 @@
   line-height: var(--leading-normal);
 }
 
-/* A notice behind the front one shows as its bare edge (ToastStack). */
-.card > * {
-  opacity: var(--behind-shown, 1);
-}
-
 .kept {
   width: 100%;
 }
@@ -34,7 +28,7 @@
   background: var(--color-accent-wash);
 }
 
-/* Under the header on a phone (ToastStack), a notice spans the screen as the header does. */
+/* On a phone a notice spans the screen, as the header and the composer do (ToastStack). */
 @media (max-width: 959px) {
   .toast {
     width: 100%;

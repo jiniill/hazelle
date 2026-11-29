@@ -136,6 +136,24 @@ it('files a quiet notice with no toast, the same words as one line counted, unre
   }
 });
 
+it('keeps the account\'s standing notice behind what is said, since only the front one is drawn', async () => {
+  let toasts: Toasts;
+  function Probe() {
+    toasts = useToast();
+    return null;
+  }
+  const root = probeRoot();
+  try {
+    await act(() => root.render(<ToastProvider standing={{ message: '다시 연결하는 중이에요', detail: '' }} onReport={report}><Probe /></ToastProvider>));
+    expect(props().map(({ message }) => message)).toEqual(['다시 연결하는 중이에요']);
+    await act(() => void toasts!.show('복사했어요'));
+    expect(props().map(({ message }) => message)).toEqual(['복사했어요', '다시 연결하는 중이에요']);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
 it('lets a plain notice go past the three shown, but keeps a 되돌리기 waiting, its time stopped, until one ahead leaves', async () => {
   vi.useFakeTimers();
   const { toasts, start, end } = provider();

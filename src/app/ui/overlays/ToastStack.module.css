@@ -1,20 +1,24 @@
 .stack {
-  --toward: -1;
   position: fixed;
   z-index: var(--layer-toast);
   right: var(--space-24);
-  bottom: max(var(--space-24), calc(var(--rise, 0px) + var(--space-16)));
+  bottom: var(--space-24);
   width: min(var(--toast-width), calc(100% - 2 * var(--space-16)));
-  height: var(--front);
-  /* Closed, the box is as wide as the widest notice may be and takes no pointer: only a notice itself does (Toast), so
-     what stands beside a short one stays pressable and pointing there holds nothing. */
+  /* The box itself is nothing and takes no pointer: only a notice does (Toast), so what stands beside a short one stays
+     pressable and pointing there holds nothing. */
+  height: 0;
   pointer-events: none;
 }
 
-/* Open, the stack's box covers every notice and the gaps between them, so moving between them keeps it open. */
-.open {
-  height: calc(var(--total) + (var(--count) - 1) * var(--space-8));
-  pointer-events: auto;
+/* Over its floor, clear of it (--floor-top, ToastStack.tsx). */
+.above {
+  bottom: max(var(--space-24), calc(100% - var(--floor-top) + var(--space-16)));
+}
+
+/* Past the floor's end (--floor-end), on the floor's own bottom line: a notice starts where the composer stops. */
+.beside {
+  left: calc(var(--floor-end) + var(--space-16));
+  right: auto;
 }
 
 .item {
@@ -22,19 +26,11 @@
   left: 0;
   right: 0;
   bottom: 0;
-  translate: 0 calc(var(--toward) * var(--index) * var(--toast-peek));
-  scale: calc(1 - var(--index) * var(--toast-shrink));
-  z-index: calc(var(--count) - var(--index));
-  transform-origin: bottom center;
-  transition:
-    translate var(--motion-move),
-    scale var(--motion-move),
-    filter var(--motion-move);
 }
 
-.open .item {
-  translate: 0 calc(var(--toward) * (var(--lift) + var(--index) * var(--space-8)));
-  scale: none;
+/* One that leaves goes under the one taking its place. */
+.item[data-leaving] {
+  z-index: var(--layer-behind);
 }
 
 /* A notice comes from the edge its stack stands at. */
@@ -46,10 +42,22 @@
   composes: dropIn from '../foundation/motion.module.css';
 }
 
-/* A finger's moves are the notice's own (Swiped); a long notice's words take their vertical ones back (Toast). */
+/* A finger's moves are the notice's own (Swiped); a long notice's words take their vertical ones back (Toast). A notice
+   stands at the stack's far side, or against the floor it stands beside. */
 .swiped {
+  display: flex;
+  justify-content: flex-end;
   touch-action: none;
   transition: translate var(--motion-respond);
+}
+
+.beside .swiped {
+  justify-content: flex-start;
+}
+
+.drops .behind {
+  top: auto;
+  bottom: calc(-1 * var(--space-12));
 }
 
 .sliding {
@@ -57,33 +65,27 @@
   transition: none;
 }
 
-/* The count of notices waiting, past the back edge of the stack, closed or open. */
-.waiting {
+/* The notice's own box, for the count on its corner. */
+.front {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The count of notices behind the one shown: on its corner across from the ×, past the edge the stack does not stand
+   at, clear of its words. */
+.behind {
   composes: floating from '../foundation/surface.module.css';
   composes: note from '../foundation/type.module.css';
   position: absolute;
-  right: 0;
-  bottom: calc(100% + (var(--count) - 1) * var(--toast-peek) + var(--space-4));
+  top: calc(-1 * var(--space-12));
+  right: var(--space-12);
   padding: 0 var(--space-8);
   border-radius: var(--radius-full);
 }
 
-.open .waiting {
-  bottom: calc(100% + var(--space-4));
-}
-
-/* A notice behind is a bare edge as wide as the one in front, whatever its own words (Toast reads both). */
-.behind {
-  --behind-width: var(--front-width);
-  --behind-shown: 0;
-  height: var(--front);
-  overflow: hidden;
-  filter: brightness(calc(1 - 2 * var(--index) * var(--toast-shrink)));
-}
-
 @media (max-width: 959px) {
   .stack {
-    --toward: 1;
     top: calc(var(--header-height) + var(--space-8));
     bottom: auto;
     left: var(--space-16);
@@ -94,16 +96,20 @@
   .item {
     top: 0;
     bottom: auto;
-    transform-origin: top center;
   }
 
-  .waiting,
-  .open .waiting {
-    top: calc(100% + var(--space-4));
-    bottom: auto;
+  /* In a chat, over the composer, where the thumb is. */
+  .above {
+    top: auto;
+    bottom: calc(100% - var(--floor-top) + var(--space-8));
   }
 
-  .stack:not(.open) .waiting {
-    top: calc(100% + (var(--count) - 1) * var(--toast-peek) + var(--space-4));
+  .above .item {
+    top: auto;
+    bottom: 0;
+  }
+
+  .front {
+    width: 100%;
   }
 }

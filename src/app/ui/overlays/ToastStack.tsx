@@ -2,112 +2,81 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { classNames } from '../foundation/classNames';
 import { leaves, useLeaves } from '../foundation/leave';
 import { useWide } from '../foundation/media';
+import { tokenPx } from '../foundation/tokenPx';
 import styles from './ToastStack.module.css';
 
 type Props = {
-  // Newest first: the first is in front, and the others wait behind it until the stack is pointed at. onClose: a
-  // finger sliding the notice sideways puts it away.
+  // Newest first. Only the first is drawn: the others are counted on its corner, and each comes up as the one before it
+  // leaves, so pointing at the stack never spreads it over what stands above. onClose: a finger sliding the notice
+  // sideways puts it away.
   items: { key: Key; toast: ReactNode; onClose?: () => void }[];
-  // How many wait behind the ones shown, counted past the stack's back edge.
+  // How many more wait their turn, counted with the ones behind.
   waiting: number;
-  // Held while a mouse is over the stack or the focus is in it: open, its notices' time stopped. The caller keeps it,
-  // since the time it stops outlives the stack.
+  // Held while a mouse is over the notice or the focus is in it: the notices' time stopped. The caller keeps it, since
+  // the time it stops outlives the stack.
   held: boolean;
   onHold: (held: boolean) => void;
-  // Where the stack stands at the bottom, it stands above this, so it hides none of its buttons: the chat's composer
-  // with the cards over it, such as a bot's question.
+  // What the stack stands by while it is on screen: the chat's composer with the cards over it, such as a bot's
+  // question. Past its end where the floor's parent leaves a notice's room there, by what was just pressed; else above
+  // it, so it hides none of its buttons.
   floor: HTMLElement | null;
 };
 
-export function ToastStack({ items, waiting, held: open, onHold: hold, floor }: Props) {
-  const holding = useHold(open, hold);
+export function ToastStack({ items, waiting, held, onHold, floor }: Props) {
+  const holding = useHold(held, onHold);
   // The stack goes with its last notice, and leaves with it.
   const leaving = useLeaves(holding.ref);
-  // Away from where the stack stands: down from the bottom on a wide screen, up past the header on a phone.
-  const away = useWide() ? 1 : -1;
-  useFloor(holding.ref, floor, items.length > 0);
-  // Each notice's own box: a short one is narrower than the stack.
-  const [sizes, setSizes] = useState<ReadonlyMap<Key, { height: number; width: number }>>(() => new Map());
-  // Keep one ref per notice across renders/detach; new refs remeasure/rerender forever.
-  // StrictMode detaches on mount; only evict refs when the notice is gone.
-  const refs = useRef(new Map<Key, (element: HTMLElement | null) => () => void>());
-  for (const key of refs.current.keys()) if (!items.some((item) => item.key === key)) refs.current.delete(key);
-  const measure = (key: Key) => {
-    let ref = refs.current.get(key);
-    if (!ref) {
-      ref = (element: HTMLElement | null) => {
-        const notice = element?.firstElementChild as HTMLElement | null | undefined;
-        const observer = new ResizeObserver(() => {
-          if (!notice) return;
-          const size = { height: notice.offsetHeight, width: notice.offsetWidth };
-          setSizes((all) => (all.get(key)?.height === size.height && all.get(key)?.width === size.width ? all : new Map(all).set(key, size)));
-        });
-        if (notice) observer.observe(notice);
-        return () => {
-          observer.disconnect();
-          setSizes((all) => {
-            if (!all.has(key)) return all;
-            const rest = new Map(all);
-            rest.delete(key);
-            return rest;
-          });
-        };
-      };
-      refs.current.set(key, ref);
-    }
-    return ref;
-  };
+  const wide = useWide();
+  const stands = useFloor(holding.ref, floor, items.length > 0);
   if (items.length === 0) return null;
-  const height = (key: Key) => sizes.get(key)?.height ?? 0;
-  const lifts = items.map((_, index) => items.slice(0, index).reduce((sum, { key }) => sum + height(key), 0));
-  const front = height(items[0]!.key);
-  const total = lifts.at(-1)! + height(items.at(-1)!.key);
+  // Away from where the stack stands: down from the bottom, or up past the header on a phone with no floor.
+  const away = wide || stands ? 1 : -1;
+  const { key, toast, onClose } = items[0]!;
+  const behind = items.length - 1 + waiting;
   return (
-    <div
-      className={open ? `${styles.stack} ${styles.open}` : styles.stack}
-      style={{ '--front': `${front}px`, '--front-width': `${sizes.get(items[0]!.key)?.width ?? 0}px`, '--total': `${total}px`, '--count': items.length } as CSSProperties}
-      {...holding}
-      ref={leaving}
-    >
-      {items.map(({ key, toast, onClose }, index) => (
-        <div
-          key={key}
-          ref={leaves}
-          className={classNames(styles.item, away === 1 ? styles.rises : styles.drops, index > 0 && !open && styles.behind)}
-          style={{ '--index': index, '--lift': `${lifts[index]}px` } as CSSProperties}
-          inert={index > 0 && !open}
-        >
-          <Swiped measure={measure(key)} away={away} onClose={onClose}>
-            {toast}
-          </Swiped>
-        </div>
-      ))}
-      {waiting > 0 && <span className={styles.waiting}>+{waiting}</span>}
+    <div className={classNames(styles.stack, stands && styles[stands])} {...holding} ref={leaving}>
+      <div key={key} ref={leaves} className={classNames(styles.item, away === 1 ? styles.rises : styles.drops)}>
+        <Swiped away={away} onClose={onClose}>
+          {toast}
+          {behind > 0 && <span className={styles.behind}>+{behind}</span>}
+        </Swiped>
+      </div>
     </div>
   );
 }
 
-// Written past React, so the stack follows the composer frame by frame as it folds or a card comes and goes.
-function useFloor(stack: RefObject<HTMLDivElement | null>, floor: HTMLElement | null, shown: boolean) {
+// Where the stack stands by its floor. The floor's place is written past React, so the stack follows the composer frame
+// by frame as it folds or a card comes and goes.
+function useFloor(stack: RefObject<HTMLDivElement | null>, floor: HTMLElement | null, shown: boolean): 'above' | 'beside' | null {
+  const [stands, setStands] = useState<'above' | 'beside' | null>(null);
   useLayoutEffect(() => {
     const element = stack.current;
     if (!element) return;
     // Not in the cleanup: the stack keeps its place while it leaves.
-    if (!floor) return void element.style.removeProperty('--rise');
-    // Suspense hides the chat, composer and all, while the next screen loads: then the stack stands at the bottom.
+    if (!floor) return setStands(null);
+    const room = floor.parentElement!;
     const measure = () => {
-      const { top, height } = floor.getBoundingClientRect();
-      element.style.setProperty('--rise', `${height ? window.innerHeight - top : 0}px`);
+      const { top, right, height } = floor.getBoundingClientRect();
+      // Suspense hides the chat, composer and all, while the next screen loads: then the stack stands at the bottom.
+      if (!height) return setStands(null);
+      element.style.setProperty('--floor-top', `${top}px`);
+      element.style.setProperty('--floor-end', `${right}px`);
+      // A notice's width with the gaps on both sides (ToastStack.module.css).
+      const needs = tokenPx('--toast-width') + tokenPx('--space-16') + tokenPx('--space-24');
+      setStands(room.getBoundingClientRect().right - right >= needs ? 'beside' : 'above');
     };
     measure();
+    // The parent too: a panel opening beside the chat moves the floor without resizing it.
     const observer = new ResizeObserver(measure);
     observer.observe(floor);
+    observer.observe(room);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [stack, floor, shown]);
+  return stands;
 }
 
 export function useHold(held: boolean, hold: (held: boolean) => void) {
@@ -145,7 +114,7 @@ type Shift = { axis: 'x' | 'y'; by: number };
 
 // A finger slides a notice sideways, or away (1 down, -1 up), to put it away; a mouse's drag is left to selecting text,
 // and its notices have a ×.
-function Swiped({ measure, away, onClose, children }: { measure: (element: HTMLElement | null) => () => void; away: 1 | -1; onClose?: () => void; children: ReactNode }) {
+function Swiped({ away, onClose, children }: { away: 1 | -1; onClose?: () => void; children: ReactNode }) {
   const start = useRef<{ x: number; y: number } | null>(null);
   const [shift, setShift] = useState<Shift | null>(null);
   const down = (event: PointerEvent<HTMLDivElement>) => {
@@ -170,7 +139,6 @@ function Swiped({ measure, away, onClose, children }: { measure: (element: HTMLE
   };
   return (
     <div
-      ref={measure}
       className={shift === null ? styles.swiped : `${styles.swiped} ${styles.sliding}`}
       style={shift === null ? undefined : ({ '--shift': shift.axis === 'x' ? `${shift.by}px 0` : `0 ${shift.by}px` } as CSSProperties)}
       onPointerDown={down}
@@ -178,7 +146,7 @@ function Swiped({ measure, away, onClose, children }: { measure: (element: HTMLE
       onPointerUp={up}
       onPointerCancel={() => ((start.current = null), setShift(null))}
     >
-      {children}
+      <div className={styles.front}>{children}</div>
     </div>
   );
 }

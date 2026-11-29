@@ -1,7 +1,21 @@
 import { act, type PointerEvent } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { probeRoot } from '../probe';
-import { useHold } from './ToastStack';
+import { ToastStack, useHold } from './ToastStack';
+
+vi.mock('../foundation/media', () => ({ useWide: () => true }));
+
+it('draws the newest notice alone, the ones behind it and the ones waiting as a count on it', () => {
+  const items = ['셋', '둘', '하나'].map((text) => ({ key: text, toast: <p>{text}</p> }));
+  const stack = (shown: typeof items, waiting: number) => renderToStaticMarkup(<ToastStack items={shown} waiting={waiting} held={false} onHold={() => {}} floor={null} />);
+  const drawn = stack(items, 2);
+  expect(drawn).toContain('셋');
+  expect(drawn).not.toContain('둘');
+  expect(drawn).toContain('+4');
+  expect(stack(items.slice(0, 1), 0)).not.toContain('+');
+  expect(stack([], 0)).toBe('');
+});
 
 // The stack's element, with the focus in it while it is on its one button.
 const button = {};

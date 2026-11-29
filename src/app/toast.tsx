@@ -35,8 +35,8 @@ export type Toasts = {
   said: (from: From, text: string, tone: Notice['tone'], rank?: Rank) => void;
 };
 
-// More would only stack edges nobody reads. Past them a plain notice is let go, but a 되돌리기, a fix or someone's words
-// waits its turn.
+// Those whose time runs at once, the newest drawn and the rest behind it. Past them a plain notice is let go, but a
+// 되돌리기, a fix or someone's words waits its turn.
 const KEPT = 3;
 const waits = (notice: Notice) => notice.action !== undefined || notice.said !== undefined || notice.must;
 // The lines 알림함 keeps past the ones still open.
@@ -187,12 +187,13 @@ export function ToastProvider({ standing, onReport, children }: { standing: Stan
       </NoticesContext.Provider>
       <ToastStack
         items={[
-          ...(standing ? [{ key: 'standing', toast: <Toast message={standing.message} detail={standing.detail} tone="plain" life={0} paused={stopped} /> }] : []),
           ...shown.map(({ key, message, detail, tone, action, offer, said, close, must, times, life }) => ({
             key,
             toast: <Toast message={message} detail={detail} tone={tone} must={must} action={action ?? offer} times={times} from={said?.from} onKeep={said?.keep} onClose={close} life={life} paused={stopped} />,
             onClose: close,
           })),
+          // Last: only the front one is drawn, and this one has no way to be put away.
+          ...(standing ? [{ key: 'standing', toast: <Toast message={standing.message} detail={standing.detail} tone="plain" life={0} paused={stopped} /> }] : []),
         ]}
         waiting={notices.length - shown.length}
         held={held}

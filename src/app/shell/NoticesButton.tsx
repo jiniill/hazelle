@@ -22,8 +22,7 @@ export function NoticesButton({ rail }: { rail: boolean }) {
       key={line.key}
       leading={<Avatar face={line.from?.name ?? (line.tone === 'warn' ? TriangleAlert : PLACES.notices.icon)} image={line.from?.face ?? undefined} tone="plain" />}
       title={[line.from?.name ?? line.message, line.times > 1 && `×${line.times}`].filter(Boolean).join(' ')}
-      description={line.from ? line.message : line.detail}
-      note={ago(line.at)}
+      description={[ago(line.at), line.from ? line.message : line.detail].filter(Boolean).join(' · ')}
       control={
         (line.action || line.open) && (
           <>

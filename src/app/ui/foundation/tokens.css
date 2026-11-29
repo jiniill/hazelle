@@ -527,8 +527,6 @@
   --code-list-height: 18em;
   --code-doc-width: 360px;
   --toast-width: 380px;
-  --toast-peek: var(--space-8);
-  --toast-shrink: 0.05;
   --toast-words-most: 50vh;
   --screen-offset-top: 10vh;
   /* 설정 and 도구 on a wide screen: a window over the page they were opened from, and its smaller desktop scale. It
