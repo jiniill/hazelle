@@ -35,7 +35,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, NO_WEB_SEARCH, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, WEB_SEARCH } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -207,6 +207,8 @@ const REFUSED: Record<string, string> = {
   'image-only': '이미지만 만드는 모델이라 대화에는 쓸 수 없어요.',
   'no-picture-input': NO_PICTURES,
   'tools-unsupported': '이 모델은 도구를 사용할 수 없어요.',
+  'web-search-unsupported': `${NO_WEB_SEARCH} 입력창의 ${WEB_SEARCH}을 끄거나 다른 모델을 선택해 주세요.`,
+  'web-search-with-tools': `이 모델은 ${WEB_SEARCH}과 플러그인 도구를 함께 쓸 수 없어요. 둘 중 하나를 꺼 주세요.`,
   'too-many-characters': '이 모델이 한 장면에 그릴 수 있는 최대 인물 수를 넘었어요.',
   'unknown-model': '현재 버전에서 알 수 없는 모델이에요. 화면을 새로고침해 주세요.',
   'unknown-sampler': '이 모델이 지원하지 않는 샘플러예요. 삽화 프롬프트에서 샘플러를 다시 선택해 주세요.',

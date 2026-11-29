@@ -22,4 +22,7 @@ export const openai: ConnectionType = {
     accepted: null,
     rates: { input: 0.5, output: 0.5, cacheRead: 0.5, cacheWrite: 0.5 },
   },
+  // The Responses API's web search tool (developers.openai.com/api/docs/guides/tools-web-search, 2026-11-29), which goes
+  // with function tools. The model list says nothing of which models take it, and a reply names no charge for it.
+  webSearch: { tool: { type: 'web_search' }, accepted: () => null, withTools: true },
 };

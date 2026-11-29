@@ -116,6 +116,8 @@ const CHAT = {
   reply: orNull('number'),
   messages: orNull('number'),
   character: 'flag',
+  // Its 웹 검색 is on.
+  webSearch: 'flag',
   // How much its bot holds, over every pack on it: regex scripts, triggers and those of them that are Lua, lore entries,
   // assets, modules, and whether any pack draws a background.
   bot: { regex: 'number', triggers: 'number', lua: 'number', lore: 'number', assets: 'number', modules: 'number', background: 'flag' },

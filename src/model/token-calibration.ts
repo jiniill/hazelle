@@ -26,7 +26,7 @@ export type TokenProjection = {
   reportedInput: number | null;
   denominator: number | null;
   unavailable: 'historical' | 'preparation' | 'tokenizer' | null;
-  ineligible: 'pictures' | 'incomplete' | 'missing-input' | 'empty' | null;
+  ineligible: 'pictures' | 'incomplete' | 'missing-input' | 'empty' | 'web-search' | null;
   ratio: number | null;
   source: EstimateSource;
   evidence: number;

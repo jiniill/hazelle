@@ -60,6 +60,9 @@ export type Model = {
   price?: Rates;
   // The maker as the provider's model list names it (Copilot's vendor); absent where the list names none.
   vendor?: string;
+  // Whether it takes the provider's own web search, where the model list says (Anthropic's server_tools); absent
+  // where the list says nothing, which is unknown.
+  webSearch?: boolean;
 };
 
 // Preserved on catalog refresh; excluded from snapshots.
@@ -121,7 +124,9 @@ export const replyLimit = ({ contextLength, maxOutput }: Pick<Model, 'contextLen
   maxOutput !== null && contextLength !== null && maxOutput >= contextLength ? null : maxOutput;
 export const seesPictures = (model: Pick<Starred, 'input' | 'pictures'>) => (model.input === null ? model.pictures === true : model.input.includes('image'));
 export const carriesPictures = (message: ChatMessage) => (message.pictures?.length ?? 0) > 0;
-export type ChatRequest = { model: Starred; messages: ChatMessage[]; settings: ModelSettings; tools?: ToolDef[] };
+// webSearch: the provider's own web search is asked for (ConnectionType webSearch). A route that cannot search refuses
+// the request before it is sent; it is never sent without.
+export type ChatRequest = { model: Starred; messages: ChatMessage[]; settings: ModelSettings; tools?: ToolDef[]; webSearch?: true };
 
 // A missing count stays null. Filling it with 0 would read as a measured zero and shrink totals.
 export type Usage = {
@@ -153,7 +158,16 @@ export type Phase = 'text' | 'reasoning';
 // tier: the service tier the reply says served it; null where it names none.
 // calls: the tool calls read so far; at is the codec's own key for a call's later chunks (an index, an item id).
 // refusal: the sentence a provider sent in place of the reply, where it has a field of its own for one.
-export type StreamFacts = { rawUsage: Record<string, unknown>; finishReason: string | null; id: string | null; tier: string | null; calls: (ToolCall & { at: number | string })[]; refusal?: string };
+// webSearch: what the reply says of its own web search so far (connectors/web-search); absent while it says nothing of
+// one.
+export type StreamFacts = { rawUsage: Record<string, unknown>; finishReason: string | null; id: string | null; tier: string | null; calls: (ToolCall & { at: number | string })[]; refusal?: string; webSearch?: WebSearched };
+
+// A page a reply cites. title: null where the provider names none.
+export type Source = { url: string; title: string | null };
+// A reply's own web search: the queries it names and the pages it cites, each once, in the reply's order. Either may
+// be empty: a provider may name no query, and a search may end with nothing cited.
+// billed: the searches the provider's usage counts, charged apart from the tokens; absent where it counts none.
+export type WebSearched = { queries: string[]; sources: Source[]; billed?: number };
 
 export type Terminal = { state: 'completed' } | { state: 'failed'; error: string; code?: string };
 
@@ -181,8 +195,9 @@ export type Codec = {
   inlineSystem: string | null;
   // Runs after cache points are assigned, before chat builds the request.
   pack?(messages: ChatMessage[], pdf: Pdf): ChatMessage[];
-  // fields override the format's body; mark is the route's cache encoding.
-  chat(endpoint: Endpoint, request: ChatRequest, fields: Record<string, unknown>, mark: CacheMark | null): HttpRequest;
+  // fields override the format's body; mark is the route's cache encoding. own: the provider's own tools the request
+  // goes with (ConnectionType webSearch), sent after the functions.
+  chat(endpoint: Endpoint, request: ChatRequest, fields: Record<string, unknown>, mark: CacheMark | null, own: Record<string, unknown>[]): HttpRequest;
   read(event: unknown, facts: StreamFacts, append: (phase: Phase, text: string) => void): void;
   terminal(event: unknown): Terminal | null;
   // The stream has no end marker: one that closes after a finish reason counts as ended by it. Not a terminal, which
@@ -306,7 +321,14 @@ type TypeHooks = {
   embedPurpose?: (as: EmbedPurpose | null) => Record<string, unknown>;
   // The type serves decision calls. No two providers share a wire for them, so no codec holds one.
   decides?: Decides;
+  // The provider's own web search, as its documentation gives it; a type without one searches for no model.
+  webSearch?: WebSearch;
 };
+
+// tool: its entry among a request's tools. accepted: null where no catalog says whether the model takes it; it is sent
+// all the same. withTools: the provider takes it in one request with function tools; where it does not, a request that
+// asks for both is refused before it is sent. billed: the searches a reply's raw usage counts, where it counts them.
+export type WebSearch = { tool: Record<string, unknown>; accepted: (model: Model) => Accepts; withTools: boolean; billed?: (raw: Record<string, unknown>) => number | null };
 
 export type Discount = {
   // Multiply prices only when the lane served the call, never merely because it was requested.

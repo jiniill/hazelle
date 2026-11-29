@@ -24,7 +24,7 @@ import { openRouter } from './openrouter';
 import { perplexity } from './perplexity';
 import { responses } from './responses';
 import { surplus } from './surplus';
-import { fit, settingsSchema, type Cache, type Carries, type ModelSettings, type SettingsSchema } from './settings';
+import { fit, settingsSchema, type Accepts, type Cache, type Carries, type ModelSettings, type SettingsSchema } from './settings';
 import { together } from './together';
 import { upstage } from './upstage';
 import { vercel } from './vercel';
@@ -208,11 +208,11 @@ export function modelSettings(connection: Connection, model: Model): SettingsSch
 
 // settings is the 묶음's as stored; the 모델 설정 screen names each change with the same fit().
 // sentRequest writes it and cacheView reads it, so a forecast compares what is sent.
-export function sending(route: Route, { model, messages, settings: stored, tools }: ChatRequest): ChatRequest {
+export function sending(route: Route, { model, messages, settings: stored, tools, webSearch }: ChatRequest): ChatRequest {
   const { settings } = fit(settingsSchema(carries(route, model), model), stored);
   const roled = settings.systemAsUser ? messages.map((message) => (message.role === 'system' ? { ...message, role: 'user' as const } : message)) : inlined(route.codec.inlineSystem ?? route.type?.inlineSystem ?? null, messages);
   const placed = cachePoints(roled, settings.cache !== undefined);
-  return { model, messages: settings.pdf && route.codec.pack ? route.codec.pack(placed, settings.pdf) : placed, settings, ...(tools?.length && { tools }) };
+  return { model, messages: settings.pdf && route.codec.pack ? route.codec.pack(placed, settings.pdf) : placed, settings, ...(tools?.length && { tools }), ...(webSearch && { webSearch }) };
 }
 
 // Only the system messages before the conversation go to the API's system field, so none is sent ahead of where the
@@ -244,13 +244,28 @@ export function sentRequest(route: Route, sent: ChatRequest): HttpRequest {
   if (pictures && !seesPictures(sent.model)) throw new ConnectorError('no-picture-input');
   // Only a catalog's own no; most say nothing, and those are sent.
   if (sent.tools && sent.model.tools === false) throw new ConnectorError('tools-unsupported');
-  const codec = codecRequest(route, sent);
+  const codec = codecRequest(route, sent, ownTools(route, sent));
   // Last, over the codec's, the discount lane's, the host's and the output limit's fields: the user's own field wins.
   const built = sent.settings.extra && codec.body ? { ...codec, body: withExtra(codec.body, readExtra(sent.settings.extra).fields) } : codec;
   return pictures && route.type?.pictureHeaders ? { ...built, headers: { ...built.headers, ...route.type.pictureHeaders } } : built;
 }
 
-function codecRequest(route: Route, sent: ChatRequest): HttpRequest {
+// Whether the route's provider searches the web for the model: false where its type has no search of its own, null
+// where it has one and no catalog says whether this model takes it.
+export function searchesWeb({ type }: Pick<Route, 'type'>, model: Model): Accepts {
+  return type?.webSearch ? type.webSearch.accepted(model) : false;
+}
+
+// A request that asks for the search is never sent without it: it goes with the provider's tool or is refused.
+function ownTools(route: Route, sent: ChatRequest): Record<string, unknown>[] {
+  if (!sent.webSearch) return [];
+  if (searchesWeb(route, sent.model) === false) throw new ConnectorError('web-search-unsupported');
+  const own = route.type!.webSearch!;
+  if (sent.tools && !own.withTools) throw new ConnectorError('web-search-with-tools');
+  return [own.tool];
+}
+
+function codecRequest(route: Route, sent: ChatRequest, own: Record<string, unknown>[]): HttpRequest {
   const { reasoning, discount } = sent.settings;
   const lane = discount ? route.type?.discount : undefined;
   const tier = lane?.lane === 'tier' ? lane : null;
@@ -261,7 +276,7 @@ function codecRequest(route: Route, sent: ChatRequest): HttpRequest {
     ...(host && route.type?.hosts?.fields(host)),
   };
   const mark = cacheWay(route, sent.model)?.mark ?? null;
-  const built = route.codec.chat(route.endpoint, sent, fields, mark);
+  const built = route.codec.chat(route.endpoint, sent, fields, mark, own);
   return tier?.headers ? { ...built, headers: { ...built.headers, ...tier.headers } } : built;
 }
 

@@ -1,7 +1,7 @@
 import { VERSION } from './anthropic-messages';
 import { errorValue } from './errors';
 import type { BatchAnswer, Batches, ConnectionType } from './types';
-import { jsonObject } from './values';
+import { count, jsonObject } from './values';
 import { isRecord } from '../record';
 
 // Message Batches results are JSONL at the batch's results URL (platform.claude.com batch guide, 2026-10-12).
@@ -52,4 +52,13 @@ export const anthropic: ConnectionType = {
   detect: { key: /^sk-ant-/, host: 'api.anthropic.com' },
   // Every active model takes batches, billed at half of all usage, cache reads and writes too.
   discount: { lane: 'batch', batches, accepted: true, rates: { input: 0.5, output: 0.5, cacheRead: 0.5, cacheWrite: 0.5 } },
+  // The basic web search tool (platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool, 2026-11-29); the
+  // later versions filter results by running code. The Models API says which models take it (server_tools.web_search),
+  // and a reply's usage counts the searches billed. It goes with client tools in one request.
+  webSearch: {
+    tool: { type: 'web_search_20250305', name: 'web_search' },
+    accepted: ({ webSearch }) => webSearch ?? null,
+    withTools: true,
+    billed: (raw) => count(isRecord(raw.server_tool_use) ? raw.server_tool_use.web_search_requests : null),
+  },
 };

@@ -7,7 +7,7 @@ import { setAgentAt, withAgent } from '../../runtime/tasks/agents';
 import type { ApiFailure, ApiResult } from '../../runtime/api';
 import { chatModel, setChatModel, withMainModel } from '../../runtime/models/assignment';
 import { pickChatPreset as pickPreset } from '../../runtime/chat/presets';
-import { setCast, setChatOwn, withCast, withOwn, withPrompt, withPromptOut, type Own } from '../../runtime/chat/chat-log';
+import { setCast, setChatOwn, setWebSearch, withCast, withOwn, withPrompt, withPromptOut, withWebSearch, type Own } from '../../runtime/chat/chat-log';
 import { setFeatureAt, withFeature } from '../../runtime/tasks/features';
 import { chatPersona, pinPersona, setCurrentPersona } from '../../runtime/library/personas';
 import { chatPrompt } from '../../runtime/library/prompts';
@@ -73,6 +73,7 @@ export function useChatSettings(id: string | null, saved: Chat | null, character
       choosePersona,
       pinPersona: (persona: string | null) => pinPersona(store, chat.character!, persona),
       setCast: changeCast,
+      setWebSearch: (on: boolean) => toast.settled(change((current) => withWebSearch(current, on), (id) => setWebSearch(store, id, on))),
       startWith,
       setFeature: (feature: Feature, value: boolean | null) => change((current) => withFeature(current, feature, value), (id) => setFeatureAt(store, { kind: 'chat', id }, feature, value)),
       setAgent: (agent: string, on: boolean) => change((current) => withAgent(current, agent, on), (id) => setAgentAt(store, { kind: 'chat', id }, agent, on)),

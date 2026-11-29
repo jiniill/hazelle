@@ -4,7 +4,8 @@ import { costUnit, type Route } from './registry';
 import { Repetition } from './repetition';
 import { SseParser } from './sse';
 import { thoughts } from './thoughts';
-import type { Codec, Cost, Discount, Model, Phase, StreamFacts, Terminal, ToolCall, Usage } from './types';
+import type { Codec, Cost, Discount, Model, Phase, StreamFacts, Terminal, ToolCall, Usage, WebSearched } from './types';
+import { webSearchOf } from './web-search';
 
 // A cut or failed reply is never shown as a clean success.
 export type Outcome = {
@@ -24,6 +25,8 @@ export type Outcome = {
   discount?: Discount['lane'];
   // The tool calls the reply made, in order; empty when it made none.
   calls: ToolCall[];
+  // The provider's own web search, as the reply tells it; absent when it tells of none.
+  webSearch?: WebSearched;
 };
 
 // keep applies only to character replies, never translations (user, 2026-10-04).
@@ -63,6 +66,7 @@ export async function decodeStream({ type, codec }: Route, model: Model, respons
     const lane = type?.discount;
     const served = lane && (lane.lane === 'batch' ? batched : facts.tier === lane.served) ? lane : null;
     const price = model.price && (served ? discounted(model.price, served.rates) : model.price);
+    const webSearch = webSearchOf(facts, type);
     return {
       state,
       cut,
@@ -73,6 +77,7 @@ export async function decodeStream({ type, codec }: Route, model: Model, respons
       replyId: facts.id,
       ...(served && { discount: served.lane }),
       calls: facts.calls.map(({ id, name, arguments: text, echo }) => ({ id, name, arguments: text, ...(echo !== undefined && { echo }) })),
+      ...(webSearch && { webSearch }),
     };
   };
 

@@ -32,6 +32,11 @@ export const PICTURE_INPUT = '이미지 읽기';
 export const HOST = '제공자';
 export const UNKNOWN_PICTURES = `이 모델이 이미지 입력을 지원하는지 확인할 수 없어요. 이미지를 지원하는 모델이라면 모델 설정 화면에서 ${PICTURE_INPUT}를 켜 주세요.`;
 
+// 웹 검색: the provider's own search a chat's replies go with (model/chat Chat webSearch).
+export const WEB_SEARCH = '웹 검색';
+export const NO_WEB_SEARCH = `이 모델은 ${WEB_SEARCH}을 할 수 없어요.`;
+export const UNKNOWN_WEB_SEARCH = `이 모델이 ${WEB_SEARCH}을 지원하는지 확인할 수 없어요. 지원하지 않으면 요청이 실패해요.`;
+
 export const MAIN_HELP = '프롬프트나 채팅에서 모델을 따로 정하지 않았을 때 쓰는 모델이에요.';
 export const AUX_HELP = '번역이나 장기 기억 정리처럼 대화 밖의 작업에 써요.';
 export const EMBED_HELP = '장기 기억과 추가 설명, 플러그인이 비슷한 내용을 찾을 때 써요. 모델을 바꾸면 임베딩을 다시 만들어요.';

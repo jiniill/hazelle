@@ -1,7 +1,8 @@
 import { failedTerminal } from './errors';
 import type { Cache, Reasoning } from './settings';
+import { noteQuery, noteSource } from './web-search';
 import { carriesPictures, ConnectorError, replyLimit, type ChatMessage, type Codec, type InputPicture, type Modality, type StreamFacts, type ToolCall, type ToolResult } from './types';
-import { count, jsonObject, list, modelEntries, nameOf } from './values';
+import { count, jsonObject, list, modelEntries, nameOf, toolsField } from './values';
 import { isRecord } from '../record';
 
 export const VERSION = { 'anthropic-version': '2023-06-01' };
@@ -50,10 +51,14 @@ export function wireMessage(message: ChatMessage, cache: Cache | undefined, pict
 // The API takes only an object here; arguments that are not one were already answered as unreadable.
 const toolUse = ({ id, name, arguments: text }: ToolCall) => ({ type: 'tool_use', id, name, input: jsonObject(text) ?? {} });
 const toolResult = ({ id, text }: ToolResult) => ({ type: 'tool_result', tool_use_id: id, content: text });
+// The blocks a tool turn sends back as they came: thinking, and the provider's own web search (its call, and its
+// results, whose encrypted_content is what keeps the search in the model's context).
+const WHOLE = new Set(['thinking', 'redacted_thinking', 'server_tool_use', 'web_search_tool_result']);
+const whole = (block: Record<string, unknown>) => typeof block.type === 'string' && WHOLE.has(block.type);
 // A call made under another format carries that format's echo, which this API would refuse.
-const echoOf = (call: ToolCall) => list(call.echo).filter((block): block is Record<string, unknown> => isRecord(block) && (block.type === 'thinking' || block.type === 'redacted_thinking' || (block.type === 'text' && typeof block.length === 'number')));
+const echoOf = (call: ToolCall) => list(call.echo).filter((block): block is Record<string, unknown> => isRecord(block) && (whole(block) || (block.type === 'text' && typeof block.length === 'number')));
 
-// Thinking blocks go back unchanged and in the reply's order: interleaved thinking is refused once moved. A text block
+// Whole blocks go back unchanged and in the reply's order: interleaved thinking is refused once moved. A text block
 // is echoed as its length only, and the message's text is cut back into those blocks; with no length echoed (no
 // thinking before the call), the text leads the calls. Thinking blocks take no cache mark.
 function toolTurn(message: ChatMessage, cache: Cache | undefined) {
@@ -76,7 +81,7 @@ function toolTurn(message: ChatMessage, cache: Cache | undefined) {
 const wire = (message: ChatMessage, cache: Cache | undefined) => (message.calls?.length || message.results?.length ? toolTurn(message, cache) : wireMessage(message, cache, imageBlock));
 
 // length: a text block's, which toolTurn cuts the reply's text back into.
-type Thought = { type: string; thinking?: string; signature?: string; length?: number };
+type Thought = Record<string, unknown> & { type: string; thinking?: string; signature?: string; length?: number };
 // read sees one event at a time: a reply's thinking and text blocks wait here for the call they come before.
 const held = new WeakMap<StreamFacts, Map<number, Thought>>();
 function heldOf(facts: StreamFacts) {
@@ -90,6 +95,19 @@ function called(facts: StreamFacts, block: Record<string, unknown>, at: number, 
   const echo = [...thoughts.values()];
   facts.calls.push({ id: typeof block.id === 'string' ? block.id : `call-${at}`, name: typeof block.name === 'string' ? block.name : '', arguments: text, at, ...(echo.some(({ type }) => type !== 'text') && { echo }) });
   thoughts.clear();
+}
+
+// The input of the provider's own call, which streams as JSON text and goes back as the object it spells.
+const typed = new WeakMap<Thought, string>();
+
+// The web search tool (platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool, 2026-11-29): a
+// server_tool_use block names the query, a web_search_tool_result block holds what was found, and a text block cites
+// the pages it drew on. Other kinds of citation cite a document the request itself carried.
+function queried(block: Record<string, unknown>, facts: StreamFacts) {
+  if (block.name === 'web_search' && isRecord(block.input)) noteQuery(facts, block.input.query);
+}
+function cited(citations: unknown, facts: StreamFacts) {
+  for (const each of list(citations)) if (isRecord(each) && each.type === 'web_search_result_location') noteSource(facts, each.url, each.title);
 }
 
 // Cache-point splitting must preserve the exact blank-line-joined system text.
@@ -126,6 +144,7 @@ export const anthropicMessages: Codec = {
         const types = isRecord(thinking?.types) ? thinking.types : {};
         const effort = isRecord(capabilities?.effort) ? capabilities.effort : null;
         const budget = supported(types.enabled);
+        const webSearch = supported(isRecord(capabilities?.server_tools) ? capabilities.server_tools.web_search : null);
         return {
           id: raw.id,
           name: nameOf(raw, 'display_name'),
@@ -145,6 +164,7 @@ export const anthropicMessages: Codec = {
               adaptive: supported(types.adaptive),
             } : null,
           },
+          ...(webSearch !== null && { webSearch }),
         };
       }) ?? null
     );
@@ -162,7 +182,7 @@ export const anthropicMessages: Codec = {
 
   // The Messages API requires max_tokens. With no setting and no catalog limit there is no truthful
   // number to send, so the request is refused instead of guessed.
-  chat(endpoint, { model, messages, settings, tools }, fields) {
+  chat(endpoint, { model, messages, settings, tools }, fields, _mark, own) {
     const limit = settings.maxOutput ?? replyLimit(model);
     if (limit === null) throw new ConnectorError('max-tokens-unknown');
     return {
@@ -177,7 +197,7 @@ export const anthropicMessages: Codec = {
           settings.cache,
         ),
         messages: messages.filter((message) => message.role !== 'system').map((message) => wire(message, settings.cache)),
-        ...(tools ? { tools: tools.map(({ name, description, parameters }) => ({ name, description, input_schema: parameters })) } : {}),
+        ...toolsField((tools ?? []).map(({ name, description, parameters }) => ({ name, description, input_schema: parameters })), own),
         ...(settings.temperature === undefined ? {} : { temperature: settings.temperature }),
         ...(settings.topP === undefined ? {} : { top_p: settings.topP }),
         ...(settings.topK === undefined ? {} : { top_k: settings.topK }),
@@ -203,7 +223,7 @@ export const anthropicMessages: Codec = {
         heldOf(facts).set(at, { type: 'text', length: block.text.length });
       }
       if (block.type === 'thinking' && typeof block.thinking === 'string') append('reasoning', block.thinking);
-      if (block.type === 'thinking' || block.type === 'redacted_thinking') heldOf(facts).set(at, { ...block } as Thought);
+      if (whole(block)) heldOf(facts).set(at, { ...block } as Thought);
       // The start block's input is a placeholder; the deltas carry the whole of it.
       if (block.type === 'tool_use') called(facts, block, at, '');
     } else if (event.type === 'content_block_delta' && isRecord(event.delta)) {
@@ -219,14 +239,23 @@ export const anthropicMessages: Codec = {
         if (thought) thought.thinking = (thought.thinking ?? '') + delta.thinking;
       }
       if (delta.type === 'signature_delta' && typeof delta.signature === 'string' && thought) thought.signature = (thought.signature ?? '') + delta.signature;
+      if (delta.type === 'citations_delta') cited([delta.citation], facts);
       if (delta.type === 'input_json_delta' && typeof delta.partial_json === 'string') {
         const call = facts.calls.find((call) => call.at === at);
         if (call) call.arguments += delta.partial_json;
+        else if (thought?.type === 'server_tool_use') typed.set(thought, (typed.get(thought) ?? '') + delta.partial_json);
       }
     } else if (event.type === 'content_block_stop') {
-      const call = facts.calls.find((call) => call.at === Number(event.index));
+      const at = Number(event.index);
+      const call = facts.calls.find((call) => call.at === at);
       // A tool that takes nothing may stream no input at all, and its start block said {}.
       if (call?.arguments === '') call.arguments = '{}';
+      const asked = heldOf(facts).get(at);
+      if (asked?.type === 'server_tool_use') {
+        const json = typed.get(asked);
+        if (json) asked.input = jsonObject(json) ?? {};
+        queried(asked, facts);
+      }
     } else if (event.type === 'message_delta') {
       if (isRecord(event.delta) && typeof event.delta.stop_reason === 'string') facts.finishReason = event.delta.stop_reason;
       if (isRecord(event.usage)) Object.assign(facts.rawUsage, event.usage);
@@ -250,9 +279,11 @@ export const anthropicMessages: Codec = {
       if (block.type === 'text' && typeof block.text === 'string') {
         append('text', block.text);
         heldOf(facts).set(at, { type: 'text', length: block.text.length });
+        cited(block.citations, facts);
       }
       if (block.type === 'thinking' && typeof block.thinking === 'string') append('reasoning', block.thinking);
-      if (block.type === 'thinking' || block.type === 'redacted_thinking') heldOf(facts).set(at, block as Thought);
+      if (whole(block)) heldOf(facts).set(at, block as Thought);
+      if (block.type === 'server_tool_use') queried(block, facts);
       if (block.type === 'tool_use') called(facts, block, at, isRecord(block.input) ? JSON.stringify(block.input) : '');
     }
     if (typeof payload.stop_reason === 'string') facts.finishReason = payload.stop_reason;
@@ -260,8 +291,9 @@ export const anthropicMessages: Codec = {
     return { state: 'completed' };
   },
 
-  // model_context_window_exceeded: the context ran out before max_tokens did.
-  truncated: (finishReason) => finishReason === 'max_tokens' || finishReason === 'model_context_window_exceeded',
+  // model_context_window_exceeded: the context ran out before max_tokens did. pause_turn: the provider's own tool loop
+  // (web search) stopped short of the answer, and only its blocks sent back whole would carry it on.
+  truncated: (finishReason) => finishReason === 'max_tokens' || finishReason === 'model_context_window_exceeded' || finishReason === 'pause_turn',
   refused: (finishReason) => finishReason === 'refusal',
 
   // input_tokens counts only the uncached part; cache reads and writes are added to get what was sent.

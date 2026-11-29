@@ -1,8 +1,9 @@
 import { chatCompletions, dataUrl, openAiEmbeds, promptCacheKey } from './chat-completions';
 import { failedTerminal } from './errors';
 import type { ModelSettings } from './settings';
+import { noteQuery, noteSource } from './web-search';
 import { carriesPictures, type ChatMessage, type Codec, type Phase, type StreamFacts } from './types';
-import { count, list } from './values';
+import { count, list, toolsField } from './values';
 import { isRecord } from '../record';
 
 // OpenAI's Responses API. 'none' turns reasoning off on the models that allow it. A summary comes back only when asked.
@@ -50,16 +51,33 @@ const readCall = (item: Record<string, unknown>, at: number) => ({
   at,
 });
 
+// A web search the provider ran itself (developers.openai.com/api/docs/guides/tools-web-search, 2026-11-29): a search
+// action names its query, or several; opening a page and finding in one name none.
+function searched(item: Record<string, unknown>, facts: StreamFacts) {
+  if (item.type !== 'web_search_call' || !isRecord(item.action) || item.action.type !== 'search') return;
+  noteQuery(facts, item.action.query);
+  for (const query of list(item.action.queries)) noteQuery(facts, query);
+}
+
+function cited(annotation: unknown, facts: StreamFacts) {
+  if (isRecord(annotation) && annotation.type === 'url_citation') noteSource(facts, annotation.url, annotation.title);
+}
+
 function readItem(item: unknown, at: number, facts: StreamFacts, append: (phase: Phase, text: string) => void) {
   if (!isRecord(item)) return;
   if (item.type === 'function_call') facts.calls.push(readCall(item, at));
+  searched(item, facts);
   if (item.type === 'reasoning') {
     const reasoning = [...texts(item.summary, 'summary_text'), ...texts(item.content, 'reasoning_text')].join('\n\n');
     if (reasoning) append('reasoning', reasoning);
   }
   if (item.type === 'message') {
     for (const text of texts(item.content, 'output_text')) append('text', text);
-    for (const part of list(item.content)) if (isRecord(part) && part.type === 'refusal' && typeof part.refusal === 'string') facts.refusal = (facts.refusal ?? '') + part.refusal;
+    for (const part of list(item.content)) {
+      if (!isRecord(part)) continue;
+      if (part.type === 'refusal' && typeof part.refusal === 'string') facts.refusal = (facts.refusal ?? '') + part.refusal;
+      for (const annotation of list(part.annotations)) cited(annotation, facts);
+    }
   }
 }
 
@@ -83,7 +101,7 @@ export const responses: Codec = {
   // prompt_cache_key is the format's own field, but a server that speaks it is not bound to read it.
   cache: { mark: { kind: 'key' }, accepted: null },
 
-  chat: (endpoint, { model, messages, settings, tools }, fields) => ({
+  chat: (endpoint, { model, messages, settings, tools }, fields, _mark, own) => ({
     url: `${endpoint.baseUrl}/responses`,
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -91,7 +109,7 @@ export const responses: Codec = {
       model: model.id,
       input: messages.flatMap(inputItems),
       // Left out, strict becomes the format's default: it rewrites the schema so every parameter is required.
-      ...(tools ? { tools: tools.map(({ name, description, parameters }) => ({ type: 'function', name, description, parameters, strict: false })) } : {}),
+      ...toolsField((tools ?? []).map(({ name, description, parameters }) => ({ type: 'function', name, description, parameters, strict: false })), own),
       ...(settings.maxOutput === undefined ? {} : { max_output_tokens: settings.maxOutput }),
       ...(settings.temperature === undefined ? {} : { temperature: settings.temperature }),
       ...(settings.topP === undefined ? {} : { top_p: settings.topP }),
@@ -113,6 +131,13 @@ export const responses: Codec = {
       // Keyed by output_index, which every event of a call carries.
       case 'response.output_item.added':
         if (isRecord(event.item) && event.item.type === 'function_call' && typeof event.output_index === 'number') facts.calls.push(readCall(event.item, event.output_index));
+        break;
+      // A search call is whole only when done: its action comes with the item's end.
+      case 'response.output_item.done':
+        if (isRecord(event.item)) searched(event.item, facts);
+        break;
+      case 'response.output_text.annotation.added':
+        cited(event.annotation, facts);
         break;
       case 'response.function_call_arguments.delta': {
         const call = facts.calls.find(({ at }) => at === event.output_index);

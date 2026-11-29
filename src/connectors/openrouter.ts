@@ -142,6 +142,17 @@ export const openRouter: ConnectionType = {
     fields: (host) => ({ provider: { order: [host], allow_fallbacks: false } }),
   },
 
+  // The web search server tool (openrouter.ai/docs/guides/features/server-tools/web-search, 2026-11-29), which goes
+  // with the request's own tools: the gateway runs the search with the model's provider's own where it has one, Exa
+  // otherwise, and its charge is in the cost the reply reports. The model calls it as a tool, so it is known to work
+  // only where the catalog lists tools.
+  webSearch: {
+    tool: { type: 'openrouter:web_search' },
+    accepted: ({ tools }) => tools || null,
+    withTools: true,
+    billed: (raw) => count(isRecord(raw.server_tool_use_details) ? raw.server_tool_use_details.web_search_requests : null),
+  },
+
   meters: [{
     request: (secret) => ({ url: 'https://openrouter.ai/api/v1/key', method: 'GET', headers: { authorization: `Bearer ${secret}` }, body: null }),
     parse: meters,

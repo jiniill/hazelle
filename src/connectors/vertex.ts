@@ -1,6 +1,6 @@
 import { fromBase64, toBase64 } from '../base64';
 import { bareModel, inputUsage } from './chat-completions';
-import { embedContent } from './gemini';
+import { embedContent, googleSearch } from './gemini';
 import { ConnectorError, type ConnectionType, type Endpoint } from './types';
 import { count, jsonObject, vector } from './values';
 import { isRecord } from '../record';
@@ -124,6 +124,7 @@ export const vertex: ConnectionType = {
     });
   },
   usagePage: 'https://console.cloud.google.com/billing',
+  webSearch: googleSearch,
   // Gemini Embedding 2 requires :embedContent, one input per request; no batchEmbedContents or :predict. Every one of
   // PLACES serves it (live 2026-11-22).
   // Older :predict-only models fail upstream (REST reference/client reports, 2026-10-20; not live-verified).

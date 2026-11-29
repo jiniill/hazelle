@@ -1,17 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { calls, handEdited, shown, type AgentRun, type Receipt, type Version } from '../../model/chat';
+import { calls, handEdited, replyWebSearch, shown, type AgentRun, type Receipt, type Version } from '../../model/chat';
 import { setAgentMemory } from '../../runtime/chat/chat-log';
 import type { LogEntry } from '../../runtime/models/request-log';
 import { describeReplyError } from '../common/failure';
 import { ago } from '../common/time';
 import { useChatMemory, useSession, useStore } from '../session';
 import { useToast } from '../toast';
-import { Breakdown, Button, Callout, Disclosure, Empty, Facts, Section, SidePanel, Stack, Switcher, Tabs, Text, TextField } from '../ui';
+import { Breakdown, Button, Callout, Disclosure, Empty, Facts, Link, Section, SidePanel, Stack, Switcher, Tabs, Text, TextField } from '../ui';
 import { ShortfallNote } from './CacheDiagnosis';
 import { SentLore, SentMemory, SentRequest, SentResponse } from './ChatSent';
 import { money } from '../common/money';
 import { cost, finish, seconds, speed, streaming, tokens } from '../common/receipt';
-import { DISCOUNT, PDF_SEND, PRE_READ, SAVE_FAILED, STAGE_NAMES, UNKNOWN, GENERATING, RESPONSE_RAW, REPLY_INFO, CACHE_READ } from '../common/words';
+import { DISCOUNT, PDF_SEND, PRE_READ, SAVE_FAILED, STAGE_NAMES, UNKNOWN, GENERATING, RESPONSE_RAW, REPLY_INFO, CACHE_READ, WEB_SEARCH } from '../common/words';
 import { infoReply } from './infoReply';
 import type { InfoTab, Side } from './panels';
 import type { OpenChat } from './useChat';
@@ -121,6 +121,7 @@ export function ChatInfo({ id: chat, shelf, messages, infoPick, tab: picked, onT
               <Text variant="note">{tooled ? `모델 도구를 사용해서 ${earlier.length + 1}번 호출한 응답이에요. 비용은 호출할 때마다 발생해요.` : `${earlier.length + 1}번 호출해서 이어 쓴 응답이에요. 비용은 호출할 때마다 발생해요.`}</Text>
             )}
             <Call receipt={receipt} entry={entry} onCache={onCache} />
+            <WebSearchFacts receipt={receipt} />
             {receipt.preread && <PrereadCall preread={receipt.preread} />}
             {chat && receipt.agents?.map((run) => <AgentCall key={`${run.stage}:${run.agent}`} chat={chat} version={version} run={run} />)}
             {translated && <TranslationCall receipt={translated} />}
@@ -149,6 +150,35 @@ export function ChatInfo({ id: chat, shelf, messages, infoPick, tab: picked, onT
     <SidePanel title={REPLY_INFO} description={version ? ago(version.at) : undefined} actions={replies.length > 1 && stepper} onClose={onClose}>
       {body}
     </SidePanel>
+  );
+}
+
+// The reply's web search over every call it took. A cost worked out from token prices leaves the searches' own charge
+// out, which only a cost the provider reported holds.
+function WebSearchFacts({ receipt }: { receipt: Receipt }) {
+  const found = replyWebSearch(receipt);
+  if (!found) return null;
+  const { queries, sources, billed } = found;
+  const apart = calls(receipt).some(({ webSearch, cost }) => webSearch && cost !== null && cost !== 'pending' && cost.source === 'price-list');
+  return (
+    <Section level={3} title={WEB_SEARCH} note={`출처 ${sources.length}개`}>
+      <Facts
+        variant="tiles"
+        items={[
+          { label: '검색 횟수', value: billed ? `${billed}번` : UNKNOWN, tone: billed ? undefined : 'muted', notes: apart ? ['검색 요금은 비용에 포함 안 됨'] : undefined },
+          ...(queries.length ? [{ label: '검색어', value: `${queries.length}개`, notes: queries }] : []),
+        ]}
+      />
+      {sources.length > 0 && (
+        <Stack gap="related">
+          {sources.map(({ url, title }) => (
+            <Link key={url} href={url}>
+              {title ?? url}
+            </Link>
+          ))}
+        </Stack>
+      )}
+    </Section>
   );
 }
 
@@ -275,7 +305,7 @@ function Call({ receipt, entry, onCache }: { receipt: Receipt; entry: LogEntry |
 }
 
 const UNMEASURED = { preparation: '요청을 만들기 전에 멈춤', tokenizer: '토큰 수를 세지 못함' } as const;
-const UNLEARNED = { pictures: '이미지가 포함되어 보정 안 함', incomplete: '응답이 중단되어 보정 안 함', 'missing-input': '제공자가 입력 토큰을 알려 주지 않음', empty: '전송한 텍스트 없음' } as const;
+const UNLEARNED = { pictures: '이미지가 포함되어 보정 안 함', incomplete: '응답이 중단되어 보정 안 함', 'missing-input': '제공자가 입력 토큰을 알려 주지 않음', empty: '전송한 텍스트 없음', 'web-search': `${WEB_SEARCH} 결과가 입력에 포함되어 보정 안 함` } as const;
 const SOURCE = { prior: '기본값', model: '이 모델의 기록', chat: '이 채팅의 기록', 'drift-reset': '변경된 배율 재보정 중', unavailable: '보정 안 함' } as const;
 const BOUND = { 'hard-upper': '모델 한도에 여유를 두고 보정', 'hard-centre': '모델 한도 기준', 'user-centre': '컨텍스트 한도 기준', refusal: '한도 초과 후 축소 보정' } as const;
 

@@ -48,6 +48,13 @@ export function list(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+// A request's tools: its function tools in the format's spelling, then the provider's own (Codec chat own); the field is
+// left out when there are none.
+export function toolsField(functions: readonly unknown[], own: readonly unknown[]): { tools?: unknown[] } {
+  const tools = [...functions, ...own];
+  return tools.length ? { tools } : {};
+}
+
 export const toggle = <T>(items: readonly T[], item: T): T[] => (items.includes(item) ? items.filter((each) => each !== item) : [...items, item]);
 
 type Entry = Record<string, unknown> & { id: string };

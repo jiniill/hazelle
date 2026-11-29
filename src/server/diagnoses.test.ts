@@ -16,6 +16,7 @@ const CHAT: AutoChat = {
   reply: 4000,
   messages: 180,
   character: true,
+  webSearch: false,
   bot: { regex: 329, triggers: 4, lua: 2, lore: 201, assets: 900, modules: 2, background: true },
   shown: { texts: 25, chars: 900_000, longest: 60_000, css: 40_000, boxes: 2, stuck: false },
   memory: { on: true, own: false, budget: 8000, clamped: 4000, window: 12_000, batch: 4000 },
