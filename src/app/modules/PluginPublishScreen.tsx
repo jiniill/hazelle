@@ -11,7 +11,7 @@ import { Missing } from '../common/Missing';
 import { ShareConsentDialog } from '../common/ShareConsent';
 import { ShareLinkFacts, useShareLink } from '../common/ShareLink';
 import { counted } from '../common/TextDialog';
-import { toolFacts } from '../common/toolFacts';
+import { identityFacts, usesFact } from '../common/toolFacts';
 import { useAttempt } from '../common/useAttempt';
 import { useDraftPictures } from '../common/useDraftPictures';
 import { useLoaded } from '../common/useLoaded';
@@ -53,7 +53,7 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
   const ready = shared.loaded.data && !last.loading && !last.failure;
   return (
     <Stack gap="section">
-      <Facts items={[{ label: TOOL_FACTS.name, value: manifest.displayName }, ...toolFacts(manifest)]} />
+      <Facts items={[{ label: TOOL_FACTS.name, value: manifest.displayName }, ...identityFacts(manifest), usesFact(manifest.uses)]} />
       {refused && <Callout tone="warn">{refused}</Callout>}
       {!refused && shared.loaded.failure}
       {!refused && last.loading}

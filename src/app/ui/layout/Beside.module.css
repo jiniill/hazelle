@@ -1,4 +1,5 @@
 .beside {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -18,9 +19,13 @@
   gap: var(--space-24);
 }
 
-.follow {
-  position: sticky;
-  top: var(--space-16);
+/* Only where the two stand side by side, which is the two least widths and the gap: stacked, a column that stuck
+   would lie over the body. */
+@container (min-width: 932px) {
+  .follow {
+    position: sticky;
+    top: var(--space-16);
+  }
 }
 
 .main {

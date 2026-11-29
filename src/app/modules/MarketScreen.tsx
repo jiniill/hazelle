@@ -1,18 +1,14 @@
 import { useState } from 'react';
-import { MARKET_PAGE, MARKET_SEARCH, MARKET_SORTS, PLUGIN_PLACES, type ListedPlugin, type MarketAsk, type MarketSort, type PluginPlace } from '../../contracts/plugins';
+import { MARKET_PAGE, MARKET_SEARCH, MARKET_SORTS, PLUGIN_PLACES, type MarketAsk, type MarketSort, type PluginPlace } from '../../contracts/plugins';
 import { readMarket } from '../../runtime/tools/market';
-import type { ToolUse } from '../../tool-api/manifest';
-import { ACTS } from '../common/acts';
-import { ago } from '../common/time';
-import { count } from '../common/typedNumber';
 import { useLoaded, usePages } from '../common/useLoaded';
 import { useSettled } from '../common/useSettled';
-import { useSharedPictures } from '../common/useSharedPictures';
-import { MARKET, noResults, PLUGIN_PLACE_WORDS, searchOf, SHARE, SPANS, TOOL, TOOL_FACTS, USE_TAGS } from '../common/words';
-import { backBar, navigate } from '../shell/router';
+import { MARKET, noResults, PLUGIN_PLACE_WORDS, searchOf, SPANS, TOOL } from '../common/words';
+import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
-import { ChoiceGroup, Empty, NavBar, PluginCard, PluginShelf, PostStat, Row, Screen, SearchField, Section, Stack, Switch, Tabs, Tag } from '../ui';
-import { TakeAct, useTake } from './useTake';
+import { ChoiceGroup, Empty, NavBar, Row, Screen, SearchField, Section, Stack, Switch, Tabs } from '../ui';
+import { MarketShelf } from './MarketShelf';
+import { useTake } from './useTake';
 
 const ALL = 'all';
 const PLACE_TABS = [{ value: ALL, label: SPANS.all }, ...PLUGIN_PLACES.map((value) => ({ value, label: PLUGIN_PLACE_WORDS[value] }))];
@@ -63,10 +59,10 @@ function Heads({ take }: { take: Take }) {
   return (
     <>
       <Section title={MARKET.popular}>
-        <Shelf kind="rows" label={MARKET.popular} plugins={popular.data.rows} take={take} />
+        <MarketShelf kind="rows" label={MARKET.popular} plugins={popular.data.rows} take={take} />
       </Section>
       <Section title={MARKET.fresh}>
-        <Shelf kind="tiles" label={MARKET.fresh} plugins={fresh.data.rows} take={take} />
+        <MarketShelf kind="tiles" label={MARKET.fresh} plugins={fresh.data.rows} take={take} />
       </Section>
     </>
   );
@@ -77,35 +73,9 @@ function Listed({ ask, take, empty }: { ask: MarketAsk; take: Take; empty: strin
   return (
     <>
       {pages.loading}
-      {pages.rows && (pages.rows.length > 0 ? <Shelf kind="cards" label={TOOL} plugins={pages.rows} take={take} /> : <Empty>{empty}</Empty>)}
+      {pages.rows && (pages.rows.length > 0 ? <MarketShelf kind="cards" label={TOOL} plugins={pages.rows} take={take} /> : <Empty>{empty}</Empty>)}
       {pages.failure}
       {pages.more}
     </>
-  );
-}
-
-function Shelf({ kind, label, plugins, take }: { kind: 'cards' | 'rows' | 'tiles'; label: string; plugins: ListedPlugin[]; take: Take }) {
-  const faces = useSharedPictures(plugins.flatMap(({ id, picture }) => (picture ? [{ source: { id, operator: false }, ref: picture }] : [])));
-  return (
-    <PluginShelf label={label} kind={kind}>
-      {plugins.map((plugin) => (
-        <PluginCard
-          key={plugin.id}
-          name={plugin.name}
-          line={plugin.line}
-          place={plugin.place}
-          placeLabel={PLUGIN_PLACE_WORDS[plugin.place]}
-          picture={plugin.picture && faces.urls.get(plugin.picture.id)}
-          // A use this app does not know is shown as the listing wrote it.
-          tags={plugin.uses.length > 0 ? plugin.uses.map((use) => <Tag key={use}>{USE_TAGS[use as ToolUse] ?? use}</Tag>) : <Tag tone="faint">{TOOL_FACTS.none}</Tag>}
-          author={plugin.author}
-          official={plugin.official ? MARKET.official : undefined}
-          stat={<PostStat icon={ACTS.export.icon} label={SHARE.received} count={count(plugin.received)} />}
-          when={ago(plugin.publishedAt)}
-          act={<TakeAct card share={plugin.id} version={plugin.version} busy={take.opening === plugin.id} onTake={() => void take.listed(plugin)} />}
-          onClick={() => navigate({ kind: 'market-plugin', share: plugin.id })}
-        />
-      ))}
-    </PluginShelf>
   );
 }

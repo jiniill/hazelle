@@ -13,10 +13,10 @@ import { SHARE, THINGS, TOOL } from './words';
 
 // Use the same file a 내보내기 writes on public/operator previews, a charx or a plugin's .js; onDownloaded fires only
 // after the whole file is written.
-// official and more: a plugin's, as its page takes them (PluginPage).
-type Props = { source: ShareSource; opened: Opened; first?: ReactNode; received?: number; official?: boolean; more?: ReactNode; onDownloaded?: () => void; failed: (failure: string) => void };
+// official, more and after: a plugin's, as its page takes them (PluginPage).
+type Props = { source: ShareSource; opened: Opened; first?: ReactNode; received?: number; official?: boolean; more?: ReactNode; after?: ReactNode; onDownloaded?: () => void; failed: (failure: string) => void };
 
-export function SharePreview({ source, opened, first, received, official, more, onDownloaded, failed }: Props) {
+export function SharePreview({ source, opened, first, received, official, more, after, onDownloaded, failed }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [name, write]: [string, ExportWrite<null>] =
     opened.kind === 'plugin'
@@ -39,7 +39,7 @@ export function SharePreview({ source, opened, first, received, official, more, 
       </Button>
     </Row>
   );
-  return opened.kind === 'plugin' ? <PluginPage source={source} opened={opened} official={official} received={received} acts={acts} more={more} /> : <CharacterPreview preview={opened.preview} received={received} acts={acts} />;
+  return opened.kind === 'plugin' ? <PluginPage source={source} opened={opened} official={official} received={received} acts={acts} more={more} after={after} /> : <CharacterPreview preview={opened.preview} received={received} acts={acts} />;
 }
 
 function CharacterPreview({ preview, received, acts }: { preview: Extract<Opened, { kind: 'character' }>['preview']; received?: number; acts: ReactNode }) {

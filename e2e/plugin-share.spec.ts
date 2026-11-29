@@ -224,6 +224,13 @@ test('a plugin published by one account is taken by another, updated, taken back
     await snap(taker, '14-shelf-page');
   });
 
+  await test.step('사본 만들기 opens its code as a draft of the reader\'s own', async () => {
+    await taker.getByRole('button', { name: '사본 만들기', exact: true }).click();
+    await expect(taker).toHaveURL(/\/plugins\/drafts\//);
+    await expect(taker.getByRole('heading', { name: 'lantern (사본)', exact: true })).toBeVisible();
+    await snap(taker, '14b-copy');
+  });
+
   await test.step('a newer version stays listed, offers 업데이트 on the card and folds the last one into the page', async () => {
     await install(maker, lamp('lantern', '1.1.0', '//@uses network'));
     await publish(maker, 'warmer', true);

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { Opened, ShareSource } from '../../runtime/export/share';
 import { Beside, Callout, Disclosure, FaceRow, Facts, Gallery, Intro, List, ListItem, PlaceMark, Row, Section, Stack, Tag, Text } from '../ui';
 import { ago, monthDay } from './time';
-import { toolFacts } from './toolFacts';
+import { identityFacts, usesFact } from './toolFacts';
 import { count } from './typedNumber';
 import { useSharedPictures } from './useSharedPictures';
 import { MARKET, PLUGIN_PLACE_WORDS, SHARE, TOOL_FACTS, toolVersion } from './words';
@@ -16,11 +16,13 @@ type Props = {
   // 받기 and what else is done with it, at the head of the side column; more: quieter acts under its facts.
   acts: ReactNode;
   more?: ReactNode;
+  // The last of what is read, under the versions.
+  after?: ReactNode;
 };
 
 // A shared plugin before it is taken, on its link's page and the shelf's: what its header says and its author's line for
 // this version, and for one shelved, where it shows, its screenshots, its introduction and its earlier versions.
-export function PluginPage({ source, opened: { tool, change, at, shelved, history }, official = false, received, acts, more }: Props) {
+export function PluginPage({ source, opened: { tool, change, at, shelved, history }, official = false, received, acts, more, after }: Props) {
   const { manifest } = tool;
   const shots = shelved?.pictures ?? [];
   const pictures = useSharedPictures(shots.map((ref) => ({ source, ref })));
@@ -28,9 +30,11 @@ export function PluginPage({ source, opened: { tool, change, at, shelved, histor
   const side = (
     <>
       {acts}
+      {/* What the press grants, read with it. */}
+      <Facts variant="row" items={[usesFact(manifest.uses)]} />
       <Facts
         items={[
-          ...toolFacts(manifest),
+          ...identityFacts(manifest),
           ...(received === undefined ? [] : [{ label: SHARE.received, value: count(received) }]),
           ...(at ? [{ label: MARKET.published, value: ago(at) }] : []),
           ...(shelved ? [{ label: MARKET.place, value: PLUGIN_PLACE_WORDS[shelved.place] }] : []),
@@ -83,11 +87,15 @@ export function PluginPage({ source, opened: { tool, change, at, shelved, histor
         <Intro title={manifest.displayName}>{manifest.description}</Intro>
       )}
       {body.length > 0 ? (
-        <Beside sideFirst side={side}>
+        <Beside sideFirst follow side={side}>
           {body}
+          {after}
         </Beside>
       ) : (
-        <Stack gap="group">{side}</Stack>
+        <Stack gap="group">
+          {side}
+          {after}
+        </Stack>
       )}
     </Stack>
   );

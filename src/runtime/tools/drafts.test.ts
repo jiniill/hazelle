@@ -3,7 +3,7 @@ import { identity, readTool, toolSource } from '../../engine/import/tool';
 import { toolId } from '../../model/tool';
 import { setModuleDeleted } from '../library/modules';
 import { testServer } from '../testing';
-import { addDraftAsk, applyDraft, applyPreview, blankDraft, createDraft, deleteDraft, DRAFT_BYTES, draftOfTool, draftsOf, draftState, draftTrial, importFile, installedDiffers, installedFile, restoreDraft, saveDraft, undoFileImport } from './drafts';
+import { addDraftAsk, applyDraft, applyPreview, blankDraft, copyDraft, createDraft, deleteDraft, DRAFT_BYTES, draftOfTool, draftsOf, draftState, draftTrial, importFile, installedDiffers, installedFile, restoreDraft, saveDraft, undoFileImport } from './drafts';
 import { importTool } from './store';
 
 const server = testServer();
@@ -153,4 +153,17 @@ it('starts with a readable native plugin and accepts every allowed username char
   expect(identity(author)).toBe(true);
   const blank = blankDraft(author);
   expect(readTool(new TextEncoder().encode(toolSource(blank.identity, blank.body)))).toMatchObject({ ok: true, tool: { manifest: { api: 1, author, version: '0.1.0' } } });
+});
+
+it('copies another author\'s plugin into a draft of this account\'s own, under a new name with its other header lines kept', async () => {
+  const { store } = await server.account();
+  const read = readTool(new TextEncoder().encode("//@api 1\n//@name notes\n//@author mira\n//@display-name 메모\n//@version 2.1\n//@description 메모를 적어요\n//@uses model\nhazelle.on('message', () => {});"));
+  if (!read.ok) throw new Error('fixture');
+  const copied = await copyDraft(store, 'jin', read.tool, '메모 (사본)');
+  if (!copied.ok) throw new Error(copied.error);
+  const draft = store.get('tooldraft', copied.data)!.value;
+  expect(draft).toMatchObject({ identity: { author: 'jin', displayName: '메모 (사본)', description: '메모를 적어요', version: '0.1.0' }, module: null, applied: null });
+  expect(draft.identity.name).not.toBe('notes');
+  expect(draft.body).toContain('//@uses model');
+  expect(applyPreview(store, draft)).toMatchObject({ ok: true, manifest: { author: 'jin', uses: ['model'] }, previous: null });
 });

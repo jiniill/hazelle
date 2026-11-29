@@ -153,6 +153,7 @@ export const MARKET = {
   published: '마지막 게시',
   history: '이전 버전',
   copyLink: '링크 복사',
+  others: (author: string) => `${author}의 다른 ${TOOL}`,
 };
 export const INSTALL_NEW = `${TOOL}을 설치할까요?`;
 export const UNDO_FAILED = '되돌리지 못했어요.';

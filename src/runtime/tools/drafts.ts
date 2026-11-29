@@ -54,6 +54,14 @@ export async function deleteDraft(store: ObjectStore, id: string): Promise<ApiRe
   return store.remove(id);
 }
 
+// 사본 만들기 of a plugin someone else wrote: its code as a draft of this account's own, under a name of its own, so the
+// copy never lands on the original and can be published.
+export async function copyDraft(store: ObjectStore, author: string, { manifest, bytes }: ImportedTool, displayName: string): Promise<ApiResult<string>> {
+  const id = crypto.randomUUID();
+  const made = await createDraft(store, id, { identity: draftIdentity(author, { displayName, description: manifest.description }), body: splitTool(new TextDecoder().decode(bytes)).body });
+  return made.ok ? { ok: true, data: id } : made;
+}
+
 // 초안 삭제's 되돌리기: the draft as it was, under its own id.
 export const restoreDraft = (store: ObjectStore, id: string, draft: ToolDraft) => store.batch([{ type: 'restore', kind: 'tooldraft', id, parent: null, value: draft }]);
 
