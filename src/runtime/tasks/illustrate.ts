@@ -8,7 +8,7 @@ import { namesOf } from '../../engine/likeness';
 import type { IllustrationInput, RanAway } from '../../engine/pipeline';
 import { fold, shown, standing, type Chat, type Receipt } from '../../model/chat';
 import { without } from '../../model/fields';
-import { paragraphsOf, pictureCount, type Attached, type Illustration, type Scene } from '../../model/illustration';
+import { finishedParagraphs, paragraphsOf, pictureCount, type Attached, type Illustration, type Scene } from '../../model/illustration';
 import { byName, type Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { likenessId, type Portrait } from '../../model/likeness';
@@ -18,6 +18,7 @@ import type { ApiFailure, ApiResult } from '../api';
 import type { Route, RouteFailure } from '../models/assignment';
 import { chatIllustrate } from './features';
 import { pinned, scopeOf } from '../chat/chat-context';
+import { withTurn, writingText, type Talk, type Turn } from '../chat/talk';
 import { chatPersona } from '../library/personas';
 import { evaluatingTask } from '../evaluation/evaluation';
 import type { ReplyError } from '../models/generate';
@@ -36,7 +37,7 @@ import type { ToolUnit } from '../../model/tool';
 import { toolsOf } from '../tools/store';
 
 // One scene call per message/run, then sequential image calls. Owns illustration writes, including tool pictures,
-// except backup restores and chat copies (design §6.6).
+// except backup restores, chat copies and what a continuation keeps (design §6.6).
 
 export type ImageRoute = Route & { draws: Draws };
 
@@ -47,7 +48,7 @@ export const restoreIllustration = (store: ObjectStore, removed: Stored<'illustr
 // Replace only this tool's prior picture in the slot on the version; user deletion still applies. paragraph null: after
 // the last. no-paragraph: the version has no such paragraph. too-many-slots: the tool's slots on it are full.
 export async function attachIllustration(
-  { store, files }: Pick<Deps, 'store' | 'files'>, chat: string, tool: Attached['tool'], at: { message: string; version: string }, bytes: Uint8Array<ArrayBuffer>,
+  { store, files }: Pick<Deps, 'store' | 'files'>, writing: Turn | null, chat: string, tool: Attached['tool'], at: { message: string; version: string }, bytes: Uint8Array<ArrayBuffer>,
   { caption, paragraph, slot }: { caption: string | null; paragraph: number | null; slot: string },
 ): Promise<ApiResult<null>> {
   const picture = imageSize(bytes);
@@ -56,9 +57,12 @@ export async function attachIllustration(
   try {
     const failure = await lease.ready;
     if (failure) return failure;
-    const messages = fold(store.children('entry', chat));
-    const version = messages.find(({ id }) => id === at.message)?.versions.find(({ id }) => id === at.version);
+    // With the reply being written, so a picture may go under it before it is saved.
+    const messages = withTurn(fold(store.children('entry', chat)), writing, chat);
+    const message = messages.find(({ id }) => id === at.message);
+    const version = message?.versions.find(({ id }) => id === at.version);
     if (!live(store.get('chat', chat)) || !version) return { ok: false, error: 'gone' };
+    if (message!.live === at.version) noteStep('illustrate-ahead:attached');
     const paragraphs = paragraphsOf(version.text);
     if (paragraph !== null && paragraph >= paragraphs.length) return { ok: false, error: 'no-paragraph' };
     const versions = standing(messages);
@@ -152,8 +156,10 @@ export class Illustrator {
   private closed = false;
   private readonly state = new KeyedSnapshot<Drawing>();
   private readonly aborts = new Map<string, AbortController>();
+  // By chat, the reply being written there as last heard: how long its text was and how many paragraphs were finished.
+  private readonly heard = new Map<string, { version: string; length: number; finished: number }>();
 
-  constructor(private readonly deps: Deps, private readonly hand: ScriptCommands['illustrate']) {}
+  constructor(private readonly deps: Deps, private readonly hand: ScriptCommands['illustrate'], private readonly ahead: ScriptCommands['illustrating']) {}
 
   readonly subscribe = this.state.subscribe;
 
@@ -209,6 +215,41 @@ export class Illustrator {
         this.aborts.delete(message);
         lease.release();
       });
+  }
+
+  // 자동 삽화 ahead of the save, where a plugin holds the chat's 삽화: called on each change of the turns, it tells the
+  // holder each time one more paragraph of a reply being written is finished. A reply first heard part written (a
+  // continuation, one picked up after a reload) tells nothing of the paragraphs it began with.
+  follow(talk: Pick<Talk, 'writing' | 'snapshot'>) {
+    const writing = talk.writing();
+    for (const chat of this.heard.keys()) if (!writing.has(chat)) this.heard.delete(chat);
+    for (const chat of writing) {
+      const turn = talk.snapshot(chat)!;
+      const version = turn.reply.id;
+      const { length } = turn.text;
+      const known = this.heard.get(chat);
+      const before = known?.version === version ? known : null;
+      if (before?.length === length) continue;
+      // Only a line break finishes a paragraph, so text that grew without one is not read.
+      const finished = before && length > before.length && !turn.text.includes('\n', before.length) ? before.finished : finishedParagraphs(writingText(turn)).length;
+      this.heard.set(chat, { version, length, finished });
+      if (before && finished > before.finished) this.tellAhead(chat, version, talk);
+    }
+  }
+
+  private tellAhead(chat: string, version: string, talk: Pick<Talk, 'snapshot'>) {
+    const { store } = this.deps;
+    const stored = live(store.get('chat', chat));
+    if (this.closed || !stored) return;
+    const switches = chatIllustrate(store, stored.value);
+    const holder = switches.auto ? illustrateOwner(store, stored.value) : null;
+    if (!holder) return;
+    this.ahead(chat, holder.module, () => {
+      const turn = talk.snapshot(chat);
+      if (turn?.reply.id !== version) return null;
+      const text = writingText(turn);
+      return { turn, paragraphs: finishedParagraphs(text), count: pictureCount(switches.ladder, text) };
+    });
   }
 
   // 닫기 on a failure: the run's, or one scene's. A run under way has none to close.

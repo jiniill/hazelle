@@ -9,6 +9,7 @@ import { FIRST_PROFILE_ID } from '../models/profiles';
 import type { Session } from '../session';
 import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
 import { withTurn } from './talk';
+import type { Receipt } from '../../model/chat';
 import { takeTurn } from './turn';
 import { cacheSend, wouldSend } from './turn-context';
 
@@ -59,6 +60,16 @@ describe('withTurn', () => {
     expect(withTurn([], turn, 'c')[0]!.unstored).toBe(true);
     const stored = { id: 'said', role: 'user' as const, at: 0, versions: [{ id: 'said', seed: 'said', text: 'Hello', receipt: null, edited: false, at: 0 }], selected: 0 };
     expect(withTurn([stored], turn, 'c')[0]!.unstored).toBeUndefined();
+  });
+
+  it('has a continuation being written stand for the version it continues, and no other reply in a version’s place', () => {
+    const version = { id: 'cut', seed: 'cut', text: 'One.', receipt: null, edited: false, at: 0, earlier: ['first'] };
+    const stored = { id: 'm', role: 'assistant' as const, at: 0, versions: [version], selected: 0 };
+    const turn = (seed: string | null) => ({ chat: 'c', said: null, reply: { id: 'r', message: 'm', replaces: 'cut', continues: seed === null ? null : { text: 'One.', receipt: {} as Receipt, seed } }, text: 'One.\nTwo.', reasoning: '' });
+    expect(withTurn([stored], turn('cut'), 'c')[0]!.versions[0]).toMatchObject({ id: 'r', text: 'One.\nTwo.', earlier: ['first', 'cut'] });
+    // A retry in the failed version's place, and one whose own tool rounds it continues.
+    expect(withTurn([stored], turn(null), 'c')[0]!.versions[0]!.earlier).toBeUndefined();
+    expect(withTurn([stored], turn('r'), 'c')[0]!.versions[0]!.earlier).toBeUndefined();
   });
 
   it('shows a new version of an earlier reply without what continues the others, and one in its place with it', () => {

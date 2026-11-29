@@ -177,7 +177,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const finder = new ChatFinder(store);
   const scriptReach = new ScriptReach({ tokens, store, read, credentials, log, costs, catalogs }, scriptInteractions, scriptClosing.signal);
   const likenesses = new Likenesses({ tokens, store, credentials, log, files, catalogs });
-  const illustrator = new Illustrator({ tokens, store, credentials, log, files, likenesses }, (...handed) => scriptCommands.illustrate(...handed));
+  const illustrator = new Illustrator({ tokens, store, credentials, log, files, likenesses }, (...handed) => scriptCommands.illustrate(...handed), (...told) => scriptCommands.illustrating(...told));
   const speaker = new Speaker({ store, read, credentials, files, player: pagePlayer() });
   const commentator = new Commentator({ tokens, store, credentials, log });
   const statusWriter = new StatusWriter({ tokens, store, credentials, log, costs });
@@ -186,7 +186,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const additions: Additions = new Map();
   const scriptEffects = new ScriptEffects({ store, read }, scriptInteractions);
   const scriptPages = new ScriptPages({ store, read }, scriptInteractions, scriptSchedule, scriptReach, scriptEffects, scriptClosing.signal);
-  const tools = (bindings.tools ?? createTools)({ store, files }, { pages: scriptPages, journal: scriptJournal });
+  const tools = (bindings.tools ?? createTools)({ store, files }, { pages: scriptPages, journal: scriptJournal, turn: (chat) => talk.snapshot(chat) });
   const scriptExecution: ScriptExecution = new ScriptExecution({ store, read }, { lua: machine, tools }, scriptSchedule, scriptReach, scriptEffects, scriptJournal, scriptClosing.signal);
   const display = new ScriptDisplay(store, machine, (chat, result) => scriptJournal.report(chat, result), unfound, scriptExecution, scriptEffects);
   const scriptTurns = new ScriptTurns({ store, read }, scriptInteractions, scriptSchedule, scriptExecution, scriptClosing.signal);
@@ -220,6 +220,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     reading,
     cues,
   );
+  const stopFollowing = talk.subscribe(() => illustrator.follow(talk));
   const closing = new AbortController();
   const streams: Streams = new Streams(store, reading, (stream) => {
     const purpose = stream.value.for;
@@ -268,6 +269,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     finder.close();
     display.close();
     streams.close();
+    stopFollowing();
     talk.close();
     log.close();
     scriptClosing.abort();

@@ -193,6 +193,8 @@ declare namespace Hazelle {
     // and a tool keeps at most 8 slots on a version. Without a slot it is the tool's one unnamed picture. Pictures after
     // the same paragraph show one at a time, the newest first.
     // May save after its event ends; resolves only once saved. caption substitutes where the image is unseen.
+    // The version may be a reply still being written (Illustrating): its picture shows at once, and is seen no more
+    // if the reply is never saved.
     // Throws for non-PNG/JPEG/GIF/WebP/AVIF bytes, a missing version (gone), a paragraph the version lacks
     // (no-paragraph), a ninth slot (too-many-slots) or a refused file.
     picture(at: At, bytes: Uint8Array, options?: { caption?: string; paragraph?: number; slot?: string }): Promise<void>;
@@ -269,11 +271,16 @@ declare namespace Hazelle {
   // them; count: how many pictures the user's 삽화 settings ask for; auto: 자동 삽화 asked, not a press. slot: the user
   // pressed 다시 그리기 on this tool's picture in that slot ('' the unnamed one), and only it is wanted again.
   type Illustrate = { message: At; paragraphs: string[]; count: number; auto: boolean; slot?: string };
+  // The same tool told ahead, of a reply still being written. message: the version the reply will be saved as, which
+  // is not in the story yet and which Chat.picture already takes. paragraphs: the ones finished so far, numbered as
+  // Chat.picture counts them; the line being written is not among them. count: how many pictures the user's 삽화
+  // settings ask for a text as long as it is now, which only grows.
+  type Illustrating = { message: At; paragraphs: string[]; count: number };
   type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' };
   type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string> };   // old id → new
   // reply, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
-  // events of a turn (sending, requesting, prompt, tool, replying) do not wait for them: the next turn's may run while
-  // a reply's handler is still under way.
+  // events of a turn (sending, requesting, prompt, tool, replying, illustrating) do not wait for them: the next turn's
+  // may run while a reply's handler is still under way.
   interface Events {
     reply(chat: Chat, reply: At): void | Promise<void>;                     // a reply was saved
     // a reply about to be saved, after the bot's Lua: a text answered is saved instead. No deadline: the turn waits,
@@ -308,6 +315,15 @@ declare namespace Hazelle {
     // refused (draw answers costs) unless the user's settings spend unasked; the user is then offered to draw anyway,
     // which runs this event again with every draw in it paid for. Runs in the tool's line, after its reply handler.
     illustrate(chat: Chat, ask: Illustrate): void | Promise<void>;
+    // 자동 삽화 is on, this tool holds the chat's 삽화, and one more paragraph of the reply being written is finished:
+    // a picture drawn and put here (Chat.draw, Chat.picture) shows under the reply while it is still written. It runs
+    // beside the turn, one at a time: paragraphs finished while it runs come together in the next. illustrate still
+    // comes once the reply is saved, after this handler has ended, for what is left to draw. Nothing but pictures is
+    // saved in it, so its other writes throw, and the message shows no progress. A picture that would cost is
+    // refused (draw answers costs) unless the user's settings spend unasked; illustrate then offers it. A reply
+    // first heard part written (one continued, or picked up after a reload) tells nothing of the paragraphs it began
+    // with, and a reply continued keeps the pictures of the one it continues, each in its slot.
+    illustrating(chat: Chat, ask: Illustrating): void | Promise<void>;
     // A //@input item pressed from the //@composer button, with the chat input's text as typed ('' when empty): a text
     // answered replaces it, which the user can undo. No deadline: the user waits and may stop it, which aborts its calls.
     input(chat: Chat, item: string, text: string): string | void | Promise<string | void>;

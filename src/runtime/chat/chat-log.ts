@@ -395,6 +395,21 @@ export const appendUserMessage = (store: ObjectStore, chat: string, { id, text, 
 export type Written = { id: string; message: string | null; replaces: string | null; follows?: string | null; at: number; text: string; receipt: Receipt; seed?: string; before?: Writes; reasoning?: string; status?: StatusWrite };
 // message null: a new message, whose id is the reply's own.
 export const replyMessage = ({ id, message }: Pick<Written, 'id' | 'message'>) => message ?? id;
+// The version a reply continues, in whose place it is saved; null for any other reply. A reply's seed is its own id
+// unless it continues a version, whose seed it keeps (Talk).
+export const continued = ({ id, replaces, seed }: Pick<Written, 'id' | 'replaces' | 'seed'>): string | null => (seed !== undefined && seed !== id ? replaces : null);
+
+// A continuation keeps the plugin pictures of the version it continues, each still in its slot, which the plugin alone
+// puts another in. The app's own are left with that version: it draws a continuation's anew from its whole text.
+function carriedPictures(store: ObjectStore, chat: string, reply: Pick<Written, 'id' | 'replaces' | 'seed'>): Write[] {
+  const from = continued(reply);
+  if (from === null) return [];
+  const versions = standing(store.foldedChat(chat).messages);
+  return store
+    .children('illustration', chat)
+    .filter(({ value }) => 'tool' in value && versions.get(value.version) === from)
+    .flatMap(({ id, value }): Write[] => [{ type: 'remove', id }, { type: 'create', kind: 'illustration', id: crypto.randomUUID(), parent: chat, value: { ...value, version: reply.id } }]);
+}
 
 // prompt: the chat's conversation prompt as the reply is saved, which is the one its request was built from.
 function cacheRows(store: ObjectStore, chat: string, rounds: Receipt[], at: number): Write[] {
@@ -411,7 +426,7 @@ export function appendReply(store: ObjectStore, chat: string, { id, message, rep
   const rounds = [receipt];
   for (let below = receipt.continues; below?.tools; below = below.continues) rounds.push(below);
   const place = chatPlace(store, chat);
-  return append(store, chat, message === null ? { type: 'message', role: 'assistant', ...(follows !== undefined && { follows }), ...held } : { type: 'version', message, replaces, edit: false, ...held, ...(seed && { seed }) }, id, [...rounds.map((round) => receiptRow('reply', round, at, place)), ...cacheRows(store, chat, rounds, at), ...(status ? [entryRow(chat, { type: 'status', version: id, ...status })] : [])]);
+  return append(store, chat, message === null ? { type: 'message', role: 'assistant', ...(follows !== undefined && { follows }), ...held } : { type: 'version', message, replaces, edit: false, ...held, ...(seed && { seed }) }, id, [...rounds.map((round) => receiptRow('reply', round, at, place)), ...cacheRows(store, chat, rounds, at), ...(status ? [entryRow(chat, { type: 'status', version: id, ...status })] : []), ...carriedPictures(store, chat, { id, replaces, seed })]);
 }
 
 // Edits keep old text's variable writes; adds chain from follows. vars attach after a version,

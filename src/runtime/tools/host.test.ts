@@ -361,6 +361,24 @@ it('passes a model call its cache points and nothing else of a message', () => w
   } finally { host.close(); }
 }));
 
+it('hands a tool the paragraphs finished of a reply still being written, and saves nothing but pictures in it', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  let wrote = '';
+  const heard: Hazelle.Illustrating[] = [];
+  const transport = inProcessTools((api) => api.on('illustrating', (chat, ask) => {
+    heard.push(ask);
+    try { chat.data.set('seen', true); } catch (error) { wrote = (error as Error).message; }
+  }));
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    const ask = { message: { index: 1, id: 'm1', version: 'v1' }, paragraphs: ['One.'], count: 1 };
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'illustrating', ask }, context.host);
+    expect(heard).toEqual([ask]);
+    expect(wrote).toBe('Nothing is saved in this event');
+  } finally { host.close(); }
+}));
+
 it('hands a tool a bot script\'s model call with the model it asks for, takes the list it answers, refuses one that is no message list and saves nothing in it', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   let wrote = '';
@@ -740,7 +758,7 @@ it('notifies a running tool after pulling a data change written on another devic
   await startChat(account.store, chat, { title: null, character: null, models: {} }, null);
   const changes = vi.fn();
   const transport = inProcessTools((api) => { api.storage.onChange(changes); });
-  const host = new ToolHost(account, { journal: { report: () => {} }, pages: { pageContext: () => null, pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
+  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
   try {
     await host.warm(chat);
     const peer = await account.open();
