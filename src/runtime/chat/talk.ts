@@ -64,7 +64,8 @@ export type Shown = Message & { live: string | null; whole?: true; batch?: true;
 
 // Reply id seeds the prompt; fit stored settings for sending. said is saved text, null if prepare saved it.
 // Receipt keeps forecast, pre-agent calls and preread savings measured from the reply itself.
-export type Ask = { diagnose?: (prompt: Assembled, wire: CacheText) => Promise<CacheDiagnosis | null>; calibration?: Pick<CallCalibration, 'fit' | 'retries'>; refit?: (refusal: ContextRefusal, measurement: InputMeasurement) => Promise<{ prompt: Assembled; fit: TokenFit; retries: CallCalibration['retries'] } | null>; route: Route; settings: ModelSettings; prompt: Assembled; said: Said | null; before?: Writes; forecast?: CacheForecast; preread?: Settle; agents?: AgentRun[]; tools?: TurnTools };
+// webSearch: the chat's 웹 검색 is on, so every call of the turn goes with the provider's own search.
+export type Ask = { diagnose?: (prompt: Assembled, wire: CacheText) => Promise<CacheDiagnosis | null>; calibration?: Pick<CallCalibration, 'fit' | 'retries'>; refit?: (refusal: ContextRefusal, measurement: InputMeasurement) => Promise<{ prompt: Assembled; fit: TokenFit; retries: CallCalibration['retries'] } | null>; route: Route; settings: ModelSettings; prompt: Assembled; said: Said | null; before?: Writes; forecast?: CacheForecast; preread?: Settle; agents?: AgentRun[]; tools?: TurnTools; webSearch?: true };
 // The plugins' //@tool tools the model is offered (ScriptTurns.calling); writes: what their calls wrote to the chat's state.
 type TurnTools = { tools: Tool[]; writes: Writes };
 
@@ -330,10 +331,12 @@ export class Talk {
         call.retrying = this.retrying(held);
         this.reading.add(call.id);
         held.calling = call.id;
+        if (ready.webSearch) noteStep('turn:web-search');
         noteStep('turn:call');
         this.change(held, { ...held.turn, reading: { at: Date.now(), text: held.turn.text.length, reasoning: held.turn.reasoning.length } });
         // A batched reply answers whole and later, so no round could follow a call: a turn that offers tools goes unbatched.
-        const replying = generate({ credentials: this.credentials, log: this.log, ...routeFields(this.store, route, settings), messages: [...prompt.messages, ...exchange], ...(tools && { tools }), call, signal: abort.signal, onText, keep: this.keeps(held), ...(!tools && { batching }) });
+        // So does one that searches: no provider's batch is documented to run its search.
+        const replying = generate({ credentials: this.credentials, log: this.log, ...routeFields(this.store, route, settings), messages: [...prompt.messages, ...exchange], ...(tools && { tools }), ...(ready.webSearch && { webSearch: true as const }), call, signal: abort.signal, onText, keep: this.keeps(held), ...(!tools && !ready.webSearch && { batching }) });
         const sent = await sending;
         if (sent && !sent.ok) {
           held.cancel.abort();
@@ -343,6 +346,7 @@ export class Talk {
           return { kind: 'unsent' as const, failure: sent };
         }
         answer = await replying;
+        if (answer.webSearch) noteStep('turn:web-searched', answer.webSearch.sources.length);
         last = { answer, call: call.id };
         // A model the catalogs say nothing of may refuse the tools outright: asked once more without them.
         if (tools && !first && route.model.tools === null && toolsRefusal(answer) && !abort.signal.aborted) {

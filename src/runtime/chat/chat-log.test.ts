@@ -5,7 +5,7 @@ import type { StatusChange } from '../../model/status';
 import { memoryId, type MemoryRecord } from '../../model/memory';
 import { chatPrint } from '../diagnostics/cache';
 import { chatFile, readChatFile } from '../export/chat-file';
-import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setVariableByHand, starChat, startChat, withOwn } from './chat-log';
+import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
 import { setChatModel, withMainModel } from '../models/assignment';
 import type { Files } from '../files/files';
 import { summaryId } from '../store/summary';
@@ -239,6 +239,35 @@ describe('a chat folder', () => {
     await createCharacter(store, '루나', character);
     const imported = await Promise.all([importChat({ store, files }, read.file, null), importChat({ store, files }, read.file, character)]);
     expect(imported.map((each) => each.ok && store.get('chat', each.data.id)!.value.folder)).toEqual([folder, undefined]);
+  });
+});
+
+describe('웹 검색', () => {
+  it("is its reader's own switch: a branch keeps it, and a chat file never turns it on", async () => {
+    const { store, files } = await server.account();
+    const id = crypto.randomUUID();
+    await server.hold(store, id);
+    await startChat(store, id, { title: '등대', character: null, models: {} }, null);
+    const first = crypto.randomUUID();
+    await appendUserMessage(store, id, { id: first, text: '안녕', follows: null });
+    await setWebSearch(store, id, true);
+    expect(store.get('chat', id)!.value.webSearch).toBe(true);
+
+    const branched = await copyChat(store, id, { kind: 'branch', at: first });
+    if (!branched.ok) throw new Error(branched.error);
+    expect(store.get('chat', branched.data.id)!.value.webSearch).toBe(true);
+
+    const written = await chatFile({ store, files }, id);
+    if (!written.ok) throw new Error(written.error);
+    const read = readChatFile(JSON.parse(written.data));
+    if (!read.ok) throw new Error(read.error);
+    expect(read.file.chat.value.webSearch).toBe(true);
+    const imported = await importChat({ store, files }, read.file, null);
+    if (!imported.ok) throw new Error(imported.error);
+    expect('webSearch' in store.get('chat', imported.data.id)!.value).toBe(false);
+
+    await setWebSearch(store, id, false);
+    expect('webSearch' in store.get('chat', id)!.value).toBe(false);
   });
 });
 

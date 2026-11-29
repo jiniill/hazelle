@@ -1,7 +1,7 @@
 import { bareModel, inputUsage } from './chat-completions';
 import { decisionOf } from './decide';
 import { streamError } from './errors';
-import { gemini } from './gemini';
+import { gemini, googleSearch } from './gemini';
 import type { BatchAnswer, Batches, ConnectionType, DecideQuestion, Decides, Decision, Model, Speaks, Spoken, Voice } from './types';
 import { count, jsonObject, list } from './values';
 import { fromBase64 } from '../base64';
@@ -124,4 +124,5 @@ export const google: ConnectionType = {
   discount: { lane: 'batch', batches, accepted: null, rates: { input: 0.5, output: 0.5, cacheRead: 1, cacheWrite: 1 } },
   decides,
   speaks,
+  webSearch: googleSearch,
 };

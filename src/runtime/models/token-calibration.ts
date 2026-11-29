@@ -4,9 +4,10 @@ import { unavailableCalibration } from '../../model/token-calibration';
 import { prepareChat, type ContextRefusal, type PreparedChat } from '../../connectors/preparation';
 import { resolveConnection, resolveModel, wireRoute } from '../../connectors/registry';
 import type { ModelSettings } from '../../connectors/settings';
-import type { Usage as ReportedUsage } from '../../connectors/types';
+import type { Usage as ReportedUsage, WebSearched } from '../../connectors/types';
 import { Calibration, fitLimits, type Observation } from '../../engine/token-calibration';
 import type { CallCalibration, InputMeasurement, TokenFit, TokenLimits, TokenProjection, RequestClass } from '../../model/token-calibration';
+import type { Receipt } from '../../model/chat';
 import type { Counted, UsageCall } from '../../model/usage';
 import type { ApiResult } from '../api';
 import type { Route } from './assignment';
@@ -28,19 +29,20 @@ export async function measureInput(store: ObjectStore, connection: string, reque
   return { kind: 'measured', key: calibrationKey(connection, requestClass, prepared), at: Date.now(), fingerprint: hex(new Uint8Array(digest)), o200k: counts.reduce((sum, count) => sum + count, 0), messages: prepared.wire.messages, blocks: prepared.wire.segments.length, pictures: prepared.wire.pictures };
 }
 
-export function completedCalibration(calibration: CallCalibration, outcome: { state: string; cut: string | null; usage: ReportedUsage | null; inputComplete?: true }): CallCalibration {
+// A reply that searched the web reports the pages it read among its input tokens, which the request never held.
+export function completedCalibration(calibration: CallCalibration, outcome: { state: string; cut: string | null; usage: ReportedUsage | null; inputComplete?: true; webSearch?: WebSearched }): CallCalibration {
   const { measurement } = calibration;
   const input = outcome.usage?.inputTokens;
-  return { ...calibration, eligible: outcome.inputComplete === true && measurement.kind === 'measured' && measurement.pictures === 0 && measurement.o200k > 0 && typeof input === 'number' && Number.isFinite(input) && input > 0 && (outcome.state === 'done' || (outcome.state === 'cut' && outcome.cut === 'length')) };
+  return { ...calibration, eligible: outcome.inputComplete === true && !outcome.webSearch && measurement.kind === 'measured' && measurement.pictures === 0 && measurement.o200k > 0 && typeof input === 'number' && Number.isFinite(input) && input > 0 && (outcome.state === 'done' || (outcome.state === 'cut' && outcome.cut === 'length')) };
 }
 
-export function tokenProjection(calibration: CallCalibration, usage: ReportedUsage | null): TokenProjection {
+export function tokenProjection(calibration: CallCalibration, usage: ReportedUsage | null, searched = false): TokenProjection {
   const { measurement, fit, retries, eligible } = calibration;
   const reportedInput = usage?.inputTokens ?? null;
   const denominator = measurement.kind === 'measured' ? measurement.o200k : null;
   return {
     reportedInput, denominator, unavailable: measurement.kind === 'unavailable' ? measurement.reason : null,
-    ineligible: measurement.kind === 'unavailable' ? null : measurement.pictures > 0 ? 'pictures' : denominator === 0 ? 'empty' : reportedInput === null || reportedInput <= 0 ? 'missing-input' : !eligible ? 'incomplete' : null,
+    ineligible: measurement.kind === 'unavailable' ? null : measurement.pictures > 0 ? 'pictures' : denominator === 0 ? 'empty' : reportedInput === null || reportedInput <= 0 ? 'missing-input' : searched ? 'web-search' : !eligible ? 'incomplete' : null,
     ratio: eligible && denominator !== null && reportedInput !== null ? reportedInput / denominator : null,
     source: fit?.source ?? 'unavailable', evidence: fit?.evidence ?? 0, bound: fit?.bound ?? null, multiplier: fit?.multiplier ?? null, allowance: fit?.allowance ?? null, retries,
   };
@@ -104,7 +106,7 @@ export class Tokens {
   }
 
   clear() { this.events = []; this.rows = null; this.byKey.clear(); this.index = new Calibration(); }
-  call(call: UsageCall['call']) { return tokenProjection(call.calibration === undefined ? unavailableCalibration('historical') : call.calibration, call.usage); }
+  call(call: UsageCall['call'] & Pick<Receipt, 'webSearch'>) { return tokenProjection(call.calibration === undefined ? unavailableCalibration('historical') : call.calibration, call.usage, call.webSearch !== undefined); }
 }
 
 export class TokenSnapshot {

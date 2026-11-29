@@ -32,6 +32,7 @@ import { noteTool } from './ChatNote';
 import { ChatPinnedToggles, PinnedTogglesLayout } from './ChatPinnedToggles';
 import { personaTool } from './ChatPersonaPicker';
 import { ChatToolMore, ChatToolRow, type RowTool } from './ChatToolRow';
+import { webSearchTools } from './ChatWebSearch';
 import { translateTool } from './ChatTranslate';
 import { toolIsOn } from './toolMenu';
 import { promptEditor } from './panels';
@@ -81,6 +82,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
     attachTool({ sees: attachments.sees, moved: attachments.moved, onAttach: actions.attach, onMoved: actions.sendMoved }),
     personaTool({ persona: chat.persona, open: chat.dialog === 'persona', onOpen: () => actions.openDialog('persona') }),
     noteTool({ id: chat.id, note: chat.note, prompt: chat.prompt, onSave: actions.setNote }),
+    ...webSearchTools({ route: chat.route, on: chat.place.webSearch === true, onChange: actions.setWebSearch }),
     ...(chat.features.translate ? [translateTool({
       translate,
       translation: chat.translation,

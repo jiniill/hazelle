@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calls, ChatFold, chatTitle, fold, foldTree, previewLine, recentIn, recentModels, shown, standing, statusChanges, type Entry, type Message, type Receipt } from './chat';
+import { calls, ChatFold, chatTitle, fold, foldTree, previewLine, recentIn, recentModels, replyWebSearch, shown, standing, statusChanges, type Entry, type Message, type Receipt } from './chat';
 import type { StatusChange } from './status';
 import type { Stored } from './kinds';
 
@@ -342,4 +342,13 @@ describe('previewLine', () => {
     expect(previewLine(panel, '{{user}}')).toBe('System Configuration');
     expect(previewLine('<div>System Configuration</div>\nLuna enters the lobby.\nShe waves.', '{{char}} enters the lobby.\nShe waves.')).toBe('Luna enters the lobby.');
   });
+});
+
+it("gathers a reply's web search over every call it took, each query and page once and the billed searches summed", () => {
+  const page = (name: string) => ({ url: `https://example.com/${name}`, title: name });
+  const first = receipt({ webSearch: { queries: ['날씨'], sources: [page('a'), page('b')], billed: 1 } });
+  const second = receipt({ continues: receipt({ continues: first }), webSearch: { queries: ['날씨', '내일 날씨'], sources: [page('b'), page('c')], billed: 2 } });
+  expect(replyWebSearch(second)).toEqual({ queries: ['날씨', '내일 날씨'], sources: [page('a'), page('b'), page('c')], billed: 3 });
+  expect(replyWebSearch(receipt({ webSearch: { queries: [], sources: [] } }))).toEqual({ queries: [], sources: [] });
+  expect(replyWebSearch(receipt({ continues: receipt() }))).toBeNull();
 });

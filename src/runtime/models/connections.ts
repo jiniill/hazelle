@@ -1,6 +1,6 @@
 import { fitsRole } from '../../connectors/assignment';
-import { RETRIES } from '../../connectors/registry';
-import type { ModelSettings } from '../../connectors/settings';
+import { RETRIES, resolveConnection, searchesWeb } from '../../connectors/registry';
+import type { Accepts, ModelSettings } from '../../connectors/settings';
 import { entriesOf, entryKey, ownOf, seesPictures, snapshotOf, type Account, type Connection, type ConnectionType, type Model, type Starred, type Turns } from '../../connectors/types';
 import { isRecord } from '../../record';
 import type { Stored } from '../../model/kinds';
@@ -169,6 +169,12 @@ export async function seesPicturesNow({ store, catalogs }: Pick<Session, 'store'
   if (!listed.ok) return false;
   await refreshStarred(store, connection.id, listed.models);
   return seesPictures(listed.models.find(({ id }) => id === model.id) ?? model);
+}
+
+// Whether the route's provider searches the web for its model (connectors/registry searchesWeb): null is unknown.
+export function routeSearchesWeb({ connection, model }: Route): Accepts {
+  const resolved = resolveConnection(connection.value);
+  return resolved ? searchesWeb(resolved, model) : false;
 }
 
 // Most specific first: the model's 설정 묶음, then its connection, then the account's shared count.

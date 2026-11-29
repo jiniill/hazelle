@@ -64,6 +64,31 @@ it('keeps unsaved choices for the first save, then patches the latest stored cha
   }
 });
 
+it('holds 웹 검색 for a chat not saved yet, and writes a saved one\'s into the stored chat', async () => {
+  let settings: ReturnType<typeof useChatSettings>;
+  function Probe({ saved }: { saved: Chat | null }) {
+    settings = useChatSettings(saved ? 'chat' : null, saved, 'owner');
+    return null;
+  }
+  const root = probeRoot();
+  try {
+    await act(() => root.render(<Probe saved={null} />));
+    await act(() => settings!.actions.setWebSearch(true));
+    expect(store.update).not.toHaveBeenCalled();
+    expect(settings!.chat.webSearch).toBe(true);
+    await act(() => settings!.actions.setWebSearch(false));
+    expect(settings!.chat).not.toHaveProperty('webSearch');
+
+    await act(() => root.render(<Probe saved={stored} />));
+    await act(() => settings!.actions.setWebSearch(true));
+    expect(stored).toEqual({ title: 'Saved', character: 'owner', models: {}, webSearch: true });
+    await act(() => settings!.actions.setWebSearch(false));
+    expect(stored).toEqual({ title: 'Saved', character: 'owner', models: {} });
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
 it('changes the current persona only after the saved chat accepts its persona', async () => {
   let settings: ReturnType<typeof useChatSettings>;
   function Probe() {

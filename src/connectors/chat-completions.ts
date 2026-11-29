@@ -2,7 +2,8 @@ import { failedTerminal } from './errors';
 import type { Cache, NumberSetting, Reasoning, Setting } from './settings';
 import { ephemeral, wireMessage } from './anthropic-messages';
 import { carriesPictures, type CacheMark, type ChatMessage, type Codec, type Embeds, type InputPicture, type Model, type Phase, type StreamFacts, type ToolCall, type ToolDef, type Usage } from './types';
-import { count, list, modelEntries, vector } from './values';
+import { noteSource } from './web-search';
+import { count, list, modelEntries, toolsField, vector } from './values';
 import { isRecord } from '../record';
 
 // max_tokens, not max_completion_tokens: compatible servers take it.
@@ -171,6 +172,12 @@ function readCall(part: unknown, facts: StreamFacts, position?: number) {
   if (typeof named.arguments === 'string') call.arguments += named.arguments;
 }
 
+// The pages a reply cites from a web search: OpenAI's url_citation annotations, which OpenRouter gives for every model
+// (OpenRouter's web search guide, 2026-11-29).
+function cited(annotations: unknown, facts: StreamFacts) {
+  for (const each of list(annotations)) if (isRecord(each) && each.type === 'url_citation' && isRecord(each.url_citation)) noteSource(facts, each.url_citation.url, each.url_citation.title);
+}
+
 // An embedding or a decision writes nothing, so its output is a measured zero: a price-list cost can be worked out
 // from the input.
 export const inputUsage = (inputTokens: number | null): Usage => ({ inputTokens, cachedInputTokens: null, cacheWriteInputTokens: null, outputTokens: 0, reasoningTokens: null });
@@ -229,14 +236,14 @@ export const chatCompletions: Codec = {
   // The standard has no cache points; a connection type whose provider takes them says how (cachePoints).
   cache: null,
 
-  chat: (endpoint, { model, messages, settings, tools }, fields, mark) => ({
+  chat: (endpoint, { model, messages, settings, tools }, fields, mark, own) => ({
     url: `${endpoint.baseUrl}/chat/completions`,
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: model.id,
       messages: wireMessages(messages, settings.cache, mark),
-      ...(tools && { tools: tools.map(wireTool) }),
+      ...toolsField((tools ?? []).map(wireTool), own),
       // OpenAI refuses stream_options on a request that does not stream.
       ...(settings.streaming === false ? { stream: false } : { stream: true, stream_options: { include_usage: true } }),
       ...Object.fromEntries(CARRIED.filter((setting) => settings[setting] !== undefined).map((setting) => [FIELDS[setting], settings[setting]])),
@@ -257,6 +264,7 @@ export const chatCompletions: Codec = {
       reason(delta, facts, append);
       refuse(delta, facts);
       content(delta.content, append);
+      cited(delta.annotations, facts);
       for (const part of list(delta.tool_calls)) readCall(part, facts);
       if (typeof choice.finish_reason === 'string') facts.finishReason = choice.finish_reason;
     }
@@ -281,6 +289,7 @@ export const chatCompletions: Codec = {
       reason(message, facts, append, true);
       refuse(message, facts);
       content(message.content, append);
+      cited(message.annotations, facts);
       list(message.tool_calls).forEach((part, position) => readCall(part, facts, position));
       if (typeof choice.finish_reason === 'string') facts.finishReason = choice.finish_reason;
     }

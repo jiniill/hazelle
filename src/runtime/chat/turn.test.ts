@@ -13,7 +13,7 @@ import { appendUserMessage, removeChat, startChat, type Written } from './chat-l
 import { projectGreetings } from './greetings';
 import type { EvaluationDown } from '../evaluation/evaluation-core';
 import type { Session } from '../session';
-import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
+import { answerable, inTurn, saying, stubRelay, testConnection, testModel, testServer, upstream } from '../testing';
 import type { Shown } from './talk';
 import { autoContinue, takeTurn, turnHalted } from './turn';
 import { chatScripts, statusBoxes, statusPlaces } from './chat-context';
@@ -335,6 +335,44 @@ describe('상태', () => {
     ]);
     expect(statusPlaces(scripts, ['c', 'b', 'gone', 'bell:a'])).toEqual([{ id: 'c', place: 2 }, { id: 'bell:a', place: 3 }]);
   });
+});
+
+describe('웹 검색', () => {
+  const cited = () =>
+    new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: '오늘 소식이에요.', annotations: [{ type: 'url_citation', url_citation: { url: 'https://example.com/news', title: '소식' } }] }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 5, cost: 0.02, server_tool_use_details: { web_search_requests: 1 } } })}\n\ndata: [DONE]\n\n`, { headers: { 'x-relay': 'upstream' } });
+
+  it("goes with every reply of a chat that has it on, and the reply keeps what it cites and what was billed", () =>
+    server.withSession(async (session) => {
+      const { store } = session;
+      await answerable(session);
+      const [plain, searching] = [crypto.randomUUID(), crypto.randomUUID()];
+      for (const chat of [plain, searching]) await server.hold(store, chat);
+      await startChat(store, plain, { title: null, character: null, models: {} }, null);
+      await startChat(store, searching, { title: null, character: null, models: {}, webSearch: true }, null);
+      const log = stubRelay(inTurn([saying('안녕하세요.'), cited()]));
+      expect(await takeTurn(session, plain, { kind: 'send', text: '안녕' })).toBeNull();
+      expect(await takeTurn(session, searching, { kind: 'send', text: '오늘 뉴스 알려 줘' })).toBeNull();
+      expect(log.map(({ sent }) => (JSON.parse(sent.body!) as { tools?: unknown[] }).tools)).toEqual([undefined, [{ type: 'openrouter:web_search' }]]);
+      const receipt = (chat: string) => shown(fold(store.children('entry', chat))[1]!).receipt!;
+      expect('webSearch' in receipt(plain)).toBe(false);
+      expect(receipt(searching).webSearch).toEqual({ queries: [], sources: [{ url: 'https://example.com/news', title: '소식' }], billed: 1 });
+      expect(receipt(searching).calibration!.eligible).toBe(false);
+    }));
+
+  it('stops the reply unsent, saying why, where the provider has no search of its own', () =>
+    server.withSession(async (session) => {
+      const { store } = session;
+      const connection = await store.create('connection', { ...testConnection, type: 'groq', label: 'Groq' });
+      if (!connection.ok) throw new Error(connection.error);
+      await setDefaultModel(store, 'main', { connection: connection.data.id, model: testModel.id });
+      const chat = crypto.randomUUID();
+      await server.hold(store, chat);
+      await startChat(store, chat, { title: null, character: null, models: {}, webSearch: true }, null);
+      const log = stubRelay(() => saying('검색 없이 답해요.'));
+      await takeTurn(session, chat, { kind: 'send', text: '오늘 뉴스 알려 줘' });
+      expect(log).toEqual([]);
+      expect(shown(fold(store.children('entry', chat))[1]!).receipt).toMatchObject({ state: 'failed', error: { kind: 'refused', code: 'web-search-unsupported' } });
+    }));
 });
 
 describe('image-only models', () => {

@@ -1,9 +1,10 @@
 import { failedTerminal } from './errors';
 import type { Reasoning } from './settings';
 import { bareModel, inputUsage } from './chat-completions';
-import type { ChatMessage, Codec, EmbedPurpose, InputPicture, Model, Phase, StreamFacts, Terminal, ToolCall, ToolResult } from './types';
+import { noteQuery, noteSource } from './web-search';
+import type { ChatMessage, Codec, EmbedPurpose, InputPicture, Model, Phase, StreamFacts, Terminal, ToolCall, ToolResult, WebSearch } from './types';
 import { packPdf, pdfData } from './gemini-pdf';
-import { count, jsonObject, list, vector } from './values';
+import { count, jsonObject, list, toolsField, vector } from './values';
 import { isRecord } from '../record';
 
 // The Gemini API (generateContent), checked against ai.google.dev/api on 2026-10-04.
@@ -61,6 +62,19 @@ function contents(messages: ChatMessage[]) {
   return turns;
 }
 
+// Grounding with Google Search, as the Gemini API and Vertex AI both take it (their grounding guides, 2026-11-29).
+// Neither model list says which models ground. With function calling it needs
+// toolConfig.includeServerSideToolInvocations and every toolCall and toolResponse part sent back, in preview on
+// Gemini 3 alone, which this codec does not speak: withTools is false.
+export const googleSearch: WebSearch = { tool: { googleSearch: {} }, accepted: () => null, withTools: false };
+
+// webSearchQueries are the queries behind what the reply cites, not the count billed; groundingChunks its pages.
+function grounded(metadata: unknown, facts: StreamFacts) {
+  if (!isRecord(metadata)) return;
+  for (const query of list(metadata.webSearchQueries)) noteQuery(facts, query);
+  for (const chunk of list(metadata.groundingChunks)) if (isRecord(chunk) && isRecord(chunk.web)) noteSource(facts, chunk.web.uri, chunk.web.title);
+}
+
 // STOP and MAX_TOKENS end a reply that stands; every other reason is the provider refusing it, after any text it sent.
 const STANDING = new Set(['STOP', 'MAX_TOKENS']);
 
@@ -86,6 +100,7 @@ function read(event: unknown, facts: StreamFacts, append: (phase: Phase, text: s
         facts.calls.push({ id: typeof id === 'string' && id ? id : `call_${at}`, name, arguments: JSON.stringify(args ?? {}), ...(typeof part.thoughtSignature === 'string' && { echo: part.thoughtSignature }), at });
       }
     }
+    grounded(candidate.groundingMetadata, facts);
     if (typeof candidate.finishReason === 'string') facts.finishReason = candidate.finishReason;
   }
   if (isRecord(event.usageMetadata)) {
@@ -170,7 +185,7 @@ export const gemini: Codec = {
 
   pack: packPdf,
 
-  chat(endpoint, { model, messages, settings, tools }, fields) {
+  chat(endpoint, { model, messages, settings, tools }, fields, _mark, own) {
     const system = messages.filter((message) => message.role === 'system');
     const config = {
       ...(settings.maxOutput === undefined ? {} : { maxOutputTokens: settings.maxOutput }),
@@ -192,7 +207,7 @@ export const gemini: Codec = {
         ...(system.length ? { systemInstruction: { parts: [{ text: system.map((message) => message.content).join('\n\n') }] } } : {}),
         contents: contents(messages.filter((message) => message.role !== 'system')),
         ...(Object.keys(config).length ? { generationConfig: config } : {}),
-        ...(tools && { tools: [{ functionDeclarations: tools.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }] }),
+        ...toolsField(tools ? [{ functionDeclarations: tools.map(({ name, description, parameters }) => ({ name, description, parametersJsonSchema: parameters })) }] : [], own),
         ...fields,
       }),
     };

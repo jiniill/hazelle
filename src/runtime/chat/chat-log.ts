@@ -136,7 +136,8 @@ export async function importChat({ store, files }: Pick<Session, 'store' | 'file
   const illustrations = resealed(file.illustrations.map(({ value }) => value));
   const inlays = resealed(file.inlays.map(({ value }) => value));
   const { writes, messages } = copyWrites(id, foldTree(file.entries), file.memory?.value, illustrations, file.remarks.map(({ value }) => value), inlays, file.textfiles.map(({ value }) => value), file.lore.map(({ value }) => value));
-  const { prompt, persona, cast = [], models, origin, bookmarks, folder, ...value } = without(without(file.chat.value, 'deleted'), 'purging');
+  // A chat file never turns 웹 검색 on: that is its reader's to do (model/chat Chat webSearch).
+  const { prompt, persona, cast = [], models, origin, bookmarks, folder, ...value } = without(without(without(file.chat.value, 'deleted'), 'purging'), 'webSearch');
   const held = (kind: 'prompt' | 'persona' | 'character' | 'chat', ref: string | undefined): ref is string => ref !== undefined && live(store.get(kind, ref)) !== null;
   const kept = cast.filter((each) => held('character', each));
   const roles = Object.entries(models).filter(([, ref]) => ref && !('kind' in routeOf(store, ref)));
@@ -308,6 +309,10 @@ export function copyShown(store: ObjectStore, chat: string, message: Message) {
 export const renameChat = (store: ObjectStore, id: string, name: string) => store.update('chat', id, (current) => ({ ...current, title: name.trim() || null }));
 
 export const starChat = (store: ObjectStore, id: string, starred: boolean) => store.update('chat', id, (current) => (starred ? { ...current, starred: true } : without(current, 'starred')));
+
+export const withWebSearch = <T extends Pick<Chat, 'webSearch'>>(chat: T, on: boolean): T => (on ? { ...chat, webSearch: true } : without(chat, 'webSearch'));
+
+export const setWebSearch = (store: ObjectStore, id: string, on: boolean) => store.update('chat', id, (current) => withWebSearch(current, on));
 
 // Drops the 분기됨 divider and the branch title fallback; the chat reads as one of its own from then on.
 export const forgetOrigin = (store: ObjectStore, id: string) => store.update('chat', id, (current) => without(current, 'origin'));

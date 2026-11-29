@@ -1,7 +1,7 @@
 import type { CallCalibration } from './token-calibration';
 import type { Assignment, ModelRef } from '../connectors/assignment';
 import type { Cache } from '../connectors/settings';
-import type { Cost, Usage } from '../connectors/types';
+import type { Cost, Usage, WebSearched } from '../connectors/types';
 import type { CacheForecast } from './cache';
 import type { FeatureSwitches } from './features';
 import type { Stored, StoreRead } from './kinds';
@@ -53,6 +53,10 @@ export type Chat = Mark & {
   folder?: string;
   // 즐겨찾기: marked to be found again among its branches and copies, which do not take the mark with them.
   starred?: true;
+  // 웹 검색: its replies go with the provider's own search (connectors ChatRequest webSearch), which sends what the chat
+  // says to a search engine and may be charged for. Only its reader turns it on: no card, character, preset or 공용
+  // layer holds one, and a chat file's is dropped (runtime/chat/chat-log importChat).
+  webSearch?: true;
 };
 
 // Risu's 유틸리티 봇: a card made for a task, not a role, keeps the prompt's blocks and the persona out, and so does a chat
@@ -112,6 +116,9 @@ export type Receipt = {
   tools?: { id: string; name: string; arguments: string; result: string | null }[];
   // The model refused the plugins' tools, so the reply was asked for again without them.
   toolsRefused?: true;
+  // The provider's own web search as the call told it: its queries, the pages it cites, the searches billed. Absent
+  // for a call that told of none, and on receipts from before it was kept.
+  webSearch?: WebSearched;
 };
 
 export type AgentRun = {
@@ -612,6 +619,15 @@ export const handEdited = (version: Version) => version.edited && version.raw ==
 export const translationOutdated = (version: Version) => version.edited && version.translation !== undefined && version.translation.at < version.at;
 
 export const calls = (receipt: Receipt): Receipt[] => [...(receipt.continues ? calls(receipt.continues) : []), receipt];
+
+// A reply's web search over every call it took, each query and page once; null for a reply that searched in none.
+export function replyWebSearch(receipt: Receipt): WebSearched | null {
+  const found = calls(receipt).flatMap(({ webSearch }) => webSearch ?? []);
+  if (!found.length) return null;
+  const billed = found.reduce((sum, each) => sum + (each.billed ?? 0), 0);
+  const sources = found.flatMap((each) => each.sources);
+  return { queries: [...new Set(found.flatMap((each) => each.queries))], sources: sources.filter(({ url }, at) => sources.findIndex((each) => each.url === url) === at), ...(billed && { billed }) };
+}
 
 const lines = (text: string) =>
   text

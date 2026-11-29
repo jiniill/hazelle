@@ -15,6 +15,9 @@ it('accepts complete input even when output is length-cut, without adding cache 
   expect(tokenProjection(completed, usage)).toMatchObject({ reportedInput: 150, denominator: 100, ratio: 1.5 });
   for (const incomplete of [{ state: 'cut', cut: 'stopped', usage }, { state: 'cut', cut: 'no-terminal', usage }, { state: 'failed', cut: null, usage }, { state: 'done', cut: null, usage: null }]) expect(completedCalibration(calibration, incomplete).eligible).toBe(false);
   expect(completedCalibration({ ...calibration, measurement: { ...measurement, pictures: 1 } }, outcome).eligible).toBe(false);
+  // The pages a web search read are counted in the reported input, which the request never held.
+  const searched = completedCalibration(calibration, { ...outcome, webSearch: { queries: [], sources: [] } });
+  expect(tokenProjection(searched, usage, true)).toMatchObject({ ratio: null, ineligible: 'web-search' });
   expect(tokenProjection(unavailableCalibration('historical'), usage)).toMatchObject({ denominator: null, unavailable: 'historical', ratio: null, source: 'unavailable', reportedInput: 150 });
 });
 

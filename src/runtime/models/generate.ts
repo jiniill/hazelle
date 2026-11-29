@@ -59,6 +59,8 @@ export type GenerateInput = {
   messages: ChatMessage[];
   // Offered to the model; the reply's calls come back in Reply.calls, for the caller to run and answer.
   tools?: ToolDef[];
+  // The provider's own web search goes with the request (connectors ChatRequest webSearch).
+  webSearch?: true;
   // logged: who the call is for, as newCall and pageCall know it.
   call: StreamCall & { logged: Logged };
   signal: AbortSignal;
@@ -72,7 +74,7 @@ export type GenerateInput = {
 
 export type Caller = { store: ObjectStore; credentials: Credentials; log: RequestLog };
 
-export async function generate({ credentials, log, connection, model, settings, retries, messages, tools, call, signal, onText, keep, batching }: GenerateInput): Promise<Reply> {
+export async function generate({ credentials, log, connection, model, settings, retries, messages, tools, webSearch, call, signal, onText, keep, batching }: GenerateInput): Promise<Reply> {
   const at = Date.now();
   const started = performance.now();
   let firstText: number | null = null;
@@ -107,7 +109,7 @@ export async function generate({ credentials, log, connection, model, settings, 
   let route: Route;
   let request: HttpRequest;
   let batches: Batches | null;
-  const asked = { model, messages, settings, ...(tools && { tools }) };
+  const asked = { model, messages, settings, ...(tools && { tools }), ...(webSearch && { webSearch }) };
   try {
     route = resolveModel(resolved, model);
     protocol = route.endpoint.protocol;
@@ -379,6 +381,7 @@ export function receiptOf(call: Stream['call'], answer: Reply): Receipt {
     cache: answer.cache?.cache ?? null,
     ...(answer.discount && { discount: answer.discount }),
     ...(answer.pdf && { pdf: answer.pdf }),
+    ...(answer.webSearch && { webSearch: answer.webSearch }),
   };
 }
 

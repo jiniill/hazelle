@@ -285,6 +285,7 @@ export function autoChat({ store, read }: Pick<Session, 'store' | 'read'>, id: s
     reply,
     messages: messages?.length ?? null,
     character: chat.character !== null,
+    webSearch: chat.webSearch === true,
     bot: botFacts(store, id, chat),
     shown: screen
       ? { texts: screen.display.texts.length, chars: screen.display.texts.reduce((sum, text) => sum + text.length, 0), longest: screen.display.texts.reduce((most, text) => Math.max(most, text.length), 0), css: screen.display.css.length, boxes: screen.display.boxes.flat().length, stuck: store.projections.verdict(id) !== null }
