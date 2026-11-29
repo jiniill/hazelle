@@ -17,8 +17,8 @@ export type ShareCover = { name: string; creator: string; line: string };
 export const COVER_LENGTH = { name: 100, creator: 100, line: 200 } as const satisfies Record<keyof ShareCover, number>;
 
 // covered: the link's embed carries the opt-in text. held: under the operator's review. removed: the operator blocked
-// it, which ends the review.
-export type SharedLink = { id: string; createdAt: number; received: number; held: boolean; removed: boolean; covered: boolean; version: number };
+// it, which ends the review. listed: a plugin's, on the shelf (contracts/plugins).
+export type SharedLink = { id: string; createdAt: number; received: number; held: boolean; removed: boolean; covered: boolean; listed: boolean; version: number };
 export type MyShares = { consent: number | null; shares: SharedLink[] };
 
 // gone: cut by its sharer, gone with its account, or (removed) blocked by the operator; only the last turns a taken

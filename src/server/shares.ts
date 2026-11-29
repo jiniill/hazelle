@@ -5,6 +5,7 @@ import { createMiddleware } from 'hono/factory';
 import { MAX_REPORT_LENGTH } from '../contracts/admin';
 import { FILE_ID } from '../contracts/files';
 import { ACCOUNT_USAGE_HEADERS } from '../contracts/http';
+import { LISTING_LENGTH, readListing, type Listing } from '../contracts/plugins';
 import { COVER_LENGTH, MAX_SHARE_FILES, MAX_SHARE_LINK, SHARE_CONSENT, SHARE_ID, SHARE_LIMITS, type MyShares, type ShareCover, type SharedLink, type ShareState } from '../contracts/shares';
 import { ROW_BYTES } from './caps';
 import type { Db, SqlValue, Statement } from './db/service-db';
@@ -26,7 +27,7 @@ const FRESH = { 'cache-control': 'no-store' };
 // A suspended sharer's links read as held while the suspension lasts, stored state untouched, so lifting it brings
 // them back.
 const HELD = '(s.held_at IS NOT NULL OR EXISTS (SELECT 1 FROM accounts WHERE accounts.incarnation = s.incarnation AND accounts.suspended_at IS NOT NULL))';
-const LIVE = `s.cut_at IS NULL AND s.removed_at IS NULL AND NOT ${HELD}`;
+export const LIVE = `s.cut_at IS NULL AND s.removed_at IS NULL AND NOT ${HELD}`;
 
 const newShareId = () => randomBytes(12).toString('base64url');
 
@@ -42,15 +43,33 @@ function readCover(value: unknown): ShareCover | null | undefined {
   return cover.name ? (cover as ShareCover) : undefined;
 }
 
+const isFileId = (id: unknown): id is string => typeof id === 'string' && FILE_ID.test(id);
+
 // What a publish names: the sealed manifest and the version's pictures, all already stored among the sharer's files.
+// listing: the version's place on the plugin shelf, null for none. Its card is the cover, and its face is one of the
+// version's files, so a block reaches it.
 async function readVersion(c: Context<AppEnv>) {
   const body = await readObject(c);
   const manifest = body?.manifest;
   const files = body?.files;
   const cover = readCover(body?.cover);
-  if (typeof manifest !== 'string' || !FILE_ID.test(manifest) || !Array.isArray(files) || files.length > MAX_SHARE_FILES || cover === undefined) return null;
-  if (!files.every((file): file is string => typeof file === 'string' && FILE_ID.test(file))) return null;
-  return { manifest, files: [...new Set(files)], cover };
+  if (!isFileId(manifest) || !Array.isArray(files) || files.length > MAX_SHARE_FILES || cover === undefined) return null;
+  if (!files.every(isFileId)) return null;
+  const listing = body?.listing == null ? null : readListing(body.listing, isFileId);
+  if (body?.listing != null && (!listing || !cover || cover.line.length > LISTING_LENGTH.line || (listing.picture !== null && !files.includes(listing.picture.id)))) return null;
+  return { manifest, files: [...new Set(files)], cover, listing };
+}
+
+// The version's listing, written with the version: a listing never describes a version it was not published with.
+// listed_at is the first listing's.
+function list(db: Db, share: string, listing: Listing | null, now: number): Statement {
+  if (!listing) return db.prepare('DELETE FROM plugin_listings WHERE share = ?').bind(share);
+  return db
+    .prepare(
+      `INSERT INTO plugin_listings (share, key, place, uses, label, picture, listed_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (share) DO UPDATE SET key = excluded.key, place = excluded.place, uses = excluded.uses, label = excluded.label, picture = excluded.picture`,
+    )
+    .bind(share, listing.key, listing.place, JSON.stringify(listing.uses), listing.label, listing.picture && JSON.stringify(listing.picture), now);
 }
 
 // Per account, links and versions together, refused before the body is read, as is an account that has not agreed
@@ -106,13 +125,14 @@ shares.get('/mine', requireSession, async (c) => {
     c.env.db
       .prepare(
         `SELECT s.id, s.created_at AS createdAt, s.received, s.held_at IS NOT NULL AND s.removed_at IS NULL AS held, s.removed_at IS NOT NULL AS removed, s.cover IS NOT NULL AS covered,
+           EXISTS (SELECT 1 FROM plugin_listings WHERE share = s.id) AS listed,
            (SELECT MAX(version) FROM share_versions WHERE share = s.id) AS version
          FROM shares s WHERE s.incarnation = ? AND s.cut_at IS NULL ORDER BY s.created_at DESC`,
       )
       .bind(incarnation)
-      .all<Omit<SharedLink, 'held' | 'removed' | 'covered'> & { held: number; removed: number; covered: number }>(),
+      .all<Omit<SharedLink, 'held' | 'removed' | 'covered' | 'listed'> & { held: number; removed: number; covered: number; listed: number }>(),
   ]);
-  return c.json({ consent, shares: results.map((row) => ({ ...row, held: Boolean(row.held), removed: Boolean(row.removed), covered: Boolean(row.covered) })) } satisfies MyShares);
+  return c.json({ consent, shares: results.map((row) => ({ ...row, held: Boolean(row.held), removed: Boolean(row.removed), covered: Boolean(row.covered), listed: Boolean(row.listed) })) } satisfies MyShares);
 });
 
 shares.post('/', requireSession, canWrite, publishable, async (c) => {
@@ -131,6 +151,7 @@ shares.post('/', requireSession, canWrite, publishable, async (c) => {
       db.prepare('INSERT INTO shares (id, incarnation, created_at, cover) VALUES (?, ?, ?, ?)').bind(id, c.get('account').incarnation, now, version.cover && JSON.stringify(version.cover)),
       db.prepare('INSERT INTO share_versions (share, version, manifest, created_at) VALUES (?, 1, ?, ?)').bind(id, version.manifest, now),
       db.prepare('INSERT INTO share_files (share, version, file) SELECT ?1, 1, value FROM json_each(?2)').bind(id, JSON.stringify(version.files)),
+      list(db, id, version.listing, now),
     ]);
     c.header(ACCOUNT_USAGE_HEADERS.bytes, String(billed));
     return c.json({ id, version: 1 }, 201);
@@ -156,11 +177,13 @@ shares.post('/:id/versions', requireSession, canWrite, publishable, async (c) =>
     const refused = await refusal(c, billed, version.manifest, version.files);
     if (refused) return refused;
     const next = row.version + 1;
+    const now = Date.now();
     await db.batch([
-      db.prepare('INSERT INTO share_versions (share, version, manifest, created_at) VALUES (?, ?, ?, ?)').bind(id, next, version.manifest, Date.now()),
+      db.prepare('INSERT INTO share_versions (share, version, manifest, created_at) VALUES (?, ?, ?, ?)').bind(id, next, version.manifest, now),
       db.prepare('INSERT INTO share_files (share, version, file) SELECT ?1, ?2, value FROM json_each(?3)').bind(id, next, JSON.stringify(version.files)),
       // A review covers the version reviewed: a new one is held again by its first report.
       db.prepare('UPDATE shares SET cover = ?, reviewed_at = NULL WHERE id = ?').bind(version.cover && JSON.stringify(version.cover), id),
+      list(db, id, version.listing, now),
     ]);
     c.header(ACCOUNT_USAGE_HEADERS.bytes, String(billed));
     return c.json({ id, version: next });
@@ -176,14 +199,24 @@ shares.put('/:id/cover', requireSession, canWrite, async (c) => {
   return set ? c.body(null, 204) : fail(c, 404, 'not-found');
 });
 
+// 둘러보기에서 내리기, at once: the link stays and its key is no longer the server's to give.
+shares.delete('/:id/listing', requireSession, async (c) => {
+  const id = c.req.param('id');
+  if (!SHARE_ID.test(id)) return fail(c, 400, 'bad-input');
+  const unlisted = await c.env.db.prepare('DELETE FROM plugin_listings WHERE share = (SELECT id FROM shares WHERE id = ? AND incarnation = ?) RETURNING share').bind(id, c.get('account').incarnation).first();
+  return unlisted ? c.body(null, 204) : fail(c, 404, 'not-found');
+});
+
 // Retain cut-link content while an open report needs it; later forgetOldRecords removes it.
-// Cutting never removes the sharer's stored files.
+// Cutting never removes the sharer's stored files. A cut link's listing goes at once, its plain key with it.
+
 shares.delete('/:id', requireSession, async (c) => {
   const id = c.req.param('id');
   if (!SHARE_ID.test(id)) return fail(c, 400, 'bad-input');
   const db = c.env.db;
   const [cut] = await db.batch([
     db.prepare('UPDATE shares SET cut_at = ? WHERE id = ? AND incarnation = ? AND cut_at IS NULL RETURNING id').bind(Date.now(), id, c.get('account').incarnation),
+    db.prepare('DELETE FROM plugin_listings WHERE share = (SELECT id FROM shares WHERE id = ? AND incarnation = ?)').bind(id, c.get('account').incarnation),
     ...forgetCut(db, 's.id = ?1 AND s.incarnation = ?2', id, c.get('account').incarnation),
   ]);
   return cut!.results.length ? c.body(null, 204) : fail(c, 404, 'not-found');

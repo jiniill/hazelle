@@ -8,7 +8,7 @@ lock.sqlite                      the process's exclusive lock (node.ts): a secon
 service.sqlite                   accounts, sessions, vaults, service, installation, reports, admin_log, restores,
                                  account_files, file_blocks, picture_removals, snapshot_removals, notices, models_dev, models_dev_fetch,
                                  pulse_seen, pulse_used, pulse_replies, pulse_week, pulse_week_roles, pulse_week_models, pulse_week_below,
-                                 pulse_hours, snapshots, backup_runs, alerts_sent, shares, share_versions, share_files, board_names, posts,
+                                 pulse_hours, snapshots, backup_runs, alerts_sent, shares, share_versions, share_files, plugin_listings, board_names, posts,
                                  post_votes, comments, migrations
 accounts/<incarnation>.sqlite    one account's objects (head, objects, kv), WAL mode
 files/<incarnation>/<sha256>     sealed pictures; .tmp-* while being written. With HAZELLE_FILES_BUCKET=r2 the same keys

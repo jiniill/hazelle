@@ -7,6 +7,7 @@ export const CAP = {
 
 // Bill retained object rows, including tombstones, plus service share/link-file rows; bodies alone undercount disk.
 // Measured row costs: objects 220–320 B, initial link ~780 B, linked file ~300 B.
+// share: a link's row and, for a listed plugin, its listing's.
 export const ROW_BYTES = { object: 256, share: 512, shareFile: 300 };
 
 // The service-database bytes an account's links hold, over ?1, its incarnation.
