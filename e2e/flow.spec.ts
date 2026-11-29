@@ -290,6 +290,20 @@ test('a new account imports a card, chats through the fake provider and finds th
     expect(violations).toEqual([]);
   });
 
+  await test.step('a translation is asked of the text before its display scripts and shown through them (design §6.3)', async () => {
+    const asked = await fakeProvider(() => ['번역된 문장이에요.']);
+    const last = messages.nth(2);
+    await last.hover();
+    await last.getByRole('button', { name: '번역', exact: true }).click();
+    await expect(last).toContainText('번역된 문장이에요.');
+    await expect(last).toContainText('[bell:2]');
+    await expect(last.getByRole('button', { name: '벨 울리기', exact: true })).toBeVisible();
+    expect(asked).toHaveLength(1);
+    expect(JSON.stringify(asked[0])).toContain('smiles.');
+    expect(JSON.stringify(asked[0])).not.toContain('[bell:');
+    await fakeProvider();
+  });
+
   await test.step('a large catalog windows its rows without losing search, filters, added models or ones no longer listed', async () => {
     const recorded = process.env.CATALOG_FIXTURE;
     const payload = recorded ? JSON.parse(readFileSync(recorded, 'utf8')) as typeof featherlessModels : {
