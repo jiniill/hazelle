@@ -17,6 +17,9 @@ type Props = {
   tools: ReactNode;
   more: ReactNode;
   actions: ReactNode;
+  // What is said of the next send (SendNote): beside the send button, or on a line of their own where the composer is
+  // narrow, so that no count of them moves the button.
+  notes?: ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   // compact: folded, whatever has the focus; onOpen: a press, a focus or a key in it asks it open.
   compact: boolean;
@@ -34,7 +37,7 @@ type Props = {
 export const ComposerField = createContext<RefObject<HTMLTextAreaElement | null>>({ current: null });
 
 // press: a press on the box's own edge, for a shape whose box is not the composer itself.
-type Parts = Record<'label' | 'attachments' | 'input' | 'tools' | 'more' | 'actions' | 'aside', ReactNode> & { press: MouseEventHandler<HTMLDivElement> };
+type Parts = Record<'label' | 'attachments' | 'input' | 'tools' | 'more' | 'notes' | 'actions' | 'aside', ReactNode> & { press: MouseEventHandler<HTMLDivElement> };
 
 // box: the field over a line of its tools, the menu of them at that line's end before the send button; folded, the
 // line goes and the box is the text alone. bar: one line, the menu first, then the field and the send button; the
@@ -53,7 +56,7 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     root: styles.box,
     toolRow: true,
     place: 'above-end',
-    lay: ({ label, attachments, input, tools, more, actions }) => (
+    lay: ({ label, attachments, input, tools, more, notes, actions }) => (
       <>
         {label}
         {attachments}
@@ -62,10 +65,9 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
           <div className={styles.tools}>
             <div className={styles.foot}>
               <div className={styles.toolRow}>{tools}</div>
-              <div className={styles.actions}>
-                {more}
-                {actions}
-              </div>
+              <span className={styles.more}>{more}</span>
+              {notes}
+              <div className={styles.actions}>{actions}</div>
             </div>
           </div>
         </div>
@@ -78,13 +80,14 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     toolRow: false,
     sign: Plus,
     place: 'above-start',
-    lay: ({ label, attachments, input, tools, more, actions }) => (
+    lay: ({ label, attachments, input, tools, more, notes, actions }) => (
       <>
         {attachments}
         <div className={styles.line}>
           <span className={styles.more}>{more}</span>
           {label}
           {input}
+          {notes}
           <div className={styles.actions}>{actions}</div>
         </div>
         <div className={styles.toolRow}>{tools}</div>
@@ -97,7 +100,7 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     toolRow: true,
     sign: Plus,
     place: 'above-start',
-    lay: ({ label, attachments, input, tools, more, actions }) => (
+    lay: ({ label, attachments, input, tools, more, notes, actions }) => (
       <>
         <div className={styles.fold}>
           <div className={styles.tools}>
@@ -113,6 +116,7 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
           <div className={styles.tools}>
             <div className={styles.foot}>
               <span className={styles.more}>{more}</span>
+              {notes}
               <div className={styles.actions}>{actions}</div>
             </div>
           </div>
@@ -127,13 +131,14 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     aside: true,
     sign: Plus,
     place: 'above-start',
-    lay: ({ label, attachments, input, tools, more, actions, aside, press }) => (
+    lay: ({ label, attachments, input, tools, more, notes, actions, aside, press }) => (
       <>
         <div className={styles.well} onMouseDown={press}>
           {attachments}
           <div className={styles.line}>
             {label}
             {input}
+            {notes}
             <div className={styles.actions}>{actions}</div>
           </div>
         </div>
@@ -151,7 +156,7 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
   },
 };
 
-export function Composer({ value, onChange, onKeyDown, placeholder, tools, more, actions, inputRef, compact, onOpen, readOnly, enterKeyHint, attachments, onFiles, aside }: Props) {
+export function Composer({ value, onChange, onKeyDown, placeholder, tools, more, actions, notes, inputRef, compact, onOpen, readOnly, enterKeyHint, attachments, onFiles, aside }: Props) {
   const id = useId();
   const shape = useShape('composer');
   const { rows, root, lay } = SHAPES[shape];
@@ -202,6 +207,7 @@ export function Composer({ value, onChange, onKeyDown, placeholder, tools, more,
           ),
           tools,
           more,
+          notes: <div className={styles.notes}>{notes}</div>,
           actions,
           aside,
           press,

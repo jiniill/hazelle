@@ -152,8 +152,44 @@
   gap: var(--space-8);
 }
 
-/* Positioned after a SendNote's ⓘ, whose press area reaches over the send button otherwise. */
+/* Beside the send button, level with its middle. They give way before it does: more than fit wrap in their own box. */
+.notes {
+  min-width: 0;
+  min-height: var(--control-compact);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-4) var(--space-8);
+}
+
+.notes:empty {
+  display: none;
+}
+
+/* Narrow, the notes stand on a line of their own over the send button's: beside it they would take the tools' or the
+   field's width, and on a phone push the button off the screen. The tools' row starts from no width there, or it
+   would take a line to itself. */
+@container composer (max-width: 599px) {
+  .foot,
+  .line {
+    flex-wrap: wrap;
+  }
+
+  .notes {
+    order: -1;
+    flex-basis: 100%;
+    min-height: 0;
+  }
+
+  .foot > .toolRow {
+    flex-basis: 0;
+  }
+}
+
+/* Positioned after a SendNote's ⓘ, whose press area reaches over what follows it otherwise. */
 @media (pointer: coarse) {
+  .notes > *,
   .actions > * {
     position: relative;
   }
@@ -236,6 +272,17 @@
 
 .toolbar .foot {
   justify-content: space-between;
+}
+
+.toolbar .notes {
+  margin-left: auto;
+}
+
+/* Beside the field the notes take half its line at most: the field has no width of its own to hold against them. */
+@container composer (min-width: 600px) {
+  .line .notes {
+    max-width: 50%;
+  }
 }
 
 /* tray: the box is the field's line alone; the menu and the tools stand under it on the ground, level with their
