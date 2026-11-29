@@ -92,7 +92,9 @@ hazelle.on('reply', async (chat, reply) => {
 });
 ```
 
-More working files, each run by the app's browser tests: [`memory.js`](../../e2e/fixtures/tools/memory.js) (a model call and a menu item), [`notepad.js`](../../e2e/fixtures/tools/notepad.js) (a page and its background), [`recall.js`](../../e2e/fixtures/tools/recall.js) (embeddings, a message action and the composer button).
+One short working file per place a plugin reaches, which the app's 시작 파일로 열기 opens: [`badge.js`](starts/badge.js) (a badge and a message action), [`slot.js`](starts/slot.js) (text for the prompt), [`composer.js`](starts/composer.js) (a setting and the composer button), [`state.js`](starts/state.js) (chat state and a menu item).
+
+Longer ones, each run by the app's browser tests: [`memory.js`](../../e2e/fixtures/tools/memory.js) (a model call and a menu item), [`notepad.js`](../../e2e/fixtures/tools/notepad.js) (a page and its background), [`recall.js`](../../e2e/fixtures/tools/recall.js) (embeddings, a message action and the composer button).
 
 ## Checking and installing
 

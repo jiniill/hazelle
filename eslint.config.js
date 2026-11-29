@@ -38,6 +38,8 @@ export default defineConfig([
   globalIgnores(['dist/', '.wrangler/', '.claude/', '.data/', '**/*.module.d.css.ts', 'shots/', 'docs/', 'selfhost/']),
   js.configs.recommended,
   tseslint.configs.recommended,
+  // A plugin file as its author writes it: the app hands it hazelle.
+  { files: ['src/tool-api/starts/*.js'], languageOptions: { globals: { hazelle: 'readonly' } } },
   {
     files: ['src/**'],
     plugins: { local: { rules: { boundaries } } },

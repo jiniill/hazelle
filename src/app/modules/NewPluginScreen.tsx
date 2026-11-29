@@ -97,7 +97,7 @@ export function NewPluginScreen({ place, back }: { place: string | null; back: B
           </Stack>
         </Section>
         <Section title={`헤이젤 ${TOOL}으로 할 수 있는 일`}>
-          <StudioPlaces onPick={(picked) => setAsk(PLACES[picked].ask)} />
+          <StudioPlaces onPick={(picked) => setAsk(PLACES[picked].ask)} onOpen={(id) => navigate({ kind: 'plugin-draft', id }, { replace: true })} />
         </Section>
         <Row kind="actions">
           <Button variant="link" icon={Code2} disabled={running} onClick={() => void blank()}>빈 파일로 시작</Button>

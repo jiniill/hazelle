@@ -1,13 +1,52 @@
 .card {
   composes: box from '../foundation/surface.module.css';
+  width: 100%;
+  padding: var(--space-16) var(--space-16);
+  color: var(--color-text-muted);
+}
+
+.words {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
   gap: var(--space-4) var(--space-8);
-  width: 100%;
-  padding: var(--space-16) var(--space-16);
-  color: var(--color-text-muted);
   text-align: start;
+}
+
+/* With an act of its own the card's press is a button laid over the whole card, and the act stands above it. */
+.split {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.split:has(.open:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.open {
+  padding: 0;
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+/* At the foot, so the acts of a row of cards stand on one line. */
+.act {
+  position: relative;
+  z-index: var(--layer-raised);
+  align-self: flex-start;
+  margin-block-start: auto;
 }
 
 .accent {

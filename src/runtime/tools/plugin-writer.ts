@@ -19,6 +19,7 @@ import type { Tokens } from '../models/token-calibration';
 import type { ToolTrial } from '../scripts/preview';
 import { toolLoop, type ToolArgs } from '../models/tool-loop';
 import { keepRow } from '../models/usage';
+import { STARTS } from './starts';
 
 type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens };
 // earlier: the draft's last asks, oldest first.
@@ -36,7 +37,7 @@ export type PluginRunner = { run(code: string, moments: TestMoment[], messages: 
 export type TestRun = { said: string; added: number; steps: TestStep[] };
 export type PluginAsked = { ok: true; answer: PluginAnswer; model: ModelRef; cost: Cost | null; runs: TestRun[] } | { ok: false; failure: RouteFailure | { kind: 'profile-missing'; own: boolean } | { kind: 'stopped' } | { kind: 'failed'; receipt: Receipt } | { kind: 'unsaved'; failure: ApiFailure } | { kind: 'too-many-calls' } };
 
-const REFERENCE = `${guide}\nAPI (hazelle.d.ts):\n${api}`;
+const REFERENCE = `${guide}\nAPI (hazelle.d.ts):\n${api}\nWorking files, one per place a plugin reaches:\n${Object.values(STARTS).join('\n')}`;
 
 // An ask's limits, the app's own whatever the model asks for: its test runs, and its calls with the answer's.
 const RUNS = 3;

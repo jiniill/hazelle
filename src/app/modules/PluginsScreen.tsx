@@ -40,7 +40,7 @@ function Drafts() {
   });
   return (
     <Section title="만드는 중" note={rows.length > 0 ? `${rows.length}개` : undefined} help={`적용하기 전까지는 채팅에서 작동하지 않아요. 헤이젤에서 만든 ${TOOL}은 RisuAI에서 쓸 수 없어요.`}>
-      {rows.length > 0 ? <Table label="만드는 중" columns={DRAFT_COLUMNS} rows={rows} /> : <StudioPlaces onPick={(place) => navigate({ kind: 'plugin-new', place })} />}
+      {rows.length > 0 ? <Table label="만드는 중" columns={DRAFT_COLUMNS} rows={rows} /> : <StudioPlaces onPick={(place) => navigate({ kind: 'plugin-new', place })} onOpen={(id) => navigate({ kind: 'plugin-draft', id })} />}
     </Section>
   );
 }
