@@ -1,3 +1,4 @@
+import { ImageOff, MessageSquareOff } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { GapCause } from '../../contracts/auto-diagnosis';
 import { refOf } from '../../connectors/assignment';
@@ -8,6 +9,7 @@ import { grantReturn } from '../../runtime/account/grant';
 import { leavingCauses } from '../../runtime/tasks/memory-view';
 import type { Blocked } from '../../runtime/chat/turn-context';
 import { describeTurnFailure } from '../common/failure';
+import { FEATURE_ICONS } from '../common/featureIcons';
 import { withParticle } from '../common/particles';
 import { ACTS } from '../common/acts';
 import { count } from '../common/typedNumber';
@@ -42,7 +44,7 @@ import type { ComposerFold } from './useComposerFold';
 const UNSEEN = '이미지는 제외하고 텍스트만 보내며, 이미지만 있는 메시지는 보내지 않아요.';
 
 function LeavingNote({ count, causes, onOpen }: { count: number; causes: GapCause[]; onOpen: (() => void) | undefined }) {
-  return <SendNote label={`메시지 ${count}개`} title="요청에서 제외될 메시지" warning={{ words: LEAVING[causes[0]!].words, why: causes.map((cause) => LEAVING[cause].why).join(' ') }} onClick={onOpen} />;
+  return <SendNote icon={MessageSquareOff} label={`메시지 ${count}개`} short={String(count)} title="요청에서 제외될 메시지" warning={{ words: LEAVING[causes[0]!].words, why: causes.map((cause) => LEAVING[cause].why).join(' ') }} onClick={onOpen} />;
 }
 
 type Chip = 'model' | 'prompt' | 'persona' | 'profile';
@@ -196,8 +198,8 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
         notes={
           <>
             {!busy && chat.sendNotes.leaving && chat.id !== null && chat.sendNotes.sending && 'turn' in chat.sendNotes.sending ? <LeavingNote count={chat.sendNotes.leaving} causes={leavingCauses(chat.sendNotes.sending.prompt, chat.id, remembering)} onOpen={chat.features.memory ? () => actions.memory(null) : undefined} /> : null}
-            {!busy && unseen > 0 && <SendNote label={`이미지 ${unseen}개`} title="전송되지 않는 이미지" warning={{ words: '보내지 않음', why: `${attachments.sees === null ? UNKNOWN_PICTURES : NO_PICTURES} ${UNSEEN}` }} />}
-            {indexing && <SendNote label={`기억 검색 준비 ${indexing.done}/${indexing.total}`} title="장기 기억 검색 준비" onClick={() => actions.memory(null)} />}
+            {!busy && unseen > 0 && <SendNote icon={ImageOff} label={`이미지 ${unseen}개`} short={String(unseen)} title="전송되지 않는 이미지" warning={{ words: '보내지 않음', why: `${attachments.sees === null ? UNKNOWN_PICTURES : NO_PICTURES} ${UNSEEN}` }} />}
+            {indexing && <SendNote icon={FEATURE_ICONS.memory} label={`기억 검색 준비 ${indexing.done}/${indexing.total}`} short={`${indexing.done}/${indexing.total}`} title="장기 기억 검색 준비" onClick={() => actions.memory(null)} />}
             {!busy && !cacheNoteHidden && <ChatCache cache={chat.sendNotes.cache} onOpen={() => chat.actions.openInspect('cache')} />}
           </>
         }

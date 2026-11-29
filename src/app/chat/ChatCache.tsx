@@ -91,9 +91,10 @@ export function ChatCache({ cache, onOpen }: { cache: CacheNotes; onOpen: () => 
   const profile = useCaptured((store) => (next ? profileName(store, next.route) : null), [next]);
   const warning = next ? nextWarning(next, cache.recurrence, profile) : undefined;
   const share = next ? readShare(next.forecast) : null;
-  const bar = share === null ? {} : { share };
   // A provider caching on its own tells no time to count down: the share it is expected to read, or only a warning.
-  if (next?.forecast.prefix) return share !== null ? <SendNote label={`캐시 ${percent(share)}`} title={PREFIX_TITLE} {...bar} warning={warning} onClick={onOpen} /> : warning ? <SendNote label={PREFIX_TITLE} title={PREFIX_TITLE} warning={warning} spareLabel onClick={onOpen} /> : null;
+  if (next?.forecast.prefix) return share !== null ? <SendNote label={`캐시 ${percent(share)}`} short={percent(share)} title={PREFIX_TITLE} share={share} warning={warning} onClick={onOpen} /> : warning ? <SendNote label={PREFIX_TITLE} title={PREFIX_TITLE} warning={warning} spareLabel onClick={onOpen} /> : null;
   if (cache.until === null || now >= cache.until) return null;
-  return <SendNote label={share === null ? clock(cache.until - now) : `${percent(share)} · ${clock(cache.until - now)}`} title={TITLE} {...bar} warning={warning} onClick={onOpen} />;
+  const left = clock(cache.until - now);
+  // Beside other notes the bar alone says the share.
+  return share === null ? <SendNote label={left} title={TITLE} warning={warning} onClick={onOpen} /> : <SendNote label={`${percent(share)} · ${left}`} short={left} title={TITLE} share={share} warning={warning} onClick={onOpen} />;
 }

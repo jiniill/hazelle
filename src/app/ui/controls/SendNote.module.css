@@ -35,8 +35,27 @@
   composes: shareFill from '../foundation/surface.module.css';
 }
 
-.spare {
+.spare,
+.short {
   display: none;
+}
+
+/* A note gives way by steps as its line fills. Alone on a wide composer it says its words. Narrow, or beside another
+   note, it keeps its label. Narrow beside another, or among three, it keeps its sign and its short. */
+.sendNote:not(:only-child) .words {
+  display: none;
+}
+
+.sendNote:not(:only-child) .spare {
+  display: inline;
+}
+
+:is(.sendNote:nth-last-child(n + 3), .sendNote:nth-last-child(n + 3) ~ .sendNote) .long {
+  display: none;
+}
+
+:is(.sendNote:nth-last-child(n + 3), .sendNote:nth-last-child(n + 3) ~ .sendNote) .short {
+  display: inline;
 }
 
 @container composer (max-width: 599px) {
@@ -45,6 +64,14 @@
   }
 
   .spare {
+    display: inline;
+  }
+
+  .sendNote:not(:only-child) .long {
+    display: none;
+  }
+
+  .sendNote:not(:only-child) .short {
     display: inline;
   }
 }
