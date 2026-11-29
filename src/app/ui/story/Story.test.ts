@@ -65,6 +65,16 @@ it('hides a drawer parked off the screen by its own width until the rule that sl
   expect(Object.fromEntries(tab.values)).toEqual({ inset: 'auto', position: 'relative' });
 });
 
+it('takes a drawer parked past its max-width for one off the screen, whatever unit its width is in', () => {
+  const panel = rule('.aff-panel', { position: 'fixed', top: '0', right: '-560px', width: '33%', 'min-width': '520px', 'max-width': '520px', height: '100vh' });
+  const opened = rule('#aff-toggle:checked ~ .aff-panel', { right: '0' });
+  const peeking = rule('.peek', { position: 'fixed', right: '-40px', width: '33%', 'max-width': '520px' });
+  groundRules([panel, opened, peeking]);
+  expect(Object.fromEntries(panel.values)).toEqual({ inset: 'auto', position: 'absolute', visibility: 'hidden', 'min-width': '520px', 'max-width': '520px' });
+  expect(Object.fromEntries(opened.values)).toEqual({ right: '0', position: 'relative', visibility: 'visible' });
+  expect(Object.fromEntries(peeking.values)).toEqual({ inset: 'auto', position: 'relative', width: '33%', 'max-width': '520px' });
+});
+
 it('sets a fixed box\'s offsets back whatever rule gives them, grounds what a bot says of it in rules apart from the one that fixes it, and takes a drawer closed by a slide or left unseen out of the flow until its rule opens it', () => {
   const fab = rule('.side-fab', { position: 'fixed', right: '18px', width: '46px' });
   const fabTop = rule('.side-fab', { top: '286px' });

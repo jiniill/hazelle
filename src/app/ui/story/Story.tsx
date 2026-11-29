@@ -189,8 +189,12 @@ function parkedSide(style: Declarations): Side | null {
     const offset = LENGTH.exec(style.getPropertyValue(side).trim());
     if (!offset || Number(offset[1]) >= 0) continue;
     const away = -Number(offset[1]);
-    const extent = LENGTH.exec(style.getPropertyValue(EXTENT[side]).trim());
-    if ((away >= 100 && OF_SCREEN.test(offset[2]!)) || (extent && extent[2] === offset[2] && away >= Number(extent[1]))) return side;
+    if (away >= 100 && OF_SCREEN.test(offset[2]!)) return side;
+    // A box is no larger than its max: width: 33% under max-width: 520px, parked at right: -560px.
+    for (const property of [EXTENT[side], `max-${EXTENT[side]}`]) {
+      const extent = LENGTH.exec(style.getPropertyValue(property).trim());
+      if (extent && extent[2] === offset[2] && away >= Number(extent[1])) return side;
+    }
   }
   return null;
 }
