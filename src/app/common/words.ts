@@ -252,7 +252,7 @@ export const noResults = (words: string) => `'${words}' ${SEARCH_RESULTS}가 없
 export const CHAT_SEARCH = searchOf(THINGS.chat.noun);
 // The composer's field.
 export const MESSAGE_FIELD = '메시지';
-export const TOOL_PAGES = { translator: '번역기', calculator: '비용 계산기' };
+export const TOOL_PAGES = { translator: '번역기', speaker: '음성 만들기', calculator: '비용 계산기' };
 
 // 대화 and each feature stand under 기능.
 const inFeatures = (label: string) => `${SETTINGS} › ${FEATURES_TITLE} › ${label}`;
@@ -364,6 +364,8 @@ export const NO_SPEECH_MODEL = `연결된 ${SPEECH_MODEL}이 없어요.`;
 export const VOICE = '목소리';
 export const AUTO_SPEECH = '자동 읽기';
 export const QUOTES_ONLY = '대사만 읽기';
+// 음성 만들기's field.
+export const READ_TEXT = '읽을 텍스트';
 export const KEY_VIEW = '키 보기·변경';
 export const TOKEN_VIEW = '토큰 보기';
 // A table's column of where a thing is used.
@@ -462,6 +464,8 @@ export const resetTo = (value: string) => `${value}으로 되돌리기`;
 export const RESET = resetTo('기본값');
 export const UNDO = '되돌리기';
 export const STOP = '멈추기';
+// What is written in a place taken out whole.
+export const CLEAR = '비우기';
 export const LOADING = '불러오는 중…';
 export const IN_USE = '사용 중';
 export const GENERATING = '생성 중…';

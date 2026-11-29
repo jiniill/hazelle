@@ -5,8 +5,8 @@ import { appendUserMessage, startChat } from '../chat/chat-log';
 import { takeTurn } from '../chat/turn';
 import { setSpeech } from '../library/characters';
 import type { Session } from '../session';
-import { answerable, inTurn, saying, stubRelay, testServer } from '../testing';
-import { Speaker, speakingModels, type Player } from './speech';
+import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
+import { setToolSpeech, Speaker, speakingModels, type Player } from './speech';
 
 const server = testServer();
 
@@ -19,10 +19,15 @@ function listener() {
   return { heard, player };
 }
 
-async function replied(session: Session) {
-  await answerable(session);
+async function voiced(session: Session) {
   const voice = await session.store.create('connection', { type: 'elevenlabs', label: 'ElevenLabs', baseUrl: null, protocol: null, accounts: [{ id: 'key', secret: 'sk_x' }], turns: null, starred: [] });
   if (!voice.ok) throw new Error('fixture');
+  return voice.data.id;
+}
+
+async function replied(session: Session) {
+  await answerable(session);
+  const connection = await voiced(session);
   const chat = crypto.randomUUID();
   await server.hold(session.store, chat);
   await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
@@ -30,7 +35,7 @@ async function replied(session: Session) {
   stubRelay(inTurn([saying(REPLY)]));
   expect(await takeTurn(session, chat, { kind: 'answer' })).toBeNull();
   const message = fold(session.store.children('entry', chat)).at(-1)!;
-  return { chat, connection: voice.data.id, message: message.id, version: shown(message).id };
+  return { chat, connection, message: message.id, version: shown(message).id };
 }
 
 it('lists the speaking models by connection name, as 연결 does, so the first is one wherever it is read', () => {
@@ -76,5 +81,85 @@ describe('Speaker', () => {
       await vi.waitFor(() => expect(speaker.snapshot().get(message)?.failure).toEqual({ kind: 'no-voice' }));
       expect(sent).toEqual([]);
       expect(heard).toEqual([]);
+    }));
+});
+
+describe('음성 만들기', () => {
+  const page = () => new AbortController().signal;
+
+  it("reads a text of no chat in the tool's own voice, heard as it comes, and hands back one file kept nowhere, which sounds again without a call", () =>
+    server.withSession(async (session) => {
+      const connection = await voiced(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'chat-voice', name: 'Mina' } });
+      await setToolSpeech(session.store, { voice: { connection, id: 'tool-voice', name: 'Ari' } });
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const saved = vi.spyOn(session.files, 'save');
+      const sent = stubRelay(inTurn([audio(1, 2), audio(3)]));
+      const made = await speaker.readLoose(`**${'ㄱ'.repeat(100)}**\n\n${'ㄴ'.repeat(200)}`, page());
+      if (!made.ok) throw new Error(made.failure.kind);
+      expect(await made.heard).toBeNull();
+
+      expect(sent.map(({ sent }) => [sent.url, JSON.parse(sent.body!).text])).toEqual([
+        ['https://api.elevenlabs.io/v1/text-to-speech/tool-voice?output_format=mp3_44100_64', 'ㄱ'.repeat(100)],
+        ['https://api.elevenlabs.io/v1/text-to-speech/tool-voice?output_format=mp3_44100_64', 'ㄴ'.repeat(200)],
+      ]);
+      expect(heard.map(({ bytes }) => [...bytes])).toEqual([[1, 2], [3]]);
+      expect({ bytes: [...made.spoken.bytes], type: made.spoken.type }).toEqual({ bytes: [1, 2, 3], type: 'audio/mpeg' });
+      expect(saved).not.toHaveBeenCalled();
+
+      const again = stubRelay(inTurn([]));
+      expect(await speaker.replay(made.spoken, page())).toBeNull();
+      expect(again).toEqual([]);
+      expect([...heard[2]!.bytes]).toEqual([1, 2, 3]);
+    }));
+
+  it('says which is missing before any call: a 음성 모델, the one picked, a voice on its connection, a text to read', () =>
+    server.withSession(async (session) => {
+      const { player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const sent = stubRelay(inTurn([]));
+      const failure = async (text = '읽을 글') => {
+        const made = await speaker.readLoose(text, page());
+        return made.ok ? null : made.failure;
+      };
+      expect(await failure()).toEqual({ kind: 'no-speech-model' });
+      const connection = await voiced(session);
+      expect(await failure()).toEqual({ kind: 'no-voice' });
+      await setToolSpeech(session.store, { voice: { connection: 'another', id: 'voice-1', name: 'Ari' } });
+      expect(await failure()).toEqual({ kind: 'no-voice' });
+      await setToolSpeech(session.store, { model: { connection, model: 'gone' } });
+      expect(await failure()).toEqual({ kind: 'speech-model-gone' });
+      await setToolSpeech(session.store, { model: undefined, voice: { connection, id: 'voice-1', name: 'Ari' } });
+      expect(await failure('```\n상태창\n```')).toEqual({ kind: 'empty', quotes: false });
+      expect(sent).toEqual([]);
+    }));
+
+  it("gives the provider's refusal as the failure, with nothing made", () =>
+    server.withSession(async (session) => {
+      const connection = await voiced(session);
+      await setToolSpeech(session.store, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      stubRelay(inTurn([upstream(401, { detail: { status: 'invalid_api_key' } })]));
+      const made = await speaker.readLoose('읽을 글', page());
+      expect(made).toMatchObject({ ok: false, failure: { kind: 'unspoken', error: { kind: 'provider', status: 401 } } });
+      expect(heard).toEqual([]);
+    }));
+
+  it('is the one reading while it sounds: the next reading stops it, and its page does', () =>
+    server.withSession(async (session) => {
+      const connection = await voiced(session);
+      await setToolSpeech(session.store, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      const player: Player = { unlock: () => {}, play: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve('stopped'), { once: true })) };
+      const speaker = new Speaker({ ...session, player });
+      stubRelay(inTurn([audio(1)]));
+      const made = await speaker.readLoose('읽을 글', page());
+      if (!made.ok) throw new Error(made.failure.kind);
+      const left = new AbortController();
+      const again = speaker.replay(made.spoken, left.signal);
+      expect(await made.heard).toEqual({ kind: 'stopped' });
+      left.abort();
+      expect(await again).toEqual({ kind: 'stopped' });
     }));
 });

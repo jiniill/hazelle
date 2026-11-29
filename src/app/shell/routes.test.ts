@@ -95,6 +95,7 @@ const EXAMPLES = {
   controls: [{ kind: 'controls' }],
   sounds: [{ kind: 'sounds' }],
   translator: [{ kind: 'translator' }],
+  speaker: [{ kind: 'speaker' }],
   calculator: [{ kind: 'calculator' }],
   labs: [{ kind: 'labs' }],
   settings: [{ kind: 'settings' }],
@@ -195,7 +196,7 @@ it("opens a feature beside 기능's list, lit by its feature, its way back 기�
 });
 
 it("opens a tool as 설정's own page at its own path, its way back 설정, and the old list's path as home", () => {
-  for (const [route, path] of [[{ kind: 'translator' }, '/tools/translator'], [{ kind: 'calculator' }, '/tools/calculator']] as const) {
+  for (const [route, path] of [[{ kind: 'translator' }, '/tools/translator'], [{ kind: 'speaker' }, '/tools/speaker'], [{ kind: 'calculator' }, '/tools/calculator']] as const) {
     expect(href(route)).toBe(path);
     expect(parseRoute(path)).toEqual(route);
     expect(up(route)).toEqual({ kind: 'settings' });

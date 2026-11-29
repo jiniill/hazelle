@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { joinAudio } from './audio';
+import { audioExtension, joinAudio } from './audio';
 
 function wav(samples: number[], rate = 24000): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(44 + samples.length);
@@ -21,6 +21,10 @@ function wav(samples: number[], rate = 24000): Uint8Array<ArrayBuffer> {
   bytes.set(samples, 44);
   return bytes;
 }
+
+it('names a file by the types it joins, and no other', () => {
+  expect(['audio/mpeg', 'audio/wav', 'audio/L16;rate=24000'].map(audioExtension)).toEqual(['mp3', 'wav', null]);
+});
 
 describe('joinAudio', () => {
   it('joins MP3 stretches end to end', () => {

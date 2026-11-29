@@ -66,6 +66,7 @@ const TOOLBOX: Group = {
   title: TOOLS,
   places: [
     { page: 'translator', label: TOOL_PAGES.translator, icon: Languages, route: { kind: 'translator' } },
+    { page: 'speaker', label: TOOL_PAGES.speaker, icon: FEATURE_ICONS.speech, route: { kind: 'speaker' } },
     { page: 'calculator', label: TOOL_PAGES.calculator, icon: Calculator, route: { kind: 'calculator' } },
   ],
 };
@@ -123,6 +124,7 @@ function useHolds(): Record<SettingsPage, string | undefined> {
     account: username,
     admin: undefined,
     translator: undefined,
+    speaker: undefined,
     calculator: undefined,
   };
 }

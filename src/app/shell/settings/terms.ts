@@ -1,7 +1,7 @@
 import { ACTS, importOf, newOf } from '../../common/acts';
 import { LABS } from '../../common/labs';
 import { NUMBER, PROFILE_LABELS, PROFILE_ROWS } from '../../common/settingWords';
-import { AUTO_DIAGNOSIS, ANSWER_INSTRUCTION_LABEL, CALL_ROUTE, BIN, BOARD, CHAT_DETAIL, DEFAULT_MODELS, DIRECT_CONNECTION, CHAT_LOOK, FEATURE_NAMES, FEATURES_TITLE, FINDINGS, IDLE_MODELS, PICTURE_PLACE, LORE_SCAN_WORDS, MODEL_ROLES, MODEL_SETTINGS, NETWORK, NOTICES, PAGES, PICTURE_INPUT, HOST, IMAGE_MODEL, SPEECH_MODEL, VOICE, AUTO_SPEECH, QUOTES_ONLY, KEY_VIEW, TOKEN_VIEW, COST_ESTIMATE, PRE_READ, PULSE, RETRY_COUNT, SCOPE, SCRIPTS, SET_DEFAULT, SHARE, STAGE_NAMES, STARRED, TASK_MODELS, TOOL, TRANSLATOR_NOTE, PROMPT_MODELS } from '../../common/words';
+import { AUTO_DIAGNOSIS, ANSWER_INSTRUCTION_LABEL, CALL_ROUTE, BIN, BOARD, CHAT_DETAIL, DEFAULT_MODELS, DIRECT_CONNECTION, CHAT_LOOK, FEATURE_NAMES, FEATURES_TITLE, FINDINGS, IDLE_MODELS, PICTURE_PLACE, LORE_SCAN_WORDS, MODEL_ROLES, MODEL_SETTINGS, NETWORK, NOTICES, PAGES, PICTURE_INPUT, HOST, IMAGE_MODEL, SPEECH_MODEL, VOICE, AUTO_SPEECH, QUOTES_ONLY, READ_TEXT, KEY_VIEW, TOKEN_VIEW, COST_ESTIMATE, PRE_READ, PULSE, RETRY_COUNT, SCOPE, SCRIPTS, SET_DEFAULT, SHARE, STAGE_NAMES, STARRED, TASK_MODELS, TOOL, TOOL_PAGES, TRANSLATOR_NOTE, PROMPT_MODELS } from '../../common/words';
 import type { Settings } from '../../../model/settings';
 import { BIN_PLACE, type Route, type SettingsPage } from '../routes';
 import { ROLES_TITLE } from '../../settings/setup';
@@ -38,6 +38,7 @@ const TERMS: Record<SettingsPage, string[]> = {
   sounds: ['알림음', '세부 설정', '응답이 시작될 때', '응답이 도착했을 때', '번역이 끝났을 때'],
   account: ['저장 공간', PAGES.usage, '사용량', '잠그기', '로그아웃', '다른 기기에서 로그아웃', CALL_ROUTE.label, ...Object.values(CALL_ROUTE.routes), '백업', '전체 백업', ACTS.export.label, 'Risu로 옮길 파일', importOf('백업'), '이전 시점으로 복원', SHARE.list, NOTICES.from, BOARD.title, BOARD.mine, BOARD.toOperator, '새 소식', '앱 정보', '버전', PULSE.sharing, AUTO_DIAGNOSIS.label, '문제 진단', '탈퇴', '계정 삭제'],
   translator: ['원문', '번역 결과', '번역할 언어', MODEL_ROLES.aux, TRANSLATOR_NOTE],
+  speaker: [SPEECH_MODEL, VOICE, READ_TEXT, '만든 음성'],
   calculator: ['모델', '토큰', '가격', COST_ESTIMATE],
   admin: ['서비스', '가입 정원', '계정당 텍스트 한도', '계정당 이미지 한도', '백업 폴더', '관리 도구', `모두에게 ${NOTICES.send}`, '링크 보류', '파일 차단', '계정', '게시판', '손님 글쓰기', '기록', NOTICES.received, '운영자에게만 온 글', '자동 진단', '방문자 통계', '가입 주별 재방문'],
 };
@@ -52,6 +53,7 @@ const HIDDEN: Record<string, string[]> = {
   [NUMBER.maxOutput.label]: ['최대 토큰'],
   [PAGES.connections]: ['API 키'],
   [PICTURE_PLACE]: ['삽화 위치'],
+  [TOOL_PAGES.speaker]: ['음성 생성', 'TTS'],
 };
 
 // where: names the place when it is not under this page, as 휴지통 is not.

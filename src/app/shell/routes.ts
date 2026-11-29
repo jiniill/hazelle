@@ -77,6 +77,7 @@ export type Route =
   | { kind: 'controls' }
   | { kind: 'sounds' }
   | { kind: 'translator' }
+  | { kind: 'speaker' }
   | { kind: 'calculator' }
   // 게시판 (design §6.13). operator: the operator-only posts, listed or preset in the compose.
   // category: the tab open, none for 전체; in a compose, the one a fresh post starts with. q: the list's search words.
@@ -221,6 +222,7 @@ export function parseRoute(at: string): Route {
   if (top === 'settings' && id === 'labs' && sub === undefined) return { kind: 'labs' };
   if (top === 'tools' && sub === undefined) {
     if (id === 'translator') return { kind: 'translator' };
+    if (id === 'speaker') return { kind: 'speaker' };
     if (id === 'calculator') return { kind: 'calculator' };
   }
   if (top === 'board') {
@@ -342,6 +344,8 @@ export function href(route: Route): string {
       return '/settings/sounds';
     case 'translator':
       return '/tools/translator';
+    case 'speaker':
+      return '/tools/speaker';
     case 'calculator':
       return CALCULATOR_PAGE.path;
     case 'board':
@@ -392,7 +396,7 @@ export function listOf(route: Route): Kind<'connections' | 'add-connection' | 'f
 }
 
 // A feature's page is one of 설정's own, named by the feature.
-export type SettingsPage = 'setup' | 'models' | 'connections' | 'features' | 'chat' | Feature | 'prompts' | 'personas' | 'modules' | 'plugins' | 'theme' | 'display' | 'controls' | 'sounds' | 'labs' | 'account' | 'admin' | 'translator' | 'calculator';
+export type SettingsPage = 'setup' | 'models' | 'connections' | 'features' | 'chat' | Feature | 'prompts' | 'personas' | 'modules' | 'plugins' | 'theme' | 'display' | 'controls' | 'sounds' | 'labs' | 'account' | 'admin' | 'translator' | 'speaker' | 'calculator';
 
 // 'list' for 설정's own list, or null outside 설정. While it is not null, the settings layer stands in for the library.
 export function settingsPage(route: Route): SettingsPage | 'list' | null {
@@ -428,6 +432,7 @@ export function settingsPage(route: Route): SettingsPage | 'list' | null {
     case 'labs':
     case 'admin':
     case 'translator':
+    case 'speaker':
     case 'calculator':
       return route.kind;
     case 'admin-list':
@@ -524,6 +529,7 @@ export function up(route: Below, chatShelf?: string | null): Route {
     case 'admin':
     case 'setup':
     case 'translator':
+    case 'speaker':
     case 'calculator':
       return { kind: 'settings' };
     case 'chat-settings':

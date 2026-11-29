@@ -9,7 +9,7 @@ import { RoleChoices } from '../common/RolePicker';
 import { TranslatorNoteField } from '../common/TranslatorNoteField';
 import { count } from '../common/typedNumber';
 import { useCopy } from '../common/useCopy';
-import { follows, inSettings, MODEL_ROLES, noteLines, opens, STOP, TASK_MODELS, TOOL_PAGES, TRANSLATE_FAILED, TRANSLATOR_NOTE } from '../common/words';
+import { CLEAR, follows, inSettings, MODEL_ROLES, noteLines, opens, STOP, TASK_MODELS, TOOL_PAGES, TRANSLATE_FAILED, TRANSLATOR_NOTE } from '../common/words';
 import { useConnections, useSession, useSettings } from '../session';
 import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
@@ -131,7 +131,7 @@ export function TranslatorScreen({ back }: { back: Back | null }) {
                     setRun({ kind: 'idle' });
                   }}
                 >
-                  비우기
+                  {CLEAR}
                 </Button>
                 {running ? (
                   <Button variant="secondary" size="sm" icon={Square} onClick={() => abort.current?.abort()}>

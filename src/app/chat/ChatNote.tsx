@@ -1,6 +1,6 @@
 import { PenLine } from 'lucide-react';
 import { CountedField } from '../common/CountedFields';
-import { follows, ONLY_THIS_CHAT, IN_USE, DEFAULT_NOTE, EMPTY_VALUE } from '../common/words';
+import { CLEAR, follows, ONLY_THIS_CHAT, IN_USE, DEFAULT_NOTE, EMPTY_VALUE } from '../common/words';
 import { Button, Menu, Row, Stack, Text, ToolButton, useMenuClose } from '../ui';
 import type { PromptChoice } from '../../runtime/library/prompts';
 import type { RowTool } from './ChatToolRow';
@@ -72,7 +72,7 @@ function NoteEditor({ id, note, prompt, onSave }: Props) {
         </Text>
         {text && (
           <Button variant="ghost" size="sm" onClick={() => change('')}>
-            비우기
+            {CLEAR}
           </Button>
         )}
         {own && (

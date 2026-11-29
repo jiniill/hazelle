@@ -26,6 +26,10 @@ export function joinAudio(parts: readonly Spoken[]): Spoken | null {
   return { bytes: concat([header, samples]), type: first.type };
 }
 
+const EXTENSIONS: Record<string, string> = { 'audio/mpeg': 'mp3', 'audio/wav': 'wav' };
+// What a file of a reading is named by; null for a type joinAudio does not know either.
+export const audioExtension = (type: string): string | null => EXTENSIONS[type] ?? null;
+
 const ascii = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
 const tag = (bytes: Uint8Array, at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
 const same = (a: Uint8Array, b: Uint8Array) => a.byteLength === b.byteLength && a.every((byte, index) => byte === b[index]);
