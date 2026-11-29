@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { expect, it, vi } from 'vitest';
-import { ToastProvider, useOwnUndo, useToast, type Toasts } from './toast';
+import { ToastProvider, useNotices, useOwnUndo, useToast, type Notices, type Toasts } from './toast';
 import { probeRoot } from './ui/probe';
 
 let shown: unknown[] = [];
@@ -18,18 +18,21 @@ vi.mock('./ui', async () => ({
   },
 }));
 
-type Shown = { message: string; detail?: string; times?: number; action?: { onClick: () => void }; onClose?: () => void };
+type Shown = { message: string; detail?: string; times?: number; must?: boolean; life?: number; action?: { onClick: () => void }; onClose?: () => void };
 const props = () => (shown as { toast: { props: Shown } }[]).map(({ toast }) => toast.props);
 
 function provider() {
   let toasts: Toasts;
+  let notices: Notices;
   function Probe() {
     toasts = useToast();
+    notices = useNotices();
     return null;
   }
   const root = probeRoot();
   return {
     toasts: () => toasts,
+    notices: () => notices,
     start: () => act(() => root.render(<ToastProvider standing={null} onReport={report}><Probe /></ToastProvider>)),
     end: async () => {
       await act(() => root.unmount());
@@ -91,19 +94,45 @@ it('counts a notice said again while it is up, a speaker\'s words too, but shows
   }
 });
 
-it('keeps a notice that stays until it is closed, with no time to draw', async () => {
+it('holds a must-see notice until it is closed, one notice however often it is said, and files it in 알림함 as open then past', async () => {
   vi.useFakeTimers();
-  const { toasts, start, end } = provider();
+  const { toasts, notices, start, end } = provider();
   try {
     await start();
-    await act(() => void toasts().show('새 버전이 나왔어요', { stays: true, action: { label: '새로고침', onClick: () => {} } }));
+    const say = () => toasts().show('새 버전이 나왔어요', { rank: 'must', action: { label: '새로고침', onClick: () => {} } });
+    await act(() => void say());
+    await act(() => void say());
     await act(() => vi.advanceTimersByTime(60_000));
-    expect(props()).toEqual([expect.objectContaining({ message: '새 버전이 나왔어요', life: 0 })]);
+    expect(props()).toEqual([expect.objectContaining({ message: '새 버전이 나왔어요', life: 0, must: true })]);
+    expect(notices().filed).toMatchObject([{ message: '새 버전이 나왔어요', open: true, times: 1 }]);
     await act(() => props()[0]!.onClose!());
     expect(props()).toHaveLength(0);
+    expect(notices().filed).toMatchObject([{ open: false, seen: true }]);
+    await act(() => void say());
+    expect(props()).toHaveLength(1);
   } finally {
     await end();
     vi.useRealTimers();
+  }
+});
+
+it('files a quiet notice with no toast, the same words as one line counted, unread until 알림함 is seen and gone when cleared', async () => {
+  const { toasts, notices, start, end } = provider();
+  try {
+    await start();
+    const from = { name: '호감도 배지', face: null };
+    await act(() => void toasts().said(from, '호감도가 올랐어요', 'plain', 'quiet'));
+    await act(() => void toasts().said(from, '호감도가 올랐어요', 'plain', 'quiet'));
+    await act(() => void toasts().show('플러그인 응답이 늦었어요', { rank: 'quiet' }));
+    await act(() => void toasts().error('열린 채로 남는 알림', { rank: 'must' }));
+    expect(props().map(({ message }) => message)).toEqual(['열린 채로 남는 알림']);
+    expect(notices().filed).toMatchObject([{ open: true }, { message: '플러그인 응답이 늦었어요', seen: false }, { message: '호감도가 올랐어요', times: 2, from, seen: false }]);
+    await act(() => notices().see());
+    expect(notices().filed.map(({ seen }) => seen)).toEqual([false, true, true]);
+    await act(() => notices().clear());
+    expect(notices().filed).toMatchObject([{ message: '열린 채로 남는 알림', open: true }]);
+  } finally {
+    await end();
   }
 });
 

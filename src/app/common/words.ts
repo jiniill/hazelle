@@ -266,6 +266,8 @@ export const makeFailed = (kind: Removable) => `${withParticle(THINGS[kind].noun
 
 // Always name message direction: operator → account, account → operator, or operator sending.
 export const NOTICES = { from: '운영자가 보낸 알림', received: '신고', send: '알림 보내기' };
+// 알림함: the notices that hold until closed, over the ones filed with no toast.
+export const NOTICE_BOX = { title: '알림', needs: '확인이 필요해요', past: '지나간 알림', close: '확인', clear: '모두 삭제', empty: '알림이 없어요.' };
 
 export const REPORT_FAILURE = '오류 제보';
 export const PICTURE_NOTE = '사진은 암호화되지 않고 운영자가 볼 수 있어요. 대화 내용이 찍혔는지 확인하고 올려 주세요.';

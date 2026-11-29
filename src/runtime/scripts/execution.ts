@@ -1,5 +1,5 @@
 import type { ChatScope } from '../../engine/render';
-import type { Event, Host, ModelMessage, ScriptUnit, ToolEvent, ToolReach } from '../../engine/script-api';
+import { pressed, type Event, type Host, type ModelMessage, type ScriptUnit, type ToolEvent, type ToolReach } from '../../engine/script-api';
 import type { Chat } from '../../model/chat';
 import type { Writes } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
@@ -154,7 +154,7 @@ export class ScriptExecution {
     if (this.closing.aborted || signal?.aborted) return nothing;
     const from = ownerOf(units);
     try {
-      const host = this.reach.host(chat, scope, signal, deadline, 'tool' in units ? units.progress : undefined, 'tool' in units ? units.paid : undefined);
+      const host = this.reach.host(chat, scope, signal, pressed(event), { deadline, ...('tool' in units && { progress: units.progress, paid: units.paid }) });
       const running = 'lua' in units
         ? this.bindings.lua().then((runner) => runner.run(chat, units.lua, scope, event, { ...host, model: this.calling(chat, scope, host.model) }, 'event'))
         : this.bindings.tools.run(chat, units.tool, scope, units.event, host, signal);

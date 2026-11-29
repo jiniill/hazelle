@@ -47,11 +47,12 @@ export class ScriptReach {
   // deadline: the run is under a tool deadline (TOOL_DEADLINE_MS), which would dismiss a card before anyone read it.
   // progress: who waits on the run and shows what it says it is doing; nobody does off a turn's stages.
   // paid: the run is the chat's 삽화 handed to a plugin (Illustrator), which answers for its pictures' cost.
-  host(chat: string, scope: ChatScope, signal?: AbortSignal, deadline = false, progress: ToolReach['progress'] = () => {}, paid?: Paid): ToolReach {
+  // pressed: the run answers the user's own press, as its words then do.
+  host(chat: string, scope: ChatScope, signal: AbortSignal | undefined, pressed: boolean, { deadline = false, progress = () => {}, paid }: { deadline?: boolean; progress?: ToolReach['progress']; paid?: Paid } = {}): ToolReach {
     const either = (callSignal?: AbortSignal) => (callSignal ? AbortSignal.any([...(signal ? [signal] : []), callSignal]) : signal);
     return {
       ...this.reads(chat, scope, () => this.interactions.tell(chat, 'runaway', { kind: 'runaway' })),
-      say: (tone, text, from) => { if (!signal?.aborted) this.interactions.note(chat, { kind: 'said', tone, text }, from); },
+      say: (tone, text, from) => { if (!signal?.aborted) this.interactions.note(chat, { kind: 'said', tone, text, pressed }, from); },
       ask: (question, from, callSignal) => this.interactions.ask(chat, question, from, either(callSignal)),
       model: (role, messages, from, callSignal) => this.model(chat, role, messages, from, deadline, either(callSignal)),
       embed: (texts, as, from, callSignal) => this.embed(chat, texts, as, from, deadline, either(callSignal)),

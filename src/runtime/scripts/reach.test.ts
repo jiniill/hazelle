@@ -21,7 +21,7 @@ async function asking(session: Session, sees: boolean) {
   await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'Go on' });
   const module = await session.store.create('module', { name: 'Looker', description: '', namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], botModels: true });
   if (!module.ok) throw new Error('fixture');
-  const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope);
+  const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
   return (messages: Hazelle.AskedMessage[]) => host.model('main', messages, { kind: 'module', id: module.data.id });
 }
 

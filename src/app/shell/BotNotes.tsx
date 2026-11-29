@@ -7,7 +7,8 @@ import { useScripts, useSession } from '../session';
 import { useToast } from '../toast';
 
 // What the bots' scripts say, each shown once as a notice. It stands in the shell, not in the chat screen: a script
-// may speak for a chat that is not the one open.
+// may speak for a chat that is not the one open. What comes of itself with a reply (words nobody pressed for, a gate
+// that held a plugin back) is filed in 알림함 with no toast.
 export function BotNotes() {
   const { store, scriptInteractions } = useSession();
   const { notes } = useScripts();
@@ -21,14 +22,15 @@ export function BotNotes() {
         case 'said': {
           // Its chat or speaker was deleted while the script ran, and its words go with it.
           if (!live(store.get('chat', note.chat)) || !from) break;
-          toast.said(from, note.text, note.tone === 'error' ? 'warn' : 'plain');
+          // Its own failure is never filed unseen, whatever raised it.
+          toast.said(from, note.text, note.tone === 'error' ? 'warn' : 'plain', note.pressed || note.tone === 'error' ? undefined : 'quiet');
           break;
         }
         case 'failed':
           toast.error(`${from?.name ?? '봇'} 스크립트에 오류가 있어요. 대화는 계속돼요`, { detail: note.message, report: true });
           break;
         case 'missing':
-          toast.show(`${from?.name ?? '봇'} · 지원하지 않는 기능을 썼어요`, { detail: note.names.join(', ') });
+          toast.show(`${from?.name ?? '봇'} · 지원하지 않는 기능을 썼어요`, { detail: note.names.join(', '), rank: 'quiet' });
           break;
         case 'stuck':
           toast.error(note.disabled ? TOOL_DISABLED : note.from?.kind === 'module' ? TOOL_STUCK : BOT_STUCK, { detail: from?.name });
@@ -45,16 +47,16 @@ export function BotNotes() {
           toast.show(`${from?.name ?? TOOL}의 ${PLUGIN_DRAWS}을 건너뛰었어요`, { detail: describeIllustrateFailure({ kind: 'costs', why: note.why }) });
           break;
         case 'late':
-          toast.show(TOOL_LATE, { detail: from?.name });
+          toast.show(TOOL_LATE, { detail: from?.name, rank: 'quiet' });
           break;
         case 'memory-held':
-          toast.show(`장기 기억은 ${note.by} 플러그인이 맡고 있어요`, { detail: from?.name });
+          toast.show(`장기 기억은 ${note.by} 플러그인이 맡고 있어요`, { detail: from?.name, rank: 'quiet' });
           break;
         case 'illustrate-held':
-          toast.show(`삽화는 ${note.by} 플러그인이 맡고 있어요`, { detail: from?.name });
+          toast.show(`삽화는 ${note.by} 플러그인이 맡고 있어요`, { detail: from?.name, rank: 'quiet' });
           break;
         case 'stale-reply':
-          toast.show(TOOL_STALE, { detail: from?.name });
+          toast.show(TOOL_STALE, { detail: from?.name, rank: 'quiet' });
           break;
         case 'flood':
           toast.error('요청이 너무 잦아서 잠시 막았어요', { detail: from?.name });

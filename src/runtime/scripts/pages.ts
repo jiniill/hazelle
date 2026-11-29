@@ -37,7 +37,8 @@ export class ScriptPages {
   pageContext(chat: string, module: string, signal?: AbortSignal): { scope: ChatScope; host: ToolReach } | null {
     if (this.closing.aborted || !unitFor(this.session.store, chat, module)) return null;
     const scope = scopeFor(this.session, chat);
-    return { scope, host: this.reach.host(chat, scope, signal) };
+    // Taken as answering a press: what raised a page's call, or a frame's outside an event, cannot be told.
+    return { scope, host: this.reach.host(chat, scope, signal, true) };
   }
 
   screen(chat: string, screen: ChatScreen): () => void {

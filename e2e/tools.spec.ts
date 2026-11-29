@@ -342,6 +342,35 @@ test('a plugin tool the chat model calls runs in the turn, and the reply shows t
   await expect(page.getByRole('article').last().getByText('roll → 17', { exact: true })).toBeVisible();
 });
 
+test('words a plugin says of itself with a reply are filed in 알림함 with no toast, and words a press asked for are a toast', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fakeProvider(() => ['A summary.']);
+  await assign(page, ['대화 모델']);
+  await importPlugin(page, 'murmur');
+  await page.goto('/');
+  const report = await importFile(page, pickBot, CARD);
+  await report.getByRole('button', { name: '새 채팅', exact: true }).click();
+  const send = async (text: string) => {
+    await page.getByLabel('메시지', { exact: true }).fill(text);
+    await page.getByRole('button', { name: '보내기', exact: true }).click();
+    await expect(page.getByRole('article').last().getByRole('button', { name: '다시 생성', exact: true })).toBeAttached();
+  };
+  await send('One.');
+  await send('Two.');
+  const bell = page.getByRole('button', { name: /^알림/ });
+  await expect(bell).toHaveAccessibleName('알림, 1개');
+  await expect(page.getByText('호감도가 조금 올랐어요.', { exact: true })).toHaveCount(0);
+  await bell.click();
+  const box = page.getByRole('dialog', { name: '알림', exact: true });
+  await expect(box.getByRole('list', { name: '지나간 알림', exact: true })).toContainText('중얼이 ×2');
+  await expect(box).toContainText('호감도가 조금 올랐어요.');
+  await box.getByRole('button', { name: '닫기', exact: true }).click();
+  await expect(bell).toHaveAccessibleName('알림');
+  await page.getByRole('button', { name: '채팅 메뉴', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^인사시키기/ }).click();
+  await expect(page.getByRole('status').filter({ hasText: '눌러서 나온 말이에요.' })).toBeVisible();
+});
+
 // The fixture's boxes, in a 1440 by 900 window: a button at the right, and a band that only shows over the composer.
 const LAYER_BUTTON = [1326, 184] as const;
 const LAYER_PANEL = [1326, 250] as const;

@@ -230,6 +230,17 @@ describe("a turn with the bot's Lua", () => {
       expect(session.scriptInteractions.snapshot().notes).toMatchObject([{ chat, kind: 'said', tone: 'normal', text: 'opened' }]);
     }));
 
+  it("tells words said in answer to a press from words a reply's script says of itself", () =>
+    server.withSession(async (session) => {
+      const { chat } = await chatWith(session, `function open(id) alertNormal(id, 'opened') end
+onOutput = function(id) alertNormal(id, 'replied') end`);
+      stubRelay(inTurn([saying('reply')]));
+      expect(await takeTurn(session, chat, { kind: 'send', text: '안녕' })).toBeNull();
+      await expect.poll(() => session.scriptInteractions.snapshot().notes).toMatchObject([{ kind: 'said', text: 'replied', pressed: false }]);
+      await session.scriptCommands.press(chat, { trigger: 'open', id: '' }).answered;
+      expect(session.scriptInteractions.snapshot().notes[1]).toMatchObject({ kind: 'said', text: 'opened', pressed: true });
+    }));
+
   it('says a press waits behind a run calling a model, and joins the same button pressed again before it begins', () =>
     server.withSession(async (session) => {
       const { chat, messages } = await chatWith(session, `slow = async(function(id) LLM(id, { { role = 'user', content = 'sum' } }) end)

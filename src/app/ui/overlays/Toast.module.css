@@ -29,6 +29,11 @@
   width: 100%;
 }
 
+.must .card {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-wash);
+}
+
 /* Under the header on a phone (ToastStack), a notice spans the screen as the header does. */
 @media (max-width: 959px) {
   .toast {

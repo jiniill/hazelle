@@ -38,7 +38,7 @@ export function useUpdates(only?: string) {
         setFound((all) => new Map(all).set(at, update));
         // Put in 휴지통 by this check, so its page and its row are gone: said where the check was made.
         const binned = store.get('module', module);
-        if (update.kind === 'removed' && binned && !live(binned)) toast.show(`운영자가 링크를 내려서 '${moduleName(binned.value.name)}' ${TOOL}을 ${BIN}으로 옮겼어요.`, { stays: true });
+        if (update.kind === 'removed' && binned && !live(binned)) toast.show(`운영자가 링크를 내려서 '${moduleName(binned.value.name)}' ${TOOL}을 ${BIN}으로 옮겼어요.`, { rank: 'must' });
       });
     }
   }, [store, key, attempt]);

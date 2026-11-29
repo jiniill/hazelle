@@ -94,7 +94,7 @@ function Stale() {
   useEffect(() => {
     if (PAGE_BUILD === null) return;
     hearServedBuild((served) => {
-      if (served !== PAGE_BUILD) toast.show('새 버전이 나왔어요', { stays: true, action: { label: '새로고침', onClick: () => location.reload() } });
+      if (served !== PAGE_BUILD) toast.show('새 버전이 나왔어요', { rank: 'must', action: { label: '새로고침', onClick: () => location.reload() } });
     });
     // A page the browser kept whole (back, forward) hears nothing before its next screen asks for a chunk that may be
     // gone, so it asks the server at once.
@@ -122,7 +122,7 @@ function WorkAhead() {
     const now = Date.now();
     if (work && !underWay(work, now)) {
       const { message, detail } = workAhead(work, now);
-      toast.show(message, { detail, stays: true });
+      toast.show(message, { detail, rank: 'must' });
     }
     if (!work && !underWay(before, now)) toast.show(WORK_OFF);
   }, [work, toast]);

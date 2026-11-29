@@ -155,7 +155,7 @@ describe('Illustrator', () => {
     server.withSession(async (session) => {
       const chat = await painted(session);
       const module = await painter(session);
-      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope);
+      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
       const draw = (picture: Hazelle.DrawRequest) => host.draw(picture, { kind: 'module', id: module });
       const log = stubRelay(inTurn([free(true), picture(), free(false), picture(), Response.json({ error: 'too-many-bot-calls' }, { status: 429 })]));
       const drawn = await draw({ prompt: '1girl, rain', negative: 'text', shape: 'landscape', seed: 7 });
@@ -182,7 +182,7 @@ describe('Illustrator', () => {
       const chat = await painted(session);
       const module = await painter(session);
       await setIllustrate(session.store, null, { spend: true });
-      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope);
+      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
       const draw = (picture: Hazelle.DrawRequest) => host.draw(picture, { kind: 'module', id: module });
       const log = stubRelay(inTurn([picture(), picture()]));
       expect(await draw({ prompt: '1girl', size: 'large', steps: 23, sampler: 'k_euler' })).toMatchObject({ ok: true });
@@ -197,7 +197,7 @@ describe('Illustrator', () => {
     server.withSession(async (session) => {
       const chat = await painted(session, false);
       const module = await painter(session);
-      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope);
+      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
       const log = stubRelay(inTurn([]));
       for (let turn = 0; turn < 2; turn++) expect(await host.draw({ prompt: '1girl' }, { kind: 'module', id: module })).toEqual({ ok: false, reason: 'no-model' });
       expect(log).toHaveLength(0);

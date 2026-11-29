@@ -19,7 +19,8 @@ import { toolsOf, ToolRate, TOOL_NOTICES_PER_MINUTE } from '../tools/store';
 // answer-unsaved must ask consent again. input-stop is told once per chat so a deliberately absent reply
 // is not mistaken for a broken bot (design §6.8).
 type Note =
-  | { kind: 'said'; tone: 'normal' | 'error'; text: string }
+  // pressed: said in answer to the user's own press (script-api pressed), not of itself.
+  | { kind: 'said'; tone: 'normal' | 'error'; text: string; pressed: boolean }
   | { kind: 'failed'; message: string }
   | { kind: 'missing'; names: string[] }
   | { kind: 'stuck'; disabled?: true }

@@ -8,6 +8,7 @@ import { useStanding } from '../../session';
 import { FaceButton, IconButton, Rail, titled, Viewport } from '../../ui';
 import { navigate, type RouteLink } from '../router';
 import { AddMenu } from './AddMenu';
+import { NoticesButton } from '../NoticesButton';
 import { HOME } from '../routes';
 import { settingsEntry } from '../settings/SettingsNav';
 
@@ -37,6 +38,7 @@ export function SidebarRail({ shelves, current, home, search, board, typing, lin
       }
       places={
         <>
+          <NoticesButton rail />
           <IconButton {...PLACES.board} rail current={board} count={unreadBoard} onClick={() => navigate({ kind: 'board', operator: false })} />
           <IconButton {...PLACES.settings} rail onClick={() => navigate(settingsEntry(true))} />
         </>

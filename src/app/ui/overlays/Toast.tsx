@@ -14,6 +14,8 @@ type Props = {
   message: string;
   detail?: string;
   tone: 'plain' | 'warn';
+  // One that holds until it is closed: on the tinted surface, so it is told from the ones time takes away.
+  must?: boolean;
   action?: ToastAction;
   // How many times it was said while it was up.
   times?: number;
@@ -29,7 +31,7 @@ type Props = {
   paused: boolean;
 };
 
-export function Toast({ message, detail, tone, action, times = 1, from, onKeep, onClose, life, paused }: Props) {
+export function Toast({ message, detail, tone, must = false, action, times = 1, from, onKeep, onClose, life, paused }: Props) {
   const warn = tone === 'warn';
   const [open, setOpen] = useState(false);
   const close = onClose && <IconButton icon={X} size="sm" label="닫기" onClick={onClose} />;
@@ -41,7 +43,7 @@ export function Toast({ message, detail, tone, action, times = 1, from, onKeep, 
   const again = times > 1 && <span className={styles.times}>×{times}</span>;
   return (
     <div
-      className={classNames(styles.toast, paused && styles.paused, open && styles.kept)}
+      className={classNames(styles.toast, paused && styles.paused, open && styles.kept, must && styles.must)}
       role={warn ? 'alert' : 'status'}
       style={{ '--life': `${life}ms` } as CSSProperties}
     >

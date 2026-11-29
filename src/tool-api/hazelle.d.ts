@@ -218,8 +218,9 @@ declare namespace Hazelle {
     setup(): Promise<Setup>;
     // input: the text typed; confirm: 'yes'; select: the option's index. null: dismissed.
     ask(question: Question): Promise<string | null>;
-    // A notice in the chat. A tool's notices, its failures among them, show at most 3 a minute in a chat; the rest
-    // are dropped.
+    // A notice in the chat. Said in answer to the user's press (a menu's item, a message's, the composer's, a page's)
+    // or in the error tone, it shows as a toast; said of itself with a reply, it is filed in 알림 with no toast. A
+    // tool's notices, its failures among them, are taken at most 3 a minute in a chat; the rest are dropped.
     say(text: string, tone?: 'normal' | 'error'): void;
     // What this tool is doing now, shown beside its name while a turn waits on it (sending, prompt, requesting,
     // replying): cut to 40 characters, and the last one stands until the event ends. From any other event it shows

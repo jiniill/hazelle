@@ -77,6 +77,11 @@ export type Event =
   | { kind: 'call'; name: string; id: string }
   | { kind: 'edit'; stage: EditStage; value: unknown; meta: Record<string, unknown> };
 
+// An event the user's own press raised (a menu's item, a message's, the composer's, a bot's button or form), whose words
+// answer that press; any other comes of itself, with a reply or a screen.
+export const pressed = (event: Event): boolean =>
+  event.kind === 'menu' || event.kind === 'action' || event.kind === 'button' || event.kind === 'form' || event.kind === 'call' || (event.kind === 'input' && 'item' in event);
+
 // Every Lua script hears every event and answers what it holds a function for; a block trigger runs for its own
 // event, and for a call by its name whatever its event.
 export const listens = (trigger: { kind: 'lua' } | Pick<Extract<ScriptUnit, { kind: 'blocks' }>, 'kind' | 'name' | 'on'>, event: Event) =>

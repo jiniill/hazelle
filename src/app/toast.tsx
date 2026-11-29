@@ -7,12 +7,19 @@ import { SHORTCUTS, typing, useShortcut } from './shortcuts';
 import { Toast, ToastStack, type ToastAction } from './ui';
 
 type Action = { label: string; onClick: () => void };
-// report: offers 오류 제보, for a failure that is the app's rather than the user's input. stays: its time never takes
-// it away, for what holds until the user acts on it.
-type Extra = { detail?: string; action?: Action; report?: true; stays?: true };
+// How much a notice asks of the user (user, 2026-11-29). must: its time never takes it away, and 알림함 holds it as
+// needing a look until it is closed. quiet: no toast, only a line in 알림함 counted on its button, for what may pile up.
+// Unranked, it is said once and kept nowhere.
+type Rank = 'must' | 'quiet';
+// report: offers 오류 제보, for a failure that is the app's rather than the user's input.
+type Extra = { detail?: string; action?: Action; report?: true; rank?: Rank };
 type From = { name: string; face: string | null };
 // ends: null while it waits behind the notices shown, its time not yet running; Infinity once kept open.
-type Notice = { key: number; message: string; detail?: string; tone: 'plain' | 'warn'; action?: ToastAction; offer?: ToastAction; said?: { from: From; keep: () => void }; close: () => void; undo: boolean; times: number; life: number; ends: number | null };
+type Notice = { key: number; message: string; detail?: string; tone: 'plain' | 'warn'; action?: ToastAction; offer?: ToastAction; said?: { from: From; keep: () => void }; close: () => void; undo: boolean; must: boolean; times: number; life: number; ends: number | null };
+// A line of 알림함, newest first. open: a must-see one not yet closed. seen: read there. Kept on this page only, so a
+// speaker's words that quote a chat are stored nowhere.
+export type Filed = { key: number; message: string; detail?: string; tone: Notice['tone']; from?: From; action?: Action; close: () => void; at: number; times: number; open: boolean; seen: boolean };
+export type Notices = { filed: Filed[]; see: () => void; clear: () => void };
 
 export type Toasts = {
   show: (message: string, extra?: Extra) => void;
@@ -25,13 +32,19 @@ export type Toasts = {
   // Delete immediately with undo, never confirmation. Return undo failures to the toast instead of chaining them silently.
   undoable: (message: string, undo: () => void | Promise<{ ok: true } | ApiFailure>, detail?: string) => () => void;
   // Long ones are cut until pressed, and once opened stay until closed.
-  said: (from: From, text: string, tone: Notice['tone']) => void;
+  said: (from: From, text: string, tone: Notice['tone'], rank?: Rank) => void;
 };
 
 // More would only stack edges nobody reads. Past them a plain notice is let go, but a 되돌리기, a fix or someone's words
 // waits its turn.
 const KEPT = 3;
-const waits = (notice: Notice) => notice.action !== undefined || notice.said !== undefined;
+const waits = (notice: Notice) => notice.action !== undefined || notice.said !== undefined || notice.must;
+// The lines 알림함 keeps past the ones still open.
+const FILED = 50;
+function fileUp(all: Filed[]): Filed[] {
+  let past = 0;
+  return all.filter((line) => line.open || ++past <= FILED);
+}
 
 // A notice that comes up front starts its time, and one pushed back stops it, to start again when it comes up; one kept
 // open stays kept.
@@ -66,6 +79,7 @@ function shownTime() {
 }
 
 const ToastContext = createContext<Toasts | null>(null);
+const NoticesContext = createContext<Notices | null>(null);
 const FloorContext = createContext<((floor: HTMLElement | null) => void) | null>(null);
 
 export type Standing = { message: string; detail: string };
@@ -74,18 +88,38 @@ export type Standing = { message: string; detail: string };
 // standing is caller-owned and never timed.
 export function ToastProvider({ standing, onReport, children }: { standing: Standing | null; onReport: () => void; children: ReactNode }) {
   const [notices, setNotices] = useState<Notice[]>([]);
+  const [filed, setFiled] = useState<Filed[]>([]);
   const [held, setHeld] = useState(false);
   const [hidden, setHidden] = useState(() => document.hidden);
   const [floor, setFloor] = useState<HTMLElement | null>(null);
   const [time] = useState(shownTime);
   const toasts = useMemo<Toasts>(() => {
     let next = 0;
-    const add = (message: string, tone: Notice['tone'], { detail, action, report, stays, from }: Extra & { from?: From } = {}, undo = false) => {
+    // The must-see notices still open, by their words: one said again while it stands is the same notice.
+    const standing = new Map<string, () => void>();
+    const add = (message: string, tone: Notice['tone'], { detail, action, report, rank, from }: Extra & { from?: From } = {}, undo = false) => {
       const key = ++next;
       // Not a speaker's words: a plugin or bot may quote the chat in them.
       if (tone === 'warn' && !from) noteProblem(detail ? `${message} ${detail}` : message);
-      const life = stays ? 0 : lifeOf(tone, `${message}${detail ?? ''}`, action !== undefined);
-      const close = () => setNotices((all) => lineUp(all.filter((notice) => notice.key !== key), time.now()));
+      const must = rank === 'must';
+      const words = `${tone}\n${message}\n${detail}`;
+      const stood = must ? standing.get(words) : undefined;
+      if (stood) return stood;
+      const life = must ? 0 : lifeOf(tone, `${message}${detail ?? ''}`, action !== undefined);
+      const close = () => {
+        setNotices((all) => lineUp(all.filter((notice) => notice.key !== key), time.now()));
+        if (!must) return;
+        standing.delete(words);
+        setFiled((all) => all.map((line) => (line.key === key ? { ...line, open: false, seen: true } : line)));
+      };
+      if (must) standing.set(words, close);
+      if (rank) {
+        // The same words from the same speaker, filed again, stay one line that counts them and comes to the front.
+        const same = (line: Filed) => !line.open && !must && line.message === message && line.detail === detail && line.tone === tone && line.from?.name === from?.name;
+        const line = (times: number): Filed => ({ key, message, detail, tone, from, action: action && { ...action, onClick: () => (close(), action.onClick()) }, close, at: Date.now(), times, open: must, seen: false });
+        setFiled((all) => fileUp([line((all.find(same)?.times ?? 0) + 1), ...all.filter((each) => !same(each))]));
+      }
+      if (rank === 'quiet') return close;
       const keep = () => setNotices((all) => all.map((notice) => (notice.key === key ? { ...notice, ends: Infinity } : notice)));
       const pressed = action && { ...action, onClick: () => (close(), action.onClick()), ...(undo && { keys: SHORTCUTS.undoToast.keys }) };
       // Apart from action, since one of those waits its turn and is never merged, and a repeating failure must still merge.
@@ -96,7 +130,7 @@ export function ToastProvider({ standing, onReport, children }: { standing: Stan
       setNotices((all) => {
         const same = all.find(repeats);
         const again = (notice: Notice) => ({ ...notice, times: notice.times + 1, ends: notice.ends === null ? null : Math.max(notice.ends, time.now() + life) });
-        return lineUp(same ? all.map((notice) => (notice === same ? again(notice) : notice)) : [{ key, message, detail, tone, action: pressed, offer, said: from && { from, keep }, close, undo, times: 1, life, ends: stays ? Infinity : null }, ...all], time.now());
+        return lineUp(same ? all.map((notice) => (notice === same ? again(notice) : notice)) : [{ key, message, detail, tone, action: pressed, offer, said: from && { from, keep }, close, undo, must, times: 1, life, ends: must ? Infinity : null }, ...all], time.now());
       });
       return close;
     };
@@ -110,7 +144,7 @@ export function ToastProvider({ standing, onReport, children }: { standing: Stan
       failed,
       settled,
       undoable: (message, undo, detail) => add(message, 'plain', { detail, action: { label: UNDO, onClick: () => { const undone = undo(); if (undone) settled(undone, UNDO_FAILED); } } }, true),
-      said: (from, text, tone) => void add(text, tone, { from }),
+      said: (from, text, tone, rank) => void add(text, tone, { from, rank }),
     };
   }, []);
 
@@ -140,15 +174,23 @@ export function ToastProvider({ standing, onReport, children }: { standing: Stan
     newest.action!.onClick();
   });
 
+  const box = useMemo<Notices>(() => ({
+    filed,
+    see: () => setFiled((all) => (all.some((line) => !line.seen && !line.open) ? all.map((line) => (line.open ? line : { ...line, seen: true })) : all)),
+    clear: () => setFiled((all) => all.filter((line) => line.open)),
+  }), [filed]);
+
   return (
     <ToastContext.Provider value={toasts}>
-      <FloorContext.Provider value={setFloor}>{children}</FloorContext.Provider>
+      <NoticesContext.Provider value={box}>
+        <FloorContext.Provider value={setFloor}>{children}</FloorContext.Provider>
+      </NoticesContext.Provider>
       <ToastStack
         items={[
           ...(standing ? [{ key: 'standing', toast: <Toast message={standing.message} detail={standing.detail} tone="plain" life={0} paused={stopped} /> }] : []),
-          ...shown.map(({ key, message, detail, tone, action, offer, said, close, times, life }) => ({
+          ...shown.map(({ key, message, detail, tone, action, offer, said, close, must, times, life }) => ({
             key,
-            toast: <Toast message={message} detail={detail} tone={tone} action={action ?? offer} times={times} from={said?.from} onKeep={said?.keep} onClose={close} life={life} paused={stopped} />,
+            toast: <Toast message={message} detail={detail} tone={tone} must={must} action={action ?? offer} times={times} from={said?.from} onKeep={said?.keep} onClose={close} life={life} paused={stopped} />,
             onClose: close,
           })),
         ]}
@@ -166,6 +208,13 @@ export function useToastFloor(): (floor: HTMLElement | null) => void {
   const setFloor = useContext(FloorContext);
   if (!setFloor) throw new Error('useToastFloor outside ToastProvider');
   return setFloor;
+}
+
+// 알림함's lines: the must-see ones still open, and what was filed past them.
+export function useNotices(): Notices {
+  const notices = useContext(NoticesContext);
+  if (!notices) throw new Error('useNotices outside ToastProvider');
+  return notices;
 }
 
 export function useToast(): Toasts {
