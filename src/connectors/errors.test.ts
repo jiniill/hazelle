@@ -14,6 +14,7 @@ it('keeps HTTP top-level messages and raw-body fallback when nested values conta
   expect(providerMessage('{"error":"plain string"}')).toBe('plain string');
   expect(providerMessage('{"error":{"code":400},"message":"top"}')).toBe('top');
   expect(providerMessage('{"error":{"code":400},"detail":"detail"}')).toBe('detail');
+  expect(providerMessage('{"detail":{"error_type":"authentication_error","message":"Must supply an API key!"}}')).toBe('Must supply an API key!');
   expect(providerMessage(' { "error": { "code": 400 } } ')).toBe('{ "error": { "code": 400 } }');
   expect(providerMessage(' error code: ' + 'x'.repeat(400))).toBe(('error code: ' + 'x'.repeat(400)).slice(0, 300));
 });

@@ -1,8 +1,8 @@
 import { bareModel, inputUsage } from './chat-completions';
-import { decisionOf } from './decide';
+import { decisionsOf } from './decide';
 import { streamError } from './errors';
 import { gemini, googleSearch } from './gemini';
-import type { BatchAnswer, Batches, ConnectionType, DecideQuestion, Decides, Decision, Model, Speaks, Spoken, Voice } from './types';
+import type { BatchAnswer, Batches, ConnectionType, DecideQuestion, Decides, Model, Speaks, Spoken, Voice } from './types';
 import { count, jsonObject, list } from './values';
 import { fromBase64 } from '../base64';
 import { isRecord } from '../record';
@@ -55,13 +55,8 @@ const decides: Decides = {
     body: JSON.stringify({ model: model.id, input, questions: Object.fromEntries(Object.entries(questions).map(([id, question]) => [id, asked(question)])) }),
   }),
   parse(payload, questions) {
-    if (!isRecord(payload) || !isRecord(payload.answers)) return null;
-    const answers: Record<string, Decision> = {};
-    for (const [id, question] of Object.entries(questions)) {
-      const answer = decisionOf(question, payload.answers[id]);
-      if (!answer) return null;
-      answers[id] = answer;
-    }
+    const answers = isRecord(payload) ? decisionsOf(payload.answers, questions) : null;
+    if (!isRecord(payload) || !answers) return null;
     const usage = isRecord(payload.usage) ? payload.usage : {};
     return { answers, usage: inputUsage(count(usage.total_input_tokens)), raw: usage };
   },

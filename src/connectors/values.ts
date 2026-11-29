@@ -1,8 +1,8 @@
 import { isRecord } from '../record';
 import type { Modality } from './types';
 
-// OpenRouter names an embedding model's output embeddings.
-const MODALITIES: Partial<Record<string, Modality>> = { text: 'text', image: 'image', audio: 'audio', video: 'video', file: 'file', embedding: 'embedding', embeddings: 'embedding' };
+// OpenRouter names an embedding model's output embeddings, and a decision model's decisions.
+const MODALITIES: Partial<Record<string, Modality>> = { text: 'text', image: 'image', audio: 'audio', video: 'video', file: 'file', embedding: 'embedding', embeddings: 'embedding', decisions: 'decision' };
 
 export function modalities(value: unknown): Modality[] | null {
   return Array.isArray(value) ? value.flatMap((item) => MODALITIES[String(item)] ?? []) : null;

@@ -1,8 +1,9 @@
 import { bareModel, chatCompletions, listedSettings } from './chat-completions';
 import { effortLevels, type ReasoningTakes } from './settings';
 import { statedPrice } from './pricing';
+import { systemOne } from './typesafe';
 import type { ConnectionType, Host, Meter, MeterReset, Model } from './types';
-import { amount, count, modalities, modelEntries, perMillion } from './values';
+import { amount, count, list, modalities, modelEntries, perMillion } from './values';
 import { isRecord } from '../record';
 import { HOSTED } from '../contracts/installation';
 
@@ -44,7 +45,11 @@ function meters(payload: unknown): Meter[] | null {
   return found;
 }
 
-// Names read "Anthropic: Claude Opus 5.5"; the id already carries the maker, so the prefix is dropped.
+const DECISIONS = '/api/alpha/decisions';
+
+// Names read "Anthropic: Claude Opus 5.5"; the id already carries the maker, so the prefix is dropped. A model whose
+// output is decisions decides only where its endpoints list the decisions call: one that lists extractions alone
+// fills fields, which nothing here asks for.
 export function openRouterModels(payload: unknown): Model[] | null {
   return (
     modelEntries(payload)?.map((raw) => {
@@ -58,7 +63,7 @@ export function openRouterModels(payload: unknown): Model[] | null {
         ...bareModel(raw.id),
         name,
         input: modalities(architecture.input_modalities),
-        output: modalities(architecture.output_modalities),
+        output: modalities(architecture.output_modalities)?.filter((each) => each !== 'decision' || list(raw.endpoints).includes(DECISIONS)) ?? null,
         contextLength: count(raw.context_length),
         maxOutput: count(topProvider.max_completion_tokens),
         reasoning: parameters ? parameters.includes('reasoning') : null,
@@ -101,6 +106,8 @@ export const openRouter: ConnectionType = {
   endpoint: { baseUrl: 'https://openrouter.ai/api/v1', protocol: 'chat-completions' },
   detect: { key: /^sk-or-/, host: 'openrouter.ai' },
 
+  // Asked for no output, the list holds the models that write text alone (openrouter.ai/openapi.json, 2026-11-29).
+  listModels: (endpoint) => ({ url: `${endpoint.baseUrl}/models?output_modalities=text,embeddings,decisions`, method: 'GET', headers: {}, body: null }),
   parseModels: openRouterModels,
 
   // The code runs out 10 minutes after the page hands it over.
@@ -152,6 +159,9 @@ export const openRouter: ConnectionType = {
     withTools: true,
     billed: (raw) => count(isRecord(raw.server_tool_use_details) ? raw.server_tool_use_details.web_search_requests : null),
   },
+
+  // In alpha, outside /api/v1; its usage reports the cost as a reply's does.
+  decides: systemOne(() => `https://openrouter.ai${DECISIONS}`),
 
   meters: [{
     request: (secret) => ({ url: 'https://openrouter.ai/api/v1/key', method: 'GET', headers: { authorization: `Bearer ${secret}` }, body: null }),

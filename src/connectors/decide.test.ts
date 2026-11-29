@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { fitsRole } from './assignment';
 import { isQuestions } from './decide';
 import recorded from './fixtures/gemini-decisions.json';
-import { decideAnswer, decideRequest, decideRoute, parseCatalog, resolveConnection, servesRole, type Route } from './registry';
+import { catalogRequest, decideAnswer, decideRequest, decideRoute, parseCatalog, resolveConnection, servesRole, type Route } from './registry';
 import type { Connection, DecideQuestion } from './types';
 
 const connection = (type: string): Connection => ({ type, label: type, baseUrl: null, protocol: null, accounts: [{ id: 'key', secret: 'key' }], turns: null, starred: [] });
@@ -60,6 +60,58 @@ it('asks Gemini with its own words for a noul’s criteria and reads a live answ
     },
     usage: { inputTokens: 352, cachedInputTokens: null, cacheWriteInputTokens: null, outputTokens: 0, reasoningTokens: null },
     cost: null,
+  });
+});
+
+// System One's answer in the shape of TypeSafe's OpenAPI: a confidence beside each, a score's legend, its levels keyed.
+const systemOneAnswers = {
+  mira_present: { type: 'noul', noul: 0.2 },
+  king_present: { type: 'noul', noul: 0.18 },
+  tam_mood: { type: 'choice', choice: 'annoyed', confidence: 0.33, probabilities: { happy: 0.14, annoyed: 0.55, afraid: 0.31 } },
+  tension: { type: 'score', score: 0.43, confidence: 0.36, legend: { 0: 'Calm.', 1: 'Slightly tense.', 2: 'Openly hostile.' }, probabilities: { 0: 0.57, 1: 0.43, 2: 0 } },
+};
+const decided = {
+  mira_present: { type: 'noul', noul: 0.2 },
+  king_present: { type: 'noul', noul: 0.18 },
+  tam_mood: { type: 'choice', choice: 'annoyed', probabilities: { happy: 0.14, annoyed: 0.55, afraid: 0.31 } },
+  tension: { type: 'score', score: 0.43, probabilities: [0.57, 0.43, 0] },
+};
+
+it('lists every TypeSafe model as a decision model the server calls, asks System One with the input as state and the questions as asked, and counts the tokens its answers took', () => {
+  const typesafe = resolveConnection(connection('typesafe')) as Route;
+  expect(typesafe.type!.browser).toBe(false);
+  expect(catalogRequest(typesafe).url).toBe('https://api.typesafe.ai/v1/models');
+  const [jev] = parseCatalog(typesafe, { models: [{ name: 'jev-latest', description: 'The latest Jev.', release_date: '2026-10-22T02:00:00+00:00' }] })!;
+  expect(jev).toMatchObject({ id: 'jev-latest', output: ['decision'] });
+  expect(parseCatalog(typesafe, { data: [{ id: 'jev-latest' }] })).toBeNull();
+  expect(servesRole(connection('typesafe'), jev!, 'decide')).toBe(true);
+  expect(servesRole(connection('typesafe'), jev!, 'embed')).toBe(false);
+  const request = decideRequest(typesafe, jev!, '비 오는 밤.', questions);
+  expect(request).toMatchObject({ url: 'https://api.typesafe.ai/v1/systemone', method: 'POST' });
+  expect(JSON.parse(request.body!)).toEqual({ model: 'jev-latest', state: '비 오는 밤.', questions });
+  expect(decideAnswer(typesafe, jev!, { model: 'jev-1.14.0', answers: systemOneAnswers, usage: { input_tokens: 452, output_tokens: 96 } }, questions)).toEqual({
+    answers: decided,
+    usage: { inputTokens: 452, cachedInputTokens: null, cacheWriteInputTokens: null, outputTokens: 96, reasoningTokens: null },
+    cost: null,
+  });
+  expect(decideAnswer(typesafe, jev!, { answers: { ...systemOneAnswers, tension: { type: 'refusal' } }, usage: {} }, questions)).toBeNull();
+});
+
+it('asks OpenRouter for the models that embed and decide beside those that write, lists as a decision model only one its decisions call serves, and takes the cost its answer reports', () => {
+  const openRouter = resolveConnection(connection('openrouter')) as Route;
+  expect(catalogRequest(openRouter).url).toBe('https://openrouter.ai/api/v1/models?output_modalities=text,embeddings,decisions');
+  const listed = (id: string, endpoints: string[]) => ({ id, name: id, architecture: { input_modalities: ['text'], output_modalities: ['decisions'] }, pricing: { prompt: '0.000000042', completion: '0' }, endpoints });
+  const [jev, extracts] = parseCatalog(openRouter, { data: [listed('typesafe/jev-1.14', ['/api/alpha/decisions']), listed('cloudflare/clairic', ['/api/alpha/extractions'])] })!;
+  expect(jev!.output).toEqual(['decision']);
+  expect(servesRole(connection('openrouter'), jev!, 'decide')).toBe(true);
+  expect(fitsRole(extracts!, 'decide')).toBe(false);
+  const request = decideRequest(openRouter, jev!, '비 오는 밤.', questions);
+  expect(request.url).toBe('https://openrouter.ai/api/alpha/decisions');
+  expect(JSON.parse(request.body!)).toEqual({ model: 'typesafe/jev-1.14', state: '비 오는 밤.', questions });
+  expect(decideAnswer(openRouter, jev!, { answers: systemOneAnswers, usage: { input_tokens: 476, output_tokens: 70, cost: 0.000019992 } }, questions)).toMatchObject({
+    answers: decided,
+    usage: { inputTokens: 476, outputTokens: 70 },
+    cost: { unit: 'usd', amount: 0.000019992, source: 'reported' },
   });
 });
 

@@ -22,8 +22,8 @@ export function failedTerminal(error: unknown): Terminal {
 }
 
 // A provider's error body in the shapes seen so far: OpenAI and OpenRouter {error: {message}}, Anthropic
-// {type: 'error', error: {message}}, others {message} or {error: '...'}. Anything else, such as
-// Cloudflare's plain "error code: 1002", is passed on as text.
+// {type: 'error', error: {message}}, others {message} or {error: '...'}, FastAPI's {detail: '...'} and TypeSafe's
+// {detail: {message}}. Anything else, such as Cloudflare's plain "error code: 1002", is passed on as text.
 export function providerMessage(text: string): string {
   let body: unknown;
   try {
@@ -35,7 +35,8 @@ export function providerMessage(text: string): string {
     const message = errorValue(body.error);
     if (message !== null) return message;
     if (typeof body.message === 'string') return body.message;
-    if (typeof body.detail === 'string') return body.detail;
+    const detail = errorValue(body.detail);
+    if (detail !== null) return detail;
   }
   return text.trim().slice(0, 300);
 }

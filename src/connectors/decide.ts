@@ -2,8 +2,8 @@ import { isRecord } from '../record';
 import type { DecideQuestion, Decision } from './types';
 import { amount } from './values';
 
-// What both decision APIs take (Gemini Decisions API reference and a live call, 2026-11-24; docs.typesafe.ai/api,
-// read the same day), so one set of questions runs on either: TypeSafe's rubric ends at 10 levels and Gemini refuses a
+// What every decision API here takes (Gemini Decisions API reference and a live call, 2026-11-24; docs.typesafe.ai/api,
+// read the same day; OpenRouter's serves TypeSafe's wire), so one set of questions runs on any: TypeSafe's rubric ends at 10 levels and Gemini refuses a
 // choice of one option.
 export const DECIDE_LIMITS = { questions: 1000, options: { least: 2, most: 255 }, levels: { least: 2, most: 10 } } as const;
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -34,7 +34,7 @@ export function isQuestions(value: unknown): value is Record<string, DecideQuest
 
 const probability = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
 
-// One question's answer as both APIs write it, the same but for what each adds (confidence, a score's legend); a
+// One question's answer as these APIs write it, the same but for what each adds (confidence, a score's legend); a
 // score's probabilities come keyed by level. null for an answer that is not the question's.
 export function decisionOf(question: DecideQuestion, raw: unknown): Decision | null {
   if (!isRecord(raw) || raw.type !== question.type) return null;
@@ -54,4 +54,16 @@ export function decisionOf(question: DecideQuestion, raw: unknown): Decision | n
       return score !== null && levels.every(probability) ? { type: 'score', score, probabilities: levels } : null;
     }
   }
+}
+
+// An answer's answers, keyed as the questions were; null unless every question asked has its own.
+export function decisionsOf(raw: unknown, questions: Record<string, DecideQuestion>): Record<string, Decision> | null {
+  if (!isRecord(raw)) return null;
+  const answers: Record<string, Decision> = {};
+  for (const [id, question] of Object.entries(questions)) {
+    const answer = decisionOf(question, raw[id]);
+    if (!answer) return null;
+    answers[id] = answer;
+  }
+  return answers;
 }
