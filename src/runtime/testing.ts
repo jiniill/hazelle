@@ -1,3 +1,8 @@
+import { runInNewContext } from 'node:vm';
+import { appendScripted, appendUserMessage, startChat } from './chat/chat-log';
+import { setModuleAlways } from './library/modules';
+import { ToolHost } from './tools/host';
+import { inProcessTools } from './testing/tool-transport';
 import type { ToolEvent, ToolReach } from '../engine/script-api';
 import { serverBackend } from './store/backend';
 import { noCalls } from './tools/frame-state';
@@ -237,4 +242,32 @@ export function testServer() {
     },
   };
   return harness;
+}
+
+// reach: what the run's host answers in place of the session's own, such as a model call.
+export type PluginRun = (event: ToolEvent, reach?: Partial<ToolReach>) => ReturnType<ToolHost['run']>;
+
+// A plugin file run as written, in node's vm through the real host, on in a chat of one message ('hello') and its
+// reply ('The tide turns.'). install: answers its module.
+export function pluginChat(server: ReturnType<typeof testServer>, install: (session: Session) => Promise<string>, test: (run: PluginRun, reply: Hazelle.At, session: Session, module: string) => Promise<void>) {
+  const transport = inProcessTools((api, code) => { runInNewContext(code, { hazelle: api }, { timeout: 1000 }); });
+  return server.withSession(async (session) => {
+    const module = await install(session);
+    await setModuleAlways(session.store, module, true);
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'hello' });
+    await appendScripted(session.store, chat, { edits: [], removed: [], added: [{ follows: null, ahead: null, messages: [{ role: 'assistant', text: 'The tide turns.' }] }], vars: null });
+    await session.store.projections.evaluate(chat);
+    const id = session.store.foldedChat(chat).messages[1]!.id;
+    const host = session.tools as ToolHost;
+    try {
+      await host.warm(chat);
+      await test((event, reach) => {
+        const context = session.scriptPages.pageContext(chat, module)!;
+        return host.run(chat, { module, tool: session.store.get('tool', toolId(module))!.value }, context.scope, event, { ...context.host, ...reach });
+      }, { index: 1, id, version: id }, session, module);
+    } finally { host.close(); }
+  }, (session, services) => new ToolHost(session, services, transport.open));
 }

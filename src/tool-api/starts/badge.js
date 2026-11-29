@@ -14,6 +14,7 @@ hazelle.on('action', (chat, item, message) => {
   if (item === 'count') return count(chat, message.index);
 });
 
+/** @param {Hazelle.Chat} chat @param {number} index */
 async function count(chat, index) {
   const [message] = await chat.messages(index, index + 1);
   if (message) chat.badge(index, `${message.text.replace(/\s/g, '').length}자`);

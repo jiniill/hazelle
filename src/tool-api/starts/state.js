@@ -8,7 +8,7 @@
 
 // chat.state 는 이 채팅의 이야기와 함께 저장돼요. 응답을 다시 생성하거나 분기하면 그 시점의 값으로 돌아가요.
 hazelle.on('reply', async (chat, reply) => {
-  const count = ((await chat.state.get('count')) ?? 0) + 1;
+  const count = Number((await chat.state.get('count')) ?? 0) + 1;
   chat.state.set('count', count);
   chat.badge(reply.index, `${count}번째`);
 });

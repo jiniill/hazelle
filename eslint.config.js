@@ -39,7 +39,7 @@ export default defineConfig([
   js.configs.recommended,
   tseslint.configs.recommended,
   // A plugin file as its author writes it: the app hands it hazelle.
-  { files: ['src/tool-api/starts/*.js'], languageOptions: { globals: { hazelle: 'readonly' } } },
+  { files: ['src/tool-api/starts/*.js', 'plugins/**/*.js'], languageOptions: { globals: { hazelle: 'readonly' } } },
   {
     files: ['src/**'],
     plugins: { local: { rules: { boundaries } } },
