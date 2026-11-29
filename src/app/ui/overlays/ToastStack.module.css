@@ -6,11 +6,15 @@
   bottom: max(var(--space-24), calc(var(--rise, 0px) + var(--space-16)));
   width: min(var(--toast-width), calc(100% - 2 * var(--space-16)));
   height: var(--front);
+  /* Closed, the box is as wide as the widest notice may be and takes no pointer: only a notice itself does (Toast), so
+     what stands beside a short one stays pressable and pointing there holds nothing. */
+  pointer-events: none;
 }
 
 /* Open, the stack's box covers every notice and the gaps between them, so moving between them keeps it open. */
 .open {
   height: calc(var(--total) + (var(--count) - 1) * var(--space-8));
+  pointer-events: auto;
 }
 
 .item {

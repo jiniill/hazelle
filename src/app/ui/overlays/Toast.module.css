@@ -3,6 +3,8 @@
   width: var(--behind-width, fit-content);
   max-width: 100%;
   margin-left: auto;
+  /* The stack's closed box takes no pointer (ToastStack). */
+  pointer-events: auto;
 }
 
 /* One line is a pill: the corner is half its height. A notice that grows, by a detail or a speaker's whole words, keeps
