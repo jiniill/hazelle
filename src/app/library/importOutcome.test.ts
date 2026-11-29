@@ -48,8 +48,8 @@ it('previews a tool import or a version replacement without retaining the code',
   const updated = toolPreview(manifest, previous, 'always');
   expect(updated).toMatchObject({ holds: '버전을 바꿔요 · 1.0 → 1.1', placed: null });
   expect(structuredClone(updated)).toEqual(updated);
-  expect(toolOutcome('notes.js', 'notes', { id: 'm', previous: null }, { at: null, failure: null }).lines[0]?.text).toBe('아직 어디에도 켜지 않았어요. 설정 › 플러그인에서 켤 수 있어요.');
-  expect(toolOutcome('notes.js', 'notes', { id: 'm', previous }, { at: 'always', failure: null }).lines).toEqual([]);
+  expect(toolOutcome('notes.js', 'notes', { id: 'm', previous: null, answered: [] }, { at: null, failure: null }).lines[0]?.text).toBe('아직 어디에도 켜지 않았어요. 설정 › 플러그인에서 켤 수 있어요.');
+  expect(toolOutcome('notes.js', 'notes', { id: 'm', previous, answered: [] }, { at: 'always', failure: null }).lines).toEqual([]);
 });
 
 it('names the slot a preset placed twice, and the modules its prompt was turned on with', () => {

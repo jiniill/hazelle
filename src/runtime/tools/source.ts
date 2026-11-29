@@ -2,6 +2,7 @@ import type { ImportedTool } from '../../engine/import/tool';
 import { autoDiagnose, noteStep, shareFailed } from '../diagnostics/auto-diagnosis';
 import { saveTool } from '../import/save';
 import type { ModulePlace } from '../library/modules';
+import type { Answers } from '../library/pack';
 import type { Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { toolId, type ToolSource } from '../../model/tool';
@@ -69,18 +70,18 @@ export async function readUpdate(store: ObjectStore, module: string): Promise<Up
 }
 
 // 업데이트: the version readUpdate found, through the one import path. Its 이전 버전으로 is undoToolImport with previous.
-export async function updateTool(store: ObjectStore, files: Files, module: string, { version, tool }: Extract<Update, { kind: 'newer' }>): Promise<ApiResult<ToolImport>> {
+export async function updateTool(store: ObjectStore, files: Files, module: string, { version, tool }: Extract<Update, { kind: 'newer' }>, answers?: Answers): Promise<ApiResult<ToolImport>> {
   noteStep('share:update');
   const taken = takenOf(store, module);
-  const updated: ApiResult<ToolImport> = taken ? await importTool(store, files, tool, { share: taken.value.source.share, key: taken.value.source.key, version }) : { ok: false, error: 'gone' };
+  const updated: ApiResult<ToolImport> = taken ? await importTool(store, files, tool, { share: taken.value.source.share, key: taken.value.source.key, version }, answers) : { ok: false, error: 'gone' };
   if (!updated.ok) shareFailed('plugin-update-failed', updated.error, module);
   return updated;
 }
 
 // 받기 from a link's page: the one import path, the version's link kept as the plugin's source.
-export async function takeTool(sink: { store: ObjectStore; files: Files }, tool: ImportedTool, place: ModulePlace | null, from: Omit<ToolSource, 'file'>) {
+export async function takeTool(sink: { store: ObjectStore; files: Files }, tool: ImportedTool, place: ModulePlace | null, from: Omit<ToolSource, 'file'>, answers?: Answers) {
   noteStep('share:take');
-  const saved = await saveTool(sink, tool, place, from);
+  const saved = await saveTool(sink, tool, place, from, answers);
   if (!saved.ok) shareFailed('plugin-take-failed', saved.error, from.share);
   return saved;
 }

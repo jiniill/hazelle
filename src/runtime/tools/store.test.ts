@@ -52,7 +52,7 @@ describe('tool storage', () => {
     await importTool(store, files, source('1.5', '//@uses model\n//@uses memory\n//@uses embed\n//@uses network\n'));
     expect(store.get('module', module)!.value).toMatchObject({ botModels: true, takesMemory: true });
     expect(store.get('module', module)!.value.network).toBeUndefined();
-    await undoToolImport(store, module, updated.data.previous!);
+    await undoToolImport(store, module, updated.data.previous!, updated.data.answered);
     expect(store.get('tool', toolId(module))!.value.manifest.version).toBe('1.0');
     expect(await files.read(store.get('tool', toolId(module))!.value.file)).toEqual({ ok: true, data: source().bytes });
     expect(store.get('tool', toolId(module))!.value.settings.title).toBe('mine');
@@ -61,8 +61,24 @@ describe('tool storage', () => {
     const replaced = await importTool(store, files, next);
     if (!replaced.ok) throw new Error(replaced.error);
     expect(store.get('tool', toolId(module))!.value.settings).toEqual({ title: 'mine', new: true });
-    await undoToolImport(store, module, replaced.data.previous!);
+    await undoToolImport(store, module, replaced.data.previous!, replaced.data.answered);
     expect(store.get('tool', toolId(module))!.value.settings.title).toBe('mine');
+  });
+
+  it('saves what an install answered with its code, on a new plugin and for the grants a version adds, and asks those again once undone', async () => {
+    const { store, files } = await server.account();
+    const added = await importTool(store, files, source('1.0', '//@uses model\n//@uses network\n'), undefined, { model: true, network: false });
+    if (!added.ok) throw new Error(added.error);
+    const module = added.data.id;
+    const answers = () => store.get('module', module)!.value;
+    expect(answers()).toMatchObject({ botModels: true, network: false });
+    expect(answers().takesMemory).toBeUndefined();
+    const updated = await importTool(store, files, source('1.1', '//@uses model\n//@uses network\n//@uses memory\n'), undefined, { memory: true });
+    if (!updated.ok) throw new Error(updated.error);
+    expect(answers()).toMatchObject({ botModels: true, network: false, takesMemory: true });
+    await undoToolImport(store, module, updated.data.previous!, updated.data.answered);
+    expect(answers()).toMatchObject({ botModels: true, network: false });
+    expect(answers().takesMemory).toBeUndefined();
   });
 
   it('carries manifest displayName and description on update and undo only where the user has not edited them away', async () => {
@@ -76,7 +92,7 @@ describe('tool storage', () => {
     if (!updated.ok) throw new Error(updated.error);
     expect(store.get('module', module)!.value).toMatchObject({ name: '새 이름', description: '새 설명' });
 
-    await undoToolImport(store, module, updated.data.previous!);
+    await undoToolImport(store, module, updated.data.previous!, updated.data.answered);
     expect(store.get('module', module)!.value).toMatchObject({ name: '첫 이름', description: '첫 설명' });
 
     // A user-edited name stays untouched while an unedited description still follows the manifest and its undo.
@@ -85,14 +101,14 @@ describe('tool storage', () => {
     if (!keptName.ok) throw new Error(keptName.error);
     expect(store.get('module', module)!.value).toMatchObject({ name: '내 이름', description: '두 번째 설명' });
 
-    await undoToolImport(store, module, keptName.data.previous!);
+    await undoToolImport(store, module, keptName.data.previous!, keptName.data.answered);
     expect(store.get('module', module)!.value).toMatchObject({ name: '내 이름', description: '첫 설명' });
 
     // An edit made after the update also survives undoing that update.
     const third = await importTool(store, files, source('1.3', '//@display-name 셋째 이름\n//@description 셋째 설명\n'));
     if (!third.ok) throw new Error(third.error);
     await store.update('module', module, (current) => ({ ...current, description: '내 메모' }));
-    await undoToolImport(store, module, third.data.previous!);
+    await undoToolImport(store, module, third.data.previous!, third.data.answered);
     expect(store.get('module', module)!.value).toMatchObject({ name: '내 이름', description: '내 메모' });
   });
 

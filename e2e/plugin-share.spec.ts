@@ -117,7 +117,7 @@ test('a plugin published by one account is taken by another, updated, taken back
     await taker.getByRole('button', { name: '업데이트', exact: true }).click();
     const dialog = taker.getByRole('dialog', { name: "'lamp' 플러그인을 업데이트할까요?", exact: true });
     await expect(dialog.getByText('1.0.0 → 1.1.0', { exact: true })).toBeVisible();
-    await expect(dialog.getByText('새 권한', { exact: true }).first()).toBeVisible();
+    await expect(dialog.getByRole('group', { name: '새 권한', exact: true }).getByRole('switch', { name: '외부 연결', exact: true })).toBeChecked();
     await snap(taker, '6-update-dialog');
     await dialog.getByRole('button', { name: '업데이트', exact: true }).click();
     await expect(taker.getByText("'lamp' 플러그인을 업데이트했어요.", { exact: true })).toBeVisible();

@@ -15,10 +15,11 @@ import type { ModulePlace } from '../../runtime/library/modules';
 import { aliased } from '../common/alias';
 import { describeImportFailure } from '../common/importFailure';
 import { ACTS } from '../common/acts';
+import { GrantSwitches } from '../common/GrantSwitches';
 import { ImportContext } from '../common/importing';
 import { PRESET_EXTENSIONS } from '../../engine/import/preset';
 import { useSearch } from '../common/useSearch';
-import { BIN, firstOf, MISSED, NO_CHARACTER, THINGS, TOOL, UNREADABLE_FILE, WRONG_PASSWORD, searchOf, IMPORTING } from '../common/words';
+import { BIN, firstOf, GRANTS_ASKED, MISSED, NO_CHARACTER, THINGS, TOOL, UNREADABLE_FILE, WRONG_PASSWORD, searchOf, IMPORTING } from '../common/words';
 import { useFiles, useLibrary, useSettings, useStore } from '../session';
 import { navigate, useRoute } from '../shell/router';
 import type { Route } from '../shell/routes';
@@ -226,7 +227,8 @@ export function ImportProvider({ children }: { children: ReactNode }) {
       setState({ kind: 'reading', file: file.name });
       rows.push(await previewOf(file, place, target));
     }
-    if (!shown) return run(rows, place);
+    // Unshown, no switch was seen: a plugin's grants go unanswered, for its card to ask.
+    if (!shown) return run(rows.map((row) => ('choice' in row && row.choice?.kind === 'grants' ? { ...row, choice: null } : row)), place);
     setState({ kind: 'preview', rows, place });
     return [];
   }
@@ -478,6 +480,8 @@ function ChoiceField({ choice, onChange }: { choice: Choice; onChange: (choice: 
       );
     case 'character':
       return choice.asked && <CharacterChoice picked={choice.picked} onPick={(picked) => onChange({ ...choice, picked })} />;
+    case 'grants':
+      return <GrantSwitches label={GRANTS_ASKED.all} asks={choice.asks} hosts={choice.hosts} answers={choice.answers} onChange={(answers) => onChange({ ...choice, answers })} />;
   }
 }
 

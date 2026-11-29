@@ -73,7 +73,7 @@ describe('a plugin taken from a link', () => {
     if (!updated.ok || !updated.data.previous) throw new Error('update');
     expect([tool().manifest.version, tool().source?.version]).toEqual(['1.1', 2]);
     expect(await readUpdate(store, module)).toEqual({ kind: 'current' });
-    await undoToolImport(store, module, updated.data.previous);
+    await undoToolImport(store, module, updated.data.previous, updated.data.answered);
     expect([tool().manifest.version, tool().source?.version]).toEqual(['1.0', 1]);
 
     // A file imported over it keeps the link and is told from what was taken.

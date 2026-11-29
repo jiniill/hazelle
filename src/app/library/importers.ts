@@ -7,11 +7,13 @@ import type { Files } from '../../runtime/files/files';
 import type { ImportWorker } from '../../runtime/import/client';
 import { chatDestination, saveCharacter, saveModule, savePersona, savePrompt, saveTool, type Undo } from '../../runtime/import/save';
 import { sameNamespace, type ModulePlace } from '../../runtime/library/modules';
+import { grantsOf, type Answers, type Grant } from '../../runtime/library/pack';
 import { fillPictures, importRisuChats, risuMatch } from '../../runtime/import/move';
 import type { OriginalFile } from '../../runtime/import/originals';
 import type { ObjectStore } from '../../runtime/store/store';
 import { sameTool } from '../../runtime/tools/store';
 import { aliased } from '../common/alias';
+import { allGranted } from '../common/toolFacts';
 import { moduleName, namedObject, opens, promptName, THINGS, TOOL, TOOL_IN_BIN } from '../common/words';
 import type { Route } from '../shell/routes';
 import { characterOutcome, characterPreview, chatOutcome, chatPreview, failureOf, moduleOutcome, modulePreview, personaOutcome, personaPreview, placement, promptOutcome, promptPreview, toolOutcome, toolPreview, unsaved, withOriginal, type ImportKind, type ImportOutcome, type Line, type Preview } from './importOutcome';
@@ -19,8 +21,13 @@ import { chatMissed, missedLines, moveMissed } from './missed';
 
 export type Parsed = Exclude<Awaited<ReturnType<ImportWorker['card']>>, { ok: false }>;
 // fill targets a moved character's pictures; replace selects old module versions. For chat destinations,
-// picked null means 캐릭터 없이; asked requests a user choice, with name retaining the file's character name.
-export type Choice = { kind: 'fill'; into: string; on: boolean } | { kind: 'replace'; olds: string[]; on: boolean } | { kind: 'character'; asked: boolean; name: string | null; picked: string | null };
+// picked null means 캐릭터 없이; asked requests a user choice, with name retaining the file's character name. grants: what
+// a plugin's file asks, answered before it comes in.
+export type Choice =
+  | { kind: 'fill'; into: string; on: boolean }
+  | { kind: 'replace'; olds: string[]; on: boolean }
+  | { kind: 'character'; asked: boolean; name: string | null; picked: string | null }
+  | { kind: 'grants'; asks: Grant[]; hosts: string[]; answers: Answers };
 // Where a file of chats goes: a character's id, null for 캐릭터 없이, undefined where the way in names none.
 export type Target = string | null | undefined;
 export type Result = ImportOutcome | { kind: 'filled'; file: string; title: string; lines: Line[]; missed: string[] } | { kind: 'failed'; file: string; failure: string };
@@ -99,10 +106,11 @@ export const IMPORTERS: Record<ImportKind, Importer> = {
     preview: (tool, { store, place }) => {
       const previous = sameTool(store, tool.manifest);
       if (previous && !live(store.get('module', previous.parent!))) return TOOL_IN_BIN;
-      return { preview: toolPreview(tool.manifest, previous?.value ?? null, place?.kind ?? null), choice: null };
+      const asks = grantsOf(tool.manifest.uses);
+      return { preview: toolPreview(tool.manifest, previous?.value ?? null, place?.kind ?? null), choice: asks.length > 0 ? { kind: 'grants', asks, hosts: tool.manifest.risu?.hosts ?? [], answers: allGranted(asks) } : null };
     },
-    save: async (tool, { sink, file, title, place, offer }) => {
-      const saved = await saveTool(sink, tool, place);
+    save: async (tool, { sink, file, title, choice, place, offer }) => {
+      const saved = await saveTool(sink, tool, place, undefined, choice?.kind === 'grants' ? choice.answers : undefined);
       if (!saved.ok) return notSaved(file, saved);
       if (saved.data.undo) offer(offered(tool.manifest.displayName, TOOL, saved.data.undo));
       return toolOutcome(file, title, saved.data.saved, placement(place, saved.data.placed));

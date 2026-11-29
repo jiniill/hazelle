@@ -148,6 +148,21 @@ it('carries a draft without edits along with an imported file, keeps one with ed
   expect(await installedDiffers(store, files, draft())).toBe(true);
 });
 
+it('answers every grant of a file over the plugin it lands on, and asks them all again once undone', async () => {
+  const { store, files } = await server.account();
+  const written = (version: string) => { const read = readTool(new TextEncoder().encode(`//@api 1\n//@name notes\n//@author jin\n//@version ${version}\n//@uses model\n//@uses network\nhazelle.on('message', () => {});`)); if (!read.ok) throw new Error('fixture'); return read.tool; };
+  const first = await importFile(store, files, written('1.0'), undefined, { model: true, network: true });
+  if (!first.ok) throw new Error(first.error);
+  const answers = () => store.get('module', first.data.id)!.value;
+  expect(answers()).toMatchObject({ botModels: true, network: true });
+  const second = await importFile(store, files, written('1.1'), undefined, { model: true, network: false });
+  if (!second.ok) throw new Error(second.error);
+  expect(answers()).toMatchObject({ botModels: true, network: false });
+  await undoFileImport(store, second.data, second.data.previous!);
+  expect(answers().botModels).toBeUndefined();
+  expect(answers().network).toBeUndefined();
+});
+
 it('starts with a readable native plugin and accepts every allowed username character without a fallback author', () => {
   const author = '진_Jin.9-';
   expect(identity(author)).toBe(true);

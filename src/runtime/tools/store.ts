@@ -9,7 +9,8 @@ import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
 import { live, type Module } from '../../model/library';
 import { badgesOf, toolId, type Badges, type Tool, type ToolSource } from '../../model/tool';
-import { callsModels, dataBytes, TOOL_KEY_CHARS, TOOL_ROW_BYTES, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
+import { dataBytes, TOOL_KEY_CHARS, TOOL_ROW_BYTES, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
+import { answerGrants, grantFields, GRANTS, grantsOf, type Answers, type Grant } from '../library/pack';
 import type { ApiResult } from '../api';
 import type { BackupOutput } from '../export/backup-zip';
 import { writeWhole } from '../export/export-file';
@@ -18,7 +19,8 @@ import type { Session } from '../session';
 import type { ObjectStore } from '../store/store';
 import type { Write } from '../store/object-writes';
 
-export type ToolImport = { id: string; previous: Tool | null };
+// answered: the grants its dialog answered, which undoing it asks again.
+export type ToolImport = { id: string; previous: Tool | null; answered: Grant[] };
 // Values past a row (tool-api/manifest TOOL_ROW_BYTES) use toolfile: lazy reads avoid loading them at every account open.
 // Their bytes count toward the picture budget.
 export const TOOL_VALUE_BYTES = 4 * 1024 * 1024;
@@ -62,9 +64,14 @@ const manifestCopy = (current: Pick<Module, 'name' | 'description'>, from: ToolM
   ...(current.description === from.description && to.description !== from.description && { description: to.description }),
 });
 
+// The grants an install asks: every one the file uses where it is new, those of the uses it adds over the version here.
+export const asksOf = (previous: ToolManifest | null, manifest: ToolManifest): Grant[] => grantsOf(previous ? manifest.uses.filter((use) => !previous.uses.includes(use)) : manifest.uses);
+
 // from: the share version the file was taken from, which becomes the plugin's source; an import from anywhere else
 // keeps the source the plugin already holds.
-export async function importTool(store: ObjectStore, files: Files, { manifest, bytes }: ImportedTool, from?: Omit<ToolSource, 'file'>): Promise<ApiResult<ToolImport>> {
+// answers: what the install's dialog answered for the grants it asked. They are saved once the code is, so an import
+// that fails grants nothing; one that does not save is asked again by the plugin's card.
+export async function importTool(store: ObjectStore, files: Files, { manifest, bytes }: ImportedTool, from?: Omit<ToolSource, 'file'>, answers: Answers = {}): Promise<ApiResult<ToolImport>> {
   const existing = sameTool(store, manifest);
   // Reimport never revives a binned identity or leaves a second live copy beside it.
   if (existing && !live(store.get('module', existing.parent!))) return { ok: false, error: 'gone' };
@@ -76,32 +83,34 @@ export async function importTool(store: ObjectStore, files: Files, { manifest, b
   const previous = existing?.value ?? null;
   const source = from ? { ...from, file: file.id } : previous?.source;
   const value: Tool = { manifest, file, size: bytes.byteLength, settings: toolSettings(manifest, previous?.settings ?? {}), ...(source && { source }) };
+  const answered = Object.keys(answers) as Grant[];
   if (existing) {
     // Reset new-use consent before exposing code; failed saves may re-ask but must never grant silently.
     // Re-ask only affected uses: adding memory must preserve model consent.
-    const added = manifest.uses.filter((use) => !existing.value.manifest.uses.includes(use));
-    const answers = [...(callsModels(added) ? ['botModels' as const] : []), ...(added.includes('memory') ? ['takesMemory' as const] : []), ...(added.includes('illustrate') ? ['takesIllustrate' as const] : []), ...(added.includes('network') ? ['network' as const] : [])];
+    const asks = asksOf(existing.value.manifest, manifest).map((grant) => GRANTS[grant]);
     // A pick for a model the new version no longer declares goes with it.
     const held = store.get('module', id)!.value;
     const dropped = Object.keys(held.models ?? {}).filter((picked) => !manifest.models?.some((each) => each.id === picked));
     const copy = manifestCopy(held, existing.value.manifest, manifest);
-    if (answers.length || dropped.length || Object.keys(copy).length) {
+    if (asks.length || dropped.length || Object.keys(copy).length) {
       const reset = await store.update('module', id, (current) =>
         current.deleted === undefined ? {
-          ...answers.reduce((module, answer) => without(module, answer), current),
+          ...asks.reduce((module, asked) => without(module, asked), current),
           ...(current.models && { models: dropped.reduce((models, picked) => without(models, picked), current.models) }),
           ...copy,
         } : null);
       if (!reset.ok) return reset;
     }
     const saved = await store.update('tool', existing.id, (current) => live(store.get('module', id)) ? { ...value, settings: toolSettings(manifest, current.settings) } : null);
-    return saved.ok ? { ok: true, data: { id, previous } } : saved;
+    if (!saved.ok) return saved;
+    if (answered.length) await answerGrants(store, id, answers);
+    return { ok: true, data: { id, previous, answered } };
   }
   const saved = await store.batch([
-    { type: 'create', kind: 'module', id, parent: null, value: { name: manifest.displayName, description: manifest.description, namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [] } },
+    { type: 'create', kind: 'module', id, parent: null, value: { name: manifest.displayName, description: manifest.description, namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], ...grantFields(answers) } },
     { type: 'create', kind: 'tool', id: toolId(id), parent: id, value },
   ]);
-  return saved.ok ? { ok: true, data: { id, previous: null } } : saved;
+  return saved.ok ? { ok: true, data: { id, previous: null, answered } } : saved;
 }
 
 // The file as it was imported, which imports again as the same plugin; its settings and data stay in the account.
@@ -113,13 +122,14 @@ export async function exportTool(store: ObjectStore, files: Files, module: strin
   return read;
 }
 
-export async function undoToolImport(store: ObjectStore, module: string, previous: Tool): Promise<ApiResult<Stored<'tool'>>> {
+// answered: the import's, whose answers were given to the code this takes away.
+export async function undoToolImport(store: ObjectStore, module: string, previous: Tool, answered: Grant[]): Promise<ApiResult<Stored<'tool'>>> {
   // The toast outlives the plugin: by the time it is pressed the module may be binned or gone.
   const held = live(store.get('module', module));
   const from = store.get('tool', toolId(module))?.value.manifest;
   const copy = held && from ? manifestCopy(held.value, from, previous.manifest) : {};
-  if (Object.keys(copy).length) {
-    const restored = await store.update('module', module, (current) => current.deleted === undefined ? { ...current, ...copy } : null);
+  if (Object.keys(copy).length || answered.length) {
+    const restored = await store.update('module', module, (current) => current.deleted === undefined ? { ...answered.reduce((module, grant) => without(module, GRANTS[grant]), current), ...copy } : null);
     if (!restored.ok) return restored;
   }
   return store.update('tool', toolId(module), (current) => live(store.get('module', module)) ? { ...previous, settings: toolSettings(previous.manifest, current.settings) } : null);

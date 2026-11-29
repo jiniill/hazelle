@@ -151,6 +151,14 @@ export const grantsOf = (uses: readonly ToolUse[]): Grant[] => [
   ...(uses.includes('illustrate') ? ['illustrate' as const] : []),
 ];
 
-// A switch answered while the card waited keeps its answer.
-export const setGrants = (store: ObjectStore, module: string, grants: Grant[], yes: boolean): Promise<ApiResult<unknown>> =>
-  store.update('module', module, (current) => current.deleted === undefined ? { ...current, ...Object.fromEntries(grants.filter((grant) => current[GRANTS[grant]] === undefined).map((grant) => [GRANTS[grant], yes])) } : null);
+// What a plugin's card or an install's dialog answered, a grant each.
+export type Answers = Partial<Record<Grant, boolean>>;
+export const answersOf = (grants: readonly Grant[], yes: boolean): Answers => Object.fromEntries(grants.map((grant) => [grant, yes]));
+type GrantFields = Partial<Record<(typeof GRANTS)[Grant], boolean>>;
+// The module's fields for answers, but for a grant held already has an answer to.
+export const grantFields = (answers: Answers, held: GrantFields = {}): GrantFields =>
+  Object.fromEntries((Object.keys(answers) as Grant[]).flatMap((grant) => (held[GRANTS[grant]] === undefined ? [[GRANTS[grant], answers[grant]]] : [])));
+
+// A switch answered while the card or the dialog waited keeps its answer.
+export const answerGrants = (store: ObjectStore, module: string, answers: Answers): Promise<ApiResult<unknown>> =>
+  store.update('module', module, (current) => current.deleted === undefined ? { ...current, ...grantFields(answers, current) } : null);

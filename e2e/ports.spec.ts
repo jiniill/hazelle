@@ -59,7 +59,7 @@ test('the HypaPlus port summarizes chunks, holds the memory slot, recalls after 
     const report = await importFile(page, '플러그인 가져오기', HYPAPLUS);
     await report.getByRole('button', { name: '플러그인 열기', exact: true }).click();
     await expect(page.getByRole('switch', { name: '항상 켜기', exact: true })).toBeChecked();
-    await expect(page.getByRole('switch', { name: '장기 기억 맡기기', exact: true })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: '장기 기억 맡기기', exact: true })).toBeChecked();
     const settings = [['청크 크기', '2'], ['자동 요약 기준', '3'], ['최근 노드 수', '1']] as const;
     for (const [label, value] of settings) {
       const saved = saving(page);
@@ -70,13 +70,11 @@ test('the HypaPlus port summarizes chunks, holds the memory slot, recalls after 
     for (const [label, value] of settings) await expect(page.getByRole('textbox', { name: label, exact: true })).toHaveValue(value);
   });
 
-  await test.step('allow the plugin once, for its memory claim and model calls, then a chunk closes', async () => {
+  await test.step('allowed as it came in, the plugin holds the memory and a chunk closes', async () => {
     await page.goto('/');
     const report = await importFile(page, pickBot, CARD);
     await report.getByRole('button', { name: '새 채팅', exact: true }).click();
     await send('We climb the stairs.');
-    await expect(page.getByText('이 플러그인이 모델을 추가로 호출하고, 기본 장기 기억 대신 기억을 관리할 수 있어요', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '허용', exact: true }).click();
     await send('The lamp is cold.');
     await expect.poll(() => embedded.length).toBe(1);
     expect(summaries()).toHaveLength(1);

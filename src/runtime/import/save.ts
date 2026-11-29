@@ -7,6 +7,7 @@ import { allWritten, type ApiResult } from '../api';
 import { importCardFile } from '../export/card-file';
 import { setDeleted, type ImportedCharacter, type Progress } from '../library/characters';
 import type { Files } from '../files/files';
+import type { Answers } from '../library/pack';
 import { importModule, pairWithPrompts, replaceModules, sameNamespace, setModuleAt, setModuleDeleted, type ModulePlace } from '../library/modules';
 import { keepOriginal, type OriginalFile } from './originals';
 import { addRisuPersona, removePersona } from '../library/personas';
@@ -111,9 +112,9 @@ export async function saveModule(sink: Sink, module: ImportedModule, replace: bo
 
 // A tool new here is turned on at place and offers no 되돌리기: importTool would refuse its identity again while the
 // binned one is kept. One over a version already here stays where that one was, and undoing brings that one back.
-export async function saveTool(sink: Sink, tool: ImportedTool, place: ModulePlace | null, from?: Parameters<typeof importFile>[3]): Promise<ApiResult<{ saved: FileImport; placed: ApiResult<unknown> | null; undo: Undo | null }>> {
+export async function saveTool(sink: Sink, tool: ImportedTool, place: ModulePlace | null, from?: Parameters<typeof importFile>[3], answers?: Answers): Promise<ApiResult<{ saved: FileImport; placed: ApiResult<unknown> | null; undo: Undo | null }>> {
   const { store, files } = sink;
-  const saved = await importFile(store, files, tool, from);
+  const saved = await importFile(store, files, tool, from, answers);
   if (!saved.ok) return saved;
   const { previous } = saved.data;
   if (previous) return { ok: true, data: { saved: saved.data, placed: null, undo: () => undoFileImport(store, saved.data, previous) } };

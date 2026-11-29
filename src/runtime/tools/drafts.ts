@@ -7,6 +7,7 @@ import { toolId, type DraftAsk, type Tool, type ToolDraft, type ToolIdentity } f
 import { TOOL_ROW_BYTES, type ToolManifest } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import type { Files } from '../files/files';
+import type { Answers } from '../library/pack';
 import type { ObjectStore } from '../store/store';
 import { importTool, sameTool, toolSettings, undoToolImport, type ToolImport } from './store';
 
@@ -102,13 +103,13 @@ export type FileImport = ToolImport & { carried: Stored<'tooldraft'> | null };
 // hold the file, stays as it was, and installedDiffers tells 적용 so.
 // The identity is a name the file states of itself, so what its module answered was answered to other code: every
 // consent is asked again, and reset before this code is exposed. A draft applied is the user's own edit (applyDraft).
-export async function importFile(store: ObjectStore, files: Files, tool: ImportedTool, from?: Parameters<typeof importTool>[3]): Promise<ApiResult<FileImport>> {
+export async function importFile(store: ObjectStore, files: Files, tool: ImportedTool, from?: Parameters<typeof importTool>[3], answers?: Answers): Promise<ApiResult<FileImport>> {
   const module = sameTool(store, tool.manifest)?.parent;
   if (module && live(store.get('module', module))) {
     const reset = await store.update('module', module, (current) => (['botModels', 'takesMemory', 'takesIllustrate', 'network'] as const).reduce((value, answer) => without(value, answer), current));
     if (!reset.ok) return reset;
   }
-  const installed = await importTool(store, files, tool, from);
+  const installed = await importTool(store, files, tool, from, answers);
   if (!installed.ok) return installed;
   const draft = draftsOf(store).find(({ value }) => value.module === installed.data.id);
   const file = fileOf(tool.manifest, new TextDecoder().decode(tool.bytes));
@@ -117,8 +118,8 @@ export async function importFile(store: ObjectStore, files: Files, tool: Importe
   return saved.ok ? { ok: true, data: { ...installed.data, carried: draft } } : saved;
 }
 
-export async function undoFileImport(store: ObjectStore, { id, carried }: FileImport, previous: Tool): Promise<ApiResult<unknown>> {
-  const undone = await undoToolImport(store, id, previous);
+export async function undoFileImport(store: ObjectStore, { id, carried, answered }: FileImport, previous: Tool): Promise<ApiResult<unknown>> {
+  const undone = await undoToolImport(store, id, previous, answered);
   if (!undone.ok || !carried) return undone;
   const { identity, body, applied } = carried.value;
   return store.update('tooldraft', carried.id, (current) => draftState(current) === 'applied' ? { ...current, identity, body, applied } : null);
@@ -179,13 +180,13 @@ export function draftTrial(store: Pick<ObjectStore, 'list'>, draft: DraftFile): 
 }
 export const bodyLine = (draft: DraftFile, line: number) => line - (sourceOf(draft).split('\n').length - draft.body.split('\n').length);
 
-export async function applyDraft(store: ObjectStore, files: Files, id: string): Promise<ApiResult<ToolImport>> {
+export async function applyDraft(store: ObjectStore, files: Files, id: string, answers?: Answers): Promise<ApiResult<ToolImport>> {
   const draft = store.get('tooldraft', id);
   if (!draft) return { ok: false, error: 'gone' };
   if (tooLarge(draft.value)) return { ok: false, error: 'draft-too-large' };
   const prepared = prepare(store, draft.value);
   if (!prepared.ok) return { ok: false, error: prepared.failure.detail ?? prepared.failure.kind };
-  const installed = await importTool(store, files, prepared.tool);
+  const installed = await importTool(store, files, prepared.tool, undefined, answers);
   if (!installed.ok) return installed;
   const { identity } = prepared.file;
   const saved = await store.update('tooldraft', id, (current) => ({ ...current, identity, module: installed.data.id, applied: sourceOf(prepared.file) }));

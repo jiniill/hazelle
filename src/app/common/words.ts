@@ -91,8 +91,18 @@ const GRANT_HELP = {
   illustrate: ILLUSTRATE_CLAIM_HELP,
 };
 export const pluginConsent = (grants: (keyof typeof GRANT_CLAUSES)[]) => `이 플러그인이 ${grants.map((grant, index) => GRANT_CLAUSES[grant][index === grants.length - 1 ? 1 : 0]).join(', ')}`;
+const hostsLine = (hosts: string[]) => (hosts.length ? [`코드에 적힌 주소: ${hosts.join(', ')}.`] : []);
 export const pluginConsentHelp = (grants: (keyof typeof GRANT_CLAUSES)[], hosts: string[]) =>
-  [...grants.map((grant) => GRANT_HELP[grant]), ...(hosts.length ? [`코드에 적힌 주소: ${hosts.join(', ')}.`] : []), '플러그인마다 한 번만 물어보고, 플러그인 화면에서 하나씩 다시 바꿀 수 있어요.'].join(' ');
+  [...grants.map((grant) => GRANT_HELP[grant]), ...hostsLine(hosts), '플러그인마다 한 번만 물어보고, 플러그인 화면에서 하나씩 다시 바꿀 수 있어요.'].join(' ');
+export const MEMORY_CLAIM_LABEL = '장기 기억 맡기기';
+// A grant's row where an install asks it: its switch's name, what it allows as the card says it, and the card's help.
+export const grantRow = (grant: keyof typeof GRANT_CLAUSES, hosts: string[]) => ({
+  label: { network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL }[grant],
+  says: GRANT_CLAUSES[grant][1],
+  help: [GRANT_HELP[grant], ...(grant === 'network' ? hostsLine(hosts) : []), `나중에 ${TOOL} 화면에서 바꿀 수 있어요.`].join(' '),
+});
+// Over an install's grant rows: every one a new plugin asks, or those a version adds.
+export const GRANTS_ASKED = { all: '요청하는 권한', added: '새 권한' };
 export const NETWORK_CALLED = '연결한 주소';
 export const TOOL_LATE = '플러그인 응답이 늦어져서 이번에는 빼고 보냈어요';
 export const TOOL_STALE = '이미 다음 응답이 나와서 플러그인이 바꾼 내용은 반영하지 않았어요';

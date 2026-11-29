@@ -10,7 +10,7 @@ import type { ApiFailure, ApiResult } from '../api';
 import { EvaluationStuck } from '../evaluation/evaluation';
 import { LuaStuck } from './lua/client';
 import { setCardWrites } from '../library/characters';
-import { GRANTS, grantsOf, setGrants, setModels, type Grant } from '../library/pack';
+import { answerGrants, answersOf, GRANTS, grantsOf, setModels, type Grant } from '../library/pack';
 import { ToolLate, ToolStopped, ToolStuck, until } from './binding';
 import type { ObjectStore } from '../store/store';
 import { toolsOf, ToolRate, TOOL_NOTICES_PER_MINUTE } from '../tools/store';
@@ -171,7 +171,7 @@ export class ScriptInteractions {
   private card(chat: string, module: string): Promise<boolean> {
     const grants = this.unanswered(module);
     const hosts = this.store.get('tool', toolId(module))?.value.manifest.risu?.hosts ?? [];
-    return this.decide(`plugin:${module}`, chat, { kind: 'plugin', grants, hosts }, { kind: 'module', id: module }, (yes) => setGrants(this.store, module, grants, yes));
+    return this.decide(`plugin:${module}`, chat, { kind: 'plugin', grants, hosts }, { kind: 'module', id: module }, (yes) => answerGrants(this.store, module, answersOf(grants, yes)));
   }
 
   // One question per key; dismissal saves nothing and means no.

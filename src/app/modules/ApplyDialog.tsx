@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ToolDraft } from '../../model/tool';
 import { applyDraft, applyPreview, installedDiffers } from '../../runtime/tools/drafts';
 import { setModuleAt, type ModulePlace } from '../../runtime/library/modules';
+import type { Answers } from '../../runtime/library/pack';
 import { undoToolImport } from '../../runtime/tools/store';
 import { describeImportFailure } from '../common/importFailure';
 import { InstallDialog } from '../common/InstallDialog';
@@ -20,13 +21,13 @@ export function ApplyDialog({ id, draft, onClose }: { id: string; draft: ToolDra
   const preview = applyPreview(store, draft);
   useEffect(() => { void installedDiffers(store, files, draft).then(setReplaces); }, [store, files, draft]);
 
-  async function apply(place: ModulePlace | null) {
-    const applied = await applyDraft(store, files, id);
+  async function apply(place: ModulePlace | null, answers: Answers) {
+    const applied = await applyDraft(store, files, id, answers);
     if (!applied.ok) return toast.failed(applied, APPLY_FAILED);
     onClose();
-    const { id: module, previous } = applied.data;
+    const { id: module, previous, answered } = applied.data;
     const name = preview.ok ? preview.manifest.displayName : TOOL;
-    if (previous) return toast.undoable(`'${name}' ${TOOL}을 적용했어요.`, () => undoToolImport(store, module, previous));
+    if (previous) return toast.undoable(`'${name}' ${TOOL}을 적용했어요.`, () => undoToolImport(store, module, previous, answered));
     const placed = place && (await setModuleAt(store, place, module, true));
     if (placed && !placed.ok) return toast.failed(placed, `'${name}' ${TOOL}을 설치했지만 켜지 못했어요.`);
     toast.show(`'${name}' ${TOOL}을 설치했어요.`);

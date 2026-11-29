@@ -2,6 +2,7 @@ import type { ImportedTool } from '../../engine/import/tool';
 import { live } from '../../model/library';
 import { countReceived } from '../../runtime/export/share-link';
 import type { ModulePlace } from '../../runtime/library/modules';
+import type { Answers } from '../../runtime/library/pack';
 import type { ObjectStore } from '../../runtime/store/store';
 import { heldElsewhere, takeTool } from '../../runtime/tools/source';
 import { sameTool } from '../../runtime/tools/store';
@@ -29,8 +30,8 @@ export function TakeDialog({ taking: { share, key, tool, version }, onTaken, onC
   const previous = sameTool(store, manifest)?.value.manifest ?? null;
   const elsewhere = heldElsewhere(store, tool, share) !== null;
 
-  async function take(place: ModulePlace | null) {
-    const saved = await takeTool({ store, files }, tool, place, { share, key, version });
+  async function take(place: ModulePlace | null, answers: Answers) {
+    const saved = await takeTool({ store, files }, tool, place, { share, key, version }, answers);
     if (!saved.ok) return toast.failed(saved, `${TOOL}을 받지 못했어요.`);
     void countReceived(share);
     onTaken(saved.data.saved.id);
@@ -47,6 +48,7 @@ export function TakeDialog({ taking: { share, key, tool, version }, onTaken, onC
       confirm={SHARE.take}
       manifest={manifest}
       previous={previous}
+      again
       warnings={elsewhere ? [`이 링크에서 받지 않은 같은 ${TOOL}이 이미 있어요. 받으면 기존 ${TOOL}을 덮어써요.`] : []}
       onInstall={take}
       onClose={onClose}

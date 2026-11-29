@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
+import { confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
 
 const NOTE = 'The brass key is under the lantern.';
 const summary = (index: number) => `TOOL_SUMMARY_${index}: the gate is open.`;
@@ -100,8 +100,19 @@ test('tools keep a notepad across reload and put versioned aux summaries into th
   });
 
   const chat = page.url();
-  await test.step('import memory and consent to it once, before its first auxiliary call', async () => {
-    await importPlugin(page, 'memory');
+  await test.step('import memory with its model calls allowed in the import dialog; undone, the chat asks them once', async () => {
+    await page.goto('/plugins');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: '플러그인 가져오기', exact: true }).first().click();
+    await (await chooser).setFiles(fixture('memory'));
+    await expect(page.getByRole('dialog', { name: '가져올까요?', exact: true }).getByRole('switch', { name: '모델 호출', exact: true })).toBeChecked();
+    await (await confirmImport(page)).getByRole('button', { name: '플러그인 열기', exact: true }).click();
+    await expect(page.getByRole('switch', { name: '모델 호출', exact: true })).toBeChecked();
+    // The same file over it asks every grant again, and 되돌리기 takes back what that import answered.
+    await page.goto('/plugins');
+    const again = await importFile(page, '플러그인 가져오기', fixture('memory'));
+    await again.getByRole('button', { name: '플러그인 열기', exact: true }).click();
+    await page.getByRole('button', { name: '되돌리기' }).click();
     await expect(page.getByRole('switch', { name: '모델 호출', exact: true })).not.toBeChecked();
     await page.goto(chat);
     await page.getByLabel('메시지', { exact: true }).fill('The gate is open now.');
@@ -192,10 +203,10 @@ test('a memory tool holds the memory slot, recalls by embedding, badges, follows
     await saved;
     await expect(picker).toContainText(FAKE_EMBED);
     await importPlugin(page, 'recall');
-    await expect(page.getByRole('switch', { name: '장기 기억 맡기기', exact: true })).not.toBeChecked();
+    await expect(page.getByRole('switch', { name: '장기 기억 맡기기', exact: true })).toBeChecked();
   });
 
-  await test.step('allow the plugin once, for its memory claim and model calls, then a chunk closes', async () => {
+  await test.step('allowed as it came in, the plugin holds the memory and a chunk closes', async () => {
     await page.goto('/');
     const report = await importFile(page, pickBot, RECALL_CARD);
     await report.getByRole('button', { name: '새 채팅', exact: true }).click();
@@ -206,8 +217,6 @@ test('a memory tool holds the memory slot, recalls by embedding, badges, follows
     await page.getByRole('button', { name: '크게 쓰기', exact: true }).click();
     await expect(input).toHaveValue('FIRST WORDS');
     await send('We climb the stairs.');
-    await expect(page.getByText('이 플러그인이 모델을 추가로 호출하고, 기본 장기 기억 대신 기억을 관리할 수 있어요', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '허용', exact: true }).click();
     await send('The lamp is cold.');
     await send('We light the lamp.');
     await expect.poll(() => embedded.length).toBe(1);

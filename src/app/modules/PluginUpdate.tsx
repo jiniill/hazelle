@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Stored } from '../../model/kinds';
 import { updateTool } from '../../runtime/tools/source';
+import type { Answers } from '../../runtime/library/pack';
 import { undoToolImport } from '../../runtime/tools/store';
 import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
@@ -38,13 +39,13 @@ export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: strin
   const newer = update;
   const { manifest } = newer.tool;
 
-  async function install() {
-    const updated = await updateTool(store, files, module, newer);
+  async function install(answers: Answers) {
+    const updated = await updateTool(store, files, module, newer, answers);
     if (!updated.ok) return toast.failed(updated, '업데이트하지 못했어요.');
     setAsking(false);
-    const { previous } = updated.data;
+    const { previous, answered } = updated.data;
     const done = `'${moduleName(name)}' ${TOOL}을 업데이트했어요.`;
-    toast.show(done, previous ? { action: { label: SHARE.previous, onClick: () => toast.settled(undoToolImport(store, module, previous), `${SHARE.previous} 되돌리지 못했어요.`) } } : undefined);
+    toast.show(done, previous ? { action: { label: SHARE.previous, onClick: () => toast.settled(undoToolImport(store, module, previous, answered), `${SHARE.previous} 되돌리지 못했어요.`) } } : undefined);
   }
 
   return (
@@ -59,7 +60,7 @@ export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: strin
           manifest={manifest}
           previous={tool.value.manifest}
           warnings={newer.changed ? ['받은 뒤 코드를 직접 바꿨어요. 업데이트하면 바뀐 내용을 덮어써요.'] : []}
-          onInstall={install}
+          onInstall={(_place, answers) => install(answers)}
           onClose={() => setAsking(false)}
         />
       )}
