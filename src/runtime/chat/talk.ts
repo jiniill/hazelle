@@ -20,7 +20,7 @@ import type { Route, RouteFailure } from '../models/assignment';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import { cacheKept, prefixKept, wireOf, wireTextOf, writePrint } from '../diagnostics/cache';
 import { causesKept, keepCauses } from '../models/usage';
-import { appendReply, appendUserMessage, replyMessage, savedElsewhere, type Said, type Written } from './chat-log';
+import { appendReply, appendUserMessage, continued, replyMessage, savedElsewhere, type Said, type Written } from './chat-log';
 import { refuseTools, routeFields } from '../models/connections';
 import { TOOL_ROUNDS, toolLoop, type Tool } from '../models/tool-loop';
 import type { Costs } from '../models/cost';
@@ -83,6 +83,9 @@ const resting = (message: Message): Shown => {
   return held;
 };
 
+// The reply's text as it is shown while it is written, and as its paragraphs are counted.
+export const writingText = (turn: Turn): string => (turn.status ? withoutStatus(turn.text) : turn.text);
+
 export function withTurn(messages: Message[], turn: Turn | null, chat: string): Shown[] {
   const out = messages.map((message) => resting(message));
   if (turn?.chat !== chat) return out;
@@ -96,7 +99,7 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
     }
     out.push(message);
   }
-  const version = { id: reply.id, seed: reply.continues?.seed ?? reply.id, text: turn.status ? withoutStatus(turn.text) : turn.text, receipt: null, edited: false, at: now, ...(reply.before && { before: reply.before }), ...(turn.reasoning && { reasoning: turn.reasoning }) };
+  const version = { id: reply.id, seed: reply.continues?.seed ?? reply.id, text: writingText(turn), receipt: null, edited: false, at: now, ...(reply.before && { before: reply.before }), ...(turn.reasoning && { reasoning: turn.reasoning }) };
   const live = { live: reply.id, ...(turn.whole && { whole: true as const }), ...(turn.batch && { batch: true as const }), ...(turn.retrying && { retrying: true as const }), ...(turn.stopping && { stopping: true as const }), ...(turn.preparing && { preparing: turn.preparing }), ...(turn.reading && { reading: turn.reading }) };
   // A reply saved while its turn is held stays live until the turn ends, so nothing between its save and Talk's end
   // shows it settled (Translator.expect).
@@ -113,7 +116,10 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
   const message = out[index];
   if (!message) return out;
   const slot = reply.replaces === null ? -1 : message.versions.findIndex((existing) => existing.id === reply.replaces);
-  const versions = slot === -1 ? [...message.versions, version] : message.versions.with(slot, version);
+  // A continuation stands for the version it continues while it is written, so the pictures under that one stay under it.
+  const before = message.versions[slot];
+  const stood = before && continued({ id: reply.id, replaces: reply.replaces, seed: reply.continues?.seed }) ? { earlier: [...(before.earlier ?? []), before.id] } : {};
+  const versions = slot === -1 ? [...message.versions, version] : message.versions.with(slot, { ...version, ...stood });
   out[index] = { ...message, versions, selected: slot === -1 ? versions.length - 1 : slot, ...live };
   // A new version continues nothing yet; one in another's place keeps what continues it.
   return slot === -1 ? out.slice(0, index + 1) : out;

@@ -1,9 +1,15 @@
 import { expect, it } from 'vitest';
-import { paragraphsOf, pictureCount, placeMark, placeOf, translatedMarks, withMarks, withoutMarks, type Illustration } from './illustration';
+import { finishedParagraphs, paragraphsOf, pictureCount, placeMark, placeOf, translatedMarks, withMarks, withoutMarks, type Illustration } from './illustration';
 
 it('takes each non-blank line as a paragraph, whether the prose breaks with one newline or two', () => {
   expect(paragraphsOf('  First line.\nSecond line.\n\n\nThird after a gap.  \n')).toEqual(['First line.', 'Second line.', 'Third after a gap.']);
   expect(paragraphsOf('\n \n')).toEqual([]);
+});
+
+it('takes the paragraphs of a text still being written as finished up to its last line', () => {
+  expect(finishedParagraphs('First line.\n\nSecond li')).toEqual(['First line.']);
+  expect(finishedParagraphs('First line.\nSecond line.\n')).toEqual(['First line.', 'Second line.']);
+  expect(finishedParagraphs('First li')).toEqual([]);
 });
 
 it('counts no line of tags alone, in the paragraphs or the marks', () => {

@@ -42,13 +42,23 @@ declare namespace Hazelle {
   type DecideAnswer = { ok: true; model: string; answers: { [id: string]: Decision } } | { ok: false; reason: ModelRefusal };
   // A picture asked of the chat's image model (삽화's) in the tags or words that model takes; the plugin never learns
   // which model it is. shape: portrait when absent. seed: 0 to 4294967295, random when absent.
-  // characters: the figures of the picture, at most 6, each in tags of its own so that one's hair, clothes and pose
-  // are not drawn on another; prompt then holds what is not theirs (how many they are, the place, the framing).
-  type DrawRequest = { prompt: string; negative?: string; characters?: DrawCharacter[]; shape?: 'portrait' | 'landscape' | 'square'; seed?: number };
+  // size, steps (1 or more), scale (the prompt guidance, 0 or more), rescale (0 to 1) and sampler each stand over what
+  // the user set for 삽화, and one left out keeps the user's: a look's own settings go with its tags. large, or more
+  // steps than the model draws free, makes a picture that costs. A sampler the model does not take fails with the code
+  // unknown-sampler; a model that fixes a setting draws with its own.
+  // characters: the figures of the picture, as many as the model places (Setup illustrate.characters; more fail with
+  // the code too-many-characters), each in tags of its own so that one's hair, clothes and pose are not drawn on
+  // another; prompt then holds what is not theirs (how many they are, the place, the framing).
+  type DrawRequest = {
+    prompt: string; negative?: string; characters?: DrawCharacter[]; shape?: 'portrait' | 'landscape' | 'square';
+    size?: 'normal' | 'large'; steps?: number; scale?: number; rescale?: number; sampler?: string; seed?: number;
+  };
   // center: where the figure stands, 0 to 1 from the top left; the middle when absent.
   type DrawCharacter = { prompt: string; negative?: string; center?: { x: number; y: number } };
   // costs: the picture is not known to cost nothing, and the chat's 삽화 draws such a picture only when asked.
-  type DrawAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'costs' };
+  // code: with failed, why the app or the model's connection refused the request (too-many-characters,
+  // unknown-sampler, …); absent where the provider failed it.
+  type DrawAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'costs'; code?: string };
   // refused: the relay or the app refused the call, code naming why (not-https, not-public, upstream-redirect,
   // upstream-not-api, relay-host-limit, relay-traffic-limit, …). A body is text, or bytes sent as they are, with POST
   // only; a redirect is not followed.
@@ -109,8 +119,9 @@ declare namespace Hazelle {
   // lengths in tokens, null where unknown or no model is set. modules: those on in the chat, in pack order, a
   // conversation prompt's own included, each with its regex scripts that are on, in its order. illustrate: the chat's
   // 삽화 as the user set it. auto: the app draws a picture after each reply by itself (자동 삽화), so a plugin that
-  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식.
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean }; persona: string | null; limits: { context: number | null; reply: number | null }; modules: { id: string; name: string; regex: Script[] }[] }
+  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. characters: the
+  // most figures the chat's image model places in one picture (DrawRequest characters), null where it has no such model.
+  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; characters: number | null }; persona: string | null; limits: { context: number | null; reply: number | null }; modules: { id: string; name: string; regex: Script[] }[] }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -169,7 +180,8 @@ declare namespace Hazelle {
     // outside those bounds.
     decide(input: string, questions: { [id: string]: DecideQuestion }): Promise<DecideAnswer>;
     // needs //@uses draw. One picture from the chat's image model, at the size and generation settings the user chose
-    // for 삽화. Nothing is saved: chat.picture puts it under a message. Throws on a request that is no DrawRequest.
+    // for 삽화 unless the request gives its own. Nothing is saved: chat.picture puts it under a message. Throws on a
+    // request that is no DrawRequest.
     draw(picture: DrawRequest): Promise<DrawAnswer>;
     // needs //@uses network, which the user allows once per module; through the app's relay. An aborted signal rejects
     // with its reason, as fetch does.
@@ -181,6 +193,8 @@ declare namespace Hazelle {
     // and a tool keeps at most 8 slots on a version. Without a slot it is the tool's one unnamed picture. Pictures after
     // the same paragraph show one at a time, the newest first.
     // May save after its event ends; resolves only once saved. caption substitutes where the image is unseen.
+    // The version may be a reply still being written (Illustrating): its picture shows at once, and is seen no more
+    // if the reply is never saved.
     // Throws for non-PNG/JPEG/GIF/WebP/AVIF bytes, a missing version (gone), a paragraph the version lacks
     // (no-paragraph), a ninth slot (too-many-slots) or a refused file.
     picture(at: At, bytes: Uint8Array, options?: { caption?: string; paragraph?: number; slot?: string }): Promise<void>;
@@ -257,11 +271,16 @@ declare namespace Hazelle {
   // them; count: how many pictures the user's 삽화 settings ask for; auto: 자동 삽화 asked, not a press. slot: the user
   // pressed 다시 그리기 on this tool's picture in that slot ('' the unnamed one), and only it is wanted again.
   type Illustrate = { message: At; paragraphs: string[]; count: number; auto: boolean; slot?: string };
+  // The same tool told ahead, of a reply still being written. message: the version the reply will be saved as, which
+  // is not in the story yet and which Chat.picture already takes. paragraphs: the ones finished so far, numbered as
+  // Chat.picture counts them; the line being written is not among them. count: how many pictures the user's 삽화
+  // settings ask for a text as long as it is now, which only grows.
+  type Illustrating = { message: At; paragraphs: string[]; count: number };
   type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' };
   type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string> };   // old id → new
   // reply, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
-  // events of a turn (sending, requesting, prompt, tool, replying) do not wait for them: the next turn's may run while
-  // a reply's handler is still under way.
+  // events of a turn (sending, requesting, prompt, tool, replying, illustrating) do not wait for them: the next turn's
+  // may run while a reply's handler is still under way.
   interface Events {
     reply(chat: Chat, reply: At): void | Promise<void>;                     // a reply was saved
     // a reply about to be saved, after the bot's Lua: a text answered is saved instead. No deadline: the turn waits,
@@ -296,6 +315,15 @@ declare namespace Hazelle {
     // refused (draw answers costs) unless the user's settings spend unasked; the user is then offered to draw anyway,
     // which runs this event again with every draw in it paid for. Runs in the tool's line, after its reply handler.
     illustrate(chat: Chat, ask: Illustrate): void | Promise<void>;
+    // 자동 삽화 is on, this tool holds the chat's 삽화, and one more paragraph of the reply being written is finished:
+    // a picture drawn and put here (Chat.draw, Chat.picture) shows under the reply while it is still written. It runs
+    // beside the turn, one at a time: paragraphs finished while it runs come together in the next. illustrate still
+    // comes once the reply is saved, after this handler has ended, for what is left to draw. Nothing but pictures is
+    // saved in it, so its other writes throw, and the message shows no progress. A picture that would cost is
+    // refused (draw answers costs) unless the user's settings spend unasked; illustrate then offers it. A reply
+    // first heard part written (one continued, or picked up after a reload) tells nothing of the paragraphs it began
+    // with, and a reply continued keeps the pictures of the one it continues, each in its slot.
+    illustrating(chat: Chat, ask: Illustrating): void | Promise<void>;
     // A //@input item pressed from the //@composer button, with the chat input's text as typed ('' when empty): a text
     // answered replaces it, which the user can undo. No deadline: the user waits and may stop it, which aborts its calls.
     input(chat: Chat, item: string, text: string): string | void | Promise<string | void>;

@@ -9,10 +9,22 @@ const drawing = (id: string, name: string): Model => ({ ...bareModel(id), name, 
 
 // Per model as NAIWeaver's NaiCaps and NaiModelDefaults state it (nai_model.dart), read from NovelAI's own frontend.
 // V4.5 places characters only on a 5×5 grid and takes at most 6 of them; V5 places them freely.
-type Body = { paramsVersion: number; scale: number; maxCharacters: number; grid: boolean; v5: boolean };
+// draws: what the model draws with whatever is asked.
+type Body = { paramsVersion: number; scale: number; maxCharacters: number; grid: boolean; v5: boolean; draws?: Pick<PictureRequest, 'steps' | 'sampler' | 'rescale'> };
 const V5: Body = { paramsVersion: 4, scale: 7, maxCharacters: 32, grid: false, v5: true };
 const V45: Body = { paramsVersion: 3, scale: 5, maxCharacters: 6, grid: true, v5: false };
-const BODIES: Partial<Record<string, Body>> = { 'nai-diffusion-5-full': V5, 'nai-diffusion-5-curated': V5, 'nai-diffusion-4-5-full': V45, 'nai-diffusion-4-5-curated': V45 };
+// V5 Full at Effort Medium, a model of its own in the API. It takes V5's body: asked with a real key (2026-11-29) for
+// 28 steps, Euler and a rescale of 0.5, each picture's own metadata said 14 steps, Euler Ancestral and no rescale, at
+// the guidance asked. NovelAI says it reads no negative of the asker's (journal.novelai.net, 2026-10-08); the API
+// takes one and no answer tells whether it is read, so it goes as asked.
+const V5_MEDIUM: Body = { ...V5, draws: { steps: 14, sampler: 'k_euler_ancestral', rescale: 0 } };
+const BODIES: Partial<Record<string, Body>> = {
+  'nai-diffusion-5-full': V5,
+  'nai-diffusion-5-full-medium': V5_MEDIUM,
+  'nai-diffusion-5-curated': V5,
+  'nai-diffusion-4-5-full': V45,
+  'nai-diffusion-4-5-curated': V45,
+};
 
 const MODELS: Model[] = CONNECTOR_MODELS.novelai.map(({ id, name }) => drawing(id, name));
 
@@ -141,6 +153,8 @@ export const novelai: ConnectionType = {
   meters: [{ request: subscription, parse: meters, plan }],
   draws: {
     samplers: SAMPLERS,
+    mostCharacters: (model) => BODIES[model.id]?.maxCharacters ?? null,
+    fits: (picture) => ({ ...picture, ...BODIES[picture.model.id]?.draws }),
     request: (picture) => ({ url: 'https://image.novelai.net/ai/generate-image', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(generateBody(picture)) }),
     authHeaders: bearer,
     parse: (body) => Promise.resolve(pictureIn(body)),

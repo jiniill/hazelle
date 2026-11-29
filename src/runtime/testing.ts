@@ -109,6 +109,18 @@ export const inTurn = (answers: (Response | null)[]): Relay => () => answers.shi
 export const saying = (...texts: string[]) =>
   new Response(`${texts.map((content, at) => `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: at === texts.length - 1 ? 'stop' : null }] })}\n\n`).join('')}data: [DONE]\n\n`, { headers: { [RELAY_HEADER]: 'upstream' } });
 
+// The same stream, said a chunk at a time while its turn is under way; end closes it.
+export function speaking() {
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({ start: (made) => { stream = made; } });
+  const data = (line: string) => stream.enqueue(new TextEncoder().encode(`data: ${line}\n\n`));
+  return {
+    response: new Response(body, { headers: { [RELAY_HEADER]: 'upstream' } }),
+    say: (content: string) => data(JSON.stringify({ choices: [{ delta: { content }, finish_reason: null }] })),
+    end: () => { data(JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })); data('[DONE]'); stream.close(); },
+  };
+}
+
 // The bytes of a picture as far as the import reads one: a PNG's signature.
 export const png = () => new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, ...randomBytes(16)]);
 

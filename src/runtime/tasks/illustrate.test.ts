@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ConnectionType } from '../../connectors/types';
+import { ConnectorError, type ConnectionType } from '../../connectors/types';
 import { fold, shown } from '../../model/chat';
 import { setIllustrate } from '../library/characters';
-import { appendUserMessage, setChatOwn, startChat } from '../chat/chat-log';
+import { appendReply, appendUserMessage, setChatOwn, startChat } from '../chat/chat-log';
 import type { Session } from '../session';
-import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
+import { answerable, inTurn, saying, speaking, stubRelay, testServer, upstream } from '../testing';
 import { blankCard } from '../../engine/import/card';
 import { placeMark, type Drawn } from '../../model/illustration';
 import { COMIC_PAGE, lastScene, seenBy, severalScenes } from '../../engine/illustrate';
@@ -33,7 +33,12 @@ const { PAINTER } = vi.hoisted(() => {
     endpoint: { baseUrl: 'https://image.example', protocol: 'chat-completions' },
     draws: {
       samplers: [],
-      request: (picture) => ({ url: 'https://image.example/generate', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(picture) }),
+      mostCharacters: () => 2,
+      fits: (picture) => (picture.steps === 99 ? { ...picture, steps: 14 } : picture),
+      request: (picture) => {
+        if (picture.characters.length > 2) throw new ConnectorError('too-many-characters');
+        return { url: 'https://image.example/generate', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(picture) };
+      },
       authHeaders: (secret) => ({ authorization: `Bearer ${secret}` }),
       parse: async (bytes, type) => (type === 'image/png' ? { bytes, type } : null),
       free: { request: () => ({ url: 'https://image.example/free', method: 'GET', headers: {}, body: null }), costs: (payload) => ((payload as { free: boolean }).free ? null : 'allowance') },
@@ -170,6 +175,22 @@ describe('Illustrator', () => {
 
       await session.store.update('module', module, (current) => ({ ...current, botModels: false }));
       expect(await draw({ prompt: '1girl' })).toEqual({ ok: false, reason: 'not-allowed' });
+    }));
+
+  it("draws a plugin's picture with the settings it gives over the 삽화 prompt's, fitted to what the model fixes, and tells the plugin why the connection refused one", () =>
+    server.withSession(async (session) => {
+      const chat = await painted(session);
+      const module = await painter(session);
+      await setIllustrate(session.store, null, { spend: true });
+      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope);
+      const draw = (picture: Hazelle.DrawRequest) => host.draw(picture, { kind: 'module', id: module });
+      const log = stubRelay(inTurn([picture(), picture()]));
+      expect(await draw({ prompt: '1girl', size: 'large', steps: 23, sampler: 'k_euler' })).toMatchObject({ ok: true });
+      expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ width: 1024, height: 1536, steps: 23, sampler: 'k_euler', scale: null });
+      expect(await draw({ prompt: '1girl', steps: 99 })).toMatchObject({ ok: true });
+      expect(JSON.parse(log[1]!.sent.body!)).toMatchObject({ steps: 14 });
+      expect(await draw({ prompt: '3girls', characters: Array.from({ length: 3 }, () => ({ prompt: 'girl' })) })).toEqual({ ok: false, reason: 'failed', code: 'too-many-characters' });
+      expect(log).toHaveLength(2);
     }));
 
   it("answers a plugin's picture no-model where no added model draws, and says so once", () =>
@@ -496,7 +517,7 @@ describe('삽화 맡기기', () => {
     }, plugin(heard, async (chat, unit, ask, host) => {
       host.progress('스케치');
       await new Promise<void>((resolve) => { finish = resolve; });
-      await attachIllustration(session, chat, { module: unit.module, name: unit.tool.manifest.displayName }, { message: ask.message.id, version: ask.message.version }, png(), { caption: null, paragraph: null, slot: '' });
+      await attachIllustration(session, session.talk.snapshot(chat), chat, { module: unit.module, name: unit.tool.manifest.displayName }, { message: ask.message.id, version: ask.message.version }, png(), { caption: null, paragraph: null, slot: '' });
     }));
   });
 
@@ -541,9 +562,77 @@ describe('삽화 맡기기', () => {
     }, plugin(heard, async (chat, unit, ask, host) => {
       const drawn = await host.draw({ prompt: '1girl' }, { kind: 'module', id: unit.module });
       answers.push(drawn);
-      if (drawn.ok) await attachIllustration(session, chat, { module: unit.module, name: '화실' }, { message: ask.message.id, version: ask.message.version }, png(), { caption: null, paragraph: 0, slot: '' });
+      if (drawn.ok) await attachIllustration(session, session.talk.snapshot(chat), chat, { module: unit.module, name: '화실' }, { message: ask.message.id, version: ask.message.version }, png(), { caption: null, paragraph: 0, slot: '' });
     }));
   });
+
+  it('tells the holder of each paragraph finished while the reply is written, puts its picture under the reply before it is saved, and hands it the saved reply after', async () => {
+    type Told = Extract<ToolEvent, { kind: 'illustrate' | 'illustrating' }>;
+    const heard: Told[] = [];
+    let session!: Session;
+    await server.withSession(async (opened) => {
+      session = opened;
+      const chat = await painted(session);
+      const module = await holding(session);
+      await setIllustrate(session.store, null, { auto: true });
+      const stream = speaking();
+      stubRelay(inTurn([stream.response]));
+      const turn = takeTurn(session, chat, { kind: 'answer' });
+      stream.say('She opened the door.\nThe room');
+      await vi.waitFor(() => expect(session.store.children('illustration', chat)).toHaveLength(1), { timeout: 5000 });
+      const writing = session.talk.snapshot(chat)!.reply.id;
+      expect(heard).toEqual([{ kind: 'illustrating', ask: { message: { index: 1, id: writing, version: writing }, paragraphs: ['She opened the door.'], count: 1 } }]);
+      expect(session.store.children('illustration', chat)[0]!.value).toMatchObject({ tool: { module }, message: writing, version: writing, paragraph: 0, line: 'She opened the door.', slot: 'p0' });
+      expect(fold(session.store.children('entry', chat))).toHaveLength(1);
+      stream.say(' was dark.\n\nShe smiled.');
+      stream.end();
+      expect(await turn).toBeNull();
+      await vi.waitFor(() => expect(heard.at(-1)).toMatchObject({ kind: 'illustrate', ask: { message: { version: writing }, paragraphs: ['She opened the door.', 'The room was dark.', 'She smiled.'], auto: true } }), { timeout: 5000 });
+      expect(heard.map(({ kind, ask }) => [kind, ask.paragraphs.length])).toEqual([['illustrating', 1], ['illustrating', 2], ['illustrate', 3]]);
+      expect(session.store.children('illustration', chat).map(({ value }) => 'tool' in value && [value.version, value.slot])).toEqual([[writing, 'p0'], [writing, 'p1']]);
+    }, {
+      run: async (chat, unit, _scope, event) => {
+        if (event.kind !== 'illustrate' && event.kind !== 'illustrating') return noOutcome();
+        heard.push(event);
+        if (event.kind === 'illustrating') {
+          const paragraph = event.ask.paragraphs.length - 1;
+          const put = await attachIllustration(session, session.talk.snapshot(chat), chat, { module: unit.module, name: '화실' }, { message: event.ask.message.id, version: event.ask.message.version }, png(), { caption: null, paragraph, slot: `p${paragraph}` });
+          if (!put.ok) throw new Error(put.error);
+        }
+        return noOutcome();
+      },
+      close: () => {},
+    });
+  });
+
+  it('tells no holder ahead while 자동 삽화 is off', async () => {
+    const heard: ToolEvent['kind'][] = [];
+    await server.withSession(async (session) => {
+      const chat = await painted(session);
+      await holding(session);
+      stubRelay(inTurn([saying('She opened the door.\n', 'She smiled.')]));
+      expect(await takeTurn(session, chat, { kind: 'answer' })).toBeNull();
+      await vi.waitFor(() => expect(heard).toContain('reply'));
+      expect(heard).not.toContain('illustrating');
+    }, { run: async (_chat, _unit, _scope, event) => { heard.push(event.kind); return noOutcome(); }, close: () => {} });
+  });
+
+  it('keeps a plugin’s pictures under the reply that continues their version, and leaves the app’s own with it', () =>
+    server.withSession(async (session) => {
+      const chat = await painted(session);
+      const module = await holding(session);
+      const reply = await replied(session, chat);
+      const cut = shown(reply);
+      await attachIllustration(session, null, chat, { module, name: '화실' }, { message: reply.id, version: cut.id }, png(), { caption: null, paragraph: 0, slot: 'p0' });
+      const [held] = session.store.children('illustration', chat);
+      const { file, type, size } = held!.value;
+      const drawn: Drawn = { message: reply.id, version: cut.id, file, type, size, at: 1, scene: { paragraph: 0, shape: 'portrait', setting: '', framing: '', characters: [] }, receipt: null, model: {} as Drawn['model'], sent: {} as Drawn['sent'] };
+      await session.store.create('illustration', drawn, { parent: chat });
+      const continuing = crypto.randomUUID();
+      const saved = await appendReply(session.store, chat, { id: continuing, message: reply.id, replaces: cut.id, at: 2, text: `${cut.text} And left.`, receipt: { ...cut.receipt!, continues: cut.receipt! }, seed: cut.seed });
+      expect(saved.ok).toBe(true);
+      expect(session.store.children('illustration', chat).map(({ value }) => ['tool' in value, value.version]).sort()).toEqual([[false, cut.id], [true, continuing]]);
+    }));
 
   it('holds for the first plugin in pack order alone, tells the other once, and leaves the app’s own 삽화 to a module that was not let', async () => {
     const heard: Heard[] = [];

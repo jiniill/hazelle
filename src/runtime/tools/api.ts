@@ -20,11 +20,12 @@ import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
 import { limitsOf, packsOf } from '../chat/chat-context';
+import type { Talk } from '../chat/talk';
 import type { ToolState } from '../evaluation/evaluation-core';
 import type { Lane } from '../evaluation/evaluation';
 import type { RanAway } from '../../engine/pipeline';
 import { changedTail } from '../evaluation/history-delta';
-import { attachIllustration } from '../tasks/illustrate';
+import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
 import { likenessId } from '../../model/likeness';
@@ -216,7 +217,8 @@ function lorebookOf(chat: string, character: string | null, scope: ChatScope): H
 }
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
-export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'pageWrite' | 'send' | 'rendered' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'> };
+// turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
+export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'pageWrite' | 'send' | 'rendered' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
 
 type FrameRuntime = {
   allowed(chat: string, module: string): boolean;
@@ -368,7 +370,7 @@ export class ToolApi {
         if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
         this.storage.take(entry.module);
         const tool = { module: entry.module, name: live(this.session.store.get('module', entry.module))!.value.name };
-        const saved = await attachIllustration(this.session, first, tool, { message: at.id, version: at.version }, new Uint8Array(bytes), { caption, paragraph: paragraph as number | null, slot });
+        const saved = await attachIllustration(this.session, this.services.turn(first), first, tool, { message: at.id, version: at.version }, new Uint8Array(bytes), { caption, paragraph: paragraph as number | null, slot });
         if (!saved.ok) throw new Error(saved.error);
         return;
       }
@@ -469,9 +471,10 @@ export class ToolApi {
           const { store } = this.session;
           const chat = live(store.get('chat', context.chat))!.value;
           const persona = chatPersona(store, chat);
-          const { auto, pov, comic } = chatIllustrate(store, chat);
+          const { auto, pov, comic, model } = chatIllustrate(store, chat);
+          const image = imageRoute(store, model);
           return {
-            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic },
+            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
             persona: persona.kind === 'persona' ? persona.persona.id : null,
             limits: limitsOf(store, chat),
             modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack) }] : []),

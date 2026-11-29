@@ -7,6 +7,9 @@ import type { ScriptInteractions } from './interactions';
 import type { Paid } from './reach';
 import type { ScriptSchedule } from './schedule';
 import { atOf, scopeFor, unitFor } from './selection';
+import { replyMessage } from '../chat/chat-log';
+import { withTurn, type Turn } from '../chat/talk';
+import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ObjectStore } from '../store/store';
 import type { Tools } from '../tools/facade';
 import { toolsOf } from '../tools/store';
@@ -14,13 +17,15 @@ import { toolsOf } from '../tools/store';
 export class ScriptCommands {
   // Presses queued behind an earlier run and not begun, by chat and button.
   private readonly waiting = new Map<string, Promise<boolean>>();
+  // By chat and plugin, the illustrating under way. again: it was told once more meanwhile.
+  private readonly ahead = new Map<string, { ended: Promise<void>; again: boolean }>();
 
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
     private readonly tools: Pick<Tools, 'items' | 'actions'>,
     private readonly schedule: ScriptSchedule,
     private readonly execution: ScriptExecution,
-    private readonly interactions: Pick<ScriptInteractions, 'tell'>,
+    private readonly interactions: Pick<ScriptInteractions, 'tell' | 'report'>,
     private readonly closing: AbortSignal,
   ) {}
 
@@ -58,12 +63,44 @@ export class ScriptCommands {
     }
     let ended: 'done' | 'failed' | 'gone' = 'gone';
     return this.schedule.lane(chat, unit, async () => {
+      await this.ahead.get(`${chat}:${module}`)?.ended;
       const scope = scopeFor(this.session, chat);
       const at = atOf(scope, of.message);
       if (at?.version !== of.version) return;
       ended = 'done';
       await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrate', ask: { message: at, ...ask } }, progress: run.progress, paid: run.paid, failed: () => { ended = 'failed'; } }, scope, { version: at.version, stays: true }, AbortSignal.any([this.closing, run.signal]));
     }).then(() => ended);
+  }
+
+  // The plugin that holds the chat's 삽화 told ahead of a reply still being written (runtime/tasks/illustrate), beside
+  // the turn and off the plugin's line, so that only its illustrate waits for it. One runs at a time for a plugin in a
+  // chat; told again meanwhile, it runs once more with what told then answers, null once that reply is no longer written.
+  illustrating(chat: string, module: string, told: () => (Omit<Hazelle.Illustrating, 'message'> & { turn: Turn }) | null) {
+    const key = `${chat}:${module}`;
+    const under = this.ahead.get(key);
+    if (under) { under.again = true; return; }
+    const run = { again: true, ended: Promise.resolve() };
+    this.ahead.set(key, run);
+    run.ended = (async () => {
+      try {
+        while (run.again && !this.closing.aborted) {
+          run.again = false;
+          const unit = unitFor(this.session.store, chat, module);
+          const heard = told();
+          if (!unit || !heard) return;
+          const { turn, ...ask } = heard;
+          const scope = scopeFor(this.session, chat);
+          const message = replyMessage(turn.reply);
+          const index = withTurn(this.session.store.foldedChat(chat).messages, turn, chat).findIndex(({ id }) => id === message) - (scope.greeting === null ? 0 : 1);
+          const began = performance.now();
+          let outcome = 'done';
+          await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: { index, id: message, version: turn.reply.id }, ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, failed: () => { outcome = 'failed'; } }, scope, null, this.closing);
+          noteStep(`illustrate-ahead:${outcome}`, performance.now() - began);
+        }
+      } finally {
+        this.ahead.delete(key);
+      }
+    })().catch((error: unknown) => this.interactions.report(chat, error, { kind: 'module', id: module }));
   }
 
   // A //@input item pressed in the composer, its writes staying with the last message as a menu item's do. The text it

@@ -43,6 +43,8 @@ export type Rung = { from: number; count: number };
 // Tag-only lines (e.g. <GT-SEP/>) provide no visible anchor.
 export const isParagraph = (line: string) => line.replace(/<[^>]*>/g, '').trim() !== '';
 export const paragraphsOf = (text: string): string[] => text.split('\n').filter(isParagraph).map((line) => line.trim());
+// Of a text still being written: the paragraphs before its last line, which may yet grow.
+export const finishedParagraphs = (text: string): string[] => paragraphsOf(text.slice(0, text.lastIndexOf('\n') + 1));
 
 // Count visible characters only; markup must not buy extra pictures, nor may pictures outnumber paragraphs.
 export function pictureCount(ladder: readonly Rung[], text: string): number {

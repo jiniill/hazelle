@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Draws } from '../../connectors/types';
-import { PICTURE_DEFAULTS } from '../../engine/illustrate';
-import type { PictureSettings, PictureSize, PictureTags } from '../../model/prompt';
+import { PICTURE_DEFAULTS, PICTURE_NUMBERS } from '../../engine/illustrate';
+import type { PictureNumber, PictureSettings, PictureSize, PictureTags } from '../../model/prompt';
 import { drawingModels } from '../../runtime/tasks/illustrate';
 import { typedText } from '../common/typed';
 import { readTyped } from '../common/typedNumber';
@@ -11,16 +11,14 @@ import { Button, ChipButton, MarkupArea, Menu, MenuHeading, MenuItem, NumberInpu
 
 type Props = { tags: PictureTags | undefined; picture: PictureSettings | undefined; onTags: (tags: PictureTags | undefined) => void; onPicture: (picture: PictureSettings) => void };
 
-type NumberField = Exclude<keyof PictureSettings, 'sampler' | 'size'>;
-
 const SIZE_LABELS: Record<PictureSize, string> = { normal: '기본', large: '크게' };
 
-// Bounds only where a source states them; NovelAI answers a value past its own with a refusal the 삽화 slot shows.
-const NUMBERS: Record<NumberField, { label: string; help?: string; whole: boolean; check: (value: number) => boolean; error: string; unset: string }> = {
-  steps: { label: '스텝', whole: true, check: (value) => value >= 1, error: '1 이상의 값을 입력해 주세요.', unset: UNSET },
-  scale: { label: '프롬프트 가이던스', whole: false, check: (value) => value >= 0, error: '0 이상의 값을 입력해 주세요.', unset: UNSET },
-  rescale: { label: '가이던스 리스케일', whole: false, check: (value) => value >= 0 && value <= 1, error: '0부터 1 사이의 값을 입력해 주세요.', unset: UNSET },
-  seed: { label: '시드', help: '값을 정해 두면 같은 장면은 늘 같은 이미지로 만들어요.', whole: true, check: (value) => value >= 0 && value <= 0xffffffff, error: '0부터 4294967295 사이의 값을 입력해 주세요.', unset: '무작위' },
+// error: the words for a value outside the field's bounds (engine/illustrate PICTURE_NUMBERS).
+const NUMBERS: Record<PictureNumber, { label: string; help?: string; error: string; unset: string }> = {
+  steps: { label: '스텝', error: '1 이상의 값을 입력해 주세요.', unset: UNSET },
+  scale: { label: '프롬프트 가이던스', error: '0 이상의 값을 입력해 주세요.', unset: UNSET },
+  rescale: { label: '가이던스 리스케일', error: '0부터 1 사이의 값을 입력해 주세요.', unset: UNSET },
+  seed: { label: '시드', help: '값을 정해 두면 같은 장면은 늘 같은 이미지로 만들어요.', error: '0부터 4294967295 사이의 값을 입력해 주세요.', unset: '무작위' },
 };
 
 const TAG_FIELDS: { field: keyof PictureTags; label: string; placeholder?: string }[] = [
@@ -35,14 +33,14 @@ export function PicturePane({ tags, picture = {}, onTags, onPicture }: Props) {
   const shown = tags ?? PICTURE_DEFAULTS;
   const setTag = (field: keyof PictureTags) => (value: string) => onTags({ ...shown, [field]: value });
   const draws = drawingModels(useConnections())[0]?.draws;
-  const [drafts, setDrafts] = useState<Partial<Record<NumberField, string>>>({});
+  const [drafts, setDrafts] = useState<Partial<Record<PictureNumber, string>>>({});
 
-  const read = (field: NumberField, text: string) => {
-    const typed = readTyped(text, NUMBERS[field].whole);
+  const read = (field: PictureNumber, text: string) => {
+    const typed = readTyped(text, PICTURE_NUMBERS[field].whole);
     if (!typed.ok) return typed;
-    return NUMBERS[field].check(typed.value) ? typed : { ok: false as const, error: NUMBERS[field].error };
+    return PICTURE_NUMBERS[field].check(typed.value) ? typed : { ok: false as const, error: NUMBERS[field].error };
   };
-  const numberRow = (field: NumberField) => {
+  const numberRow = (field: PictureNumber) => {
     const { label, help, unset } = NUMBERS[field];
     const value = picture[field];
     const draft = typedText(drafts[field], (text) => (text.trim() === '' ? undefined : read(field, text).ok ? Number(text) : null), value, (number) => (number === undefined ? '' : String(number)));

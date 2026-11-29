@@ -5,7 +5,7 @@ import { detect, modelSettings, resolveConnection, resolveModel } from './regist
 import { ConnectorError, type Connection, type Model, type PictureRequest } from './types';
 
 const connection: Connection = { type: 'novelai', label: 'NovelAI', baseUrl: null, protocol: null, accounts: [{ id: 'key', secret: 'pst-key' }], turns: null, starred: [] };
-const [v5, , v45] = novelai.models!;
+const [v5, medium, , v45] = novelai.models!;
 
 const picture = (model: Model): PictureRequest => ({
   model,
@@ -84,6 +84,24 @@ describe('NovelAI', () => {
     expect(JSON.parse(novelai.draws!.request(own).body!).parameters).toMatchObject({ steps: 23, scale: 6.5, cfg_rescale: 0.2, sampler: 'k_dpmpp_2m' });
     expect(sent(v45!).parameters).toMatchObject({ steps: 28, scale: 5, cfg_rescale: 0, sampler: 'k_euler_ancestral' });
     expect(() => novelai.draws!.request({ ...own, sampler: 'ddim' })).toThrow(new ConnectorError('unknown-sampler'));
+  });
+
+  it('draws Effort Medium as a model of its own with its fixed steps, sampler and rescale whatever is asked, at the guidance and negative asked', () => {
+    const { fits, request, free } = novelai.draws!;
+    const asked = { ...picture(medium!), steps: 40, scale: 5, rescale: 0.5, sampler: 'k_euler' };
+    const fitted = fits!(asked);
+    expect(fitted).toEqual({ ...asked, steps: 14, rescale: 0, sampler: 'k_euler_ancestral' });
+    const { model, parameters } = JSON.parse(request(fitted).body!) as { model: string; parameters: Record<string, unknown> };
+    expect(model).toBe('nai-diffusion-5-full-medium');
+    expect(parameters).toMatchObject({ params_version: 4, steps: 14, scale: 5, cfg_rescale: 0, sampler: 'k_euler_ancestral', uc: 'lowres' });
+    expect(free!.costs({ tier: 3, active: true, usage: { percent: 12, isNegative: false } }, fitted)).toBeNull();
+    expect(fits!({ ...picture(v5!), steps: 40 })).toMatchObject({ steps: 40, sampler: null });
+  });
+
+  it('tells how many characters each model places', () => {
+    const { mostCharacters } = novelai.draws!;
+    expect([v5!, medium!, v45!].map(mostCharacters)).toEqual([32, 32, 6]);
+    expect(mostCharacters({ ...v5!, id: 'nai-diffusion-9' })).toBeNull();
   });
 
   it('calls a picture free only on Opus, inside the free size, and for V5 only while its allowance lasts, naming what costs', () => {
