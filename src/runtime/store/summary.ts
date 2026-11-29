@@ -1,4 +1,4 @@
-import type { Display } from '../../engine/display';
+import { readingOf, type Display } from '../../engine/display';
 import type { ChatScope } from '../../engine/render';
 import { chatTitle, previewLine, recentIn, shown, type Chat, type ChatItem, type Message, type Summary, type SummaryRead } from '../../model/chat';
 import { live } from '../../model/library';
@@ -7,7 +7,7 @@ import type { ObjectStore } from './store';
 import type { StoreRead } from '../../model/kinds';
 import { EvaluationStuck, type Evaluation } from '../evaluation/evaluation';
 import { ScopeUnavailable, type ChatLease, type ScopeState } from './chat-scope';
-import { pinned, scopeOf } from '../chat/chat-context';
+import { displayScope, pinned } from '../chat/chat-context';
 import { pause } from '../pause';
 
 const VERSION = 1;
@@ -267,7 +267,7 @@ export class ChatProjections {
     }
     const verdict = this.verdict(id);
     // A message is named as the reader reads it: its translation when it has one.
-    const texts = display.texts.map((text, index) => shown(messages[index]!).translation?.text ?? text);
+    const texts = display.texts.map((_, index) => readingOf(display, index, false).text);
     const last = messages.at(-1);
     const summary: Summary = {
       version: VERSION, head, chatRev: stored.rev, rendered,
@@ -284,7 +284,7 @@ export class ChatProjections {
   // What a chat's display stands on besides its messages, with the reads it was taken from.
   private basis(id: string, chat: Chat, messages: Message[]) {
     const store = this.source;
-    const { value, reads } = store.capture(() => ({ scope: scopeOf({ store }, id, chat, messages), take: pinned({ store }, chat) }));
+    const { value, reads } = store.capture(() => ({ scope: displayScope({ store }, id, chat, messages), take: pinned({ store }, chat) }));
     return { ...value, dependencies: revised(store, reads) };
   }
 }

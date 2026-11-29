@@ -105,7 +105,7 @@ describe('a character file', () => {
     };
     const lore = [entry('등대', { folder: 1 }), entry('꺼진', { enabled: false }), entry('앞', { priority: 3, position: 'before_char', keys: ['a, b', 'c'] }), entry('바다', { folder: 0, constant: true })];
     const [face, shell] = [png(), png()];
-    const own = { character: { translatorNote: '존댓말', keepThoughts: true as const, statusScripts: ['regex-0'], translations: [{ source: '안녕', language: 'English', translation: { text: 'Hi', receipt: null, at: 7 } }] }, likeness: portraits };
+    const own = { character: { translatorNote: '존댓말', keepThoughts: true as const, statusScripts: ['regex-0'], translations: [{ source: '안녕', language: 'English', translation: { text: 'Hi', receipt: null, at: 7 } }, { source: '안녕', language: 'Japanese', translation: { text: 'やあ', receipt: null, at: 8, of: 'source' as const } }] }, likeness: portraits };
     const made = await importCharacter(store, files, { card, lore, loreFolders: ['마을', '바다'], assets: [{ name: 'shell', read: async () => shell }], own }, { bytes: face, type: 'image/png' }, () => {});
     const id = made.ok ? made.data.id : '';
     const wall = png();

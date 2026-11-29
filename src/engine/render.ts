@@ -69,7 +69,11 @@ export type ChatBasis = Omit<ChatScope, 'messages'>;
 // became, as far as the pass has run. fresh: it was run on this text at this state; otherwise it is the last one made,
 // shown until the new one lands. null: never run, and the message shows nothing until it is. wrote: what the pass
 // wrote, which the message's own display stage reads over the state as of it, as Risu's CBS reads its Lua's writes.
-export type LuaDisplay = (version: string, text: string, stamp: string) => { text: string; wrote: [string, string][]; fresh: boolean } | null;
+// translated: the pass is over the version's translation, a pass of its own beside its text's.
+export type LuaDisplay = (version: string, text: string, stamp: string, translated: boolean) => { text: string; wrote: [string, string][]; fresh: boolean } | null;
+
+// A version's translation as the reader reads it. passed: it went through the display stage (Translation of).
+export type Translated = { text: string; boxes: Box[]; passed: boolean };
 
 export const authorNote = (note: string | null, prompt: ConversationPrompt) => note ?? prompt.authorNote;
 const marked = (prompt: ConversationPrompt, mark: 'main' | 'globalNote') => prompt.blocks.find((block): block is TextBlock => block.kind === 'text' && block.mark === mark)?.text ?? '';
@@ -108,6 +112,7 @@ export function contexts(scope: Omit<ChatScope, 'toggles' | 'cast' | 'status'> &
 // Replay oldest first. The input or output stage is the only one whose CBS writes variables, so a stage chained after
 // it cannot run a setvar twice; the process or display stage reads a copy, so the display never changes what the prompt sees.
 // take indexes pack regex for status-box extraction; drawn/boxes are per-message display results.
+// translated: each message's translation as shown, for the display stage only; null without one.
 // staged is post-input/output text for Lua; wrote holds that stage's CBS writes; missed lists stale Lua editDisplay passes.
 // unfound includes finish's missing assets, null outside display. A runaway stage keeps its input with literal tags;
 // stopped is null when none ran away.
@@ -121,7 +126,7 @@ export function renderChat(
   take: ReadonlySet<number> = new Set(),
   lua?: LuaDisplay,
   trace?: VariableTrace,
-): { texts: string[]; staged: string[]; wrote: [string, string][][]; start: [string, string][]; variables: Map<string, string>; drawn: number[][]; boxes: Box[][]; missed: Missed[]; unfound: Set<string> | null; sized: CbsContext['sized']; stopped: Runaway | null; finish: ((index: number, text: string, wrote: [string, string][]) => ReturnType<typeof renderStage>) | null; failures: { input: Map<number, Runaway>; display: Map<number, Runaway> }; scripts: Scripts } {
+): { texts: string[]; translated: (Translated | null)[]; staged: string[]; wrote: [string, string][][]; start: [string, string][]; variables: Map<string, string>; drawn: number[][]; boxes: Box[][]; missed: Missed[]; unfound: Set<string> | null; sized: CbsContext['sized']; stopped: Runaway | null; finish: ((index: number, text: string, wrote: [string, string][]) => ReturnType<typeof renderStage>) | null; failures: Record<'input' | 'display' | 'translated', Map<number, Runaway>>; scripts: Scripts } {
   const unfound = stage === 'display' ? new Set<string>() : null;
   const sized = stage === 'display' ? { read: false } : null;
   const context = contexts(scope, stage, null, '', unfound, sized);
@@ -139,7 +144,7 @@ export function renderChat(
   variables.changed?.clear();
   const states = lua ? new VariableTimeline(start) : null;
   variables.record = states;
-  const failures = { input: new Map<number, Runaway>(), display: new Map<number, Runaway>() };
+  const failures = { input: new Map<number, Runaway>(), display: new Map<number, Runaway>(), translated: new Map<number, Runaway>() };
   const first = scope.greeting === null ? 0 : 1;
   // Once a reply stands, the greeting's buttons write to the last message (runtime/scripts/effects onLast), so the greeting
   // is read again below with the chat's current variables, as Risu reads it (ruled 2026-10-14).
@@ -148,6 +153,7 @@ export function renderChat(
   const wrote: [string, string][][] = [];
   const drawn: number[][] = [];
   const boxes: Box[][] = [];
+  const translated: (Translated | null)[] = [];
   const past: string[] = [];
   let stopped: Runaway | null = null;
   // What the stage's CBS wrote before the stop stays written.
@@ -161,21 +167,33 @@ export function renderChat(
       return unrun;
     }
   };
-  const shownAt = (index: number, place: number, version: string, replayed: string, stamp: string) => {
+  const shownAt = (index: number, place: number, version: string, replayed: string, stamp: string, translation = false) => {
     let edited = replayed;
     let wrote: [string, string][] | undefined;
     if (lua) {
-      const held = lua(version, replayed, stamp);
+      const held = lua(version, replayed, stamp, translation);
       if (!held?.fresh) {
-        missed.push({ index: place, version, text: replayed, stamp, variables: [...variables.changed!].map((name) => [name, variables.get(name)!]) });
+        missed.push({ index: place, version, text: replayed, stamp, variables: [...variables.changed!].map((name) => [name, variables.get(name)!]), ...(translation && { translated: true }) });
         variables.changed!.clear();
       }
       edited = held?.text ?? '';
       wrote = held?.wrote;
     }
     const shown = renderStage(stage, scripts, context, scope, index, edited, variables, take, wrote);
-    if (shown.stopped) { stopped ??= shown.stopped; failures.display.set(index, shown.stopped); }
+    if (shown.stopped) { stopped ??= shown.stopped; failures[translation ? 'translated' : 'display'].set(index, shown.stopped); }
     return shown;
+  };
+  // Risu's edittrans: the translation-stage scripts over a translation each time it is shown, with no CBS, as Risu runs
+  // them (applyEdittransRegex); the stored translation stays as the model wrote it (design §6.3). One of the source
+  // then takes the message's own display stage, with the state as of the message; one of the displayed text never does,
+  // or its scripts would run twice.
+  const translatedAt = (index: number, place: number, version: string, stamp: string): Translated | null => {
+    const translation = stage === 'display' ? scope.messages[index]!.translation : undefined;
+    if (!translation) return null;
+    const text = scripts.apply('translation', translation.text, { index: -1, cbs: (each) => each }).text;
+    if (translation.of !== 'source') return { text, boxes: [], passed: false };
+    const shown = shownAt(index, place, version, text, stamp, true);
+    return { text: shown.text, boxes: shown.boxes, passed: true };
   };
   const texts = scope.messages.map(({ id, message, role, text, staged, before = [], after = [], byHand = [] }, index) => {
     states?.begin();
@@ -202,15 +220,17 @@ export function renderChat(
     variables.log = null;
     kept();
     past.push(unescapeCbs(replayed));
-    if (greeting && later) { drawn.push([]); boxes.push([]); return replayed; }
+    if (greeting && later) { drawn.push([]); boxes.push([]); translated.push(null); return replayed; }
     // A pass is made again when its message's place or the state as of it changes, and for the last LATEST
     // messages when the chat grows or shrinks, which is when Risu draws them again: bots draw their status on the
     // last message and take it off the one before. Older messages keep their pass until reloadDisplay.
     const place = index - first;
     const length = scope.messages.length - first;
-    const shown = shownAt(index, place, id, replayed, `${place}/${place >= length - LATEST ? length : ''}/${variables.stamp}`);
+    const stamp = `${place}/${place >= length - LATEST ? length : ''}/${variables.stamp}`;
+    const shown = shownAt(index, place, id, replayed, stamp);
     drawn.push(shown.drawn);
     boxes.push(shown.boxes);
+    translated.push(translatedAt(index, place, id, stamp));
     return shown.text;
   });
   variables.record = null;
@@ -222,12 +242,14 @@ export function renderChat(
     const replayed = guarded(0, () => evaluate(text, context({ message: 0 }, new Map(variables))), text);
     // The greeting shows the current state, so it is passed again whenever the chat grows or shrinks, as the last
     // LATEST messages are.
-    const shown = shownAt(0, -1, id, replayed, `-1/${scope.messages.length - first}/${variables.stamp}`);
+    const stamp = `-1/${scope.messages.length - first}/${variables.stamp}`;
+    const shown = shownAt(0, -1, id, replayed, stamp);
     texts[0] = shown.text;
     drawn[0] = shown.drawn;
     boxes[0] = shown.boxes;
+    translated[0] = translatedAt(0, -1, id, stamp);
   }
-  return { texts, staged: past, wrote, start, variables, drawn, boxes, missed, unfound, sized, stopped, finish: states ? (index, text, wrote) => renderStage(stage, scripts, context, scope, index, text, index === 0 && later ? variables : states.at(index), take, wrote) : null, failures, scripts };
+  return { texts, translated, staged: past, wrote, start, variables, drawn, boxes, missed, unfound, sized, stopped, finish: states ? (index, text, wrote) => renderStage(stage, scripts, context, scope, index, text, index === 0 && later ? variables : states.at(index), take, wrote) : null, failures, scripts };
 }
 
 function renderStage(stage: Stage, scripts: Scripts, context: ReturnType<typeof contexts>, { inlays, textfiles, messages, keepsThoughts }: Pick<ChatScope, 'inlays' | 'textfiles' | 'messages' | 'keepsThoughts'>, index: number, text: string, variables: ReadonlyMap<string, string>, take: ReadonlySet<number>, wrote: [string, string][] = []) {
@@ -288,8 +310,12 @@ const LATEST = 5;
 
 // One message whose editDisplay pass is to be run. index: its place as Lua counts, the greeting -1. text: past its
 // input or output stage, escaped braces still escaped, so the display's own CBS pass does not read them as tags.
-// variables: the names written since the missed message before it, with their values as of this one.
-export type Missed = { index: number; version: string; text: string; stamp: string; variables: [string, string][] };
+// variables: the names written since the missed message before it, with their values as of this one. translated: the
+// pass is over the version's translation (LuaDisplay).
+export type Missed = { index: number; version: string; text: string; stamp: string; variables: [string, string][]; translated?: true };
+
+// A pass's name among a chat's passes.
+export const passKey = (version: string, translated: boolean | undefined) => (translated ? `${version}/translation` : version);
 
 // log: the writes of one stage, while it is set. changed and stamp follow every write that changes a value, for the
 // editDisplay pass: the names since they were last taken, and a number that differs when the state does.

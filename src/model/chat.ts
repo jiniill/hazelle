@@ -150,6 +150,10 @@ export type Translation = {
   at: number;
   // English language name; only send-translated messages carry this marker, never later translations.
   sentIn?: string;
+  // 'source': text is of the message before its display (its Lua editDisplay pass and display scripts), which then runs
+  // over it as over the message's own text. Absent: text is of the displayed message (every translation made until
+  // 2026-11-29, and one a page still on that build makes), shown as it is.
+  of?: 'source';
 };
 
 // Character.ownTranslate overrides the shared settings; only runtime/library/characters translateSwitches resolves defaults.
@@ -309,7 +313,7 @@ function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set
     }
     if (entry.type === 'translation') {
       const version = own.get(entry.version);
-      if (version) version.translation = { text: entry.text, receipt: entry.receipt, at: entry.at };
+      if (version) version.translation = { text: entry.text, receipt: entry.receipt, at: entry.at, ...(entry.of && { of: entry.of }) };
       continue;
     }
     const message = messages.get(entry.message);

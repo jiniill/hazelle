@@ -1,5 +1,5 @@
 import { pictureRef, resolveAssets, type PictureKind, type PictureUrl } from '../../engine/assets';
-import type { Display } from '../../engine/display';
+import { readingOf, type Display } from '../../engine/display';
 import { shown } from '../../model/chat';
 import { byParagraph, placeMark, translatedMarks, withoutMarks } from '../../model/illustration';
 import type { Stored } from '../../model/kinds';
@@ -51,17 +51,18 @@ export function displayedRows(view: Display, bot: boolean): (index: number) => H
   };
 }
 
-export function logDraft(messages: Shown[], view: Display, { placed, pictures: drawn }: Illustrated, flipped: ReadonlySet<string>, shownTranslation: (text: string) => string, bot: boolean, names: OpenChat['names'], { hideMe, text, from, to }: LogChoices): LogDraft {
+export function logDraft(messages: Shown[], view: Display, { placed, pictures: drawn }: Illustrated, flipped: ReadonlySet<string>, bot: boolean, names: OpenChat['names'], { hideMe, text, from, to }: LogChoices): LogDraft {
   const decor = { bot, url: pictureRef };
   const rows: LogRow[] = [];
   for (let index = from - 1; index < Math.min(to, messages.length); index++) {
     const message = messages[index]!;
     const version = shown(message);
     if (unlogged(message)) continue;
-    const original = view.texts[index]!;
-    const own = { text: original, original: true };
-    const other = version.translation ? { text: shownTranslation(version.translation.text), original: false } : own;
-    const said = (text === 'original' ? [own] : text === 'both' ? [...new Set([own, other])] : [flipped.has(version.id) ? own : other]).filter((each) => each.text.trim());
+    const translated = view.translated[index];
+    const own = { text: view.texts[index]!, original: true };
+    const other = translated ? { text: translated.text, original: false } : own;
+    const asOriginal = text === 'original' || (text === 'translation' && flipped.has(version.id));
+    const said = (text === 'both' ? [...new Set([own, other])] : [asOriginal ? own : other]).filter((each) => each.text.trim());
     const places = byParagraph(drawn.get(version.id) ?? [], version.text);
     const story = ({ text, original }: (typeof said)[number], at: number) => {
       if (!places.size || at > 0) return shownHtml(text, decor);
@@ -70,7 +71,7 @@ export function logDraft(messages: Shown[], view: Display, { placed, pictures: d
       const marked = original ? withoutMarks(displayed, paragraphs) : translatedMarks(text, displayed, paragraphs);
       return [...places].reduce((html, [paragraph, pictures]) => inlaid(html, placeMark(paragraph), `<img src="${pictureRef('illustration', pictures.at(-1)!.id)}">`), shownHtml(marked, decor));
     };
-    const boxes = view.boxes[index]!;
+    const { boxes } = readingOf(view, index, asOriginal);
     if (!said.length && !boxes.length) continue;
     const stories = aroundBoxes(boxes, said.map(story), decor);
     const mine = message.role === 'user';

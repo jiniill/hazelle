@@ -21,7 +21,7 @@ import { calls, fold, shown } from '../../model/chat';
 import { Usage } from '../models/usage';
 import { modelUsage } from '../../model/usage';
 import { setToggleValues } from '../library/characters';
-import { appendScripted, appendUserMessage, selectVersion, startChat, type Written } from '../chat/chat-log';
+import { appendScripted, appendTranslation, appendUserMessage, selectVersion, startChat, type Written } from '../chat/chat-log';
 import { EvaluationFailed, EvaluationStuck } from '../evaluation/evaluation';
 import { projectGreetings } from '../chat/greetings';
 
@@ -350,7 +350,7 @@ describe("the display with the bot's Lua", () => {
       const lua = luaDisplays();
       const release = lua.hold();
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const leave = screen.subscribe(() => {});
       screen.setInputs(opening, { width: 1200, height: 800 });
       expect(screen.snapshot().pending).toBe(true);
@@ -360,6 +360,31 @@ describe("the display with the bot's Lua", () => {
       await session.scriptCommands.press(chat, { trigger: 'hit', id: '' }).answered;
       await expect.poll(() => screen.snapshot().display.texts).toEqual(['어서 와. <-1:9>', '안녕 <0:null>', '왔구나 <1:9>']);
       lua.display.mockRestore();
+      leave();
+    }));
+
+  it('passes a translation of the source through editDisplay as its message is passed, keeping nothing that pass wrote, and leaves one of the displayed text as it is', () =>
+    server.withSession(async (session) => {
+      const { chat, messages } = await chatWith(
+        session,
+        `listenEdit('editDisplay', function(id, value, meta)
+          if meta.index == 1 then setChatVar(id, 'seen', value) end
+          return value .. ' <' .. meta.index .. '>'
+        end)`,
+      );
+      stubRelay(() => saying('Welcome'));
+      await takeTurn(session, chat, { kind: 'send', text: '안녕' });
+      const reply = shown(messages()[2]!).id;
+      await appendTranslation(session.store, chat, reply, { text: '왔구나', receipt: null, at: 1, of: 'source' }, crypto.randomUUID());
+      const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
+      const leave = screen.subscribe(() => {});
+      screen.setInputs(opening, { width: 1200, height: 800 });
+      await expect.poll(() => [screen.snapshot().display.texts, screen.snapshot().display.translated]).toEqual([['어서 와. <-1>', '안녕 <0>', 'Welcome <1>'], [null, null, { text: '왔구나 <1>', boxes: [] }]]);
+      // The chat keeps what the last message's own pass wrote, not its translation's.
+      await vi.waitFor(() => expect(messages()[2]!.after).toEqual([['seen', 'Welcome']]));
+      await appendTranslation(session.store, chat, reply, { text: '왔구나 <b>', receipt: null, at: 2 }, crypto.randomUUID());
+      await expect.poll(() => screen.snapshot().display.translated[2]).toEqual({ text: '왔구나 <b>', boxes: [] });
       leave();
     }));
 
@@ -374,7 +399,7 @@ describe("the display with the bot's Lua", () => {
         function pick(id) setChatVar(id, 'setup', getChatVar(id, 'setup') .. '1') end`,
       );
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const leave = screen.subscribe(() => {});
       screen.setInputs(opening, { width: 1200, height: 800 });
       await expect.poll(() => screen.snapshot().display.texts).toEqual(['어서 와. <0>']);
@@ -394,7 +419,7 @@ describe("the display with the bot's Lua", () => {
       stubRelay(() => saying('왔구나'));
       await takeTurn(session, chat, { kind: 'send', text: '안녕' });
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const leave = screen.subscribe(() => {});
       screen.setInputs(opening, { width: 1200, height: 800 });
       await expect.poll(() => screen.snapshot().display.texts).toEqual(['어서 와. <null>', '안녕 <x>', '왔구나 <null>']);
@@ -410,7 +435,7 @@ describe("the display with the bot's Lua", () => {
       end)`);
       const lua = luaDisplays();
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const leave = screen.subscribe(() => {});
       screen.setInputs(opening, { width: 1200, height: 800 });
       await expect.poll(() => lua.display.mock.calls.length).toBe(4);
@@ -426,7 +451,7 @@ describe("the display with the bot's Lua", () => {
     server.withSession(async (session) => {
       const { chat, messages } = await chatWith(session, '');
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screenOf = () => session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screenOf = () => session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const old = screenOf();
       const leaveOld = old.subscribe(() => {});
       old.setInputs(opening, { width: 1200, height: 800 });
@@ -446,7 +471,7 @@ describe("the display with the bot's Lua", () => {
     server.withSession(async (session) => {
       const { chat, messages } = await chatWith(session, `listenEdit('editDisplay', function(id, value) return value .. ' <' .. getGlobalVar(id, 'toggle_hard') .. '>' end)`, [{ key: 'hard', label: '어렵게', kind: 'check', default: '0' }]);
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const leave = screen.subscribe(() => {});
       screen.setInputs(opening, { width: 1200, height: 800 });
       await expect.poll(() => screen.snapshot().display.texts).toEqual(['어서 와. <0>']);
@@ -471,7 +496,7 @@ describe("the display with the bot's Lua", () => {
         return shown;
       });
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       // As a chat screen does (useChatDisplay): a refresh while the first pass runs would make a second.
       screen.setInputs(opening, { width: 1200, height: 800 });
       const leave = screen.subscribe(() => {});
@@ -495,7 +520,7 @@ describe("the display with the bot's Lua", () => {
         await server.hold(session.store, chat);
         await startChat(session.store, chat, { title: null, character: character.data.id, models: {} }, projectGreetings(card.greetings, [crypto.randomUUID()], 0));
         const opening = { chat: session.store.get('chat', chat)!.value, messages: fold(session.store.children('entry', chat)) };
-        const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+        const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
         const leave = screen.subscribe(() => {});
         // The size comes after the first pass has begun without one, as a page's does.
         screen.setInputs(opening, { width: 1200, height: 800 });
@@ -520,7 +545,7 @@ describe("the display with the bot's Lua", () => {
       const open = async (script: string | Trigger[]) => {
         const { chat, messages } = await chatWith(session, script);
         const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-        const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+        const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
         screen.setInputs(opening, { width: 1200, height: 800 });
         const leave = screen.subscribe(() => {});
         return { texts: () => screen.snapshot().display.texts, again: () => screen.refresh(), leave };
@@ -564,7 +589,7 @@ const cachedTools = (session: Session, chat: string) => session.scriptTurns.cach
 // A screen of the chat as it stands, whose display pass hands the chat's tools a showing. Answers its leaving.
 function shownOn(session: Session, chat: string, messages: ReturnType<typeof fold>) {
   const opening = { chat: session.store.get('chat', chat)!.value, messages };
-  const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+  const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
   const leave = screen.subscribe(() => {});
   screen.setInputs(opening, { width: 1200, height: 800 });
   return leave;
@@ -1181,7 +1206,7 @@ describe('tool events through Scripts', () => {
       await notesTool(session);
       await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: '안녕' });
       const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
-      const screen = session.read.screen(chat, session.talk, session.illustrator, opening, session.display);
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
       const leave = screen.subscribe(() => {});
       screen.setInputs(opening, { width: 1200, height: 800 });
       await expect.poll(() => screen.snapshot().display.texts).toEqual(['어서 와. [lua] [greeting]', '안녕 [lua] [0]']);

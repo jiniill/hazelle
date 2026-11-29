@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Spoken } from '../../connectors/types';
 import { fold, shown } from '../../model/chat';
-import { appendUserMessage, startChat } from '../chat/chat-log';
+import { appendTranslation, appendUserMessage, startChat } from '../chat/chat-log';
 import { takeTurn } from '../chat/turn';
 import { setSpeech } from '../library/characters';
 import type { Session } from '../session';
@@ -68,6 +68,18 @@ describe('Speaker', () => {
       await vi.waitFor(() => expect(heard).toHaveLength(3));
       expect(again).toEqual([]);
       expect([...heard[2]!.bytes]).toEqual([1, 2, 3]);
+    }));
+
+  it('reads a translated reply as its translation is shown', () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await appendTranslation(session.store, chat, version, { text: 'Go {{user}}', receipt: null, at: 1, of: 'source' }, crypto.randomUUID());
+      const speaker = new Speaker({ ...session, player: listener().player });
+      const sent = stubRelay(inTurn([audio(1)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat).map(({ value }) => value.of)).toEqual(['translation']));
+      expect(sent.map(({ sent }) => JSON.parse(sent.body!).text)).toEqual(['Go jin']);
     }));
 
   it('reads nothing with no voice picked on the 음성 모델\'s connection, and says so', () =>

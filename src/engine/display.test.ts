@@ -2,12 +2,12 @@ import { hex } from '../hex';
 import { describe, expect, it } from 'vitest';
 import { backdrop, resolveAssets } from './assets';
 import { evaluate } from './cbs/evaluate';
-import { display, DisplayPass, onboardingPage, storyHtml, stripStyles } from './display';
+import { display, DisplayPass, onboardingPage, readingOf, storyHtml, stripStyles } from './display';
 import type { HistoryMessage } from './history';
 import { blankCard } from './import/card';
 import type { Card } from './import/types';
 import { onProgress } from './progress';
-import { contexts, type ChatScope, type LuaDisplay } from './render';
+import { contexts, renderChat, type ChatScope, type LuaDisplay } from './render';
 
 const card: Card = {
   ...blankCard('Luna'),
@@ -174,6 +174,53 @@ it('finishes newest-first Lua patches like a full display, including variable hi
   expect(pass.value.texts[1]).toContain('9');
   expect(pass.value.pass).toBe(false);
   expect(pass.value.stopped).toBeNull();
+});
+
+describe('a translation', () => {
+  const box = { id: 'box', name: 'box', find: '\\[(HP|체력) (\\d+)\\]', replace: '<style>.hp { color: red }</style><div class="hp">$1 $2</div>', stage: 'display' as const, flags: '<no_end_nl>' };
+  const edit = { id: 'edit', name: 'edit', find: '여행자', replace: '나그네', stage: 'translation' as const, flags: null };
+  const bot = { ...card, regex: [box, edit], background: '' };
+  const translated = (translation: HistoryMessage['translation'], take: number[] = [], lua?: LuaDisplay) =>
+    new DisplayPass({ ...scope, card: bot, packs: [bot], messages: [{ ...message('a', 'assistant', 'Hello, {{user}}. [HP 7]'), translation }] }, new Set(take), lua);
+
+  it('of the source passes the translation scripts, then the display stage its message’s text passes, its box taken as the text’s is', () => {
+    const { value } = translated({ text: '안녕, 여행자 {{user}}. [체력 7]', of: 'source' });
+    expect(value.texts).toEqual(['Hello, jin. <div class="hp">HP 7</div>']);
+    expect(value.translated).toEqual([{ text: '안녕, 나그네 jin. <div class="hp">체력 7</div>', boxes: [] }]);
+    expect(value.css).toBe('.hp { color: red }');
+    const taken = translated({ text: '안녕, 여행자. [체력 7]', of: 'source' }, [0]).value;
+    expect(taken.translated).toEqual([{ text: '안녕, 나그네. ', boxes: [{ script: 0, html: '<div class="hp">체력 7</div>', at: 'bottom' }] }]);
+    expect(readingOf(taken, 0, false)).toEqual(taken.translated[0]);
+    expect(readingOf(taken, 0, true)).toEqual({ text: 'Hello, jin. ', boxes: [{ script: 0, html: '<div class="hp">HP 7</div>', at: 'bottom' }] });
+  });
+
+  it('of the displayed text is shown as it is through the translation scripts alone, no display script run over it again', () => {
+    const { value } = translated({ text: '안녕, 여행자 {{user}}. <div class="hp">[HP 7]</div>' }, [0]);
+    expect(value.translated).toEqual([{ text: '안녕, 나그네 {{user}}. <div class="hp">[HP 7]</div>', boxes: [] }]);
+    expect(readingOf(value, 0, false)).toEqual({ text: value.translated[0]!.text, boxes: value.boxes[0] });
+  });
+
+  it('whose words a status script no longer matches keeps the box its message’s text drew', () => {
+    const { value } = translated({ text: '안녕. [생명 7]', of: 'source' }, [0]);
+    expect(readingOf(value, 0, false)).toEqual({ text: '안녕. [생명 7]', boxes: [{ script: 0, html: '<div class="hp">HP 7</div>', at: 'bottom' }] });
+  });
+
+  it('takes an editDisplay pass of its own beside its text’s, patched apart', () => {
+    const asked: [string, string, boolean][] = [];
+    const pass = translated({ text: '안녕. [체력 7]', of: 'source' }, [], (version, text, _stamp, translation) => (asked.push([version, text, translation]), null));
+    expect(asked).toEqual([['a', 'Hello, jin. [HP 7]', false], ['a', '안녕. [체력 7]', true]]);
+    expect(pass.work!.items.map(({ version, translated }) => [version, translated])).toEqual([['a', undefined], ['a', true]]);
+    expect(pass.patch([{ version: 'a', text: '안녕! [체력 8]', wrote: [], translated: true }])).toMatchObject({ rows: [{ index: 0, text: '안녕! <div class="hp">체력 8</div>', translated: true }], pass: true });
+    expect(pass.value.texts).toEqual(['']);
+    expect(pass.patch([{ version: 'a', text: 'Hi. [HP 8]', wrote: [] }]).pass).toBe(false);
+    expect([pass.value.texts[0], pass.value.translated[0]!.text]).toEqual(['Hi. <div class="hp">HP 8</div>', '안녕! <div class="hp">체력 8</div>']);
+  });
+
+  it('is displayed for the display stage only', () => {
+    const messages = [{ ...message('a', 'assistant', 'Hello'), translation: { text: '안녕', of: 'source' as const } }];
+    expect(renderChat('prompt', { ...scope, messages }).translated).toEqual([null]);
+    expect(renderChat('display', { ...scope, messages }).translated).toEqual([{ text: '안녕', boxes: [], passed: true }]);
+  });
 });
 
 describe('asset tags', () => {

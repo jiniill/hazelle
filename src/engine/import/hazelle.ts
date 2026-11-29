@@ -100,7 +100,7 @@ export function hazelleSource(bot: Bot) {
         ...(translatorNote !== undefined && { translatorNote }),
         ...(keepThoughts && { keepThoughts }),
         ...(status && status.length > 0 && { statusScripts: status }),
-        ...(translations && translations.length > 0 && { translations: translations.map(({ source, language, translation }) => ({ source, language, text: translation.text, at: translation.at })) }),
+        ...(translations && translations.length > 0 && { translations: translations.map(({ source, language, translation }) => ({ source, language, text: translation.text, at: translation.at, ...(translation.of && { of: translation.of }) })) }),
       },
       likeness: bot.own.likeness,
       ...(bot.card.status && { status: bot.card.status }),
@@ -196,7 +196,7 @@ function characterOwn(raw: Json, regex: RegexScript[]): CharacterOwn {
   });
   const translations = list(raw.translations)
     .map(record)
-    .flatMap((each) => (typeof each.at === 'number' ? [{ source: text(each.source), language: text(each.language), translation: { text: text(each.text), receipt: null, at: each.at } }] : []));
+    .flatMap((each) => (typeof each.at === 'number' ? [{ source: text(each.source), language: text(each.language), translation: { text: text(each.text), receipt: null, at: each.at, ...(each.of === 'source' && { of: 'source' as const }) } }] : []));
   return {
     ...(typeof raw.translatorNote === 'string' && { translatorNote: raw.translatorNote }),
     ...(raw.keepThoughts === true && { keepThoughts: true as const }),

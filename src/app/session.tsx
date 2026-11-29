@@ -301,8 +301,8 @@ export function useCaptured<T>(read: (store: ObjectStore) => T, inputs: unknown[
 }
 
 export function useChatDisplay(id: string, opening: Opening, screen: ChatScope['screen']) {
-  const { read, talk, illustrator, display } = useSession();
-  const model = useMemo(() => read.screen(id, talk, illustrator, opening, display), [read, talk, illustrator, display, id]);
+  const { read, talk, illustrator, translator, display } = useSession();
+  const model = useMemo(() => read.screen(id, talk, illustrator, translator, opening, display), [read, talk, illustrator, translator, display, id]);
   // The first layout installs viewport/greeting inputs before the external-store subscription; evaluation publishes asynchronously.
   useLayoutEffect(() => {
     model.setInputs(opening, screen);
