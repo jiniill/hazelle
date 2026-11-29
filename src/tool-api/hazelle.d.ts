@@ -45,13 +45,15 @@ declare namespace Hazelle {
   // size, steps (1 or more), scale (the prompt guidance, 0 or more), rescale (0 to 1) and sampler each stand over what
   // the user set for 삽화, and one left out keeps the user's: a look's own settings go with its tags. large, or more
   // steps than the model draws free, makes a picture that costs. A sampler the model does not take fails with the code
-  // unknown-sampler; a model that fixes a setting draws with its own.
+  // unknown-sampler; a model that fixes a setting draws with its own. width and height, whole pixels given together,
+  // stand in place of shape and size; a picture of a size the model does not take fails as its provider answers it.
   // characters: the figures of the picture, as many as the model places (Setup illustrate.characters; more fail with
   // the code too-many-characters), each in tags of its own so that one's hair, clothes and pose are not drawn on
   // another; prompt then holds what is not theirs (how many they are, the place, the framing).
   type DrawRequest = {
     prompt: string; negative?: string; characters?: DrawCharacter[]; shape?: 'portrait' | 'landscape' | 'square';
-    size?: 'normal' | 'large'; steps?: number; scale?: number; rescale?: number; sampler?: string; seed?: number;
+    size?: 'normal' | 'large'; width?: number; height?: number;
+    steps?: number; scale?: number; rescale?: number; sampler?: string; seed?: number;
   };
   // center: where the figure stands, 0 to 1 from the top left; the middle when absent.
   type DrawCharacter = { prompt: string; negative?: string; center?: { x: number; y: number } };
