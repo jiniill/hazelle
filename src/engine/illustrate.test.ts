@@ -145,6 +145,7 @@ it("builds a picture asked for in its own words with the prompt's size and contr
   expect(plainPicture(model, { prompt: 'a cat', negative: 'text', shape: 'square' }, picture, 42)).toEqual({ model, prompt: 'a cat', negative: 'text', characters: [], width: 1472, height: 1472, seed: 3, steps: 28, scale: 5, rescale: 0, sampler: 'k_euler' });
   expect(plainPicture(model, { prompt: 'a cat', seed: 9 }, picture, 42)).toMatchObject({ seed: 9 });
   expect(plainPicture(model, { prompt: 'a cat', size: 'normal', steps: 14, rescale: 0.4 }, picture, 42)).toMatchObject({ width: 832, height: 1216, steps: 14, scale: 5, rescale: 0.4, sampler: 'k_euler', seed: 3 });
+  expect(plainPicture(model, { prompt: 'a cat', shape: 'landscape', size: 'large', width: 640, height: 1472 }, picture, 42)).toMatchObject({ width: 640, height: 1472, steps: 28 });
   expect(plainPicture(model, { prompt: 'a cat', scale: 0, sampler: 'k_dpmpp_2m' }, undefined, 42)).toMatchObject({ steps: null, scale: 0, rescale: null, sampler: 'k_dpmpp_2m', seed: 42 });
   expect(plainPicture(model, { prompt: '2girls', characters: [{ prompt: 'silver hair', negative: 'hat', center: { x: 0.2, y: 0.6 } }, { prompt: 'black hair' }] }, undefined, 42).characters).toEqual([
     { prompt: 'silver hair', negative: 'hat', center: { x: 0.2, y: 0.6 } },
@@ -167,6 +168,11 @@ it.each([
   [{ prompt: '7girls', characters: Array.from({ length: 7 }, () => ({ prompt: 'girl' })) }, true],
   [{ prompt: '1girl', size: 'large', steps: 14, scale: 0, rescale: 1, sampler: 'k_euler' }, true],
   [{ prompt: '1girl', size: 'huge' }, false],
+  [{ prompt: '1girl', width: 640, height: 1472 }, true],
+  [{ prompt: '1girl', width: 640 }, false],
+  [{ prompt: '1girl', height: 1472 }, false],
+  [{ prompt: '1girl', width: 640.5, height: 1472 }, false],
+  [{ prompt: '1girl', width: 0, height: 1472 }, false],
   [{ prompt: '1girl', steps: 0 }, false],
   [{ prompt: '1girl', steps: 14.5 }, false],
   [{ prompt: '1girl', scale: -1 }, false],

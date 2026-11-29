@@ -252,6 +252,8 @@ export const PICTURE_NUMBERS: Record<PictureNumber, { whole: boolean; check: (va
 const isPictureNumber = (field: PictureNumber, value: unknown): boolean =>
   typeof value === 'number' && Number.isFinite(value) && (!PICTURE_NUMBERS[field].whole || Number.isInteger(value)) && PICTURE_NUMBERS[field].check(value);
 
+// No bound of NovelAI's own is stated by a source: it answers a size it does not take with a refusal.
+const isPixels = (value: unknown) => Number.isInteger(value) && (value as number) >= 1;
 const isDrawCharacter = (value: unknown): value is Hazelle.DrawCharacter =>
   isRecord(value) && typeof value.prompt === 'string' && value.prompt.trim() !== '' && (value.negative === undefined || typeof value.negative === 'string')
   && (value.center === undefined || isRecord(value.center) && isPlace(value.center.x) && isPlace(value.center.y));
@@ -261,17 +263,19 @@ export const isDrawRequest = (value: unknown): value is Hazelle.DrawRequest =>
   && (value.characters === undefined || Array.isArray(value.characters) && value.characters.every(isDrawCharacter))
   && (value.shape === undefined || typeof value.shape === 'string' && Object.hasOwn(SIZES.normal, value.shape))
   && (value.size === undefined || typeof value.size === 'string' && Object.hasOwn(SIZES, value.size))
+  && (value.width === undefined ? value.height === undefined : isPixels(value.width) && isPixels(value.height))
   && (value.sampler === undefined || typeof value.sampler === 'string' && value.sampler !== '')
   && (Object.keys(PICTURE_NUMBERS) as PictureNumber[]).every((field) => value[field] === undefined || isPictureNumber(field, value[field]));
 
 // A picture asked for in its own words (Chat.draw): sized and tuned as picture, a 삽화 prompt's, says, with none of
-// that prompt's tags; a setting the request gives stands over the prompt's. A figure given no place stands in the
-// middle. How many figures a model places and which samplers it takes are its connection's to refuse.
-export const plainPicture = (model: Model, { prompt, negative = '', characters = [], shape = 'portrait', size, steps, scale, rescale, sampler, seed }: Hazelle.DrawRequest, picture: IllustratePrompt['picture'], random: number): PictureRequest => {
+// that prompt's tags; a setting the request gives stands over the prompt's, and its own pixels over shape and size.
+// A figure given no place stands in the middle. How many figures a model places and which samplers it takes are its connection's to refuse.
+export const plainPicture = (model: Model, { prompt, negative = '', characters = [], shape = 'portrait', size, width, height, steps, scale, rescale, sampler, seed }: Hazelle.DrawRequest, picture: IllustratePrompt['picture'], random: number): PictureRequest => {
   const own: PictureSettings = { size, steps, scale, rescale, sampler, seed };
   return {
     model, prompt, negative,
     characters: characters.map((each) => ({ prompt: each.prompt, negative: each.negative ?? '', center: each.center ?? { x: 0.5, y: 0.5 } })),
     ...tuned({ ...picture, ...Object.fromEntries(Object.entries(own).filter(([, value]) => value !== undefined)) }, shape, random),
+    ...(width !== undefined && height !== undefined && { width, height }),
   };
 };
