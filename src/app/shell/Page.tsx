@@ -130,13 +130,13 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
       case 'plugins':
         return <PluginsScreen back={sideBack(at)} />;
       case 'plugin':
-        return <ItemPage at={{ kind: 'module', id: at.id }} back={back(at)}>{(stored) => <PluginScreen key={stored.id} stored={stored} back={back(at)} />}</ItemPage>;
+        return <PluginItem id={at.id} back={back(at)}>{(stored) => <PluginScreen key={stored.id} stored={stored} back={back(at)} />}</PluginItem>;
       case 'plugin-page':
-        return <ItemPage at={{ kind: 'module', id: at.id }} back={backTo({ kind: 'plugins' }, wide)}>{(stored) => <ToolPageScreen key={stored.id} stored={stored} back={back(at)} />}</ItemPage>;
+        return <PluginItem id={at.id} back={backTo({ kind: 'plugins' }, wide)}>{(stored) => <ToolPageScreen key={stored.id} stored={stored} back={back(at)} />}</PluginItem>;
       case 'plugin-test':
-        return <ItemPage at={{ kind: 'module', id: at.id }} back={backTo({ kind: 'plugins' }, wide)}>{(stored) => <PluginTestScreen key={stored.id} stored={stored} back={back(at)} />}</ItemPage>;
+        return <PluginItem id={at.id} back={backTo({ kind: 'plugins' }, wide)}>{(stored) => <PluginTestScreen key={stored.id} stored={stored} back={back(at)} />}</PluginItem>;
       case 'plugin-publish':
-        return <ItemPage at={{ kind: 'module', id: at.id }} back={back(at)}>{(stored) => <PluginPublishScreen key={stored.id} stored={stored} back={back(at)} />}</ItemPage>;
+        return <PluginItem id={at.id} back={back(at)}>{(stored) => <PluginPublishScreen key={stored.id} stored={stored} back={back(at)} />}</PluginItem>;
       case 'plugin-new':
         return <NewPluginScreen place={at.place} back={back(at)} />;
       case 'plugin-draft':
@@ -302,6 +302,14 @@ function ItemPage<K extends 'prompt' | 'persona' | 'module' | 'profile'>({ at, b
   const stored = useStored(at.kind, at.id);
   const shown = live(stored);
   if (!shown) return <Missing what={absentItem(at.kind, stored)} back={back} />;
+  return children(shown);
+}
+
+// A plugin's own pages: its module, named a plugin where it is missing.
+function PluginItem({ id, back, children }: { id: string; back: Back; children: (stored: Stored<'module'>) => ReactNode }) {
+  const stored = useStored('module', id);
+  const shown = live(stored);
+  if (!shown) return <Missing what={stored && isBinned(stored.value) ? 'deleted-plugin' : 'plugin'} back={back} />;
   return children(shown);
 }
 

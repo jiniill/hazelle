@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VISITOR_HEADER } from '../contracts/http';
-import { SHARE_LIMITS } from '../contracts/shares';
+import { SHARE_LIMITS, type MyShares } from '../contracts/shares';
 import { forgetOldRecords } from './admin';
 import { ROW_BYTES } from './caps';
 import { sha256Hex } from './http';
@@ -118,6 +118,7 @@ describe('a share link', () => {
     expect(blocked.status).toBe(204);
     expect(await t.env.db.prepare('SELECT id FROM file_blocks').all()).toMatchObject({ results: [{ id: picture }] });
     expect(await (await t.get(`shares/${id}`)).json()).toEqual({ state: 'gone', removed: true });
+    expect(((await (await t.get('shares/mine', sharer.cookie)).json()) as MyShares).shares).toMatchObject([{ id, held: false, removed: true }]);
     expect((await t.get(`files/${picture}`, sharer.cookie)).status).toBe(403);
 
     const again = await t.post('shares', { manifest, files: [picture], cover: null }, operator.cookie);

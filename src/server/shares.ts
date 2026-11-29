@@ -105,7 +105,7 @@ shares.get('/mine', requireSession, async (c) => {
     c.env.db.prepare('SELECT share_consent FROM accounts WHERE incarnation = ?').bind(incarnation).first<number | null>('share_consent'),
     c.env.db
       .prepare(
-        `SELECT s.id, s.created_at AS createdAt, s.received, s.held_at IS NOT NULL AS held, s.removed_at IS NOT NULL AS removed, s.cover IS NOT NULL AS covered,
+        `SELECT s.id, s.created_at AS createdAt, s.received, s.held_at IS NOT NULL AND s.removed_at IS NULL AS held, s.removed_at IS NOT NULL AS removed, s.cover IS NOT NULL AS covered,
            (SELECT MAX(version) FROM share_versions WHERE share = s.id) AS version
          FROM shares s WHERE s.incarnation = ? AND s.cut_at IS NULL ORDER BY s.created_at DESC`,
       )

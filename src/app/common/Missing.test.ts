@@ -20,6 +20,8 @@ it('builds each kind’s missing and binned page from its noun with the particle
     prompt: { title: '프롬프트', message: `이 프롬프트를 ${GONE}` },
     persona: { title: '페르소나', message: `이 페르소나를 ${GONE}` },
     module: { title: '모듈', message: `이 모듈을 ${GONE}` },
+    plugin: { title: '플러그인', message: `이 플러그인을 ${GONE}` },
+    'deleted-plugin': { title: '플러그인', message: `삭제된 플러그인이에요. ${RESTORE}` },
     draft: { title: '플러그인 초안', message: `이 초안을 ${GONE}` },
     profile: { title: '모델 설정', message: `이 모델 설정을 ${GONE}` },
     model: { title: '모델', message: '추가한 모델에서 빠졌거나 연결이 삭제된 모델이에요.' },
