@@ -92,7 +92,8 @@ export class Scripts {
       // Risu writes the directive's own text (design §5 row 22).
       const kind = planned === 'repeat_back' && matched && !directive ? 'replace' : planned;
       if (kind === 'replace' || kind === 'inject') {
-        for (const box of boxes) if (box.html.search(regex()) !== -1) box.html = cbs(box.html.replace(regex(), kind === 'inject' ? '' : argument));
+        // A match of nothing (^, $) writes at a place in the message, and a box taken out of it is not that place.
+        for (const box of boxes) if (once().exec(box.html)?.[0]) box.html = cbs(box.html.replace(regex(), kind === 'inject' ? '' : argument));
       }
       if (kind === 'repeat_back') {
         const copied = matched || index < 0 ? null : this.repeat(once(), index, dynamic);
