@@ -299,6 +299,23 @@ describe('내 메시지 번역', () => {
       expect(shown(fold(session.store.children('entry', chat))[0]!)).toMatchObject({ text: 'Hello there', translation: { text: '안녕', receipt: { state: 'done' }, sentIn: 'English' } });
     }));
 
+  it('says what the user typed is shown through the display only with 화면 정규식 전 텍스트 번역 on', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+      await setTranslate(session.store, null, { replies: false, input: true });
+      stubRelay(inTurn([saying('Hello there'), saying('Hi!'), saying('Bye'), saying('Bye!')]));
+      const sent = async (text: string) => {
+        expect(await takeTurn(session, chat, { kind: 'send', text })).toBeNull();
+        return shown(fold(session.store.children('entry', chat)).at(-2)!).translation;
+      };
+      expect(await sent('안녕')).not.toHaveProperty('of');
+      await setTranslate(session.store, null, { ofSource: true });
+      expect(await sent('잘 가')).toMatchObject({ text: '잘 가', sentIn: 'English', of: 'source' });
+    }));
+
   it('sends and saves nothing when the message is not translated', () =>
     server.withSession(async (session) => {
       await answerable(session);

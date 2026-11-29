@@ -1,4 +1,5 @@
 import type { CacheRender } from '../model/cache';
+import type { Translation } from '../model/chat';
 import type { TokenEstimate, TokenFit } from '../model/token-calibration';
 import { cachePoints, type CachePart, type Sent } from './cache-points';
 import { fitChat, messageTokens, remembered, type ChatSent, type ProviderFit, type Part, type TooLong } from './prompt-budget';
@@ -509,6 +510,10 @@ const TAIL_CHARS = 1500;
 export type TranslationInput = {
   // The chat's, its messages as shown.
   scope: ChatScope;
+  // What a message's source is, and so what its translation will say it is of (model/chat Translation of).
+  of: Translation['of'];
+  // The display scripts that draw the status window (상태창 지정), whose boxes a displayed source leaves out.
+  take: ReadonlySet<number>;
   prompt: TranslatePrompt;
   translations: (string | null)[];
   // 번역가의 노트, 전역 then the character's, already joined; empty for none.
@@ -520,19 +525,22 @@ export type TranslationInput = {
   countTokens: (text: string) => number;
 };
 
-// A message's source is its text past its input or output stage, its CBS run, as the display takes it: before the
-// bot's Lua editDisplay pass and the display scripts, which run over the translation when it is shown (engine/render
-// translatedAt). So what a display script writes itself, its template's words, is never translated, and a box drawn
-// from the message's words (상태창 지정 too) is drawn from the translated ones.
+// A message's source is one of two texts, by of. Absent: the message as displayed, its CBS and display scripts run and
+// its pinned boxes taken out, so the translation is shown as it is. 'source': its text past its input or output stage,
+// its CBS run, as the display takes it: before the bot's Lua editDisplay pass and the display scripts, which run over
+// the translation when it is shown (engine/render translatedAt). Then what a display script writes itself, its
+// template's words, is never translated, and a box drawn from the message's words (상태창 지정 too) is drawn from the
+// translated ones. Typed text is its own source either way; the messages before it are read as a source is.
 // No chat means depth/card-replacement lore has no destination. spans masks protected source and must round-trip;
 // no source slot means no spans.
 export const assembleTranslation = (input: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid | RanAway => stoppable(() => translation(input));
 
 // A message whose CBS ran away is its source as written, tags and all, and the display says so.
-function translation({ scope, prompt, translations, notes, request, language, seed, countTokens }: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid {
+function translation({ scope, of, take, prompt, translations, notes, request, language, seed, countTokens }: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid {
   const rules = protectRules(prompt.protect ?? []);
   if ('kind' in rules) return rules;
-  const { staged: texts, variables } = renderChat('display', scope);
+  const { texts: displayed, staged, variables } = renderChat('display', scope, take);
+  const texts = of === 'source' ? staged : displayed;
   const before = request.kind === 'message' ? request.index : texts.length;
   // A message's CBS has already run; typed text still holds its code.
   const { masked: source, spans } = request.kind === 'message' ? protect(texts[request.index]!, rules) : protect(request.text, rules, codeSpans(request.text));

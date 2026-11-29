@@ -12,9 +12,9 @@ import type { Stream } from '../../model/stream';
 import type { ApiFailure, ApiResult } from '../api';
 import type { ModelRef } from '../../connectors/assignment';
 import { sharedModel, taskModel, type Route, type RouteFailure } from '../models/assignment';
-import { setTextTranslation, translatorNotes } from '../library/characters';
+import { setTextTranslation, translateSwitches, translatorNotes } from '../library/characters';
 import { chatTranslate, SHARED_CHAT } from './features';
-import { scopeOf } from '../chat/chat-context';
+import { madeOf, scopeOf } from '../chat/chat-context';
 import { appendTranslation, savedElsewhere, type Written } from '../chat/chat-log';
 import { routeFields } from '../models/connections';
 import type { Costs } from '../models/cost';
@@ -31,9 +31,11 @@ import { keepRow } from '../models/usage';
 import { evaluatingTask, type Lane } from '../evaluation/evaluation';
 import type { Cues } from '../chat/cues';
 
+// of: what the translation is made of and will say it is (chat-context madeOf). take: the display scripts that draw the
+// status window (상태창 지정), whose boxes a displayed source leaves out.
 // language: what the text is translated into. lane: auto-translation for 응답 번역, which a chat judged stuck refuses;
 // null for a text of no chat (translateText).
-export type TranslateInput = { chat: Chat; scope: ChatScope; translations: (string | null)[]; request: TranslationRequest; language: string; lane: Lane<'translation' | 'auto-translation'> | null };
+export type TranslateInput = { chat: Chat; scope: ChatScope; of: Translation['of']; take: ReadonlySet<number>; translations: (string | null)[]; request: TranslationRequest; language: string; lane: Lane<'translation' | 'auto-translation'> | null };
 
 // failed: the call's receipt says why, and a cut one that wrote nothing is failed too. protected-lost: the answer left
 // out count of the source's protected spans, so it is not saved as if whole.
@@ -53,20 +55,22 @@ export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream[
 
 type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens };
 
-// A character's text, as a new chat of its would translate it (its card's texts).
+// A character's text, as a new chat of its would translate it (its card's texts), which then shows it as a greeting's
+// translation: of what its switches say.
 export const translateText = (session: Deps, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void) =>
-  translateLoose(session, chat, text, language, (input, target) => translate(session, input, target, signal, onText));
+  translateLoose(session, chat, text, language, madeOf(translateSwitches(session.store, chat.character)), (input, target) => translate(session, input, target, signal, onText));
 
 export function translateOnTool(session: Deps, text: string, language: string, signal: AbortSignal, onText: (text: string) => void) {
   const tool = toolTranslatorOf(session.store);
   if (!tool.ok) return Promise.resolve(tool);
-  return translateLoose(session, SHARED_CHAT, text, language, (input, target) => translateWith(session, tool.with, input, target, signal, onText));
+  // No display ever shows 번역기's text, so its translation says nothing of one.
+  return translateLoose(session, SHARED_CHAT, text, language, undefined, (input, target) => translateWith(session, tool.with, input, target, signal, onText));
 }
 
 // Non-story text must not receive a card/persona as its own translation context.
 // No marker is kept: end the call even after abort, which only stops reading.
-function translateLoose(session: Deps, chat: Chat, text: string, language: string, run: (input: TranslateInput, target: TranslationTarget) => ReturnType<typeof translate>) {
-  const input: TranslateInput = { chat, scope: { ...scopeOf(session, null, chat, []), persona: null, card: null }, translations: [], request: { kind: 'input', text }, language, lane: null };
+function translateLoose(session: Deps, chat: Chat, text: string, language: string, of: Translation['of'], run: (input: TranslateInput, target: TranslationTarget) => ReturnType<typeof translate>) {
+  const input: TranslateInput = { chat, scope: { ...scopeOf(session, null, chat, []), persona: null, card: null }, of, take: new Set(), translations: [], request: { kind: 'input', text }, language, lane: null };
   const target: TranslationTarget = { id: crypto.randomUUID(), chat: null, result: crypto.randomUUID(), for: { kind: 'input', typed: text, language } };
   return run(input, target).then(async (made) => {
     if (!made.ok) return made;
@@ -93,14 +97,14 @@ export function translate(deps: Deps, input: TranslateInput, target: Translation
 async function translateWith(
   { store, credentials, log, tokens }: Deps,
   { prompt, route, notes }: TranslateWith,
-  { scope, translations, request, language, lane }: TranslateInput,
+  { scope, of, take, translations, request, language, lane }: TranslateInput,
   target: TranslationTarget,
   signal: AbortSignal,
   onText: (text: string) => void,
 ): Promise<Translated> {
   const writer = writerOf(store, route);
   if ('kind' in writer) return { ok: false, failure: writer };
-  const assembled = await evaluatingTask(store.evaluation.translation(lane, { scope, prompt, translations, notes, request, language, seed: crypto.randomUUID() }, signal));
+  const assembled = await evaluatingTask(store.evaluation.translation(lane, { scope, of, take, prompt, translations, notes, request, language, seed: crypto.randomUUID() }, signal));
   if ('kind' in assembled) return { ok: false, failure: assembled };
   const { spans } = assembled;
   const text = gather((live) => onText(restore(live, spans).text));
@@ -109,11 +113,11 @@ async function translateWith(
     log,
     ...routeFields(store, route, writer.settings),
     messages: assembled.messages,
-    call: await newCall({ store, tokens }, route, { ...target, for: { ...target.for, of: 'source', ...(spans.length > 0 && { spans }) } }),
+    call: await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } }),
     signal,
     onText: text,
   });
-  return translated(callOf(route), answer, text.value(), spans, language, 'source');
+  return translated(callOf(route), answer, text.value(), spans, language, of);
 }
 
 // A translation the server was already making when this page came (tech-spec §6, Detached replies). Only a saved
@@ -123,8 +127,11 @@ export async function resumeTranslation(deps: Pick<Deps, 'store' | 'credentials'
   const spans = 'spans' in purpose ? (purpose.spans ?? []) : [];
   const text = gather((live) => onText(restore(live, spans).text));
   const answer = await resume(deps, stream, signal, text);
-  return translated(stream.value.call, answer, text.value(), spans, null, 'of' in purpose ? purpose.of : undefined);
+  return translated(stream.value.call, answer, text.value(), spans, null, askedOf(purpose));
 }
+
+// What a call's marker says it translates; nothing on one begun before markers said.
+const askedOf = (purpose: Stream['for']) => ('of' in purpose ? purpose.of : undefined);
 
 type Translated = { ok: true; translation: Translation; language: string | null } | { ok: false; failure: TranslateFailure };
 
@@ -173,9 +180,10 @@ export const sendsNotes = (prompt: TranslatePrompt) => prompt.blocks.some((block
 
 export type TranslatorFailure = Exclude<TranslateFailure, { kind: 'stopped' }>;
 
-// awaited: replies saved here whose 응답 번역 has not started yet (expect). failed: why the last try at a version did not
-// translate it, kept for the session.
-export type Translating = { awaited: ReadonlySet<string>; live: ReadonlyMap<string, string>; failed: ReadonlyMap<string, TranslatorFailure> };
+// awaited: replies saved here whose 응답 번역 has not started yet (expect). live: a version's translation being written,
+// as far as it has come and of what its call says. failed: why the last try at a version did not translate it, kept
+// for the session.
+export type Translating = { awaited: ReadonlySet<string>; live: ReadonlyMap<string, Pick<Translation, 'text' | 'of'>>; failed: ReadonlyMap<string, TranslatorFailure> };
 
 // Unlike replies, several run at once, one per version, and each goes on when its chat is left.
 export class Translator {
@@ -207,7 +215,7 @@ export class Translator {
     return () => { if (this.state.snapshot().awaited.has(reply.id)) this.change(reply.id, { awaited: false }); };
   }
 
-  private change(version: string, change: { awaited?: boolean; live?: string | null; failed?: TranslatorFailure | null }) {
+  private change(version: string, change: { awaited?: boolean; live?: Pick<Translation, 'text' | 'of'> | null; failed?: TranslatorFailure | null }) {
     const now = this.state.snapshot();
     const next = { awaited: new Set(now.awaited), live: new Map(now.live), failed: new Map(now.failed) };
     if (change.awaited) next.awaited.add(version);
@@ -224,7 +232,7 @@ export class Translator {
   translate(chat: string, { id: version, text: original }: Version, input: TranslateInput): Promise<void> {
     if (this.closed || this.aborts.has(version)) return Promise.resolve();
     const target: TranslationTarget = { id: crypto.randomUUID(), chat: this.store.get('chat', chat) ? chat : null, result: crypto.randomUUID(), for: { kind: 'translation', version } };
-    return this.run(chat, version, target, (signal, onText) => translate({ store: this.store, credentials: this.credentials, log: this.log, tokens: this.tokens }, input, target, signal, onText), (made) => {
+    return this.run(chat, version, target, input.of, (signal, onText) => translate({ store: this.store, credentials: this.credentials, log: this.log, tokens: this.tokens }, input, target, signal, onText), (made) => {
       if (this.store.get('chat', chat)) return appendTranslation(this.store, chat, version, made.translation, target.result);
       const translation = loose(made.translation);
       return setTextTranslation(this.store, input.chat.character!, original, made.language!, translation).then(async (saved) => {
@@ -237,25 +245,26 @@ export class Translator {
   resume(stream: Stored<'stream'>, version: string) {
     const chat = stream.parent!;
     if (this.closed || this.aborts.has(version)) return;
-    void this.run(chat, version, { id: stream.id, result: stream.value.result }, (signal, onText) => resumeTranslation({ store: this.store, credentials: this.credentials, log: this.log }, stream, signal, onText), (made) =>
+    void this.run(chat, version, { id: stream.id, result: stream.value.result }, askedOf(stream.value.for), (signal, onText) => resumeTranslation({ store: this.store, credentials: this.credentials, log: this.log }, stream, signal, onText), (made) =>
       appendTranslation(this.store, chat, version, made.translation, stream.value.result),
     );
   }
 
   // A failed call ends with its marker, since nothing would make it go otherwise; one stopped by close() keeps it
   // for the next load.
-  private run(chat: string, version: string, { id, result }: { id: string; result: string }, make: (signal: AbortSignal, onText: (text: string) => void) => Promise<Translated>, save: (made: Extract<Translated, { ok: true }>) => Promise<ApiResult<unknown>>): Promise<void> {
+  private run(chat: string, version: string, { id, result }: { id: string; result: string }, of: Translation['of'], make: (signal: AbortSignal, onText: (text: string) => void) => Promise<Translated>, save: (made: Extract<Translated, { ok: true }>) => Promise<ApiResult<unknown>>): Promise<void> {
     const lease = this.store.retainChat(chat);
     const abort = new AbortController();
     this.aborts.set(version, abort);
     this.reading.add(id);
-    this.change(version, { awaited: false, live: '', failed: null });
+    const live = (text: string) => ({ text, ...(of && { of }) });
+    this.change(version, { awaited: false, live: live(''), failed: null });
     return lease.ready.then(async (failure) => {
       if (failure) {
         this.change(version, { live: null, failed: { kind: 'unsaved', failure } });
         return null;
       }
-      return make(abort.signal, (text) => this.change(version, { live: text }));
+      return make(abort.signal, (text) => this.change(version, { live: live(text) }));
     })
       .then(
         async (made) => {

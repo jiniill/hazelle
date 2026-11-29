@@ -9,7 +9,7 @@ import type { Box } from '../../engine/regex/scripts';
 import { rostered } from '../../engine/status';
 import type { ChatScope } from '../../engine/render';
 import type { TranslationRequest } from '../../engine/translate';
-import { keepsPromptOut, shown, statusChanges, type Chat, type Message } from '../../model/chat';
+import { keepsPromptOut, shown, statusChanges, type Chat, type Message, type TranslateSwitches, type Translation, type Version } from '../../model/chat';
 import { live } from '../../model/library';
 import type { Toggle, ToggleLine, TogglePreset } from '../../model/prompt';
 import { without } from '../../model/fields';
@@ -319,8 +319,8 @@ export const statusPlaces = (scripts: ReturnType<typeof chatScripts>, marks: rea
     return place === -1 || scripts[place]!.script.off ? [] : [{ id, place }];
   });
 
-// The status window's scripts (상태창 지정), whose boxes leave every message, and its translation as shown, unless
-// 봇 스타일 is off; the chat draws the latest box itself.
+// The status window's scripts (상태창 지정), whose boxes leave every message, its translation as shown and what is
+// translated of its displayed text, unless 봇 스타일 is off; the chat draws the latest box itself.
 export function pinned({ store }: Reader, chat: Chat): ReadonlySet<number> {
   const character = chat.character === null ? null : store.get('character', chat.character)?.value;
   return new Set(!character || character.decor === false ? [] : statusPlaces(chatScripts(packsOf(store, chat)), character.statusScripts ?? []).map(({ place }) => place));
@@ -342,11 +342,18 @@ export function statusBoxes(boxes: (index: number) => readonly Box[], messages: 
   });
 }
 
+// What a translation made now is of (model/chat Translation of): the one reading of 번역's ofSource switch. Every
+// translation made takes its source's form and its own marker from here; how a stored one is shown is its marker's.
+export const madeOf = ({ ofSource }: Pick<TranslateSwitches, 'ofSource'>): Translation['of'] => (ofSource ? 'source' : undefined);
+
+// Whether a version has a source to translate, in the form of says: its own text, or what the display shows of it.
+export const translatable = (of: Translation['of'], version: Pick<Version, 'text'>, displayed: string) => (of === 'source' ? version.text : displayed).trim() !== '';
+
 // A reply goes into the switches' replyLanguage and the user's message into their inputLanguage.
 export function translationInput(reader: Reader, id: string, chat: Chat, messages: Message[], request: TranslationRequest): TranslateInput {
   const switches = chatTranslate(reader.store, chat);
   const language = request.kind === 'message' ? switches.replyLanguage : switches.inputLanguage;
-  return { chat, scope: scopeOf(reader, id, chat, messages), translations: messages.map((message) => shown(message).translation?.text ?? null), request, language, lane: { asker: 'translation', chat: id } };
+  return { chat, scope: scopeOf(reader, id, chat, messages), of: madeOf(switches), take: pinned(reader, chat), translations: messages.map((message) => shown(message).translation?.text ?? null), request, language, lane: { asker: 'translation', chat: id } };
 }
 
 function reversed(message: Message): Message {

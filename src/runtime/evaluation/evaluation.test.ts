@@ -312,7 +312,7 @@ it('holds a job to its chat\'s verdict as it is posted: a passive one is refused
   worker.receive({ id: posted[1]!.id, result: null });
   await queued;
   await expect(asked).rejects.toBeInstanceOf(EvaluationStuck);
-  const translation = { scope, take: new Set<number>(), prompt: { name: '', blocks: [], toggles: [], task: 'translate' as const }, translations: [], notes: '', request: { kind: 'input' as const, text: 'hi' }, language: 'Korean', seed: 's' };
+  const translation = { scope, of: undefined, take: new Set<number>(), prompt: { name: '', blocks: [], toggles: [], task: 'translate' as const }, translations: [], notes: '', request: { kind: 'input' as const, text: 'hi' }, language: 'Korean', seed: 's' };
   await expect(evaluation.translation({ asker: 'auto-translation', chat: 'c' }, translation)).rejects.toBeInstanceOf(EvaluationStuck);
   const pressed = evaluation.translation({ asker: 'translation', chat: 'c' }, translation);
   expect(jobs(worker).map(({ input }) => input.lane)).toEqual(['screen:x', 'projection:c', expect.stringMatching(/^translation:/)]);

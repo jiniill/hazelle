@@ -10,7 +10,6 @@ import { setToolModel, setToolNote, translate, toolTranslatorOf, translatorOf, t
 import { takeTurn } from '../chat/turn';
 import { SHARED_CHAT } from './features';
 import { evaluateChat, translationInput } from '../chat/chat-context';
-import { appendTranslation } from '../chat/chat-log';
 import { draftTranslatorNote } from './translator-note';
 import { openSession, type Session } from '../session';
 
@@ -70,9 +69,32 @@ describe('Translator', () => {
       const leave = session.translator.subscribe(() => states.push(session.translator.snapshot()));
       ended();
       await vi.waitFor(() => expect(session.translator.snapshot().awaited.size).toBe(0));
-      expect(states[0]).toMatchObject({ awaited: new Set(), live: new Map([[reply, '']]) });
+      expect(states[0]).toMatchObject({ awaited: new Set(), live: new Map([[reply, { text: '' }]]) });
       leave();
       lease.release();
+    }));
+
+  it('passes over a received reply with nothing to translate of it: nothing displayed of it, or with 화면 정규식 전 텍스트 번역 on no text', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      await setTranslate(session.store, null, { replies: true });
+      const character = crypto.randomUUID();
+      await createCharacter(session.store, 'Mira', character);
+      await session.store.update('character', character, (current) => ({ ...current, statusScripts: ['box'], card: { ...current.card, regex: [{ id: 'box', name: '', find: '\\[HP (\\d+)\\]', replace: '<div>HP $1</div>', stage: 'display' as const, flags: '<no_end_nl>' }] } }));
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character, models: {} }, null);
+      const log = stubRelay(inTurn([saying('[HP 7]'), saying('[HP 6]'), saying('[체력 6]')]));
+      const received = async () => {
+        expect(await takeTurn(session, chat, { kind: 'send', text: 'Hi' })).toBeNull();
+        await vi.waitFor(() => expect(session.translator.snapshot()).toMatchObject({ awaited: new Set(), live: new Map() }));
+        return shown(fold(session.store.children('entry', chat)).at(-1)!).translation;
+      };
+      // Its status window's script took every word the display would show.
+      expect(await received()).toBeUndefined();
+      expect(log).toHaveLength(1);
+      await setTranslate(session.store, null, { ofSource: true });
+      expect(await received()).toMatchObject({ text: '[체력 6]', of: 'source' });
     }));
 
   it('leaves a reply received before the switch went on to 번역', () =>
@@ -151,7 +173,7 @@ describe('Translator', () => {
       const heard: string[] = [];
       session.cues.subscribe((cue) => heard.push(cue));
       session.translator.translate(chat, reply, translationInput(session, chat, opened, messages(), { kind: 'message', index: 1 }));
-      expect(session.translator.snapshot().live.get(reply.id)).toBe('');
+      expect(session.translator.snapshot().live.get(reply.id)).toEqual({ text: '' });
       await vi.waitFor(() => expect(shown(messages()[1]!).translation).toMatchObject({ text: '안녕, 여행자.', receipt: { state: 'done' } }));
       await vi.waitFor(() => expect(session.translator.snapshot().live.size).toBe(0));
       expect(savedWhenLiveClears).toEqual([true]);
@@ -173,7 +195,7 @@ describe('Translator', () => {
       const messages = () => fold(session.store.children('entry', chat));
       const reply = shown(messages()[1]!);
       const live: string[] = [];
-      const unsubscribe = session.translator.subscribe(() => live.push(session.translator.snapshot().live.get(reply.id) ?? ''));
+      const unsubscribe = session.translator.subscribe(() => live.push(session.translator.snapshot().live.get(reply.id)?.text ?? ''));
       session.translator.translate(chat, reply, translationInput(session, chat, opened, messages(), { kind: 'message', index: 1 }));
       await vi.waitFor(() => expect(shown(messages()[1]!).translation?.text).toBe('안녕.'));
       unsubscribe();
@@ -181,7 +203,7 @@ describe('Translator', () => {
       expect(live.filter(Boolean).at(-1)).toBe('안녕.');
     }));
 
-  it('sends a reply’s source with no display script over it, keeps the translation as the model wrote it, and shows it through the translation-stage scripts and then the display’s', () =>
+  it('translates the displayed text and shows the translation as it is, or with 화면 정규식 전 텍스트 번역 on the text before its display and shows it through the display, each translation as it was made whatever the switch says later', () =>
     server.withSession(async (session) => {
       await answerable(session);
       const character = crypto.randomUUID();
@@ -193,23 +215,62 @@ describe('Translator', () => {
       const opened = { title: null, character, models: {} };
       await startChat(session.store, chat, opened, null);
       await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'Hi' });
-      const log = stubRelay(inTurn([saying('Hello, traveler.'), saying('안녕, 여행자.')]));
+      const log = stubRelay(inTurn([saying('Hello, traveler.'), saying('안녕, 여행자.'), saying('안녕, 여행자!'), saying('안녕, 여행자?')]));
       await takeTurn(session, chat, { kind: 'answer' });
       const messages = () => fold(session.store.children('entry', chat));
       const reply = shown(messages()[1]!);
-      session.translator.translate(chat, reply, translationInput(session, chat, opened, messages(), { kind: 'message', index: 1 }));
-      await vi.waitFor(() => expect(shown(messages()[1]!).translation).toMatchObject({ text: '안녕, 여행자.', of: 'source' }));
-      expect(JSON.parse(log[1]!.sent.body!).messages.at(-1)).toEqual({ role: 'user', content: 'Hello, traveler.' });
-      const displayed = async () => {
-        const { texts, translated } = await evaluateChat(session, chat, opened, messages());
-        return [texts[1], translated[1]?.text];
+      const translated = async (text: string) => {
+        const made = session.translator.translate(chat, reply, translationInput(session, chat, opened, messages(), { kind: 'message', index: 1 }));
+        const live = session.translator.snapshot().live.get(reply.id);
+        await made;
+        expect(shown(messages()[1]!).translation?.text).toBe(text);
+        return { live, sent: JSON.parse(log.at(-1)!.sent.body!).messages.at(-1).content as string, saved: shown(messages()[1]!).translation! };
       };
-      expect(await displayed()).toEqual(['Hello, <b>traveler</b>.', '안녕, <b>나그네</b>.']);
-      // One made from the displayed text, as every translation was until 2026-11-29, holds what the display wrote: no
-      // display script runs over it again.
-      await appendTranslation(session.store, chat, reply.id, { text: '안녕, <b>나그네</b> 여행자.', receipt: null, at: Date.now() }, crypto.randomUUID());
-      expect(shown(messages()[1]!).translation).not.toHaveProperty('of');
-      expect(await displayed()).toEqual(['Hello, <b>traveler</b>.', '안녕, <b>나그네</b> 나그네.']);
+      const displayed = async () => (await evaluateChat(session, chat, opened, messages())).translated[1]?.text;
+
+      // Off, as a chat is until its switch is set: the translation is kept as the model wrote it and shown through the
+      // translation-stage scripts alone, since its source held what the display wrote.
+      const off = await translated('안녕, 여행자.');
+      expect(off).toMatchObject({ live: { text: '' }, sent: 'Hello, <b>traveler</b>.' });
+      expect(off.live).not.toHaveProperty('of');
+      expect(off.saved).not.toHaveProperty('of');
+      expect(await displayed()).toBe('안녕, 나그네.');
+      await setTranslate(session.store, null, { ofSource: true });
+      expect(await displayed()).toBe('안녕, 나그네.');
+
+      const on = await translated('안녕, 여행자!');
+      expect(on).toMatchObject({ live: { text: '', of: 'source' }, sent: 'Hello, traveler.', saved: { of: 'source' } });
+      expect(await displayed()).toBe('안녕, <b>나그네</b>!');
+      await setTranslate(session.store, null, { ofSource: false });
+      expect(await displayed()).toBe('안녕, <b>나그네</b>!');
+
+      const again = await translated('안녕, 여행자?');
+      expect(again.sent).toBe('Hello, <b>traveler</b>.');
+      expect(again.saved).not.toHaveProperty('of');
+      expect(await displayed()).toBe('안녕, 나그네?');
+    }));
+
+  it('leaves a status window’s box out of a displayed source, and sends its words in one from before the display', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      const character = crypto.randomUUID();
+      await createCharacter(session.store, 'Mira', character);
+      await session.store.update('character', character, (current) => ({ ...current, statusScripts: ['box'], card: { ...current.card, regex: [{ id: 'box', name: '', find: '\\[HP (\\d+)\\]', replace: '<div>HP $1</div>', stage: 'display' as const, flags: '<no_end_nl>' }] } }));
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      const opened = { title: null, character, models: {} };
+      await startChat(session.store, chat, opened, null);
+      await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'Hi' });
+      const log = stubRelay(inTurn([saying('Hello. [HP 7]'), saying('안녕.'), saying('안녕. [HP 7]')]));
+      await takeTurn(session, chat, { kind: 'answer' });
+      const messages = () => fold(session.store.children('entry', chat));
+      const sent = async () => {
+        await session.translator.translate(chat, shown(messages()[1]!), translationInput(session, chat, opened, messages(), { kind: 'message', index: 1 }));
+        return JSON.parse(log.at(-1)!.sent.body!).messages.at(-1).content;
+      };
+      expect(await sent()).toBe('Hello.');
+      await setTranslate(session.store, null, { ofSource: true });
+      expect(await sent()).toBe('Hello. [HP 7]');
     }));
 
   it('lets a version be translated again after a translation that threw', () =>
@@ -227,7 +288,7 @@ describe('Translator', () => {
       expect(await thrown).toBeInstanceOf(TypeError);
       expect(session.translator.snapshot().live.has('v')).toBe(false);
       session.translator.translate(chat, { id: 'v', seed: 'v', text: 'Hi', receipt: null, edited: false, at: 0 }, input);
-      expect(session.translator.snapshot().live.get('v')).toBe('');
+      expect(session.translator.snapshot().live.get('v')).toEqual({ text: '' });
     }));
 
   it('stops before any call when the character’s translation prompt is gone', () =>
@@ -328,6 +389,23 @@ describe('Translator', () => {
       expect(sent.filter(({ content }) => content.includes(card.description))).toHaveLength(1);
     }));
 
+  it('says a character’s text is translated of what its switches say, as a new chat’s greeting will show it, and says nothing of 번역기’s', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      const character = crypto.randomUUID();
+      await createCharacter(session.store, 'Mira', character);
+      stubRelay(() => saying('안녕.'));
+      const made = async () => {
+        const text = await translateText(session, { title: null, character, models: {} }, 'Hello.', 'Korean', new AbortController().signal, () => {});
+        return text.ok ? text.translation : null;
+      };
+      expect(await made()).not.toHaveProperty('of');
+      await setTranslate(session.store, null, { ofSource: true });
+      expect(await made()).toMatchObject({ text: '안녕.', of: 'source' });
+      const tool = await translateOnTool(session, 'Hello.', 'Korean', new AbortController().signal, () => {});
+      expect(tool.ok && tool.translation).not.toHaveProperty('of');
+    }));
+
   it('puts protected spans back into the translation, and fails one that lost a span rather than save it', () =>
     server.withSession(async (session) => {
       await answerable(session);
@@ -351,15 +429,15 @@ describe('Translator', () => {
       stubRelay(inTurn([new Response(stream.readable, { headers: { 'x-relay': 'upstream' } })]));
       const version = { id: 'v', seed: 'v', text: '<img src="a.png"> Hi.', receipt: null, edited: false, at: 0 };
       void session.translator.translate(chat, version, translationInput(session, chat, opened, [], { kind: 'input', text: version.text }));
-      await vi.waitFor(() => expect(session.store.list('stream').map(({ value }) => value.for)).toEqual([{ kind: 'translation', version: 'v', of: 'source', spans: ['<img src="a.png">'] }]));
+      await vi.waitFor(() => expect(session.store.list('stream').map(({ value }) => value.for)).toEqual([{ kind: 'translation', version: 'v', spans: ['<img src="a.png">'] }]));
       session.translator.close();
       await stream.writable.close();
     }));
 });
 
 describe('a translation picked up after a reload', () => {
-  // marked: whether the call's marker says what it translates, as one begun by a page before 2026-11-29 does not.
-  async function pickedUp(marked: boolean) {
+  // ofSource: 번역's switch when the call began; the page that picks it up finds the switch the other way.
+  async function pickedUp(ofSource: boolean) {
     vi.stubGlobal('window', new EventTarget());
     stubPage('hidden');
     const { accountId, vaultKey } = await server.account();
@@ -371,6 +449,7 @@ describe('a translation picked up after a reload', () => {
     };
     const first = await open();
     await answerable(first);
+    await setTranslate(first.store, null, { ofSource });
     const chat = crypto.randomUUID();
     await server.hold(first.store, chat);
     const opened = { title: null, character: null, models: {} };
@@ -381,15 +460,14 @@ describe('a translation picked up after a reload', () => {
     const writer = provider.writable.getWriter();
     stubRelay(inTurn([new Response(provider.readable, { headers: { 'x-relay': 'upstream' } })]));
     void first.translator.translate(chat, shown(messages[0]!), translationInput(first, chat, opened, messages, { kind: 'message', index: 0 }));
-    await vi.waitFor(() => expect(first.store.list('stream')).toHaveLength(1));
-    const stream = first.store.list('stream')[0]!;
-    if (!marked) await first.store.update('stream', stream.id, (current) => ({ ...current, for: { kind: 'translation' as const, version: shown(messages[0]!).id } }));
+    await vi.waitFor(() => expect(first.store.list('stream').map(({ value }) => 'of' in value.for)).toEqual([ofSource]));
+    await setTranslate(first.store, null, { ofSource: !ofSource });
     first.close();
 
     const second = await open();
     try {
       await server.hold(second.store, chat);
-      await vi.waitFor(() => expect(second.translator.snapshot().live.size).toBe(1));
+      await vi.waitFor(() => expect([...second.translator.snapshot().live.values()]).toEqual([ofSource ? { text: '', of: 'source' } : { text: '' }]));
       await writer.write(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: '안녕.' }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`));
       await writer.close();
       await vi.waitFor(() => expect(second.store.list('stream')).toEqual([]));
@@ -399,11 +477,11 @@ describe('a translation picked up after a reload', () => {
     }
   }
 
-  it('is saved as of what its marker says the call translates', async () => {
+  it('is saved as of the source its marker says the call translates, the switch off since', async () => {
     expect(await pickedUp(true)).toMatchObject({ text: '안녕.', of: 'source' });
   });
 
-  it('is saved as of the displayed text when its marker says nothing', async () => {
+  it('is saved as of the displayed text when its marker says nothing, the switch on since', async () => {
     const unmarked = await pickedUp(false);
     expect(unmarked).toMatchObject({ text: '안녕.' });
     expect(unmarked).not.toHaveProperty('of');

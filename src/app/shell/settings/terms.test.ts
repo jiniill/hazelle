@@ -33,6 +33,7 @@ describe('설정 검색', () => {
   it('finds what people ask for, each hit a label on a page', () => {
     for (const words of ['스트리밍', 'API 키', '온도', 'temperature', 'TEMPERATURE', '최대 토큰', '휴지통', '내보내기', '언어', '캐싱', '폰트', '다크', '라이트', '메모리']) expect(search(words), words).not.toEqual([]);
     expect(search('캐시').map(({ term }) => term)).toEqual(expect.arrayContaining(['캐시', '캐시 보호']));
+    expect(search('정규식 전').map(({ term }) => term)).toEqual(['화면 정규식 전 텍스트 번역']);
   });
 
   it('shows the real label for a hidden word', () => {

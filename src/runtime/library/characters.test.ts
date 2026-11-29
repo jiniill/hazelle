@@ -546,6 +546,17 @@ describe('translation switches', () => {
     await setOwnTranslate(store, luna!, false);
     expect(translateSwitches(store, luna!)).toMatchObject({ replies: true, own: false });
   });
+
+  it('read ofSource off until it is set, where the other switches are set: shared, or a character’s own', async () => {
+    const { store } = await server.account();
+    const made = await store.create('character', bare('루나'));
+    const luna = made.ok ? made.data.id : '';
+    expect(translateSwitches(store, null).ofSource).toBe(false);
+    await setOwnTranslate(store, luna, true);
+    await setTranslate(store, luna, { ofSource: true });
+    expect([translateSwitches(store, luna).ofSource, translateSwitches(store, null).ofSource]).toEqual([true, false]);
+    expect(store.get('character', luna)!.value.ownTranslate).toMatchObject({ ofSource: true });
+  });
 });
 
 describe('삽화 switches', () => {

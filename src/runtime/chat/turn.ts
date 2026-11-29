@@ -1,6 +1,6 @@
 import { isHalted } from '../store/store';
 import { providerFit } from '../models/token-calibration';
-import { answerInstructionOf, translationInput, tokenLimits, sentSettings } from './chat-context';
+import { answerInstructionOf, madeOf, translatable, translationInput, tokenLimits, sentSettings } from './chat-context';
 import { cacheSend, gatherTurn, type Target, type Blocked, type TurnContext } from './turn-context';
 import { forecast, prior } from '../diagnostics/cache';
 import { diagnoseCache, needsDiagnosis } from '../diagnostics/cache-diagnosis';
@@ -48,12 +48,14 @@ export const turnHalted = (failure: TurnFailure) => failure.kind === 'unsent' &&
 // Re-read after onOutput, which may edit/delete the saved message. Keep the chat loaded until this returns.
 async function translateReceived(session: Pick<Session, 'store' | 'read' | 'translator'>, chat: string, message: string) {
   const view = await displayed(session, chat);
-  if (!view || !chatTranslate(session.store, view.chat).replies) return;
+  if (!view) return;
+  const switches = chatTranslate(session.store, view.chat);
+  if (!switches.replies) return;
   const index = view.messages.findIndex(({ id }) => id === message);
   if (index === -1) return;
   const version = shown(view.messages[index]!);
   // Another version, already translated, may have been switched to while onOutput ran.
-  if (version.translation || !version.text.trim()) return;
+  if (version.translation || !translatable(madeOf(switches), version, view.display.texts[index]!)) return;
   void session.translator.translate(chat, version, { ...translationInput(session, chat, view.chat, view.messages, { kind: 'message', index }), lane: { asker: 'auto-translation', chat } });
 }
 

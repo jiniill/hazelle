@@ -1,6 +1,7 @@
 import { shown } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import { foldTerm } from '../../model/search';
+import { madeOf, translatable } from '../../runtime/chat/chat-context';
 import { rowPart, sameFields, sameItems } from './rowPart';
 import type { OpenChat } from './useChat';
 
@@ -36,6 +37,8 @@ export function messageRow(chat: OpenChat, index: number) {
     translation: rowPart({
       // 번역's and 삽화's 기능: off, the message offers neither.
       canTranslate: chat.features.translate,
+      // Whether 번역 has a source to send of it.
+      translatable: translatable(madeOf(chat.translate), shown(message), chat.texts[index]!),
       awaited: chat.awaited(version),
       flipped: chat.flipped.has(version),
       showOriginal: chat.translate.original,
