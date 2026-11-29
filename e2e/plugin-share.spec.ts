@@ -245,10 +245,10 @@ test('a plugin published by one account is taken by another, updated, taken back
 
   await test.step('taken off the shelf, the link stays', async () => {
     await maker.getByRole('button', { name: '둘러보기에서 내리기', exact: true }).click();
-    await expect(maker.getByText('둘러보기에서 내렸어요. 링크는 그대로 있어요.', { exact: true })).toBeVisible();
+    await expect(maker.getByText('둘러보기에서 내렸어요. 링크는 계속 쓸 수 있어요.', { exact: true })).toBeVisible();
     await expect(maker.getByLabel('링크', { exact: true })).toHaveValue(/\/s\/[\w-]{16}#/);
     await taker.goto('/plugins/market');
-    await expect(taker.getByText('아직 올라온 플러그인이 없어요.', { exact: true })).toBeVisible();
+    await expect(taker.getByText('올라온 플러그인이 없어요.', { exact: true })).toBeVisible();
   });
 
   await maker.context().close();
