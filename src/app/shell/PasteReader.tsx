@@ -37,8 +37,12 @@ export function PasteReader() {
       };
       if (pasteFiles(event, files)) return;
       const pasted = readPaste(event.clipboardData?.getData('text/plain') ?? '');
-      if (pasted?.kind === 'link') pickLink(pasted.text);
-      if (pasted?.kind === 'key') {
+      if (!pasted) return;
+      // Taken from the browser: the dialog this opens focuses its field before the browser inserts the text, which
+      // would then stand there a second time.
+      event.preventDefault();
+      if (pasted.kind === 'link') pickLink(pasted.text);
+      else {
         navigate({ kind: 'add-connection' });
         setKey(pasted);
       }
