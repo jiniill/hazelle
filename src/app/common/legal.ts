@@ -13,7 +13,7 @@ export const REPOSITORY = 'https://github.com/jiniill/hazelle';
 export const INSTALL_GUIDE = `${REPOSITORY}/blob/master/README.ko.md`;
 export const PLUGIN_GUIDE = `${REPOSITORY}/blob/master/src/tool-api/README.md`;
 // The date the current text takes effect, set by the operator. Changing either text sets it anew.
-export const EFFECTIVE: string = '2026년 11월 26일';
+export const EFFECTIVE: string = '2026년 11월 29일';
 
 type Block = string | string[];
 export type LegalText = { path: string; title: string; sections: { title: string; body: Block[] }[] };
@@ -250,6 +250,9 @@ export const PRIVACY: LegalText = {
           '서버는 요청과 응답을 전달하는 동안에만 그 내용을 처리합니다. 요청과 키는 저장하지 않으며 기록에도 남기지 않습니다.',
           '응답은 탭을 닫거나 새로 고쳐도 끝까지 받을 수 있도록 서버에 암호화된 상태로 일시 저장합니다. 암호화에 쓴 키는 저장하지 않으므로 운영자도 열 수 없습니다. 응답이 채팅에 저장되면 즉시 삭제하고, 어느 기기도 받으러 오지 않으면 하루 뒤에 삭제합니다.',
           '전송한 요청의 원문은 저장하지 않습니다. 페이지를 닫으면 사라집니다.',
+          '채팅 입력창의 "웹 검색"에 있는 "웹 검색 허용"은 기본으로 꺼져 있고 채팅마다 따로 켜며, 이를 켠 채팅에서만 그 채팅의 응답 요청에 모델이 웹을 검색해도 된다는 표시가 함께 전달됩니다.',
+          '서비스의 서버는 직접 검색하거나 검색 엔진에 따로 연결하지 않으며, 검색은 모델 제공자(Anthropic, Google, OpenAI, OpenRouter)가 자기 쪽에서 실행하고, 모델이 대화 내용을 바탕으로 만든 검색어가 제공자가 쓰는 검색 엔진에 전달됩니다.',
+          '제공자가 돌려준 출처(주소와 제목)와 검색어는 해당 응답의 정보로 채팅과 함께 저장되며, 저장 방식은 채팅과 같습니다.',
           '손님의 호출은 위 내용 대신 "손님"에 적은 대로 브라우저가 직접 보냅니다.',
           OPENROUTER_NAMED,
           '제공자가 전달받은 내용을 처리하는 방법은 해당 제공자의 개인정보 처리방침에 따릅니다.',
