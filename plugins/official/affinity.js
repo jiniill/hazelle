@@ -1,6 +1,6 @@
 //@api 1
 //@name affinity
-//@author hazelle
+//@author jiniill
 //@version 1.0.0
 //@display-name 호감도 배지
 //@description 응답마다 캐릭터의 호감도가 어떻게 변했는지 읽어 배지로 보여 줘요

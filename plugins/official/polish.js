@@ -1,6 +1,6 @@
 //@api 1
 //@name polish
-//@author hazelle
+//@author jiniill
 //@version 1.0.0
 //@display-name 문장 다듬기
 //@description 보내기 전에 입력한 글을 보조 모델로 다듬어요

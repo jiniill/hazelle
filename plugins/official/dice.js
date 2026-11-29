@@ -1,6 +1,6 @@
 //@api 1
 //@name dice
-//@author hazelle
+//@author jiniill
 //@version 1.0.0
 //@display-name 주사위
 //@description 판정이 필요할 때 모델이 지어내지 않고 진짜 주사위를 굴려요
