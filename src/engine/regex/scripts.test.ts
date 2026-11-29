@@ -208,6 +208,11 @@ describe('Scripts', () => {
     expect(taken.drawn).toEqual([0]);
   });
 
+  it('leaves a box taken out of the text alone where a later script writes at the text\'s end or start, matching nothing', () => {
+    const scripts = [script('$', '<div>side</div>'), script('$', '<div>settings</div>'), script('^', '<div>head</div>')];
+    expect(apply(scripts, 'hi', { take: new Set([0]) })).toMatchObject({ text: '<div>head</div>\nhi<div>settings</div>\n', boxes: [{ script: 0, html: '<div>side</div>\n' }] });
+  });
+
   it('says a script drew a box only where its evaluated replacement holds one', () => {
     const lastOnly = (text: string) => text.replace(/\{\{#if (\d)\}\}([\s\S]*?)\{\{\/if\}\}/g, (_, on: string, body: string) => (on === '1' ? body : ''));
     expect(apply([script('$', '{{#if 1}}<div>panel</div>{{/if}}')], 'hi', { cbs: lastOnly })).toMatchObject({ text: 'hi<div>panel</div>', drawn: [0] });

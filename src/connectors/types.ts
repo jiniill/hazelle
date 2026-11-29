@@ -319,7 +319,8 @@ type TypeHooks = {
   embeds?: Embeds | null;
   // An embedding call's purpose in a field of the provider's own, where its format has none (Voyage's input_type).
   embedPurpose?: (as: EmbedPurpose | null) => Record<string, unknown>;
-  // The type serves decision calls. No two providers share a wire for them, so no codec holds one.
+  // The type serves decision calls. No codec holds their wire: Gemini's is its own, and TypeSafe's (typesafe systemOne)
+  // is the one OpenRouter serves too.
   decides?: Decides;
   // The provider's own web search, as its documentation gives it; a type without one searches for no model.
   webSearch?: WebSearch;

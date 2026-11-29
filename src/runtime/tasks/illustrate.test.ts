@@ -387,7 +387,7 @@ describe('Illustrator with profiles', { timeout: 15_000 }, () => {
     server.withSession(async (session) => {
       const { draw } = await drawing(session, JSON.stringify(looks));
       const listed = { data: [{ id: 'm', name: 'M', architecture: { input_modalities: ['text', 'image'], output_modalities: ['text'] } }] };
-      stubRelay((sent) => (sent.url.endsWith('/models') ? upstream(200, listed) : answering(JSON.stringify(looks))(sent)));
+      stubRelay((sent) => (new URL(sent.url).pathname.endsWith('/models') ? upstream(200, listed) : answering(JSON.stringify(looks))(sent)));
       await draw();
       const connection = session.store.list('connection').find(({ value }) => value.type === 'openrouter')!;
       expect(connection.value.starred[0]!.input).toEqual(['text', 'image']);

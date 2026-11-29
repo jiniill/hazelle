@@ -26,6 +26,7 @@ import { responses } from './responses';
 import { surplus } from './surplus';
 import { fit, settingsSchema, type Accepts, type Cache, type Carries, type ModelSettings, type SettingsSchema } from './settings';
 import { together } from './together';
+import { typesafe } from './typesafe';
 import { upstage } from './upstage';
 import { vercel } from './vercel';
 import { vertex } from './vertex';
@@ -62,6 +63,7 @@ export const CONNECTION_TYPES: readonly ConnectionType[] = [
   moonshot,
   upstage,
   voyage,
+  typesafe,
   novelai,
   elevenlabs,
   copilot,

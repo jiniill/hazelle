@@ -59,9 +59,39 @@ it('hides a drawer parked off the screen by its own width until the rule that sl
   const opened = rule('.settings-panel[class*="opened"]', { right: '0' });
   const tab = rule('.tab', { position: 'fixed', top: '64%', right: '-23px' });
   groundRules([panel, { cssRules: [opened] }, tab]);
-  expect(Object.fromEntries(panel.values)).toEqual({ position: 'relative', display: 'none' });
-  expect(Object.fromEntries(opened.values)).toEqual({ right: '0', display: 'block' });
-  expect(Object.fromEntries(tab.values)).toEqual({ position: 'relative' });
+  expect(Object.fromEntries(panel.values)).toEqual({ inset: 'auto', position: 'absolute', visibility: 'hidden' });
+  expect(panel.priorities.get('inset')).toBe('important');
+  expect(Object.fromEntries(opened.values)).toEqual({ right: '0', position: 'relative', visibility: 'visible' });
+  expect(Object.fromEntries(tab.values)).toEqual({ inset: 'auto', position: 'relative' });
+});
+
+it('sets a fixed box\'s offsets back whatever rule gives them, grounds what a bot says of it in rules apart from the one that fixes it, and takes a drawer closed by a slide or left unseen out of the flow until its rule opens it', () => {
+  const fab = rule('.side-fab', { position: 'fixed', right: '18px', width: '46px' });
+  const fabTop = rule('.side-fab', { top: '286px' });
+  const fabHover = rule('.side-fab:hover', { transform: 'scale(1.08)' });
+  const fabMark = rule('.side-fab::before', { top: '2px', transform: 'translateX(100%)' });
+  const card = rule('.side-card', { position: 'fixed', right: '76px', top: '286px', height: 'min(760px, calc(100dvh - 302px))', opacity: '0', visibility: 'hidden' });
+  const drawer = rule('.side-wrap .side-card', { top: '0', right: '0', bottom: '0', height: '100dvh', transform: 'translateX(100%)', opacity: '1', visibility: 'hidden' });
+  const open = rule('.side-wrap #side-toggle:checked ~ .side-card', { transform: 'translateX(0)', visibility: 'visible' });
+  const backdrop = rule('.side-backdrop', { position: 'fixed', top: '0', right: '0', bottom: '0', left: '0', opacity: '0' });
+  const backdropOpen = rule('#side-toggle:checked ~ .side-backdrop', { opacity: '1' });
+  const toast = rule('.toast', { position: 'fixed', bottom: '20px', opacity: '0', animation: 'rise 1s forwards' });
+  const phone = rule('.side-card', { position: 'static', top: '4px' });
+  const tag = rule('.side-wrap > label', { position: 'fixed', left: '4px' });
+  const tagged = rule('.note label', { top: '6px' });
+  groundRules([fab, fabTop, fabHover, fabMark, card, drawer, open, backdrop, backdropOpen, toast, phone, tag, tagged]);
+  expect(Object.fromEntries(fab.values)).toEqual({ inset: 'auto', position: 'relative', width: '46px' });
+  expect(Object.fromEntries(fabTop.values)).toEqual({ top: '286px' });
+  expect(Object.fromEntries(fabHover.values)).toEqual({ transform: 'scale(1.08)' });
+  expect(Object.fromEntries(fabMark.values)).toEqual({ top: '2px', transform: 'translateX(100%)' });
+  expect(Object.fromEntries(card.values)).toEqual({ inset: 'auto', position: 'absolute', height: 'min(760px, calc(100dvh - 302px))', opacity: '0', visibility: 'hidden' });
+  expect(Object.fromEntries(drawer.values)).toEqual({ top: '0', right: '0', bottom: '0', position: 'absolute', opacity: '1', visibility: 'hidden' });
+  expect(Object.fromEntries(open.values)).toEqual({ position: 'relative', visibility: 'visible' });
+  expect(Object.fromEntries(backdrop.values)).toEqual({ position: 'absolute', top: '0', left: '0', width: '100%', height: '100%', opacity: '0' });
+  expect(Object.fromEntries(backdropOpen.values)).toEqual({ opacity: '1' });
+  expect(Object.fromEntries(toast.values)).toEqual({ inset: 'auto', position: 'relative', opacity: '0', animation: 'rise 1s forwards' });
+  expect(Object.fromEntries(phone.values)).toEqual({ position: 'static', top: '4px' });
+  expect(Object.fromEntries(tagged.values)).toEqual({ top: '6px' });
 });
 
 it('lays a screen backdrop over the message, and reads vw against the message in widths only', () => {
@@ -71,9 +101,9 @@ it('lays a screen backdrop over the message, and reads vw against the message in
   const drawer = rule('.drawer', { position: 'fixed', top: '0', right: '-100vw', width: '100vw', height: '100vh' });
   groundRules([backdrop, dialog, box, drawer]);
   expect(Object.fromEntries(backdrop.values)).toEqual({ position: 'absolute', top: '0', left: '0', width: '100%', height: '100%', 'z-index': '980' });
-  expect(Object.fromEntries(dialog.values)).toEqual({ position: 'relative', width: '300px' });
+  expect(Object.fromEntries(dialog.values)).toEqual({ inset: 'auto', position: 'relative', width: '300px' });
   expect(Object.fromEntries(box.values)).toEqual({ width: 'min(94cqw, 700px)', 'max-width': '.5cqw', 'min-width': 'var(--width-100vw, 80cqw)', 'font-size': '2vw' });
-  expect(Object.fromEntries(drawer.values)).toEqual({ position: 'relative', display: 'none' });
+  expect(Object.fromEntries(drawer.values)).toEqual({ inset: 'auto', position: 'absolute', visibility: 'hidden' });
   expect(box.priorities.get('width')).toBe('important');
 });
 
