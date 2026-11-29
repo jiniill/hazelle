@@ -1,4 +1,5 @@
 import { FILE_ID } from '../../contracts/files';
+import { LISTING_LENGTH, LISTING_PICTURES, PLUGIN_PLACES, type Listing, type PluginPlace } from '../../contracts/plugins';
 import { COVER_LENGTH, type ShareCover } from '../../contracts/shares';
 import { isRecord } from '../../record';
 import { imageType } from '../../engine/import/card';
@@ -14,7 +15,7 @@ import { api, type ApiResult } from '../api';
 import { charxContent, writeCharxFile, type CharxContent, type ExportStep } from './card-file';
 import type { BackupOutput } from './backup-zip';
 import { transfers, type Files } from '../files/files';
-import { shareOf } from './share-link';
+import { readShareState, shareOf } from './share-link';
 import type { ObjectStore } from '../store/store';
 import { noteStep, shareFailed } from '../diagnostics/auto-diagnosis';
 
@@ -26,7 +27,15 @@ import { noteStep, shareFailed } from '../diagnostics/auto-diagnosis';
 const MANIFEST = 1;
 const utf8 = new TextEncoder();
 export const CHANGE_LENGTH = 120;
-type SharedTool = { file: FileRef; change: string };
+// The versions before this one a plugin's page folds away, newest first.
+const HISTORY = 20;
+// What a listed plugin's page reads beside its file: where it shows, its line and body, and its screenshots by their
+// stored files. The author's next 게시 is filled from it.
+export type Shelved = { place: PluginPlace; line: string; intro: string; pictures: FileRef[] };
+// label: the version as the header wrote it. at: when it was published, by its author's clock; 0 for a version
+// published before manifests kept it.
+export type Past = { label: string; at: number; change: string };
+type SharedTool = { file: FileRef; change: string; at: number; shelved: Shelved | null; history: Past[] };
 type Manifest = { kind: 'character'; content: CharxContent } | ({ kind: 'plugin' } & SharedTool);
 
 function encodeManifest({ entries, pictures }: CharxContent): Uint8Array<ArrayBuffer> {
@@ -37,7 +46,18 @@ function encodeManifest({ entries, pictures }: CharxContent): Uint8Array<ArrayBu
   }));
 }
 
-const encodeTool = ({ file, change }: SharedTool) => utf8.encode(JSON.stringify({ format: MANIFEST, plugin: { id: file.id, key: file.key, change } }));
+const encodeTool = ({ file, change, at, shelved, history }: SharedTool) => utf8.encode(JSON.stringify({ format: MANIFEST, plugin: { id: file.id, key: file.key, change, at, shelved, history } }));
+
+const isRef = (value: unknown): value is FileRef => isRecord(value) && typeof value.id === 'string' && FILE_ID.test(value.id) && typeof value.key === 'string';
+
+// null for a manifest with none, as every version published before the shelf is.
+function decodeShelved(value: unknown): Shelved | null {
+  if (!isRecord(value) || !PLUGIN_PLACES.includes(value.place as PluginPlace) || typeof value.line !== 'string' || typeof value.intro !== 'string' || !Array.isArray(value.pictures) || !value.pictures.every(isRef)) return null;
+  return { place: value.place as PluginPlace, line: value.line, intro: value.intro, pictures: value.pictures.slice(0, LISTING_PICTURES).map(({ id, key }) => ({ id, key })) };
+}
+
+const decodeHistory = (value: unknown): Past[] =>
+  Array.isArray(value) ? value.flatMap((past: unknown) => (isRecord(past) && typeof past.label === 'string' && typeof past.at === 'number' && typeof past.change === 'string' ? [{ label: past.label, at: past.at, change: past.change }] : [])) : [];
 
 // null for anything but a manifest this format wrote.
 function decodeManifest(bytes: Uint8Array): Manifest | null {
@@ -47,7 +67,7 @@ function decodeManifest(bytes: Uint8Array): Manifest | null {
     const { plugin } = raw;
     if (plugin !== undefined) {
       if (!isRecord(plugin) || typeof plugin.id !== 'string' || !FILE_ID.test(plugin.id) || typeof plugin.key !== 'string' || typeof plugin.change !== 'string') return null;
-      return { kind: 'plugin', file: { id: plugin.id, key: plugin.key }, change: plugin.change };
+      return { kind: 'plugin', file: { id: plugin.id, key: plugin.key }, change: plugin.change, at: typeof plugin.at === 'number' ? plugin.at : 0, shelved: decodeShelved(plugin.shelved), history: decodeHistory(plugin.history) };
     }
     if (!Array.isArray(raw.entries) || !Array.isArray(raw.pictures)) return null;
     const entries = raw.entries.map((entry: unknown) => {
@@ -76,12 +96,13 @@ type Published = { share: Stored<'share'>; version: number };
 
 // A first version makes the link under parent; a later one keeps it. The manifest is sealed under the link's key and
 // stored among the account's files, named with the files it points at.
-async function publish(store: ObjectStore, files: Files, parent: string, manifest: Uint8Array<ArrayBuffer>, named: string[], cover: ShareCover | null, signal?: AbortSignal): Promise<ApiResult<Published>> {
+// listing: the version's place on the plugin shelf, which needs the link's key; made from that key once it is known.
+async function publish(store: ObjectStore, files: Files, parent: string, manifest: Uint8Array<ArrayBuffer>, named: string[], cover: ShareCover | null, signal?: AbortSignal, listing: ((key: string) => Listing) | null = null): Promise<ApiResult<Published>> {
   const held = shareOf(store, parent);
   const key = held?.value.key ?? newShareKey();
   const stored = await files.put(await sealShare(key, manifest), signal);
   if (!stored.ok) return stored;
-  const published = await api<{ id: string; version: number }>('POST', held ? `shares/${held.value.share}/versions` : 'shares', { manifest: stored.data, files: named, cover });
+  const published = await api<{ id: string; version: number }>('POST', held ? `shares/${held.value.share}/versions` : 'shares', { manifest: stored.data, files: named, cover, listing: listing && listing(key) });
   if (!published.ok) return published;
   const { version } = published.data;
   if (held) return { ok: true, data: { share: held, version } };
@@ -99,20 +120,44 @@ export async function publishShare(store: ObjectStore, files: Files, character: 
 }
 
 // 게시 and 새 버전 게시: the plugin's installed file as it is now. Only its author publishes it (username), since an
-// update lands on the plugin of the same name and author; a RisuAI plugin travels as a file.
-export async function publishTool(store: ObjectStore, files: Files, module: string, change: string, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
+// update lands on the plugin of the same name and author; a RisuAI plugin travels as a file. shelved: 둘러보기에 올리기,
+// null for a link only.
+export async function publishTool(store: ObjectStore, files: Files, module: string, { change, shelved }: { change: string; shelved: Shelved | null }, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
   noteStep('share:publish');
-  const published = await publishOwn(store, files, module, change, username, signal);
+  const published = await publishOwn(store, files, module, change, shelved, username, signal);
   if (!published.ok) shareFailed('plugin-publish-failed', published.error, module);
   return published;
 }
 
-async function publishOwn(store: ObjectStore, files: Files, module: string, change: string, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
+// The newest version of the link a plugin's author holds for it, for the next 게시 to be filled from and to fold into
+// its history. null for a plugin with no link, or one whose link no longer opens (held, cut, removed).
+export async function readPublished(store: ObjectStore, module: string): Promise<ApiResult<Extract<Opened, { kind: 'plugin' }> | null>> {
+  const held = shareOf(store, module);
+  if (!held) return { ok: true, data: null };
+  const state = await readShareState(held.value.share);
+  if (!state.ok) return state;
+  if (state.data.state !== 'live') return { ok: true, data: null };
+  const opened = await openVersion({ id: held.value.share, operator: false }, state.data.manifest, held.value.key);
+  if (!opened.ok) return opened;
+  return { ok: true, data: opened.data.kind === 'plugin' ? opened.data : null };
+}
+
+async function publishOwn(store: ObjectStore, files: Files, module: string, change: string, shelved: Shelved | null, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
   const tool = live(store.get('module', module)) ? store.get('tool', toolId(module))?.value : undefined;
   if (!tool) return { ok: false, error: 'gone' };
-  if (tool.manifest.risu) return { ok: false, error: 'not-native' };
-  if (tool.manifest.author !== username) return { ok: false, error: 'not-author' };
-  return publish(store, files, module, encodeTool({ file: tool.file, change: change.trim().slice(0, CHANGE_LENGTH) }), [tool.file.id], null, signal);
+  const { manifest } = tool;
+  if (manifest.risu) return { ok: false, error: 'not-native' };
+  if (manifest.author !== username) return { ok: false, error: 'not-author' };
+  const last = await readPublished(store, module);
+  if (!last.ok) return last;
+  const history = last.data ? [{ label: last.data.tool.manifest.version, at: last.data.at, change: last.data.change }, ...last.data.history].slice(0, HISTORY) : [];
+  const shown = shelved && { place: shelved.place, line: shelved.line.trim().slice(0, LISTING_LENGTH.line), intro: shelved.intro.trim().slice(0, LISTING_LENGTH.intro), pictures: shelved.pictures.slice(0, LISTING_PICTURES) };
+  const sealed = encodeTool({ file: tool.file, change: change.trim().slice(0, CHANGE_LENGTH), at: Date.now(), shelved: shown, history });
+  // A listed plugin's card is plain: its name, its author's account and its line; the list route writes 제작자 from the
+  // account itself.
+  const cover = shown && { name: manifest.displayName.trim().slice(0, COVER_LENGTH.name), creator: username, line: shown.line };
+  const listing = shown && ((key: string): Listing => ({ key, place: shown.place, uses: manifest.uses, label: manifest.version, picture: shown.pictures[0] ?? null }));
+  return publish(store, files, module, sealed, [tool.file.id, ...(shown?.pictures.map(({ id }) => id) ?? [])], cover, signal, listing);
 }
 
 export async function setShareCover(store: ObjectStore, share: Stored<'share'>, covered: boolean): Promise<ApiResult<undefined>> {
@@ -125,7 +170,8 @@ export async function setShareCover(store: ObjectStore, share: Stored<'share'>, 
 export type ShareSource = { id: string; operator: boolean };
 const base = ({ id, operator }: ShareSource) => (operator ? `admin/shares/${id}` : `shares/${id}`);
 
-async function readSharedFile(source: ShareSource, ref: FileRef): Promise<ApiResult<Uint8Array<ArrayBuffer>>> {
+// One of a share's files, opened: a character's picture, a plugin's code or its screenshot.
+export async function readSharedFile(source: ShareSource, ref: FileRef): Promise<ApiResult<Uint8Array<ArrayBuffer>>> {
   const body = await api<Uint8Array<ArrayBuffer>>('GET', `${base(source)}/files/${ref.id}`);
   if (!body.ok) return body;
   const bytes = await openFile(ref, body.data);
@@ -134,8 +180,8 @@ async function readSharedFile(source: ShareSource, ref: FileRef): Promise<ApiRes
 
 // What the page shows of a version before anything is taken: the card's name, creator field and notes, and its face.
 type Preview = { name: string; creator: string; notes: string; avatar: Blob | null };
-// A plugin opens as the file an import reads, with its author's line for this version.
-export type Opened = { kind: 'character'; content: CharxContent; preview: Preview } | { kind: 'plugin'; tool: ImportedTool; change: string };
+// A plugin opens as the file an import reads, with its author's line for this version and what its page shows.
+export type Opened = { kind: 'character'; content: CharxContent; preview: Preview } | ({ kind: 'plugin'; tool: ImportedTool } & Omit<SharedTool, 'file'>);
 
 // A key that is not the link's, or a manifest it did not seal, answers 'unreadable'.
 export async function openVersion(source: ShareSource, manifest: string, key: string): Promise<ApiResult<Opened>> {
@@ -148,7 +194,8 @@ export async function openVersion(source: ShareSource, manifest: string, key: st
     const file = await readSharedFile(source, decoded.file);
     if (!file.ok) return file;
     const read = readTool(file.data);
-    return read.ok ? { ok: true, data: { kind: 'plugin', tool: read.tool, change: decoded.change } } : { ok: false, error: 'unreadable' };
+    const { change, at, shelved, history } = decoded;
+    return read.ok ? { ok: true, data: { kind: 'plugin', tool: read.tool, change, at, shelved, history } } : { ok: false, error: 'unreadable' };
   }
   const { content } = decoded;
   const data = (() => {

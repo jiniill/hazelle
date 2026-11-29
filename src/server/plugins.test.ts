@@ -50,7 +50,6 @@ it("lists a listed plugin with its account as author, 공식 for the operator's,
   const maker = await sharer('maker');
   const own = await publish(operator, 'Official', '공식 플러그인', listing({ uses: ['model'] }));
   const lamp = await publish(maker, 'Lamp', '등불을 켜요', listing({ picture: { id: '', key: KEY } }));
-  await publish(maker, 'Sealed', '링크로만', null);
   for (let taken = 0; taken < 3; taken++) await t.raw(`shares/${lamp.id}/received`, { method: 'POST', headers: { 'content-type': 'application/json', [VISITOR_HEADER]: `v${taken}` } });
 
   const { plugins, next } = await shelf();
@@ -60,6 +59,8 @@ it("lists a listed plugin with its account as author, 공식 for the operator's,
     { id: lamp.id, name: 'Lamp', author: 'maker', official: false, uses: [], place: 'badge', picture: { id: lamp.picture, key: KEY }, received: 3 },
   ]);
   expect(await names('?sort=newest')).toEqual(['Lamp', 'Official']);
+  expect(await (await t.get(`plugins/${lamp.id}`)).json()).toMatchObject({ id: lamp.id, name: 'Lamp', author: 'maker' });
+  expect((await t.get(`plugins/${(await publish(maker, 'Sealed', '링크로만', null)).id}`)).status).toBe(404);
 
   const second = await publish(maker, 'Lamp', '더 밝아요', listing({ label: '1.1.0', place: 'page' }), lamp.id);
   expect(second.status).toBe(200);

@@ -54,7 +54,7 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
     void run(async (signal) => {
       const stale = await shared.stale();
       if (stale && !stale.ok) return describeFailure(stale);
-      const published = await publishTool(store, files, module, change, username, signal);
+      const published = await publishTool(store, files, module, { change, shelved: null }, username, signal);
       if (!published.ok) return describeFailure(published);
       toast.show(link ? '새 버전을 게시했어요.' : '게시했어요.');
       setChange('');

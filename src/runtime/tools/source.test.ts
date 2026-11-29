@@ -31,12 +31,12 @@ async function published() {
   const made = await importTool(store, files, file('1.0'));
   if (!made.ok) throw new Error(made.error);
   const module = made.data.id;
-  const first = await publishTool(store, files, module, '처음', 'jin');
+  const first = await publishTool(store, files, module, { change: '처음', shelved: null }, 'jin');
   if (!first.ok) throw new Error(first.error);
   const { share, key } = first.data.share.value;
   const one = await openVersion({ id: share, operator: false }, (await live(share)).manifest, key);
   await importTool(store, files, file('1.1'));
-  const second = await publishTool(store, files, module, '  둘째  ', 'jin');
+  const second = await publishTool(store, files, module, { change: '  둘째  ', shelved: null }, 'jin');
   return { account, store, files, module, share, key, one, second };
 }
 
@@ -48,9 +48,9 @@ describe('a plugin taken from a link', () => {
     expect(store.children('share', module)).toHaveLength(1);
     const latest = await openVersion({ id: share, operator: false }, (await live(share)).manifest, key);
     expect(latest.ok && latest.data.kind === 'plugin' && [latest.data.tool.manifest.version, latest.data.change]).toEqual(['1.1', '둘째']);
-    expect(await publishTool(store, files, module, '', 'mina')).toEqual({ ok: false, error: 'not-author' });
+    expect(await publishTool(store, files, module, { change: '', shelved: null }, 'mina')).toEqual({ ok: false, error: 'not-author' });
     await store.update('tool', toolId(module), (current) => ({ ...current, manifest: { ...current.manifest, risu: { verdict: 'all', missing: [], hosts: [] } } }));
-    expect(await publishTool(store, files, module, '', 'jin')).toEqual({ ok: false, error: 'not-native' });
+    expect(await publishTool(store, files, module, { change: '', shelved: null }, 'jin')).toEqual({ ok: false, error: 'not-native' });
   });
 
   it('remembers its link, updates with the version found and goes back, and tells code changed here', async () => {

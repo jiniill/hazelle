@@ -11,7 +11,7 @@ export const LISTING_LENGTH = { line: 60, intro: 1000, label: 32 } as const;
 export const LISTING_PICTURES = 4;
 export const LISTING_USES = 16;
 // The server stores a key and a use's word without reading either; these only bound what it keeps.
-const KEY_TEXT = /^[A-Za-z0-9_-]{1,64}$/;
+const KEY_TEXT = /^[A-Za-z0-9+/_=-]{1,64}$/;
 const USE_WORD = /^[a-z]{1,16}$/;
 
 // A stored file as the vault names it: its content id and the key that opens it.
