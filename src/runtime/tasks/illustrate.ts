@@ -306,14 +306,13 @@ export class Illustrator {
   ): Promise<IllustrateFailure | Stopped | null> {
     const { store, files } = this.deps;
     const seed = crypto.getRandomValues(new Uint32Array(1))[0]!;
-    const request = pictureRequest(scene, prompt, route.model, seed, portraits);
-    const drawn = await drawPicture(this.deps.credentials, route, request, { spend }, signal);
+    const drawn = await drawPicture(this.deps.credentials, route, pictureRequest(scene, prompt, route.model, seed, portraits), { spend }, signal);
     if ('kind' in drawn) return drawn;
     const saved = await files.save([drawn.bytes], { signal });
     if (!saved.ok) return saved.error === 'stopped' ? { kind: 'stopped' } : { kind: 'unsaved', failure: saved };
     const file = saved.data[0];
     if (!file) return { kind: 'file-refused' };
-    const illustration: Illustration = { message, version, line: paragraphsOf(text)[scene.paragraph], scene, receipt, model: refOf(route.connection.id, route.model), sent: without(request, 'model'), file, type: drawn.type, size: drawn.bytes.byteLength, at: Date.now() };
+    const illustration: Illustration = { message, version, line: paragraphsOf(text)[scene.paragraph], scene, receipt, model: refOf(route.connection.id, route.model), sent: without(drawn.sent, 'model'), file, type: drawn.type, size: drawn.bytes.byteLength, at: Date.now() };
     const created = await store.batch([
       { type: 'create', kind: 'illustration', id: crypto.randomUUID(), parent: chat, value: illustration },
       ...(receipt && log ? [receiptRow('illustration', receipt, illustration.at, chatPlace(store, chat))] : []),
@@ -361,8 +360,10 @@ export class Illustrator {
 type Undrawn = Extract<IllustrateFailure, { kind: 'undrawn' | 'costs' | 'not-a-picture' }>;
 
 // One image call. spend: leave to draw a picture not known to cost nothing. chat: the chat among whose bot calls it
-// counts (contracts/http), as a plugin's does.
-export async function drawPicture(credentials: Deps['credentials'], { connection, draws }: ImageRoute, picture: PictureRequest, { spend, chat }: { spend: boolean; chat?: string }, signal: AbortSignal): Promise<Picture | Undrawn | Stopped> {
+// counts (contracts/http), as a plugin's does. sent: the picture as it was asked of the model, fitted to what the
+// model fixes.
+export async function drawPicture(credentials: Deps['credentials'], { connection, draws }: ImageRoute, asked: PictureRequest, { spend, chat }: { spend: boolean; chat?: string }, signal: AbortSignal): Promise<(Picture & { sent: PictureRequest }) | Undrawn | Stopped> {
+  const picture = draws.fits?.(asked) ?? asked;
   let request: HttpRequest;
   try {
     request = draws.request(picture);
@@ -387,5 +388,6 @@ export async function drawPicture(credentials: Deps['credentials'], { connection
   }
   const answer = await relayBytes({ ...request, headers: { ...request.headers, ...draws.authHeaders(credential) } }, signal, callLabel('image', connection.value, picture.model.id), resolved.type, chat);
   if (!answer.ok) return failed(answer.failure);
-  return (await draws.parse(answer.bytes, answer.type)) ?? { kind: 'not-a-picture' };
+  const drawn = await draws.parse(answer.bytes, answer.type);
+  return drawn ? { ...drawn, sent: picture } : { kind: 'not-a-picture' };
 }

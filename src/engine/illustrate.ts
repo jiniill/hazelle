@@ -3,7 +3,7 @@ import { isRecord } from '../record';
 import type { Figure, Scene, Shape } from '../model/illustration';
 import type { Outfit, Portrait } from '../model/likeness';
 import { nameKey, namesOf } from './likeness';
-import type { IllustratePrompt, PictureSize, PictureTags } from '../model/prompt';
+import type { IllustratePrompt, PictureNumber, PictureSettings, PictureSize, PictureTags } from '../model/prompt';
 import { answerJson, isText, ONE_OBJECT } from './answer-json';
 
 // The scene format below, the parser and the request builder are one contract: a field the prompt asks for is read
@@ -242,22 +242,36 @@ function tuned(picture: IllustratePrompt['picture'], shape: Shape, random: numbe
   return { ...pictureSizes({ picture })[shape], seed, steps, scale, rescale, sampler };
 }
 
-// The most figures a request names (Chat.draw): what every drawing model takes, NovelAI V4.5's six being the fewest.
-export const DRAW_CHARACTERS = 6;
+// Bounds only where a source states them; NovelAI answers a value past its own with a refusal the 삽화 slot shows.
+export const PICTURE_NUMBERS: Record<PictureNumber, { whole: boolean; check: (value: number) => boolean }> = {
+  steps: { whole: true, check: (value) => value >= 1 },
+  scale: { whole: false, check: (value) => value >= 0 },
+  rescale: { whole: false, check: (value) => value >= 0 && value <= 1 },
+  seed: { whole: true, check: (value) => value >= 0 && value <= 0xffffffff },
+};
+const isPictureNumber = (field: PictureNumber, value: unknown): boolean =>
+  typeof value === 'number' && Number.isFinite(value) && (!PICTURE_NUMBERS[field].whole || Number.isInteger(value)) && PICTURE_NUMBERS[field].check(value);
+
 const isDrawCharacter = (value: unknown): value is Hazelle.DrawCharacter =>
   isRecord(value) && typeof value.prompt === 'string' && value.prompt.trim() !== '' && (value.negative === undefined || typeof value.negative === 'string')
   && (value.center === undefined || isRecord(value.center) && isPlace(value.center.x) && isPlace(value.center.y));
 
 export const isDrawRequest = (value: unknown): value is Hazelle.DrawRequest =>
   isRecord(value) && typeof value.prompt === 'string' && value.prompt.trim() !== '' && (value.negative === undefined || typeof value.negative === 'string')
-  && (value.characters === undefined || Array.isArray(value.characters) && value.characters.length <= DRAW_CHARACTERS && value.characters.every(isDrawCharacter))
+  && (value.characters === undefined || Array.isArray(value.characters) && value.characters.every(isDrawCharacter))
   && (value.shape === undefined || typeof value.shape === 'string' && Object.hasOwn(SIZES.normal, value.shape))
-  && (value.seed === undefined || Number.isInteger(value.seed) && (value.seed as number) >= 0 && (value.seed as number) <= 0xffffffff);
+  && (value.size === undefined || typeof value.size === 'string' && Object.hasOwn(SIZES, value.size))
+  && (value.sampler === undefined || typeof value.sampler === 'string' && value.sampler !== '')
+  && (Object.keys(PICTURE_NUMBERS) as PictureNumber[]).every((field) => value[field] === undefined || isPictureNumber(field, value[field]));
 
 // A picture asked for in its own words (Chat.draw): sized and tuned as picture, a 삽화 prompt's, says, with none of
-// that prompt's tags; the seed asked for stands over the prompt's. A figure given no place stands in the middle.
-export const plainPicture = (model: Model, { prompt, negative = '', characters = [], shape = 'portrait', seed }: Hazelle.DrawRequest, picture: IllustratePrompt['picture'], random: number): PictureRequest => ({
-  model, prompt, negative,
-  characters: characters.map((each) => ({ prompt: each.prompt, negative: each.negative ?? '', center: each.center ?? { x: 0.5, y: 0.5 } })),
-  ...tuned(picture, shape, random), ...(seed !== undefined && { seed }),
-});
+// that prompt's tags; a setting the request gives stands over the prompt's. A figure given no place stands in the
+// middle. How many figures a model places and which samplers it takes are its connection's to refuse.
+export const plainPicture = (model: Model, { prompt, negative = '', characters = [], shape = 'portrait', size, steps, scale, rescale, sampler, seed }: Hazelle.DrawRequest, picture: IllustratePrompt['picture'], random: number): PictureRequest => {
+  const own: PictureSettings = { size, steps, scale, rescale, sampler, seed };
+  return {
+    model, prompt, negative,
+    characters: characters.map((each) => ({ prompt: each.prompt, negative: each.negative ?? '', center: each.center ?? { x: 0.5, y: 0.5 } })),
+    ...tuned({ ...picture, ...Object.fromEntries(Object.entries(own).filter(([, value]) => value !== undefined)) }, shape, random),
+  };
+};

@@ -24,7 +24,7 @@ import type { ToolState } from '../evaluation/evaluation-core';
 import type { Lane } from '../evaluation/evaluation';
 import type { RanAway } from '../../engine/pipeline';
 import { changedTail } from '../evaluation/history-delta';
-import { attachIllustration } from '../tasks/illustrate';
+import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
 import { likenessId } from '../../model/likeness';
@@ -469,9 +469,10 @@ export class ToolApi {
           const { store } = this.session;
           const chat = live(store.get('chat', context.chat))!.value;
           const persona = chatPersona(store, chat);
-          const { auto, pov, comic } = chatIllustrate(store, chat);
+          const { auto, pov, comic, model } = chatIllustrate(store, chat);
+          const image = imageRoute(store, model);
           return {
-            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic },
+            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
             persona: persona.kind === 'persona' ? persona.persona.id : null,
             limits: limitsOf(store, chat),
             modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack) }] : []),

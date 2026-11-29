@@ -396,6 +396,11 @@ export type Picture = { bytes: Uint8Array<ArrayBuffer>; type: string };
 export type Draws = {
   // The samplers a request may name, the default first.
   samplers: readonly { id: string; label: string }[];
+  // The most characters a request may place for the model; null for a model the type does not know.
+  mostCharacters(model: Model): number | null;
+  // The picture as the model draws it, where it fixes a setting whatever is asked. The request and the free check are
+  // given the fitted picture, and it is the one kept as sent.
+  fits?(picture: PictureRequest): PictureRequest;
   request(picture: PictureRequest): HttpRequest;
   authHeaders(secret: string): Record<string, string>;
   parse(body: Uint8Array<ArrayBuffer>, contentType: string | null): Promise<Picture | null>;

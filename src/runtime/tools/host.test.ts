@@ -1069,7 +1069,7 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with its modules
     const account = await api.account();
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
-    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, modules: [{ id: f.module, name: 'test', regex: [bold] }] });
+    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, modules: [{ id: f.module, name: 'test', regex: [bold] }] });
   } finally { close(); host.close(); }
 }));
 

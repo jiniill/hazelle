@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ConnectionType } from '../../connectors/types';
+import { ConnectorError, type ConnectionType } from '../../connectors/types';
 import { fold, shown } from '../../model/chat';
 import { setIllustrate } from '../library/characters';
 import { appendUserMessage, setChatOwn, startChat } from '../chat/chat-log';
@@ -33,7 +33,12 @@ const { PAINTER } = vi.hoisted(() => {
     endpoint: { baseUrl: 'https://image.example', protocol: 'chat-completions' },
     draws: {
       samplers: [],
-      request: (picture) => ({ url: 'https://image.example/generate', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(picture) }),
+      mostCharacters: () => 2,
+      fits: (picture) => (picture.steps === 99 ? { ...picture, steps: 14 } : picture),
+      request: (picture) => {
+        if (picture.characters.length > 2) throw new ConnectorError('too-many-characters');
+        return { url: 'https://image.example/generate', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(picture) };
+      },
       authHeaders: (secret) => ({ authorization: `Bearer ${secret}` }),
       parse: async (bytes, type) => (type === 'image/png' ? { bytes, type } : null),
       free: { request: () => ({ url: 'https://image.example/free', method: 'GET', headers: {}, body: null }), costs: (payload) => ((payload as { free: boolean }).free ? null : 'allowance') },
@@ -170,6 +175,22 @@ describe('Illustrator', () => {
 
       await session.store.update('module', module, (current) => ({ ...current, botModels: false }));
       expect(await draw({ prompt: '1girl' })).toEqual({ ok: false, reason: 'not-allowed' });
+    }));
+
+  it("draws a plugin's picture with the settings it gives over the 삽화 prompt's, fitted to what the model fixes, and tells the plugin why the connection refused one", () =>
+    server.withSession(async (session) => {
+      const chat = await painted(session);
+      const module = await painter(session);
+      await setIllustrate(session.store, null, { spend: true });
+      const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope);
+      const draw = (picture: Hazelle.DrawRequest) => host.draw(picture, { kind: 'module', id: module });
+      const log = stubRelay(inTurn([picture(), picture()]));
+      expect(await draw({ prompt: '1girl', size: 'large', steps: 23, sampler: 'k_euler' })).toMatchObject({ ok: true });
+      expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ width: 1024, height: 1536, steps: 23, sampler: 'k_euler', scale: null });
+      expect(await draw({ prompt: '1girl', steps: 99 })).toMatchObject({ ok: true });
+      expect(JSON.parse(log[1]!.sent.body!)).toMatchObject({ steps: 14 });
+      expect(await draw({ prompt: '3girls', characters: Array.from({ length: 3 }, () => ({ prompt: 'girl' })) })).toEqual({ ok: false, reason: 'failed', code: 'too-many-characters' });
+      expect(log).toHaveLength(2);
     }));
 
   it("answers a plugin's picture no-model where no added model draws, and says so once", () =>

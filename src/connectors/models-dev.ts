@@ -31,6 +31,7 @@ export const MODELS_DEV_LISTS: Readonly<Partial<Record<string, { list: string; c
 export const CONNECTOR_MODELS = {
   novelai: [
     { id: 'nai-diffusion-5-full', name: 'NovelAI Diffusion V5 Full' },
+    { id: 'nai-diffusion-5-full-medium', name: 'NovelAI Diffusion V5 Full (Effort Medium)' },
     { id: 'nai-diffusion-5-curated', name: 'NovelAI Diffusion V5 Curated' },
     { id: 'nai-diffusion-4-5-full', name: 'NovelAI Diffusion V4.5 Full' },
     { id: 'nai-diffusion-4-5-curated', name: 'NovelAI Diffusion V4.5 Curated' },

@@ -135,6 +135,7 @@ export type PictureTags = { artist: string; quality: string; negative: string };
 // normal is the only pixel tier eligible for NovelAI Opus free pictures.
 export type PictureSize = 'normal' | 'large';
 export type PictureSettings = { steps?: number; scale?: number; rescale?: number; sampler?: string; seed?: number; size?: PictureSize };
+export type PictureNumber = Exclude<keyof PictureSettings, 'sampler' | 'size'>;
 
 // Absent tags use PICTURE_DEFAULTS, but empty tags send nothing.
 export type IllustratePrompt = {

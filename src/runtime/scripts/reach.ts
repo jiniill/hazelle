@@ -221,7 +221,7 @@ export class ScriptReach {
     const { store, credentials } = this.session;
     const began = performance.now();
     const ended = <T extends DrawResult>(answer: T): T => {
-      noteStep(`script-draw:${answer.ok ? 'done' : answer.reason}`, Math.round(performance.now() - began));
+      noteStep(`script-draw:${answer.ok ? 'done' : (answer.code ?? answer.reason)}`, Math.round(performance.now() - began));
       return answer;
     };
     const refused = await this.unadmitted(chat, from, deadline, signal);
@@ -245,7 +245,7 @@ export class ScriptReach {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return ended({ ok: false, reason: 'flood' });
     }
-    return ended({ ok: false, reason: 'failed' });
+    return ended({ ok: false, reason: 'failed', ...(drawn.kind === 'undrawn' && drawn.error.kind === 'refused' && { code: drawn.error.code }) });
   }
 
   private async decide(chat: string, input: string, questions: Record<string, DecideQuestion>, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<DecideResult> {

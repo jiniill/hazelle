@@ -138,12 +138,14 @@ it('drops the viewer’s figures by name or alias and leads the framing with pov
   expect(asPov(seen, ['Jin']).framing).toBe('pov, wide shot');
 });
 
-it("builds a picture asked for in its own words with the prompt's size and controls and none of its tags, the asked seed over the prompt's", () => {
+it("builds a picture asked for in its own words with the prompt's size and controls and none of its tags, each setting asked standing over the prompt's", () => {
   const model = { id: 'nai-diffusion-5' } as Model;
   const picture = { size: 'large' as const, steps: 28, scale: 5, rescale: 0, sampler: 'k_euler', seed: 3 };
   expect(plainPicture(model, { prompt: '1girl, rain' }, undefined, 42)).toEqual({ model, prompt: '1girl, rain', negative: '', characters: [], width: 832, height: 1216, seed: 42, steps: null, scale: null, rescale: null, sampler: null });
   expect(plainPicture(model, { prompt: 'a cat', negative: 'text', shape: 'square' }, picture, 42)).toEqual({ model, prompt: 'a cat', negative: 'text', characters: [], width: 1472, height: 1472, seed: 3, steps: 28, scale: 5, rescale: 0, sampler: 'k_euler' });
   expect(plainPicture(model, { prompt: 'a cat', seed: 9 }, picture, 42)).toMatchObject({ seed: 9 });
+  expect(plainPicture(model, { prompt: 'a cat', size: 'normal', steps: 14, rescale: 0.4 }, picture, 42)).toMatchObject({ width: 832, height: 1216, steps: 14, scale: 5, rescale: 0.4, sampler: 'k_euler', seed: 3 });
+  expect(plainPicture(model, { prompt: 'a cat', scale: 0, sampler: 'k_dpmpp_2m' }, undefined, 42)).toMatchObject({ steps: null, scale: 0, rescale: null, sampler: 'k_dpmpp_2m', seed: 42 });
   expect(plainPicture(model, { prompt: '2girls', characters: [{ prompt: 'silver hair', negative: 'hat', center: { x: 0.2, y: 0.6 } }, { prompt: 'black hair' }] }, undefined, 42).characters).toEqual([
     { prompt: 'silver hair', negative: 'hat', center: { x: 0.2, y: 0.6 } },
     { prompt: 'black hair', negative: '', center: { x: 0.5, y: 0.5 } },
@@ -162,7 +164,14 @@ it.each([
   [{ prompt: '2girls', characters: [{ prompt: 'silver hair', center: { x: 0, y: 1 } }, { prompt: 'black hair', negative: 'hat' }] }, true],
   [{ prompt: '1girl', characters: [{ prompt: '' }] }, false],
   [{ prompt: '1girl', characters: [{ prompt: 'girl', center: { x: 1.2, y: 0.5 } }] }, false],
-  [{ prompt: '7girls', characters: Array.from({ length: 7 }, () => ({ prompt: 'girl' })) }, false],
+  [{ prompt: '7girls', characters: Array.from({ length: 7 }, () => ({ prompt: 'girl' })) }, true],
+  [{ prompt: '1girl', size: 'large', steps: 14, scale: 0, rescale: 1, sampler: 'k_euler' }, true],
+  [{ prompt: '1girl', size: 'huge' }, false],
+  [{ prompt: '1girl', steps: 0 }, false],
+  [{ prompt: '1girl', steps: 14.5 }, false],
+  [{ prompt: '1girl', scale: -1 }, false],
+  [{ prompt: '1girl', rescale: 1.1 }, false],
+  [{ prompt: '1girl', sampler: '' }, false],
   ['1girl', false],
 ])('reads %j as a picture request: %s', (value, is) => {
   expect(isDrawRequest(value)).toBe(is);
