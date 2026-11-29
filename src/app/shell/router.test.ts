@@ -290,6 +290,14 @@ describe('a layer over a page', () => {
     expect(linked.at()).toBe(1);
   });
 
+  it("opened from a share's arrival stands over home, with the arrival gone from under it", () => {
+    const page = start(browser(null, '/s/YQ-TgcZOrBc4ItzD'));
+    navigate(CONTROLS, { replace: true });
+    expect(page.url()).toBe(`/#${href(CONTROLS)}`);
+    closeLayer();
+    expect(page.url()).toBe('/');
+  });
+
   it('opened from a link stands over home, and closes in place', () => {
     const page = start(browser(null, href(DISPLAY)));
     navigate(CONTROLS);

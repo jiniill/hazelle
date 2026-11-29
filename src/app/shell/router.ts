@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type MouseEvent } from 'react';
 import { HOSTED } from '../../contracts/installation';
 import { selfHost } from '../../runtime/installation';
-import { addressOf, layered, onBoard, parseAddress, type Address, type Back, type Route } from './routes';
+import { addressOf, HOME, layered, onBoard, parseAddress, type Address, type Back, type Route } from './routes';
 
 const NAVIGATED = 'risu-alpha:navigate';
 
@@ -90,7 +90,8 @@ export function holdBack(layers: BackLayers) {
   };
 }
 
-const target = (route: Route, now: Address) => addressOf({ route, under: layered(route) ? (now.under ?? now.route) : null });
+// A share's arrival only passes (library/ShareArrival): the layer it opens stands over home, not over it.
+const target = (route: Route, now: Address) => addressOf({ route, under: layered(route) ? (now.under ?? (now.route.kind === 'share' ? HOME : now.route)) : null });
 
 // replace: write over the entry standing, as 설정's sidebar does walking between its pages.
 export function navigate(route: Route, { replace = false } = {}) {
