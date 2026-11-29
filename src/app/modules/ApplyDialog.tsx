@@ -6,7 +6,7 @@ import type { Answers } from '../../runtime/library/pack';
 import { undoToolImport } from '../../runtime/tools/store';
 import { describeImportFailure } from '../common/importFailure';
 import { InstallDialog } from '../common/InstallDialog';
-import { TOOL, APPLY_FAILED, INSTALL_NEW } from '../common/words';
+import { TOOL, APPLY_FAILED, INSTALL_NEW, namedObject } from '../common/words';
 import { useFiles, useStore } from '../session';
 import { useToast } from '../toast';
 import { Button, Callout, Dialog } from '../ui';
@@ -27,7 +27,7 @@ export function ApplyDialog({ id, draft, onClose }: { id: string; draft: ToolDra
     onClose();
     const { id: module, previous, answered } = applied.data;
     const name = preview.ok ? preview.manifest.displayName : TOOL;
-    if (previous) return toast.undoable(`'${name}' ${TOOL}을 적용했어요.`, () => undoToolImport(store, module, previous, answered));
+    if (previous) return toast.undoable(`${namedObject(name, TOOL)} 적용했어요.`, () => undoToolImport(store, module, previous, answered));
     const placed = place && (await setModuleAt(store, place, module, true));
     if (placed && !placed.ok) return toast.failed(placed, `'${name}' ${TOOL}을 설치했지만 켜지 못했어요.`);
     toast.show(`'${name}' ${TOOL}을 설치했어요.`);

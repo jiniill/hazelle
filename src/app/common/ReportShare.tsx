@@ -3,7 +3,7 @@ import { reportShare, shareLink } from '../../runtime/export/share-link';
 import { ACTS } from './acts';
 import { ReportDialog } from './ReportDialog';
 
-export const REPORT_SENT = '신고를 보냈어요. 운영자가 확인할게요.';
+export const REPORT_SENT = '신고를 보냈어요. 운영자가 확인할 거예요.';
 
 // 신고 of a share link, from its page or the shelf: the operator gets the link whole, key and all, to open it.
 export function ReportShare({ id, shareKey, version, onClose, onDone }: { id: string; shareKey: string; version: number; onClose: () => void; onDone: () => void }) {

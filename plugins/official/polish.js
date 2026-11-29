@@ -25,5 +25,5 @@ hazelle.on('input', async (chat, item, text) => {
     { role: 'user', content: text },
   ]);
   if (answer.ok) return answer.text.trim();
-  chat.say(`글을 다듬지 못했어요: ${answer.reason}`, 'error');
+  chat.say(`문장을 다듬지 못했어요: ${answer.reason}`, 'error');
 });

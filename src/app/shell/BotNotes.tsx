@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { live } from '../../model/library';
 import { scriptVoice } from '../common/script-voice';
 import { describeIllustrateFailure, RUNAWAY_FIX } from '../common/failure';
-import { BOT_STUCK, IMAGE_MODEL, MODEL_ROLES, PLUGIN_DRAWS, TOOL, TOOL_DISABLED, TOOL_LATE, TOOL_STALE, TOOL_STUCK } from '../common/words';
+import { BOT_STUCK, heldBy, IMAGE_MODEL, MODEL_ROLES, PLUGIN_DRAWS, TOOL, TOOL_DISABLED, TOOL_LATE, TOOL_STALE, TOOL_STUCK } from '../common/words';
 import { useScripts, useSession } from '../session';
 import { useToast } from '../toast';
 
@@ -30,7 +30,7 @@ export function BotNotes() {
           toast.error(`${from?.name ?? '봇'} 스크립트에 오류가 있어요. 대화는 계속돼요`, { detail: note.message, report: true });
           break;
         case 'missing':
-          toast.show(`${from?.name ?? '봇'} · 지원하지 않는 기능을 썼어요`, { detail: note.names.join(', '), rank: 'quiet' });
+          toast.show(`${from?.name ?? '봇'}에서 지원하지 않는 기능을 썼어요`, { detail: note.names.join(', '), rank: 'quiet' });
           break;
         case 'stuck':
           toast.error(note.disabled ? TOOL_DISABLED : note.from?.kind === 'module' ? TOOL_STUCK : BOT_STUCK, { detail: from?.name });
@@ -50,10 +50,10 @@ export function BotNotes() {
           toast.show(TOOL_LATE, { detail: from?.name, rank: 'quiet' });
           break;
         case 'memory-held':
-          toast.show(`장기 기억은 ${note.by} 플러그인이 맡고 있어요`, { detail: from?.name, rank: 'quiet' });
+          toast.show(heldBy('memory', note.by), { detail: from?.name, rank: 'quiet' });
           break;
         case 'illustrate-held':
-          toast.show(`삽화는 ${note.by} 플러그인이 맡고 있어요`, { detail: from?.name, rank: 'quiet' });
+          toast.show(heldBy('illustrate', note.by), { detail: from?.name, rank: 'quiet' });
           break;
         case 'stale-reply':
           toast.show(TOOL_STALE, { detail: from?.name, rank: 'quiet' });

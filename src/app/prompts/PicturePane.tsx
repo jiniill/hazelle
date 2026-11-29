@@ -18,7 +18,7 @@ const NUMBERS: Record<PictureNumber, { label: string; help?: string; error: stri
   steps: { label: '스텝', error: '1 이상의 값을 입력해 주세요.', unset: UNSET },
   scale: { label: '프롬프트 가이던스', error: '0 이상의 값을 입력해 주세요.', unset: UNSET },
   rescale: { label: '가이던스 리스케일', error: '0부터 1 사이의 값을 입력해 주세요.', unset: UNSET },
-  seed: { label: '시드', help: '값을 정해 두면 같은 장면은 늘 같은 이미지로 만들어요.', error: '0부터 4294967295 사이의 값을 입력해 주세요.', unset: '무작위' },
+  seed: { label: '시드', help: '값을 정해 두면 같은 장면은 같은 이미지로 만들어요.', error: '0부터 4,294,967,295 사이의 값을 입력해 주세요.', unset: '무작위' },
 };
 
 const TAG_FIELDS: { field: keyof PictureTags; label: string; placeholder?: string }[] = [

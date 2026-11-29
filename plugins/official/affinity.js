@@ -19,7 +19,7 @@ const RUBRIC = [
 // 한 응답이 움직일 수 있는 가장 큰 점수.
 const MOST = 10;
 /** @type {Record<string, string>} */
-const REFUSED = { 'no-model': '판단 모델이 설정되지 않았어요', 'not-allowed': '모델 호출이 꺼져 있어요', flood: '호출이 너무 잦아요' };
+const REFUSED = { 'no-model': '선택한 판단 모델이 없어요.', 'not-allowed': '모델 호출이 꺼져 있어요.', flood: '호출이 너무 잦아요.' };
 
 // 판단 모델이 방금 주고받은 두 메시지를 읽고 변화를 매겨요. 값은 chat.state 에 있어서, 응답을 다시 생성하거나
 // 분기하면 그 시점의 호감도로 돌아가요.
@@ -29,7 +29,7 @@ hazelle.on('reply', async (chat, reply) => {
   const answer = await chat.decide(exchange, {
     change: { type: 'score', instructions: "How did the character's feelings toward the user change over this exchange?", criteria: RUBRIC },
   });
-  if (!answer.ok) return chat.say(`호감도를 읽지 못했어요: ${REFUSED[answer.reason] ?? answer.reason}`, 'error');
+  if (!answer.ok) return chat.say(`호감도를 읽지 못했어요. ${REFUSED[answer.reason] ?? answer.reason}`, 'error');
   const decision = answer.answers.change;
   if (decision?.type !== 'score') return;
   const middle = (RUBRIC.length - 1) / 2;
@@ -49,5 +49,5 @@ hazelle.on('prompt', async (chat) => {
 hazelle.on('menu', (chat, item) => {
   if (item !== 'reset') return;
   chat.state.set('affinity', 0);
-  chat.say('호감도를 0으로 돌렸어요.');
+  chat.say('호감도를 0으로 되돌렸어요.');
 });

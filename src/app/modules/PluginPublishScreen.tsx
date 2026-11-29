@@ -16,7 +16,7 @@ import { useAttempt } from '../common/useAttempt';
 import { useDraftPictures } from '../common/useDraftPictures';
 import { useLoaded } from '../common/useLoaded';
 import { useSharedPictures } from '../common/useSharedPictures';
-import { accountOnly, MARKET, moduleName, PLUGIN_PLACE_WORDS, SHARE, TOOL, TOOL_FACTS, USE_TAGS } from '../common/words';
+import { accountOnly, MARKET, moduleName, PLUGIN_PLACE_WORDS, RISU_PLUGIN, SHARE, TOOL, TOOL_FACTS, USE_TAGS } from '../common/words';
 import { useAccount, useFiles, useSession, useTool } from '../session';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
@@ -49,7 +49,7 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
   const { manifest } = tool;
   // A RisuAI plugin travels as a file; an update lands on the plugin of the same name and author, so only its author
   // publishes it (runtime/export/share publishTool).
-  const refused = manifest.risu ? `RisuAI ${TOOL}은 게시할 수 없어요. 파일로 내보내 주세요.` : manifest.author !== username ? `제작자가 '${username}'인 ${TOOL}만 게시할 수 있어요.` : null;
+  const refused = manifest.risu ? `${RISU_PLUGIN}은 게시할 수 없어요. 파일로 내보내 주세요.` : manifest.author !== username ? `제작자가 '${username}'인 ${TOOL}만 게시할 수 있어요.` : null;
   const ready = shared.loaded.data && !last.loading && !last.failure;
   return (
     <Stack gap="section">

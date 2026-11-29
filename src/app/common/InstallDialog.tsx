@@ -6,7 +6,7 @@ import type { ToolManifest } from '../../tool-api/manifest';
 import { Button, Callout, ChoiceGroup, Dialog, Facts, SettingGroup, SettingRow, Stack } from '../ui';
 import { GrantSwitches } from './GrantSwitches';
 import { allGranted, usesFact } from './toolFacts';
-import { ALWAYS, GRANTS_ASKED, NOT_USED, TOOL, TOOL_FACTS, toolVersion, USED_IN } from './words';
+import { ALWAYS, EVERY_CHAT, GRANTS_ASKED, NOT_USED, SET_LATER, TOOL_FACTS, toolVersion, USED_IN } from './words';
 
 type Where = 'always' | 'none';
 const PLACES: Record<Where, ModulePlace | null> = { always: { kind: 'always' }, none: null };
@@ -53,7 +53,7 @@ export function InstallDialog({ title, confirm, manifest, previous, again = fals
           <SettingGroup label={USED_IN}>
             <SettingRow
               label={USED_IN}
-              help={`항상 켜 두면 모든 채팅에 적용돼요. 나중에 ${TOOL} 화면에서 바꿀 수 있어요.`}
+              help={`'${ALWAYS}'을 선택하면 ${EVERY_CHAT} ${SET_LATER}`}
               control={<ChoiceGroup label={USED_IN} layout="segmented" options={[{ value: 'always', label: ALWAYS }, { value: 'none', label: NOT_USED }]} value={where} onChange={setWhere} />}
             />
           </SettingGroup>

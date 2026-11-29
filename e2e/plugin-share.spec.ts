@@ -181,7 +181,7 @@ test('a plugin published by one account is taken by another, updated, taken back
     await expect(maker.getByRole('button', { name: '게시', exact: true })).toBeDisabled();
     await maker.getByRole('radio', { name: '입력창', exact: true }).click();
     await maker.getByLabel('한 줄 소개', { exact: true }).fill('입력창에 등불 버튼을 달아요');
-    await maker.getByLabel('소개 글', { exact: true }).fill('버튼을 누르면 등불이 켜져요.');
+    await maker.getByLabel('자세한 소개', { exact: true }).fill('버튼을 누르면 등불이 켜져요.');
     const chooser = maker.waitForEvent('filechooser');
     await maker.getByRole('button', { name: '스크린샷 추가', exact: true }).click();
     await (await chooser).setFiles({ name: 'shot.png', mimeType: 'image/png', buffer: await maker.screenshot() });

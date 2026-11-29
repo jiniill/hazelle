@@ -6,7 +6,7 @@ import { useToast } from '../toast';
 import { ActionCard, Button, Columns } from '../ui';
 
 // The places only a Hazelle plugin reaches (docs roadmap plugin-studio, "Why authors would come"); each card is a way in,
-// pressing it fills the ask with that place's example, and 시작 파일로 열기 opens the place's working file.
+// pressing it fills the ask with that place's example, and 예제 파일로 열기 opens the place's working file.
 export const PLACES: Record<Start, { icon: LucideIcon; title: string; description: string; ask: string }> = {
   badge: { icon: MessageSquare, title: '메시지 배지·버튼', description: '응답마다 배지를 달거나 메시지 ⋯에 버튼을 넣어요', ask: '응답이 올 때마다 공백을 뺀 글자 수를 세서 메시지 옆에 배지로 달아 줘.' },
   slot: { icon: LayoutPanelTop, title: '프롬프트·장기 기억', description: '요청마다 문구를 넣거나 기본 장기 기억을 대신해요', ask: '기본 장기 기억 대신, 대화에서 중요한 사실을 모아 두고 요청마다 프롬프트에 넣어 줘.' },
@@ -38,7 +38,7 @@ export function StudioPlaces({ onPick, onOpen }: { onPick: (place: Start) => voi
             onClick={() => onPick(place)}
             act={
               <Button variant="link" size="sm" onClick={() => void start(place)}>
-                시작 파일로 열기
+                예제 파일로 열기
               </Button>
             }
           />

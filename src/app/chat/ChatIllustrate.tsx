@@ -1,7 +1,7 @@
 import { FEATURE_ICONS } from '../common/featureIcons';
 import { IllustrateRows } from '../common/IllustrateRows';
 import { PerCharacter } from '../common/TaskPrompt';
-import { ILLUSTRATE_NOTE, ILLUSTRATE_NOTE_UNSENT, illustrateHeld, scopeTag } from '../common/words';
+import { ILLUSTRATE_NOTE, ILLUSTRATE_NOTE_UNSENT, heldBy, scopeTag } from '../common/words';
 import { useCaptured } from '../session';
 import { Divider, Menu, Section, Stack, Text, TextField, ToolButton } from '../ui';
 import type { RowTool } from './ChatToolRow';
@@ -48,7 +48,7 @@ function IllustrateForm({ id, illustrate, note, sceneWriter, card, holder, onCha
   return (
     <Section level={3} title="삽화" tag={scopeTag(card && illustrate.own ? 'character' : 'default')}>
       <Stack gap="related">
-        {holder !== null && <Text variant="note">{illustrateHeld(holder)}</Text>}
+        {holder !== null && <Text variant="note">{`${heldBy('illustrate', holder)}.`}</Text>}
         <IllustrateRows illustrate={illustrate} sceneWriter={sceneWriter} card={card} opens="up" onChange={onChange} onEditPrompt={onEditPrompt}>
           <PerCharacter card={card} own={illustrate.own} onChange={onOwnChange} />
         </IllustrateRows>

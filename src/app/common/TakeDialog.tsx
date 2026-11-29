@@ -9,7 +9,7 @@ import { sameTool } from '../../runtime/tools/store';
 import { useFiles, useStore } from '../session';
 import { useToast } from '../toast';
 import { InstallDialog } from './InstallDialog';
-import { INSTALL_NEW, SHARE, TOOL } from './words';
+import { INSTALL_NEW, namedObject, SHARE, TOOL } from './words';
 
 // version: the link's, which the taken plugin remembers for its updates.
 export type Taking = { share: string; key: string; tool: ImportedTool; version: number };
@@ -35,21 +35,21 @@ export function TakeDialog({ taking: { share, key, tool, version }, onTaken, onC
     if (!saved.ok) return toast.failed(saved, `${TOOL}을 받지 못했어요.`);
     void countReceived(share);
     onTaken(saved.data.saved.id);
-    const done = `'${manifest.displayName}' ${TOOL}을 받았어요.`;
+    const done = `${namedObject(manifest.displayName, TOOL)} 받았어요.`;
     const { placed, undo } = saved.data;
     if (undo) return toast.undoable(done, undo);
-    if (placed && !placed.ok) return toast.failed(placed, `'${manifest.displayName}' ${TOOL}을 받았지만 켜지 못했어요.`);
+    if (placed && !placed.ok) return toast.failed(placed, `${namedObject(manifest.displayName, TOOL)} 받았지만 켜지 못했어요.`);
     toast.show(done);
   }
 
   return (
     <InstallDialog
-      title={previous ? `'${manifest.displayName}' ${TOOL}을 덮어쓸까요?` : INSTALL_NEW}
+      title={previous ? `${namedObject(manifest.displayName, TOOL)} 덮어쓸까요?` : INSTALL_NEW}
       confirm={SHARE.take}
       manifest={manifest}
       previous={previous}
       again
-      warnings={elsewhere ? [`이 링크에서 받지 않은 같은 ${TOOL}이 이미 있어요. 받으면 기존 ${TOOL}을 덮어써요.`] : []}
+      warnings={elsewhere ? [`이 링크에서 받지 않은 같은 ${TOOL}이 있어요. 받으면 기존 ${TOOL}을 덮어써요.`] : []}
       onInstall={take}
       onClose={onClose}
     />

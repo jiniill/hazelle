@@ -93,13 +93,15 @@ const GRANT_HELP = {
 export const pluginConsent = (grants: (keyof typeof GRANT_CLAUSES)[]) => `이 플러그인이 ${grants.map((grant, index) => GRANT_CLAUSES[grant][index === grants.length - 1 ? 1 : 0]).join(', ')}`;
 const hostsLine = (hosts: string[]) => (hosts.length ? [`코드에 적힌 주소: ${hosts.join(', ')}.`] : []);
 export const pluginConsentHelp = (grants: (keyof typeof GRANT_CLAUSES)[], hosts: string[]) =>
-  [...grants.map((grant) => GRANT_HELP[grant]), ...hostsLine(hosts), '플러그인마다 한 번만 물어보고, 플러그인 화면에서 하나씩 다시 바꿀 수 있어요.'].join(' ');
+  [...grants.map((grant) => GRANT_HELP[grant]), ...hostsLine(hosts), '플러그인마다 한 번만 물어보고, 설정 › 플러그인에서 하나씩 바꿀 수 있어요.'].join(' ');
 export const MEMORY_CLAIM_LABEL = '장기 기억 맡기기';
+// Where an answer given at an install is changed.
+export const SET_LATER = `설정 › ${TOOL}에서 바꿀 수 있어요.`;
 // A grant's row where an install asks it: its switch's name, what it allows as the card says it, and the card's help.
 export const grantRow = (grant: keyof typeof GRANT_CLAUSES, hosts: string[]) => ({
   label: { network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL }[grant],
   says: GRANT_CLAUSES[grant][1],
-  help: [GRANT_HELP[grant], ...(grant === 'network' ? hostsLine(hosts) : []), `나중에 ${TOOL} 화면에서 바꿀 수 있어요.`].join(' '),
+  help: [GRANT_HELP[grant], ...(grant === 'network' ? hostsLine(hosts) : []), SET_LATER].join(' '),
 });
 // Over an install's grant rows: every one a new plugin asks, or those a version adds.
 export const GRANTS_ASKED = { all: '요청하는 권한', added: '새 권한' };
@@ -132,26 +134,26 @@ export const REMOVE_FAILED = '삭제하지 못했어요.';
 export const CHANGE_FAILED = '바꾸지 못했어요.';
 export const APPLY_FAILED = '적용하지 못했어요.';
 // 둘러보기 (the plugin shelf): where a listed plugin shows, and what its card, its page and 게시 say.
-export const PLUGIN_PLACE_WORDS: Record<PluginPlace, string> = { badge: '메시지 배지', menu: '메시지 메뉴', composer: '입력창', illustration: '삽화', memory: '기억', page: '자체 화면', background: '화면 없이' };
+export const PLUGIN_PLACE_WORDS: Record<PluginPlace, string> = { badge: '메시지 배지', menu: '메시지 메뉴', composer: '입력창', illustration: '삽화', memory: '장기 기억', page: '자체 화면', background: '화면 없음' };
 export const MARKET = {
   title: `${TOOL} 둘러보기`,
   browse: '둘러보기',
   popular: '인기',
-  fresh: '새로 올라온',
+  fresh: '최신',
   place: '나타나는 곳',
   plain: '권한 없는 것만',
-  sorts: { received: '받은 순', newest: '최신순' } satisfies Record<MarketSort, string>,
+  sorts: { received: '인기순', newest: '최신순' } satisfies Record<MarketSort, string>,
   installed: '설치됨',
   open: `설치한 ${TOOL} 열기`,
   official: '공식',
-  empty: `아직 올라온 ${TOOL}이 없어요.`,
+  empty: `올라온 ${TOOL}이 없어요.`,
   notAuthor: '올린 계정과 파일의 제작자가 달라서 받을 수 없어요.',
   list: '둘러보기에 올리기',
   listHelp: `켜고 게시하면 누구나 둘러보기에서 이 ${TOOL}을 찾아 받을 수 있어요. 이름과 한 줄 소개, 제작자 아이디가 공개돼요.`,
   unlist: '둘러보기에서 내리기',
-  unlisted: '둘러보기에서 내렸어요. 링크는 그대로 있어요.',
+  unlisted: '둘러보기에서 내렸어요. 링크는 계속 쓸 수 있어요.',
   line: '한 줄 소개',
-  intro: '소개 글',
+  intro: '자세한 소개',
   about: '소개',
   shots: '스크린샷',
   addShot: '스크린샷 추가',
@@ -160,7 +162,7 @@ export const MARKET = {
   card: '카드 미리보기',
   needsPlace: '나타나는 곳을 선택해 주세요.',
   needsLine: '한 줄 소개를 적어 주세요.',
-  published: '마지막 게시',
+  published: '최근 게시',
   history: '이전 버전',
   copyLink: '링크 복사',
   others: (author: string) => `${author}의 다른 ${TOOL}`,
@@ -267,7 +269,7 @@ export const makeFailed = (kind: Removable) => `${withParticle(THINGS[kind].noun
 // Always name message direction: operator → account, account → operator, or operator sending.
 export const NOTICES = { from: '운영자가 보낸 알림', received: '신고', send: '알림 보내기' };
 // 알림함: the notices that hold until closed, over the ones filed with no toast.
-export const NOTICE_BOX = { title: '알림', needs: '확인이 필요해요', past: '지나간 알림', close: '확인', clear: '모두 삭제', empty: '알림이 없어요.' };
+export const NOTICE_BOX = { title: '알림', needs: '확인이 필요해요', past: '지난 알림', close: '확인', clear: '모두 삭제', empty: '알림이 없어요.' };
 
 export const REPORT_FAILURE = '오류 제보';
 export const PICTURE_NOTE = '사진은 암호화되지 않고 운영자가 볼 수 있어요. 대화 내용이 찍혔는지 확인하고 올려 주세요.';
@@ -349,7 +351,8 @@ export const polishingNow = ({ name, at, total, retrying }: { name: string; at: 
 export const toolWaiting = (name: string, note = '보낼 내용 준비 중') => `${name} · ${note}`;
 export const HELD_DRAWING = '그리는 중';
 export const ILLUSTRATE_CLAIM_LABEL = '삽화 맡기기';
-export const illustrateHeld = (name: string) => `${name} 플러그인이 삽화를 맡고 있어요.`;
+// Which plugin holds a feature the app would else run: a notice's title, and the note under the chat's 삽화.
+export const heldBy = (feature: 'memory' | 'illustrate', name: string) => `${withParticle(FEATURE_NAMES[feature], '은/는')} '${name}' ${TOOL}이 맡고 있어요`;
 export const toolFinishing = (name: string, note = '실행 중…') => `${name} · ${note}`;
 export const STATUS = '상태';
 // Placeholders until the copy batch, as every word of 상태 is.

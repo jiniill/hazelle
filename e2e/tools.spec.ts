@@ -362,7 +362,7 @@ test('words a plugin says of itself with a reply are filed in 알림함 with no 
   await expect(page.getByText('호감도가 조금 올랐어요.', { exact: true })).toHaveCount(0);
   await bell.click();
   const box = page.getByRole('dialog', { name: '알림', exact: true });
-  await expect(box.getByRole('list', { name: '지나간 알림', exact: true })).toContainText('중얼이 ×2');
+  await expect(box.getByRole('list', { name: '지난 알림', exact: true })).toContainText('중얼이 ×2');
   await expect(box).toContainText('호감도가 조금 올랐어요.');
   await box.getByRole('button', { name: '닫기', exact: true }).click();
   await expect(bell).toHaveAccessibleName('알림');

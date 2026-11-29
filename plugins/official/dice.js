@@ -22,5 +22,5 @@ hazelle.on('tool', (chat, name, args) => {
 });
 
 hazelle.on('menu', async (chat, item) => {
-  if (item === 'last') chat.say((await chat.state.get('last')) ?? '아직 굴린 주사위가 없어요.');
+  if (item === 'last') chat.say((await chat.state.get('last')) ?? '굴린 주사위가 없어요.');
 });
