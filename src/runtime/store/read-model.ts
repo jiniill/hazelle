@@ -281,13 +281,13 @@ function marked(messages: Shown[], places: Map<string, Set<number>>): Shown[] {
   });
 }
 
-// A translation being written is displayed as far as it has come, as the one it will be saved as: of the source.
+// A translation being written is displayed as far as it has come, as the one it will be saved as.
 function translating(messages: Shown[], live: Translating['live']): Shown[] {
   if (!live.size) return messages;
   return messages.map((message) => {
     const version = shown(message);
-    const text = live.get(version.id);
-    return text ? { ...message, versions: message.versions.with(message.selected, { ...version, translation: { text, receipt: null, at: version.at, of: 'source' } }) } : message;
+    const written = live.get(version.id);
+    return written?.text ? { ...message, versions: message.versions.with(message.selected, { ...version, translation: { ...written, receipt: null, at: version.at } }) } : message;
   });
 }
 
@@ -353,8 +353,8 @@ export class ChatScreenRead {
       // Every chat's translations are told here: only a change to one of a version shown here is displayed.
       const translated = this.translations.subscribe(() => {
         const { live } = this.translations.snapshot();
-        const written = (version: string) => live.get(version) || undefined;
-        if (this.shownNow().every((message) => written(shown(message).id) === (this.live.get(shown(message).id) || undefined))) return;
+        const written = (from: Translating['live'], message: Shown) => from.get(shown(message).id)?.text || undefined;
+        if (this.shownNow().every((message) => written(live, message) === written(this.live, message))) return;
         this.refresh();
       });
       const passed = this.open.subscribe(this.id, (display) => {

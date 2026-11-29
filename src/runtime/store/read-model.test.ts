@@ -71,7 +71,7 @@ async function hold(store: ObjectStore, ...ids: string[]) {
 }
 
 const NO_DRAWINGS = { snapshot: () => new Map(), subscribe: () => () => true };
-const NO_TRANSLATIONS = { snapshot: () => ({ awaited: new Set<string>(), live: new Map<string, string>(), failed: new Map() }), subscribe: () => () => true };
+const NO_TRANSLATIONS = { snapshot: () => ({ awaited: new Set<string>(), live: new Map<string, { text: string; of?: 'source' }>(), failed: new Map() }), subscribe: () => () => true };
 const chat: Chat = { title: null, character: null, models: {} };
 const message = (text: string) => ({ type: 'message' as const, role: 'user' as const, text, at: 0, receipt: null });
 const card = (name: string): Card => ({ name, nickname: null, description: '', personality: '', scenario: '', greetings: [], exampleDialogue: '', additionalText: '', systemPrompt: '', postHistoryInstructions: '', creatorNotes: '', creator: '', version: '', tags: [], variables: [], toggles: [], utility: false, bias: [], regex: [], triggers: [], loreSettings: { scanDepth: null, tokenBudget: null, recursive: null, fullWordMatching: null } });
@@ -568,25 +568,29 @@ describe('per-chat read models', () => {
     store.close();
   });
 
-  it('displays a translation being written of a version it shows as far as it has come, and passes for no other', async () => {
+  it('displays a translation being written of a version it shows as far as it has come, as of what its call says, and passes for no other', async () => {
     const { store } = await account();
     await store.create('chat', chat, { id: 'a' });
     const made = await store.create('entry', message('Hello'), { parent: 'a' });
     const version = made.ok ? made.data.id : '';
     await hold(store, 'a');
-    let live = new Map<string, string>();
+    type Live = { text: string; of?: 'source' };
+    let live = new Map<string, Live>();
     const listeners = new Set<() => void>();
     const translations = { snapshot: () => ({ awaited: new Set<string>(), live, failed: new Map() }), subscribe: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)) };
-    const write = (next: [string, string][]) => { live = new Map(next); listeners.forEach((listener) => listener()); };
+    const write = (next: [string, Live][]) => { live = new Map(next); listeners.forEach((listener) => listener()); };
     const screen = new ReadModels(store).screen('a', liveTalk(), NO_DRAWINGS, translations, { chat, messages: [] }, plainDisplay(store));
     const leave = screen.subscribe(() => {});
     await vi.waitFor(() => expect(screen.snapshot().display).toMatchObject({ texts: ['Hello'], translated: [null] }));
     const displayed = vi.spyOn(store.evaluation, 'display');
-    write([['another', '다른 채팅']]);
-    write([['another', '다른 채팅'], [version, '']]);
+    write([['another', { text: '다른 채팅' }]]);
+    write([['another', { text: '다른 채팅' }], [version, { text: '' }]]);
     expect(displayed).not.toHaveBeenCalled();
-    write([[version, '안녕']]);
-    await vi.waitFor(() => expect(screen.snapshot().display.translated).toEqual([{ text: '안녕', boxes: [] }]));
+    // Of the displayed text, it is shown as it is; of the source, it takes the display's CBS as its message does.
+    write([[version, { text: '안녕 {{calc::1+1}}' }]]);
+    await vi.waitFor(() => expect(screen.snapshot().display.translated).toEqual([{ text: '안녕 {{calc::1+1}}', boxes: [] }]));
+    write([[version, { text: '안녕, {{calc::1+1}}', of: 'source' }]]);
+    await vi.waitFor(() => expect(screen.snapshot().display.translated).toEqual([{ text: '안녕, 2', boxes: [] }]));
     // Only the display reads it: the message has no translation until one is saved.
     expect(chatModel.shown(screen.snapshot().messages[0]!).translation).toBeUndefined();
     write([]);

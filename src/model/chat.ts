@@ -158,15 +158,16 @@ export type Translation = {
   // English language name; only send-translated messages carry this marker, never later translations.
   sentIn?: string;
   // 'source': text is of the message before its display (its Lua editDisplay pass and display scripts), which then runs
-  // over it as over the message's own text. Absent: text is of the displayed message (every translation made until
-  // 2026-11-29, and one a page still on that build makes), shown as it is.
+  // over it as over the message's own text. Absent: text is of the displayed message, shown as it is. Set when the
+  // translation is made, by TranslateSwitches ofSource as it was then; the switch read later never changes it.
   of?: 'source';
 };
 
 // Character.ownTranslate overrides the shared settings; only runtime/library/characters translateSwitches resolves defaults.
 // replies applies to the latest reply; reverse sends translations instead of text; original pairs original paragraphs.
+// ofSource: a translation is made of the message before its display, and then shown through it (Translation of).
 // Language values are English names consumed by the prompt. model: 번역 모델, absent for the chat's 보조 모델.
-export type TranslateSwitches = { replies: boolean; input: boolean; reverse?: boolean; original?: boolean; replyLanguage?: string; inputLanguage?: string; prompt?: string; model?: ModelRef };
+export type TranslateSwitches = { replies: boolean; input: boolean; reverse?: boolean; original?: boolean; ofSource?: boolean; replyLanguage?: string; inputLanguage?: string; prompt?: string; model?: ModelRef };
 
 // Entries are append-only; rev orders them, while at is display-only wall time.
 // Preserve seed across branches, edits and continuations so existing random tags never reroll.

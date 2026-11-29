@@ -118,7 +118,7 @@ it('renders only the translating row, not the chat hooks, for each chunk of a tr
   try {
     await render(<Probe />);
     const at = { ...renders };
-    for (const text of ['', '안', '안녕']) await act(() => translator.set({ ...IDLE, live: new Map([['v', text]]) }));
+    for (const text of ['', '안', '안녕']) await act(() => translator.set({ ...IDLE, live: new Map([['v', { text }]]) }));
     expect(renders.chat - at.chat).toBe(0);
     expect(renders.row - at.row).toBe(3);
     expect(seen.slice(-3)).toEqual(['', '안', '안녕']);

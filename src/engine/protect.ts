@@ -8,8 +8,8 @@ import { decoratorSpan } from './lorebook/decorators';
 export type ProtectInvalid = { kind: 'protect-invalid'; pattern: string };
 
 // Protect code/comments/styles/scripts/media and bracketed asset tokens (translate-instructions).
-// Never mask whole HTML blocks: a message's source holds what its model or user wrote, a status block's words among
-// them, and they are translated; what a display script draws around them is never in it (engine/pipeline).
+// Never mask whole HTML blocks: status content must remain translatable. A displayed source's pinned boxes are already
+// excluded, and one from before the display holds nothing a display script drew (engine/pipeline).
 const BUILT_IN: readonly RegExp[] = [
   /<!--[\s\S]*?-->/gu,
   /<(style|script)\b[^>]*>[\s\S]*?<\/\1\s*>/giu,

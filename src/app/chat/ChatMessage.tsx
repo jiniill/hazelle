@@ -53,7 +53,7 @@ const MARK = { length: 'length', 'no-terminal': 'length', stopped: 'stopped', re
 export const ChatMessage = memo(function ChatMessage(props: Props) {
   const { row, modelMenu, actions } = props;
   const { message, text: original, decor: decoration, opening, last, busy, branching, usageShown, inked } = row.story.value;
-  const { canTranslate, awaited, flipped, showOriginal, translated } = row.translation.value;
+  const { canTranslate, translatable, awaited, flipped, showOriginal, translated } = row.translation.value;
   const { placed, pictures, drawing, canIllustrate, pictureSizes, holder } = row.illustration.value;
   const { remark, fresh } = row.mascot.value;
   const { canSpeak, reading, kept } = row.speech.value;
@@ -229,7 +229,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const translateTool = translation ? (
     !both && <IconButton icon={Languages} size="sm" label={sentTranslated ? '보낸 메시지 보기' : '원문 보기'} pressed={flipped} onClick={() => actions.flipTranslation(message)} />
   ) : (
-    canTranslate && version.text.trim() !== '' && !failed && <IconButton icon={Languages} size="sm" label="번역" disabled={translatingText !== null} onClick={translateHere} />
+    canTranslate && translatable && !failed && <IconButton icon={Languages} size="sm" label="번역" disabled={translatingText !== null} onClick={translateHere} />
   );
   const translateAgain = canTranslate && translation && !sentTranslated && <MenuItem label={RETRANSLATE} disabled={translatingText !== null} onClick={translateHere} />;
   const listening = reading !== null && reading.failure === null;

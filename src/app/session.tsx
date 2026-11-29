@@ -327,7 +327,7 @@ export function useWritingChats(): ReadonlySet<string> {
 // text being translated, and a screen that read it whole would render again for each.
 export function useTranslatingVersion(version: string): { text: string | null; failed: TranslatorFailure | null; awaited: boolean } {
   const { translator } = useSession();
-  const text = useSyncExternalStore(translator.subscribe, () => translator.snapshot().live.get(version) ?? null);
+  const text = useSyncExternalStore(translator.subscribe, () => translator.snapshot().live.get(version)?.text ?? null);
   const failed = useSyncExternalStore(translator.subscribe, () => translator.snapshot().failed.get(version) ?? null);
   const awaited = useSyncExternalStore(translator.subscribe, () => translator.snapshot().awaited.has(version));
   return { text, failed, awaited };
