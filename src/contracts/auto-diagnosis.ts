@@ -25,7 +25,7 @@ export const AUTO_BROWSER_MESSAGES = [
 // Why a held chat did not open (runtime/store/store): its own failures and the server's two; any other code is 'other'.
 export const AUTO_OPEN_FAILURES = ['offline', 'server-error', 'unreadable', 'bot-stuck', 'evaluation-unavailable', 'codec-unavailable'] as const;
 // Why a plugin's share link failed it (runtime/tools/source): the app's own codes and the server's; any other is 'other'.
-export const AUTO_SHARE_FAILURES = ['offline', 'server-error', 'unreadable', 'gone', 'not-native', 'not-author', 'tool-file-refused', 'no-consent', 'not-found', 'share-held', 'file-blocked', 'storage-full', 'busy', 'too-many-publishes', 'too-many-shares', 'too-many-versions'] as const;
+export const AUTO_SHARE_FAILURES = ['offline', 'server-error', 'unreadable', 'gone', 'not-native', 'not-author', 'tool-file-refused', 'picture-refused', 'no-consent', 'not-found', 'share-held', 'file-blocked', 'storage-full', 'busy', 'too-many-publishes', 'too-many-shares', 'too-many-versions'] as const;
 const FAILURES = ['unsent', 'unsaved', 'too-long', 'runaway', 'tokenizer', 'unstarted', 'unpulled', 'gone', 'untranslated', 'additional', 'preread', 'agent', 'no-model', 'model-gone', 'image-only', 'prompt-missing', 'profile-missing', 'failed', 'invalid', 'embed'] as const;
 // Why messages leave a request and are in no memory sent: the first that holds names the warning (runtime/tasks/memory-view).
 const GAP_CAUSES = ['working', 'failed', 'tool', 'off', 'no-slot', 'stale', 'over', 'forgotten', 'unrecorded', 'no-room', 'unknown'] as const;

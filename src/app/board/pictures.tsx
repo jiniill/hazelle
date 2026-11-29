@@ -1,10 +1,11 @@
 import { ImagePlus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MAX_POST_PICTURES, type Post } from '../../contracts/board';
 import { addPostPicture, deletePostPicture, readPostPicture } from '../../runtime/service/board';
 import { postedPicture } from '../../runtime/files/picture';
 import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
+import type { useDraftPictures } from '../common/useDraftPictures';
 import { useAttempt } from '../common/useAttempt';
 import { PICTURE_NOTE, BAD_PICTURE } from '../common/words';
 import { useAccount, useStanding } from '../session';
@@ -12,28 +13,6 @@ import { Attachments, type Attached, Callout, ConfirmDialog, FileButton, Row, St
 
 const label = (index: number) => `사진 ${index + 1}`;
 const shown = (key: string, url: string, index: number): Attached => ({ key, url, label: label(index), kind: 'picture', state: 'saved' });
-
-type Draft = { key: string; url: string; bytes: Uint8Array<ArrayBuffer> };
-
-// Pictures of a post still being written, sent once it stands.
-export function useDraftPictures() {
-  const [items, setItems] = useState<Draft[]>([]);
-  const [failure, setFailure] = useState<string | null>(null);
-  const held = useRef(items);
-  held.current = items;
-  useEffect(() => () => held.current.forEach(({ url }) => URL.revokeObjectURL(url)), []);
-  const add = async (files: File[]) => {
-    const drawn = await Promise.all(files.slice(0, MAX_POST_PICTURES - items.length).map(postedPicture));
-    const fit = drawn.flatMap((picture) => (picture ? [{ key: crypto.randomUUID(), url: URL.createObjectURL(new Blob([picture.bytes], { type: picture.type })), bytes: picture.bytes }] : []));
-    setFailure(fit.length < drawn.length ? BAD_PICTURE : null);
-    setItems((now) => [...now, ...fit]);
-  };
-  const remove = (key: string) => {
-    URL.revokeObjectURL(items.find((item) => item.key === key)!.url);
-    setItems((now) => now.filter((item) => item.key !== key));
-  };
-  return { items, failure, add, remove };
-}
 
 function AddPicture({ count, busy, onFiles }: { count: number; busy: boolean; onFiles: (files: File[]) => void }) {
   return (

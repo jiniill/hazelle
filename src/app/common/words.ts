@@ -1,3 +1,4 @@
+import type { MarketSort, PluginPlace } from '../../contracts/plugins';
 import type { LeftOut } from '../../runtime/export/risu-export';
 import type { Role } from '../../connectors/assignment';
 import type { RegexScript } from '../../engine/import/types';
@@ -120,6 +121,39 @@ export const SAVE_FAILED = '저장하지 못했어요.';
 export const REMOVE_FAILED = '삭제하지 못했어요.';
 export const CHANGE_FAILED = '바꾸지 못했어요.';
 export const APPLY_FAILED = '적용하지 못했어요.';
+// 둘러보기 (the plugin shelf): where a listed plugin shows, and what its card, its page and 게시 say.
+export const PLUGIN_PLACE_WORDS: Record<PluginPlace, string> = { badge: '메시지 배지', menu: '메시지 메뉴', composer: '입력창', illustration: '삽화', memory: '기억', page: '자체 화면', background: '화면 없이' };
+export const MARKET = {
+  title: `${TOOL} 둘러보기`,
+  browse: '둘러보기',
+  popular: '인기',
+  fresh: '새로 올라온',
+  place: '나타나는 곳',
+  plain: '권한 없는 것만',
+  sorts: { received: '받은 순', newest: '최신순' } satisfies Record<MarketSort, string>,
+  installed: '설치됨',
+  open: `설치한 ${TOOL} 열기`,
+  official: '공식',
+  empty: `아직 올라온 ${TOOL}이 없어요.`,
+  notAuthor: '올린 계정과 파일의 제작자가 달라서 받을 수 없어요.',
+  list: '둘러보기에 올리기',
+  listHelp: `켜고 게시하면 누구나 둘러보기에서 이 ${TOOL}을 찾아 받을 수 있어요. 이름과 한 줄 소개, 제작자 아이디가 공개돼요.`,
+  unlist: '둘러보기에서 내리기',
+  unlisted: '둘러보기에서 내렸어요. 링크는 그대로 있어요.',
+  line: '한 줄 소개',
+  intro: '소개 글',
+  about: '소개',
+  shots: '스크린샷',
+  addShot: '스크린샷 추가',
+  shotsHint: '첫 번째 스크린샷이 카드에 보여요.',
+  shotsFailed: '스크린샷을 불러오지 못했어요.',
+  card: '카드 미리보기',
+  needsPlace: '나타나는 곳을 선택해 주세요.',
+  needsLine: '한 줄 소개를 적어 주세요.',
+  published: '마지막 게시',
+  history: '이전 버전',
+  copyLink: '링크 복사',
+};
 export const INSTALL_NEW = `${TOOL}을 설치할까요?`;
 export const UNDO_FAILED = '되돌리지 못했어요.';
 export const MOVE_FAILED = '순서를 바꾸지 못했어요.';
@@ -512,6 +546,7 @@ export const SHARE = {
   heldNote: '신고가 접수되어 운영자가 확인하는 동안 일시 보류된 링크예요.',
   removedNote: '운영자가 내린 링크예요.',
   goneNote: '공유가 중단됐거나 운영자가 내린 링크예요.',
+  unreadable: '링크를 열 수 없어요.',
   download: '파일로 받기',
   bring: '헤이젤로 가져오기',
   // A plugin's link (게시): its first version and every one after.

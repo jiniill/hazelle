@@ -1,3 +1,5 @@
+import type { Paged } from './http';
+
 // The plugin shelf (둘러보기): a share link its author chose to list. Listing hands the server the link's key and the
 // card's plain text, which the list route gives to anyone; an unlisted link stays sealed (contracts/shares).
 
@@ -44,6 +46,7 @@ export const MARKET_SORTS = ['received', 'newest'] as const;
 export type MarketSort = (typeof MARKET_SORTS)[number];
 export const MARKET_PAGE = 24;
 export const MARKET_SEARCH = 60;
-// plain: only plugins that ask for no use. after: the rows already read.
-export type MarketQuery = { q?: string; place?: PluginPlace; plain?: boolean; author?: string; sort: MarketSort; after?: number; limit?: number };
-export type Market = { plugins: ListedPlugin[]; next: number | null };
+// plain: only plugins that ask for no use.
+export type MarketAsk = { q?: string; place?: PluginPlace; plain?: boolean; author?: string; sort: MarketSort; limit?: number };
+// next: the rows already read, as the following page's after.
+export type Market = Paged<'plugins', ListedPlugin>;

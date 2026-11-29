@@ -35,7 +35,8 @@ type Props = {
   when?: string;
   // 받기 or 업데이트, or what stands for a plugin already held; pressed without opening the card.
   act: ReactNode;
-  onClick: () => void;
+  // None: a card shown as a sample, which opens nothing.
+  onClick?: () => void;
 };
 
 export function PluginCard({ name, line, place, placeLabel, picture, tags, author, official, stat, when, act, onClick }: Props) {
@@ -56,9 +57,13 @@ export function PluginCard({ name, line, place, placeLabel, picture, tags, autho
         {!row && <span className={classNames(styles.where, styles[place])}>{placeLabel}</span>}
         <h3 className={row ? styles.rowName : styles.name}>
           {/* The name's button covers the whole card (::after); the act stands above it. */}
-          <button type="button" className={styles.open} onClick={onClick}>
-            {name}
-          </button>
+          {onClick ? (
+            <button type="button" className={styles.open} onClick={onClick}>
+              {name}
+            </button>
+          ) : (
+            name
+          )}
         </h3>
         <p className={row ? styles.rowLine : styles.line}>{line}</p>
         {row && byline}

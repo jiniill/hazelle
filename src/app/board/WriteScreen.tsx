@@ -1,6 +1,6 @@
 import { Globe, Lock } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { CATEGORIES, MAX_POST_LENGTH, MAX_TITLE_LENGTH, type Category, type Post } from '../../contracts/board';
+import { CATEGORIES, MAX_POST_LENGTH, MAX_POST_PICTURES, MAX_TITLE_LENGTH, type Category, type Post } from '../../contracts/board';
 import { addPostPicture, editPost, readPost, writePost } from '../../runtime/service/board';
 import { stateFacts } from '../../runtime/diagnostics/diagnostic-state';
 import { lastPlace } from '../../runtime/diagnostics/auto-diagnosis';
@@ -8,6 +8,7 @@ import { diagnosticReport } from '../../runtime/diagnostics/diagnostics';
 import { describeFailure } from '../common/failure';
 import { BUILT_VERSION } from '../../runtime/installation';
 import { useAttempt } from '../common/useAttempt';
+import { useDraftPictures } from '../common/useDraftPictures';
 import { CATEGORY_LOOK } from '../common/postRow';
 import { counted } from '../common/TextDialog';
 import { readPersisted } from '../common/usePersisted';
@@ -19,7 +20,7 @@ import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { Button, Callout, Checkbox, ChoiceGroup, NavBar, Row, Screen, Stack, Tag, Text, TextField } from '../ui';
 import { useNicknameGate } from './nickname';
-import { DraftPictures, useDraftPictures } from './pictures';
+import { DraftPictures } from './pictures';
 
 // What a bug report needs, laid into an empty text when 버그 is picked and taken out again, untouched, when it is not.
 const BUG_TEMPLATE = '재현 순서\n1. \n2. \n\n기대한 결과\n\n실제 결과\n';
@@ -98,7 +99,7 @@ export function WriteScreen({ editing, operator, category: preset, back }: { edi
   const operatorOnly = (toOperator || suspended) && !news;
   const blank = title.trim() === '' && (text.trim() === '' || text === BUG_TEMPLATE);
   const attaching = !editing && operatorOnly && withReport;
-  const pictures = useDraftPictures();
+  const pictures = useDraftPictures(MAX_POST_PICTURES);
   // Not kept in the draft, which is localStorage text.
   const picturing = !editing && operatorOnly && !guest && !suspended;
   // The report says what happened by itself, so it may go without the template filled in.

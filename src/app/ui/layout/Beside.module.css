@@ -5,12 +5,22 @@
   gap: var(--space-32);
 }
 
+/* The column leads in the markup, so a wrap sets it first; the reversed row keeps it at the end while both fit. */
+.sideFirst {
+  flex-direction: row-reverse;
+}
+
 .main,
 .side {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: var(--space-24);
+}
+
+.follow {
+  position: sticky;
+  top: var(--space-16);
 }
 
 .main {

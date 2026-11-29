@@ -80,7 +80,7 @@ it('searches name, line and author, filters by place and by no uses, and pages',
   expect(await names('?place=menu')).toEqual(['Dice 100%']);
   expect(await names('?plain=1')).toEqual(['Lamp']);
   const first = await shelf('?sort=newest&limit=1');
-  expect([first.plugins.map(({ name }) => name), first.next]).toEqual([['Dice 100%'], 1]);
+  expect([first.plugins.map(({ name }) => name), first.next]).toEqual([['Dice 100%'], '1']);
   expect(await names('?sort=newest&limit=1&after=1')).toEqual(['Lamp']);
   expect((await t.get('plugins?sort=best')).status).toBe(400);
   expect((await t.get('plugins?place=nowhere')).status).toBe(400);

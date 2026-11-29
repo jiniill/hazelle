@@ -3,7 +3,7 @@ import { ACTS, importOf, newOf } from '../common/acts';
 import { useImport } from '../common/importing';
 import { ago } from '../common/time';
 import { useSearch } from '../common/useSearch';
-import { moduleName, PAGES, TOOL, toolVersion, searchOf } from '../common/words';
+import { MARKET, moduleName, PAGES, TOOL, toolVersion, searchOf } from '../common/words';
 import { useModulesAndPlugins, usePluginDrafts } from '../session';
 import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
@@ -59,6 +59,9 @@ export function PluginsScreen({ back }: { back: Back | null }) {
   );
   const head = (
     <>
+      <Button variant="secondary" onClick={() => navigate({ kind: 'market' })}>
+        {MARKET.browse}
+      </Button>
       {importing}
       <Button variant="secondary" icon={ACTS.create.icon} onClick={() => navigate({ kind: 'plugin-new', place: null })}>
         {newOf(TOOL)}

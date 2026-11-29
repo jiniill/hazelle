@@ -1,28 +1,26 @@
-import type { ListedPlugin, Market, MarketQuery } from '../../contracts/plugins';
+import type { ListedPlugin, MarketAsk } from '../../contracts/plugins';
 import { imageType } from '../../engine/import/card';
 import type { FileRef } from '../../vault/files';
 import { api, type ApiResult } from '../api';
 import { noteStep, shareFailed } from '../diagnostics/auto-diagnosis';
-import { openVersion, readSharedFile, type Opened } from '../export/share';
+import { openVersion, readSharedFile, type Opened, type ShareSource } from '../export/share';
 import { readShareState } from '../export/share-link';
+import { page } from '../service/pages';
 
 // The plugin shelf (둘러보기): the listed links anyone reads, and opening one with the key its listing gives.
 
-export function readMarket({ q, place, plain, author, sort, after, limit }: MarketQuery): Promise<ApiResult<Market>> {
-  const query = new URLSearchParams({ sort });
-  if (q?.trim()) query.set('q', q.trim());
-  if (place) query.set('place', place);
-  if (plain) query.set('plain', '1');
-  if (author) query.set('author', author);
-  if (after) query.set('after', String(after));
-  if (limit) query.set('limit', String(limit));
-  return api<Market>('GET', `plugins?${query}`);
+export function readMarket(after: string | null, ask: MarketAsk) {
+  if (after === null) noteStep('market:read');
+  return page<'plugins', ListedPlugin>('plugins', 'plugins', after, ask);
 }
 
 export const readListed = (id: string) => api<ListedPlugin>('GET', `plugins/${id}`);
 
 // 둘러보기에서 내리기: the link stays.
-export const unlistPlugin = (share: string) => api<undefined>('DELETE', `shares/${share}/listing`);
+export function unlistPlugin(share: string) {
+  noteStep('market:unlist');
+  return api<undefined>('DELETE', `shares/${share}/listing`);
+}
 
 export type ListedOpen = { opened: Extract<Opened, { kind: 'plugin' }>; version: number; received: number };
 
@@ -47,10 +45,10 @@ export async function openListed({ id, key, author }: Pick<ListedPlugin, 'id' | 
 // again at every search and sort. null for a file that is no picture.
 const KEPT = 120;
 const pictures = new Map<string, Promise<ApiResult<Blob | null>>>();
-export function readSharedPicture(share: string, ref: FileRef): Promise<ApiResult<Blob | null>> {
+export function readSharedPicture(source: ShareSource, ref: FileRef): Promise<ApiResult<Blob | null>> {
   const kept = pictures.get(ref.id);
   if (kept) return kept;
-  const read = readSharedFile({ id: share, operator: false }, ref).then((file): ApiResult<Blob | null> => {
+  const read = readSharedFile(source, ref).then((file): ApiResult<Blob | null> => {
     if (!file.ok) return file;
     const type = imageType(file.data);
     return { ok: true, data: type ? new Blob([file.data], { type }) : null };

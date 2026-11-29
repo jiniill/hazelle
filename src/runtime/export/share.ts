@@ -34,6 +34,8 @@ const HISTORY = 20;
 export type Shelved = { place: PluginPlace; line: string; intro: string; pictures: FileRef[] };
 // label: the version as the header wrote it. at: when it was published, by its author's clock; 0 for a version
 // published before manifests kept it.
+// What 게시 hands over: a screenshot kept from the last version as its ref, one picked now as its bytes.
+export type ShelvedDraft = Omit<Shelved, 'pictures'> & { pictures: (FileRef | Uint8Array<ArrayBuffer>)[] };
 export type Past = { label: string; at: number; change: string };
 type SharedTool = { file: FileRef; change: string; at: number; shelved: Shelved | null; history: Past[] };
 type Manifest = { kind: 'character'; content: CharxContent } | ({ kind: 'plugin' } & SharedTool);
@@ -122,7 +124,7 @@ export async function publishShare(store: ObjectStore, files: Files, character: 
 // 게시 and 새 버전 게시: the plugin's installed file as it is now. Only its author publishes it (username), since an
 // update lands on the plugin of the same name and author; a RisuAI plugin travels as a file. shelved: 둘러보기에 올리기,
 // null for a link only.
-export async function publishTool(store: ObjectStore, files: Files, module: string, { change, shelved }: { change: string; shelved: Shelved | null }, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
+export async function publishTool(store: ObjectStore, files: Files, module: string, { change, shelved }: { change: string; shelved: ShelvedDraft | null }, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
   noteStep('share:publish');
   const published = await publishOwn(store, files, module, change, shelved, username, signal);
   if (!published.ok) shareFailed('plugin-publish-failed', published.error, module);
@@ -142,7 +144,16 @@ export async function readPublished(store: ObjectStore, module: string): Promise
   return { ok: true, data: opened.data.kind === 'plugin' ? opened.data : null };
 }
 
-async function publishOwn(store: ObjectStore, files: Files, module: string, change: string, shelved: Shelved | null, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
+// A picture the account may not store (its size, the room left, a block) stops the publish.
+async function savedPictures(files: Files, pictures: ShelvedDraft['pictures'], signal?: AbortSignal): Promise<ApiResult<FileRef[]>> {
+  const saved = await files.save(pictures.filter((picture) => picture instanceof Uint8Array), { signal });
+  if (!saved.ok) return saved;
+  const fresh = [...saved.data];
+  const refs = pictures.map((picture) => (picture instanceof Uint8Array ? fresh.shift()! : picture));
+  return refs.every((ref) => ref !== null) ? { ok: true, data: refs } : { ok: false, error: 'picture-refused' };
+}
+
+async function publishOwn(store: ObjectStore, files: Files, module: string, change: string, shelved: ShelvedDraft | null, username: string, signal?: AbortSignal): Promise<ApiResult<Published>> {
   const tool = live(store.get('module', module)) ? store.get('tool', toolId(module))?.value : undefined;
   if (!tool) return { ok: false, error: 'gone' };
   const { manifest } = tool;
@@ -151,7 +162,9 @@ async function publishOwn(store: ObjectStore, files: Files, module: string, chan
   const last = await readPublished(store, module);
   if (!last.ok) return last;
   const history = last.data ? [{ label: last.data.tool.manifest.version, at: last.data.at, change: last.data.change }, ...last.data.history].slice(0, HISTORY) : [];
-  const shown = shelved && { place: shelved.place, line: shelved.line.trim().slice(0, LISTING_LENGTH.line), intro: shelved.intro.trim().slice(0, LISTING_LENGTH.intro), pictures: shelved.pictures.slice(0, LISTING_PICTURES) };
+  const pictures = await savedPictures(files, shelved?.pictures.slice(0, LISTING_PICTURES) ?? [], signal);
+  if (!pictures.ok) return pictures;
+  const shown = shelved && { place: shelved.place, line: shelved.line.trim().slice(0, LISTING_LENGTH.line), intro: shelved.intro.trim().slice(0, LISTING_LENGTH.intro), pictures: pictures.data };
   const sealed = encodeTool({ file: tool.file, change: change.trim().slice(0, CHANGE_LENGTH), at: Date.now(), shelved: shown, history });
   // A listed plugin's card is plain: its name, its author's account and its line; the list route writes 제작자 from the
   // account itself.

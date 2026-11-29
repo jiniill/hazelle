@@ -17,9 +17,9 @@ const file = (version: string, author: string) => {
   return read.tool;
 };
 const shelf = async () => {
-  const market = await readMarket({ sort: 'received' });
+  const market = await readMarket(null, { sort: 'received' });
   if (!market.ok) throw new Error(market.error);
-  return market.data.plugins;
+  return market.data.rows;
 };
 
 it('lists a plugin published onto the shelf, opens it with its page and its earlier versions, and takes it off', async () => {
@@ -33,13 +33,14 @@ it('lists a plugin published onto the shelf, opens it with its page and its earl
   const shelved: Shelved = { place: 'badge', line: '  메모를 적어요  ', intro: '채팅 옆에서 메모해요.', pictures: [saved.data[0]] };
   expect(await readPublished(store, module)).toEqual({ ok: true, data: null });
 
-  const first = await publishTool(store, files, module, { change: '처음', shelved }, username);
+  // A screenshot picked now goes in as its bytes, and is saved as the same file.
+  const first = await publishTool(store, files, module, { change: '처음', shelved: { ...shelved, pictures: [PIXEL] } }, username);
   if (!first.ok) throw new Error(first.error);
   const { share, key } = first.data.share.value;
   const [card] = await shelf();
   expect(card).toMatchObject({ id: share, key, name: '메모', line: '메모를 적어요', author: username, official: true, place: 'badge', uses: ['model'], label: '1.0', picture: saved.data[0], version: 1 });
   expect(await readListed(share)).toMatchObject({ ok: true, data: { id: share } });
-  const picture = await readSharedPicture(share, card!.picture!);
+  const picture = await readSharedPicture({ id: share, operator: false }, card!.picture!);
   expect(picture.ok && picture.data?.type).toBe('image/png');
 
   await importTool(store, files, file('1.1', username));

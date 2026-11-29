@@ -1,5 +1,8 @@
+import { ImagePlus } from 'lucide-react';
 import { useState } from 'react';
-import { CHANGE_LENGTH, publishTool } from '../../runtime/export/share';
+import { LISTING_LENGTH, LISTING_PICTURES, PLUGIN_PLACES, type PluginPlace } from '../../contracts/plugins';
+import { CHANGE_LENGTH, publishTool, readPublished, type Opened } from '../../runtime/export/share';
+import { unlistPlugin } from '../../runtime/tools/market';
 import type { Stored } from '../../model/kinds';
 import type { Tool } from '../../model/tool';
 import { ACTS } from '../common/acts';
@@ -10,55 +13,107 @@ import { ShareLinkFacts, useShareLink } from '../common/ShareLink';
 import { counted } from '../common/TextDialog';
 import { toolFacts } from '../common/toolFacts';
 import { useAttempt } from '../common/useAttempt';
-import { accountOnly, moduleName, SHARE, TOOL, TOOL_FACTS } from '../common/words';
+import { useDraftPictures } from '../common/useDraftPictures';
+import { useLoaded } from '../common/useLoaded';
+import { useSharedPictures } from '../common/useSharedPictures';
+import { accountOnly, MARKET, moduleName, PLUGIN_PLACE_WORDS, SHARE, TOOL, TOOL_FACTS, USE_TAGS } from '../common/words';
 import { useAccount, useFiles, useSession, useTool } from '../session';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
-import { Button, Callout, Empty, Facts, NavBar, Row, Screen, Section, Stack, TextField } from '../ui';
+import { Attachments, Beside, Button, Callout, Empty, Facts, FileButton, NavBar, PlaceTiles, PluginCard, PluginShelf, Row, Screen, Section, SettingGroup, SettingRow, Stack, Switch, Tag, Text, TextField, type Attached } from '../ui';
 
-// 게시: a Hazelle plugin's share link, its file as it is installed now. A link lives on the server, which holds nothing
-// of a guest's (design §6.14).
+const PLACE_OPTIONS = PLUGIN_PLACES.map((value) => ({ value, label: PLUGIN_PLACE_WORDS[value] }));
+
+// 게시: a Hazelle plugin's share link, its file as it is installed now, and whether the link stands on the shelf
+// (둘러보기). A link lives on the server, which holds nothing of a guest's (design §6.14).
 export function PluginPublishScreen({ stored, back }: { stored: Stored<'module'>; back: Back }) {
   const { guest } = useAccount();
   const tool = useTool(stored.id);
   const top = <NavBar title={SHARE.publish} description={moduleName(stored.value.name)} {...backBar(back)} />;
   if (!tool) return <Missing what="module" back={back} />;
   return (
-    <Screen width="form" top={top}>
+    <Screen width="page" top={top}>
       {guest ? <Empty>{accountOnly(SHARE.publish)}</Empty> : <Publish module={stored.id} tool={tool.value} />}
     </Screen>
   );
 }
 
+type Last = Extract<Opened, { kind: 'plugin' }> | null;
+
 function Publish({ module, tool }: { module: string; tool: Tool }) {
   const { store, username } = useSession();
-  const files = useFiles();
-  const toast = useToast();
   const shared = useShareLink(module);
-  const { link, address, loaded } = shared;
-  const [change, setChange] = useState('');
-  const [agreed, setAgreed] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const { busy, failure, run } = useAttempt();
-  const [pressed, setPressed] = useState<'publish' | 'cut'>('publish');
-  const spins = (press: typeof pressed) => busy && pressed === press;
+  // The version the link holds now: what 둘러보기 says of it fills the next 게시.
+  const last = useLoaded(() => readPublished(store, module), [module]);
   const { manifest } = tool;
-  const length = counted(change, CHANGE_LENGTH);
   // A RisuAI plugin travels as a file; an update lands on the plugin of the same name and author, so only its author
   // publishes it (runtime/export/share publishTool).
   const refused = manifest.risu ? `RisuAI ${TOOL}은 게시할 수 없어요. 파일로 내보내 주세요.` : manifest.author !== username ? `제작자가 '${username}'인 ${TOOL}만 게시할 수 있어요.` : null;
+  const ready = shared.loaded.data && !last.loading && !last.failure;
+  return (
+    <Stack gap="section">
+      <Facts items={[{ label: TOOL_FACTS.name, value: manifest.displayName }, ...toolFacts(manifest)]} />
+      {refused && <Callout tone="warn">{refused}</Callout>}
+      {!refused && shared.loaded.failure}
+      {!refused && last.loading}
+      {!refused && last.failure}
+      {!refused && ready && (
+        <PublishForm
+          // Made again from each version published, with what that version says.
+          key={last.data?.at ?? 0}
+          module={module}
+          tool={tool}
+          shared={shared}
+          last={last.data}
+          onPublished={() => {
+            shared.loaded.reload();
+            last.reload();
+          }}
+        />
+      )}
+    </Stack>
+  );
+}
+
+function PublishForm({ module, tool: { manifest }, shared, last, onPublished }: { module: string; tool: Tool; shared: ReturnType<typeof useShareLink>; last: Last; onPublished: () => void }) {
+  const { store, username } = useSession();
+  const files = useFiles();
+  const toast = useToast();
+  const { link, address } = shared;
+  const shelved = last?.shelved ?? null;
+  const [change, setChange] = useState('');
+  const [listing, setListing] = useState(link?.listed ?? false);
+  const [place, setPlace] = useState<PluginPlace | null>(shelved?.place ?? null);
+  const [line, setLine] = useState(shelved?.line ?? manifest.description.slice(0, LISTING_LENGTH.line));
+  const [intro, setIntro] = useState(shelved?.intro ?? '');
+  const [kept, setKept] = useState(shelved?.pictures ?? []);
+  const drafts = useDraftPictures(LISTING_PICTURES - kept.length);
+  const keptShown = useSharedPictures(link ? kept.map((ref) => ({ source: { id: link.id, operator: false }, ref })) : []);
+  const [agreed, setAgreed] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const { busy, failure, run } = useAttempt();
+  const [pressed, setPressed] = useState<'publish' | 'cut' | 'unlist'>('publish');
+  const spins = (press: typeof pressed) => busy && pressed === press;
+  const length = counted(change, CHANGE_LENGTH);
+  const lineLength = counted(line, LISTING_LENGTH.line);
+  const introLength = counted(intro, LISTING_LENGTH.intro);
+  const missing = !listing ? null : place === null ? MARKET.needsPlace : !line.trim() ? MARKET.needsLine : null;
+  const shots: Attached[] = [
+    ...kept.flatMap(({ id }): Attached[] => (keptShown.urls.has(id) ? [{ key: id, url: keptShown.urls.get(id)!, label: '', kind: 'picture', state: 'saved' }] : [])),
+    ...drafts.items.map(({ key, url }): Attached => ({ key, url, label: '', kind: 'picture', state: 'saved' })),
+  ].map((shot, index) => ({ ...shot, label: `${MARKET.shots} ${index + 1}` }));
 
   const publish = () => {
     setPressed('publish');
     void run(async (signal) => {
       const stale = await shared.stale();
       if (stale && !stale.ok) return describeFailure(stale);
-      const published = await publishTool(store, files, module, { change, shelved: null }, username, signal);
+      const onShelf = listing && place !== null ? { place, line, intro, pictures: [...kept, ...drafts.items.map(({ bytes }) => bytes)] } : null;
+      const published = await publishTool(store, files, module, { change, shelved: onShelf }, username, signal);
       if (!published.ok) return describeFailure(published);
       toast.show(link ? '새 버전을 게시했어요.' : '게시했어요.');
-      setChange('');
-      loaded.reload();
+      onPublished();
       return null;
     });
   };
@@ -70,34 +125,104 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
       const done = await shared.cut();
       if (!done.ok) return describeFailure(done);
       toast.show(SHARE.cutDone);
-      loaded.reload();
+      onPublished();
       return null;
     });
   };
 
+  const unlist = () => {
+    setPressed('unlist');
+    void run(async () => {
+      const done = await unlistPlugin(link!.id);
+      if (!done.ok) return describeFailure(done);
+      toast.show(MARKET.unlisted);
+      setListing(false);
+      onPublished();
+      return null;
+    });
+  };
+
+  const form = (
+    <Stack gap="group">
+      <TextField label={TOOL_FACTS.change} lines={2} value={change} onChange={setChange} hint={length.hint} error={length.error} />
+      <SettingGroup label={MARKET.list}>
+        <SettingRow label={MARKET.list} help={MARKET.listHelp} control={<Switch label={MARKET.list} checked={listing} onChange={setListing} />} />
+      </SettingGroup>
+      {listing && (
+        <>
+          <Section title={MARKET.place} level={3}>
+            <PlaceTiles label={MARKET.place} options={PLACE_OPTIONS} value={place} onChange={setPlace} />
+          </Section>
+          <TextField label={MARKET.line} value={line} onChange={setLine} hint={lineLength.hint} error={lineLength.error} />
+          <TextField label={MARKET.intro} lines={6} value={intro} onChange={setIntro} hint={introLength.hint} error={introLength.error} />
+          <Section title={MARKET.shots} level={3} note={MARKET.shotsHint}>
+            <Stack gap="related">
+              <Attachments opens items={shots} onRemove={(key) => (kept.some(({ id }) => id === key) ? setKept(kept.filter(({ id }) => id !== key)) : drafts.remove(key))} />
+              <Row kind="toolbar">
+                <FileButton accept="image/*" multiple size="sm" icon={ImagePlus} disabled={kept.length + drafts.items.length >= LISTING_PICTURES} onFiles={(picked) => void drafts.add(picked)}>
+                  {MARKET.addShot}
+                </FileButton>
+              </Row>
+              {drafts.failure && <Callout tone="warn">{drafts.failure}</Callout>}
+              {keptShown.failed && <Callout tone="warn">{MARKET.shotsFailed}</Callout>}
+            </Stack>
+          </Section>
+        </>
+      )}
+      {missing && <Text variant="note">{missing}</Text>}
+      <Row kind="actions">
+        <Button variant="primary" busy={spins('publish')} disabled={busy || length.over || lineLength.over || introLength.over || missing !== null || Boolean(link?.held || link?.removed)} onClick={press}>
+          {link ? SHARE.publishAgain : SHARE.publish}
+        </Button>
+      </Row>
+    </Stack>
+  );
+
   return (
     <Stack gap="section">
-      <Facts items={[{ label: TOOL_FACTS.name, value: manifest.displayName }, ...toolFacts(manifest)]} />
-      {refused ? (
-        <Callout tone="warn">{refused}</Callout>
+      {listing && place !== null ? (
+        <Beside
+          follow
+          side={
+            <Section title={MARKET.card} level={3}>
+              <PluginShelf label={MARKET.card}>
+                <PluginCard
+                  name={manifest.displayName}
+                  line={line.trim()}
+                  place={place}
+                  placeLabel={PLUGIN_PLACE_WORDS[place]}
+                  picture={shots[0]?.kind === 'picture' ? shots[0].url : null}
+                  tags={manifest.uses.length > 0 ? manifest.uses.map((use) => <Tag key={use}>{USE_TAGS[use]}</Tag>) : <Tag tone="faint">{TOOL_FACTS.none}</Tag>}
+                  author={username}
+                  act={
+                    <Button variant="secondary" size="sm" disabled>
+                      {SHARE.take}
+                    </Button>
+                  }
+                />
+              </PluginShelf>
+            </Section>
+          }
+        >
+          {form}
+        </Beside>
       ) : (
-        <Stack gap="group">
-          {loaded.failure}
-          <TextField label={TOOL_FACTS.change} lines={2} value={change} onChange={setChange} hint={length.hint} error={length.error} />
-          <Row kind="actions">
-            <Button variant="primary" busy={spins('publish')} disabled={!loaded.data || busy || length.over || Boolean(link?.held || link?.removed)} onClick={press}>
-              {link ? SHARE.publishAgain : SHARE.publish}
-            </Button>
-          </Row>
-        </Stack>
+        form
       )}
       {address && link && (
         <Section
           title={SHARE.link}
           action={
-            <Button variant="danger" icon={ACTS.unlink.icon} busy={spins('cut')} disabled={busy} onClick={cut}>
-              {ACTS.unlink.label}
-            </Button>
+            <Row kind="actions">
+              {link.listed && (
+                <Button variant="secondary" busy={spins('unlist')} disabled={busy} onClick={unlist}>
+                  {MARKET.unlist}
+                </Button>
+              )}
+              <Button variant="danger" icon={ACTS.unlink.icon} busy={spins('cut')} disabled={busy} onClick={cut}>
+                {ACTS.unlink.label}
+              </Button>
+            </Row>
           }
         >
           <Stack gap="related">
@@ -105,7 +230,11 @@ function Publish({ module, tool }: { module: string; tool: Tool }) {
           </Stack>
         </Section>
       )}
-      {failure && <Callout tone="warn" alert>{failure}</Callout>}
+      {failure && (
+        <Callout tone="warn" alert>
+          {failure}
+        </Callout>
+      )}
       {asking && (
         <ShareConsentDialog
           onAgreed={() => {

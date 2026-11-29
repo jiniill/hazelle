@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
-import { MAX_REPORT_LENGTH } from '../../contracts/admin';
 import { openVersion, type Opened } from '../../runtime/export/share';
-import { countReceived, readShareState, reportShare, shareLink } from '../../runtime/export/share-link';
+import { countReceived, readShareState } from '../../runtime/export/share-link';
 import { describeFailure } from '../common/failure';
 import { PublicScreen } from '../common/PublicScreen';
 import { SharePreview } from '../common/SharePreview';
-import { ReportDialog } from '../common/ReportDialog';
+import { REPORT_SENT, ReportShare } from '../common/ReportShare';
 import { ACTS } from '../common/acts';
 import { LOADING, SHARE } from '../common/words';
 import { Button, Callout, Divider, Intro, Stack, Text } from '../ui';
@@ -52,7 +51,7 @@ export function SharePage({ id, shareKey }: { id: string; shareKey: string | nul
 
   return (
     <PublicScreen
-      width="narrow"
+      width={view.kind === 'live' && view.opened.kind === 'plugin' ? 'wide' : 'narrow'}
       acts={
         view.kind === 'live' && (
           <Button variant="link" size="md" icon={ACTS.report.icon} onClick={() => setReporting(true)}>
@@ -81,19 +80,14 @@ export function SharePage({ id, shareKey }: { id: string; shareKey: string | nul
         </Stack>
       )}
       {reporting && view.kind === 'live' && shareKey !== null && (
-        <ReportDialog
-          title={ACTS.report.label}
-          lines={4}
-          help="운영자가 이 링크를 열어 확인해요. 확인하는 동안 링크가 보류될 수 있어요."
-          placeholder="예: 미성년자로 보이는 캐릭터의 성적인 이미지가 있어요."
-          max={MAX_REPORT_LENGTH}
-          quiet
-          cancel
-          send={(text) => reportShare(id, text, shareLink(location.origin, id, shareKey), view.version)}
+        <ReportShare
+          id={id}
+          shareKey={shareKey}
+          version={view.version}
           onClose={() => setReporting(false)}
           onDone={() => {
             setReporting(false);
-            setSaid('신고를 보냈어요. 운영자가 확인할게요.');
+            setSaid(REPORT_SENT);
             setAttempt((held) => held + 1);
           }}
         />

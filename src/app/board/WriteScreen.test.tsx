@@ -8,7 +8,8 @@ const live = vi.hoisted(() => ({ screen: null as Shown | null, gate: vi.fn() }))
 vi.mock('../session', () => ({ useStanding: () => ({ suspended: false }), useSession: () => ({ username: 'u' }), useAccount: () => ({ admin: false, guest: false }) }));
 vi.mock('../toast', () => ({ useToast: () => ({}) }));
 vi.mock('./nickname', () => ({ useNicknameGate: () => ({ gate: live.gate, dialog: null }) }));
-vi.mock('./pictures', () => ({ useDraftPictures: () => ({ items: [] }), DraftPictures: () => null }));
+vi.mock('./pictures', () => ({ DraftPictures: () => null }));
+vi.mock('../common/useDraftPictures', () => ({ useDraftPictures: () => ({ items: [] }) }));
 vi.mock('../ui', async (original) => ({
   ...await original<typeof import('../ui')>(),
   Screen: (props: Shown) => {

@@ -65,7 +65,7 @@ async function take(page: Page, link: string) {
 
 const version = (page: Page, text: string) => expect(page.getByText(text, { exact: true }).first()).toBeVisible();
 
-test('a plugin published by one account is taken by another, updated, taken back, held and removed', async ({ page, browser }, info) => {
+test('a plugin published by one account is taken by another, updated, taken back, held and removed, then listed on the shelf', async ({ page, browser }, info) => {
   const snap = (shown: Page, name: string) => shown.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   await page.goto('/');
   await setUp(page, 'operator-password');
@@ -170,6 +170,78 @@ test('a plugin published by one account is taken by another, updated, taken back
     await expect(taker.getByText(/더 이상 업데이트를 받을 수 없어요\.$/)).toBeVisible();
     await expect(taker.getByRole('switch', { name: '항상 켜기', exact: true })).toBeChecked();
     await snap(taker, '11-cut-taker');
+  });
+
+  await test.step('the author lists a plugin on the shelf: where it shows, a line, an introduction and a screenshot', async () => {
+    await install(maker, lamp('lantern', '1.0.0', '//@uses network'));
+    await maker.getByRole('button', { name: /메뉴$/ }).click();
+    await maker.getByRole('menuitem', { name: '게시', exact: true }).click();
+    await maker.getByLabel('바뀐 점', { exact: true }).fill('first glow');
+    await maker.getByRole('switch', { name: '둘러보기에 올리기', exact: true }).check();
+    await expect(maker.getByRole('button', { name: '게시', exact: true })).toBeDisabled();
+    await maker.getByRole('radio', { name: '입력창', exact: true }).click();
+    await maker.getByLabel('한 줄 소개', { exact: true }).fill('입력창에 등불 버튼을 달아요');
+    await maker.getByLabel('소개 글', { exact: true }).fill('버튼을 누르면 등불이 켜져요.');
+    const chooser = maker.waitForEvent('filechooser');
+    await maker.getByRole('button', { name: '스크린샷 추가', exact: true }).click();
+    await (await chooser).setFiles({ name: 'shot.png', mimeType: 'image/png', buffer: await maker.screenshot() });
+    await expect(maker.getByRole('img', { name: '스크린샷 1', exact: true })).toBeVisible();
+    await snap(maker, '12-listing');
+    await maker.getByRole('button', { name: '게시', exact: true }).click();
+    await expect(maker.getByText('게시했어요.', { exact: true })).toBeVisible();
+    await expect(maker.getByRole('button', { name: '둘러보기에서 내리기', exact: true })).toBeVisible();
+  });
+
+  const card = taker.getByRole('listitem').filter({ hasText: 'lantern' });
+  await test.step('another account finds it on the shelf, by its place and by what it asks for', async () => {
+    await taker.goto('/plugins');
+    await taker.getByRole('button', { name: '둘러보기', exact: true }).click();
+    await expect(card.getByText('입력창에 등불 버튼을 달아요', { exact: true })).toBeVisible();
+    await expect(card.getByText('maker', { exact: true })).toBeVisible();
+    await snap(taker, '13-shelf');
+    await taker.getByRole('switch', { name: '권한 없는 것만', exact: true }).check();
+    await expect(taker.getByText('조건에 맞는 플러그인이 없어요.', { exact: true })).toBeVisible();
+    await taker.getByRole('switch', { name: '권한 없는 것만', exact: true }).uncheck();
+    await taker.getByRole('button', { name: '삽화', exact: true }).click();
+    await expect(taker.getByText('조건에 맞는 플러그인이 없어요.', { exact: true })).toBeVisible();
+    await taker.getByRole('button', { name: '입력창', exact: true }).click();
+    await expect(card).toBeVisible();
+  });
+
+  await test.step('받기 on the card installs it without leaving the shelf', async () => {
+    await card.getByRole('button', { name: '받기', exact: true }).click();
+    await taker.getByRole('dialog', { name: '플러그인을 설치할까요?', exact: true }).getByRole('button', { name: '받기', exact: true }).click();
+    await expect(taker.getByText("'lantern' 플러그인을 받았어요.", { exact: true })).toBeVisible();
+    await expect(card.getByText('설치됨', { exact: true })).toBeVisible();
+  });
+
+  await test.step("the plugin's page shows its screenshot, its introduction and what its file says", async () => {
+    await card.getByRole('button', { name: 'lantern', exact: true }).click();
+    await expect(taker.getByRole('heading', { name: 'lantern', exact: true })).toBeVisible();
+    await expect(taker.getByText('버튼을 누르면 등불이 켜져요.', { exact: true })).toBeVisible();
+    await expect(taker.getByRole('img', { name: '스크린샷 1', exact: true })).toBeVisible();
+    await expect(taker.getByRole('button', { name: '설치한 플러그인 열기', exact: true })).toBeVisible();
+    await snap(taker, '14-shelf-page');
+  });
+
+  await test.step('a newer version stays listed, offers 업데이트 on the card and folds the last one into the page', async () => {
+    await install(maker, lamp('lantern', '1.1.0', '//@uses network'));
+    await publish(maker, 'warmer', true);
+    await taker.goto('/plugins/market');
+    await expect(card.getByRole('button', { name: '업데이트', exact: true })).toBeVisible();
+    await card.getByRole('button', { name: 'lantern', exact: true }).click();
+    await expect(taker.getByText('warmer', { exact: true })).toBeVisible();
+    await taker.getByRole('button', { name: '이전 버전 1개', exact: true }).click();
+    await expect(taker.getByText('first glow', { exact: true })).toBeVisible();
+    await snap(taker, '15-shelf-page-newer');
+  });
+
+  await test.step('taken off the shelf, the link stays', async () => {
+    await maker.getByRole('button', { name: '둘러보기에서 내리기', exact: true }).click();
+    await expect(maker.getByText('둘러보기에서 내렸어요. 링크는 그대로 있어요.', { exact: true })).toBeVisible();
+    await expect(maker.getByLabel('링크', { exact: true })).toHaveValue(/\/s\/[\w-]{16}#/);
+    await taker.goto('/plugins/market');
+    await expect(taker.getByText('아직 올라온 플러그인이 없어요.', { exact: true })).toBeVisible();
   });
 
   await maker.context().close();

@@ -34,6 +34,8 @@ const HomeScreen = lazy(() => import('../library/HomeScreen').then(({ HomeScreen
 const ModelScreen = lazy(() => import('../models/ModelScreen').then(({ ModelScreen }) => ({ default: ModelScreen })));
 const ProfileScreen = lazy(() => import('../models/ProfileScreen').then(({ ProfileScreen }) => ({ default: ProfileScreen })));
 const ModelsScreen = lazy(() => import('../models/ModelsScreen').then(({ ModelsScreen }) => ({ default: ModelsScreen })));
+const MarketScreen = lazy(() => import('../modules/MarketScreen').then(({ MarketScreen }) => ({ default: MarketScreen })));
+const MarketPluginScreen = lazy(() => import('../modules/MarketPluginScreen').then(({ MarketPluginScreen }) => ({ default: MarketPluginScreen })));
 const ModuleScreen = lazy(() => import('../modules/ModuleScreen').then(({ ModuleScreen }) => ({ default: ModuleScreen })));
 const ModulesScreen = lazy(() => import('../modules/ModulesScreen').then(({ ModulesScreen }) => ({ default: ModulesScreen })));
 const PluginScreen = lazy(() => import('../modules/PluginScreen').then(({ PluginScreen }) => ({ default: PluginScreen })));
@@ -137,6 +139,10 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
         return <PluginItem id={at.id} back={backTo({ kind: 'plugins' }, wide)}>{(stored) => <PluginTestScreen key={stored.id} stored={stored} back={back(at)} />}</PluginItem>;
       case 'plugin-publish':
         return <PluginItem id={at.id} back={back(at)}>{(stored) => <PluginPublishScreen key={stored.id} stored={stored} back={back(at)} />}</PluginItem>;
+      case 'market':
+        return <MarketScreen back={back(at)} />;
+      case 'market-plugin':
+        return <MarketPluginScreen key={at.share} share={at.share} back={back(at)} />;
       case 'plugin-new':
         return <NewPluginScreen place={at.place} back={back(at)} />;
       case 'plugin-draft':

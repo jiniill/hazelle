@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { MARKET_PAGE, MARKET_SEARCH, MARKET_SORTS, PLUGIN_PLACES, type ListedPicture, type ListedPlugin, type Market, type MarketSort, type PluginPlace } from '../contracts/plugins';
+import { MARKET_SEARCH, MARKET_SORTS, PLUGIN_PLACES, type ListedPicture, type ListedPlugin, type Market, type MarketSort, type PluginPlace } from '../contracts/plugins';
 import { SHARE_ID } from '../contracts/shares';
-import { countVisit, fail, type AppEnv } from './http';
+import { countVisit, fail, limitOf, type AppEnv } from './http';
 import { LIVE } from './shares';
 
 // The plugin shelf: the listed shares that are live, read by anyone. A card's name and line are the share's cover, and
@@ -24,10 +24,10 @@ const FRESH = { 'cache-control': 'no-store' };
 export const plugins = new Hono<AppEnv>();
 
 plugins.get('/', countVisit('reads'), async (c) => {
-  const { q = '', place, plain, author, sort = 'received', after = '0', limit = String(MARKET_PAGE) } = c.req.query();
+  const { q = '', place, plain, author, sort = 'received', after = '0' } = c.req.query();
   const from = Number(after);
-  const most = Number(limit);
-  if (!MARKET_SORTS.includes(sort as MarketSort) || !Number.isSafeInteger(from) || from < 0 || !Number.isSafeInteger(most) || most < 1 || most > MARKET_PAGE) return fail(c, 400, 'bad-input');
+  const most = limitOf(c);
+  if (!MARKET_SORTS.includes(sort as MarketSort) || !/^\d{1,9}$/.test(after) || most === null) return fail(c, 400, 'bad-input');
   if (q.length > MARKET_SEARCH || (place !== undefined && !PLUGIN_PLACES.includes(place as PluginPlace))) return fail(c, 400, 'bad-input');
   const words = q.trim();
   const { results } = await c.env.db
@@ -38,7 +38,7 @@ plugins.get('/', countVisit('reads'), async (c) => {
     )
     .bind(words, like(words), place ?? null, plain === '1' ? 1 : 0, author ?? null, most + 1, from)
     .all<Row>();
-  return c.json({ plugins: results.slice(0, most).map(listed), next: results.length > most ? from + most : null } satisfies Market, 200, FRESH);
+  return c.json({ plugins: results.slice(0, most).map(listed), next: results.length > most ? String(from + most) : null } satisfies Market, 200, FRESH);
 });
 
 // One card, for the page a link into the shelf opens.

@@ -52,6 +52,9 @@ export type Route =
   | { kind: 'plugin-test'; id: string }
   // 게시: the plugin's share link, its first version or the next.
   | { kind: 'plugin-publish'; id: string }
+  // 둘러보기: the plugins listed by their authors, and one of them by its share's id.
+  | { kind: 'market' }
+  | { kind: 'market-plugin'; share: string }
   // place: the studio card it was opened from, which fills the ask.
   | { kind: 'plugin-new'; place: string | null }
   // A plugin being written in the studio (a tooldraft row), not yet one or not yet applied.
@@ -186,6 +189,7 @@ export function parseRoute(at: string): Route {
     if (id === undefined) return { kind: 'plugins' };
     if (id === 'new' && sub === undefined) return { kind: 'plugin-new', place: params.get('place') };
     if (id === 'drafts') return sub !== undefined && ID.test(sub) ? { kind: 'plugin-draft', id: sub } : HOME;
+    if (id === 'market') return sub === undefined ? { kind: 'market' } : SHARE_ID.test(sub) ? { kind: 'market-plugin', share: sub } : HOME;
     if (!ID.test(id)) return HOME;
     if (sub === 'page') return { kind: 'plugin-page', id };
     if (sub === 'test') return { kind: 'plugin-test', id };
@@ -308,6 +312,10 @@ export function href(route: Route): string {
       return `/plugins/${route.id}/test`;
     case 'plugin-publish':
       return `/plugins/${route.id}/publish`;
+    case 'market':
+      return '/plugins/market';
+    case 'market-plugin':
+      return `/plugins/market/${route.share}`;
     case 'plugin-new':
       return route.place === null ? '/plugins/new' : `/plugins/new?place=${encodeURIComponent(route.place)}`;
     case 'plugin-draft':
@@ -417,6 +425,8 @@ export function settingsPage(route: Route): SettingsPage | 'list' | null {
     case 'plugin-publish':
     case 'plugin-new':
     case 'plugin-draft':
+    case 'market':
+    case 'market-plugin':
       return 'plugins';
     case 'models':
     case 'profile':
@@ -566,7 +576,10 @@ export function up(route: Below, chatShelf?: string | null): Route {
     case 'plugin':
     case 'plugin-new':
     case 'plugin-draft':
+    case 'market':
       return { kind: 'plugins' };
+    case 'market-plugin':
+      return { kind: 'market' };
     case 'plugin-page':
     case 'plugin-test':
     case 'plugin-publish':

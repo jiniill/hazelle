@@ -10,12 +10,18 @@ import { useToast } from '../toast';
 // imported over it), never at app start (runtime/tools/source).
 const askedOf = ({ parent, value }: Stored<'tool'>) => `${parent}:${value.source?.version}:${value.file.id}`;
 
+// The plugins taken from a link, each still in the library.
+export function useTaken() {
+  const store = useStore();
+  return useTools().filter((tool) => tool.value.source && live(store.get('module', tool.parent!)));
+}
+
 // What the links of the plugins taken from one say now, checked while the screen that shows it is open: every taken
 // plugin, or the one module given.
 export function useUpdates(only?: string) {
   const store = useStore();
   const toast = useToast();
-  const taken = useTools().filter((tool) => tool.value.source && (only === undefined || tool.parent === only) && live(store.get('module', tool.parent!)));
+  const taken = useTaken().filter((tool) => only === undefined || tool.parent === only);
   const [found, setFound] = useState<ReadonlyMap<string, Update>>(new Map());
   const asked = useRef(new Set<string>());
   const [attempt, setAttempt] = useState(0);

@@ -63,6 +63,8 @@ const EXAMPLES = {
   'plugin-publish': [{ kind: 'plugin-publish', id: CHAT }],
   'plugin-new': [{ kind: 'plugin-new', place: null }, { kind: 'plugin-new', place: 'badge' }],
   'plugin-draft': [{ kind: 'plugin-draft', id: CHAT }],
+  market: [{ kind: 'market' }],
+  'market-plugin': [{ kind: 'market-plugin', share: 'AbCdEfGh_-012345' }],
   models: [{ kind: 'models' }],
   profile: [{ kind: 'profile', id: CHAT }],
   model: [
@@ -166,6 +168,17 @@ it("opens a plugin's page without a list pane or chat, with the plugin as the wa
   expect(listOf(route)).toBeNull();
   expect(settingsPage(route)).toBe('plugins');
   expect(shelfOf(route)).toBeUndefined();
+});
+
+it('opens 둘러보기 and a listed plugin in 설정 › 플러그인, each a step under the one before', () => {
+  const plugin = { kind: 'market-plugin', share: 'AbCdEfGh_-012345' } as const;
+  expect(parseRoute('/plugins/market')).toEqual({ kind: 'market' });
+  expect(parseRoute('/plugins/market/AbCdEfGh_-012345')).toEqual(plugin);
+  expect(parseRoute('/plugins/market/short')).toEqual({ kind: 'home' });
+  expect(href(plugin)).toBe('/plugins/market/AbCdEfGh_-012345');
+  expect(up(plugin)).toEqual({ kind: 'market' });
+  expect(up({ kind: 'market' })).toEqual({ kind: 'plugins' });
+  expect(settingsPage(plugin)).toBe('plugins');
 });
 
 it("opens a plugin's 게시 in 설정 › 플러그인, the plugin as the way back", () => {
