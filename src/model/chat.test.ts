@@ -120,6 +120,9 @@ describe('fold', () => {
     const made = (text: string) => ({ text, receipt: receipt(), at: rev });
     const entries = [bot('b1', 'Hello'), entry('t1', { type: 'translation', version: 'b1', ...made('안녕') }), entry('t2', { type: 'translation', version: 'b1', ...made('안녕하세요') })];
     expect(shown(fold(entries)[0]!).translation?.text).toBe('안녕하세요');
+    // What a translation is of stays with it; one saved before that was told has none.
+    expect(shown(fold(entries)[0]!).translation).not.toHaveProperty('of');
+    expect(shown(fold([...entries, entry('t4', { type: 'translation', version: 'b1', ...made('안녕!'), of: 'source' })])[0]!).translation).toMatchObject({ text: '안녕!', of: 'source' });
     entries.push(version('b2', 'b1', 'Hi', 'b1'), entry('t3', { type: 'translation', version: 'b1', ...made('늦은 번역') }));
     expect(shown(fold(entries)[0]!).translation).toBeUndefined();
   });

@@ -33,7 +33,7 @@ const TEXTS: { value: LogText; label: string }[] = [{ value: 'translation', labe
 // key: the drawing it was drawn from, so a change of choices sets it aside.
 type Prepared = { key: string; html: string; size: string; missing: number; rules: number };
 
-type Props = Pick<OpenChat, 'messages' | 'view' | 'placed' | 'pictures' | 'flipped' | 'shownTranslation' | 'busy'> & {
+type Props = Pick<OpenChat, 'messages' | 'view' | 'placed' | 'pictures' | 'flipped' | 'busy'> & {
   item: ChatItem;
   bot: boolean;
   characterName: string | null;
@@ -45,7 +45,7 @@ type Props = Pick<OpenChat, 'messages' | 'view' | 'placed' | 'pictures' | 'flipp
   onClose: () => void;
 };
 
-export function ChatExport({ item, messages, view, placed, pictures, flipped, shownTranslation, busy, bot, characterName, names, replyLanguage, onTranslate, onClose }: Props) {
+export function ChatExport({ item, messages, view, placed, pictures, flipped, busy, bot, characterName, names, replyLanguage, onTranslate, onClose }: Props) {
   const store = useStore();
   const files = useFiles();
   const toast = useToast();
@@ -93,11 +93,11 @@ export function ChatExport({ item, messages, view, placed, pictures, flipped, sh
 
   const loaded = useLoad(
     async () => {
-      const draft = logDraft(messages, view, { placed, pictures }, flipped, shownTranslation, bot, names, choices);
+      const draft = logDraft(messages, view, { placed, pictures }, flipped, bot, names, choices);
       const { urls, missing } = choices.pictures ? await assetDataUrls(store, files, draft.pictures.values()) : { urls: new Map<string, string>(), missing: draft.pictures.size };
       return { key: crypto.randomUUID(), title: item.title, description: characterName, ...resolveLog(draft, (kind, id) => urls.get(pictureRef(kind, id))), missing };
     },
-    [form, choices, messages, view, placed, pictures, flipped, shownTranslation, waiting],
+    [form, choices, messages, view, placed, pictures, flipped, waiting],
     { describe: () => '내보낼 내용을 준비하지 못했어요.', skip: form !== 'log' || waiting !== null },
   );
   const drawing = loaded.data;

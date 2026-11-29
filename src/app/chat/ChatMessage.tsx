@@ -32,7 +32,6 @@ import type { ChatActions } from './useChat';
 import type { PartAt } from './useMessageEdit';
 import type { MessageRow } from './messageRow';
 import { rowEqual, sameParts } from './rowPart';
-import { seenText } from './search';
 import { useReveal } from './useReveal';
 import { useSelectedPart } from './useSelectedPart';
 import { withOriginal } from './withOriginal';
@@ -54,7 +53,7 @@ const MARK = { length: 'length', 'no-terminal': 'length', stopped: 'stopped', re
 export const ChatMessage = memo(function ChatMessage(props: Props) {
   const { row, modelMenu, actions } = props;
   const { message, text: original, decor: decoration, opening, last, busy, branching, usageShown, inked } = row.story.value;
-  const { canTranslate, awaited, flipped, showOriginal, shownTranslation } = row.translation.value;
+  const { canTranslate, awaited, flipped, showOriginal, translated } = row.translation.value;
   const { placed, pictures, drawing, canIllustrate, pictureSizes, holder } = row.illustration.value;
   const { remark, fresh } = row.mascot.value;
   const { canSpeak, reading, kept } = row.speech.value;
@@ -78,12 +77,13 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const hasRaw = version.raw !== undefined && version.raw !== version.text;
   const [rawShown, setRawShown] = useState(false);
   const raw = hasRaw && rawShown;
-  const text = useMemo(() => seenText(original, version, translatingText, flipped, shownTranslation), [original, version, translatingText, flipped, shownTranslation]);
-  const pending = !translatingText && (awaited || queued || translatingText === '');
+  const text = flipped || translated === null ? original : translated;
+  // Until the display shows what a translation being written has come to, the message waits on it as before its first word.
+  const pending = (!translatingText || translated === null) && (awaited || queued || translatingText !== null);
   const reveal = useReveal(version.id, text, live && !message.whole);
   const places = picturePlaces(drawing, pictures, version.text);
   const paragraphs = new Set(places.flatMap(({ paragraph }) => (paragraph === null ? [] : [paragraph])));
-  // A translation never goes through the display, so it takes its marks here, by the displayed paragraphs.
+  // The display marks only the text, so a translation takes its marks here, by the text's displayed paragraphs.
   const originalShown = text === original;
   const translatedText = !paragraphs.size ? reveal.text : originalShown ? withoutMarks(placed ?? original, paragraphs) : translatedMarks(text, placed ?? original, paragraphs);
   // A message sent translated keeps 보낸 메시지 보기 only. Not left off while editing a part: findPart's lines are this text's.
@@ -182,15 +182,15 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
     );
   } else if (opening && !version.text.trim()) {
     body = <Text variant="note">{`${NO_GREETING} 시작해요.`}</Text>;
-  } else if (!empty || hosted.length > 0) {
+  } else if (!empty || text !== '' || hosted.length > 0) {
     const box = ({ id, html }: MessageRow['status']['value']['hosted'][number]) => <Story key={id} html={shownHtml(html, decor)} css={decor.css} buttons={decor.buttons} onPress={actions.press} ref={actions.watch(id)} />;
     body = (
       <>
         {hosted.filter(({ at }) => at === 'top').map(box)}
-        {/* A message may be all box: a status window's script took every word of it. */}
+        {/* A message may be all box: a status window's script took every word of what is read of it. */}
         {raw ? (
           <Story html={shownHtml(version.raw!, decor)} css={decor.css} buttons="inert" />
-        ) : !empty && (
+        ) : text !== '' && (
           <Story
             html={html}
             css={decor.css}
@@ -229,7 +229,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const translateTool = translation ? (
     !both && <IconButton icon={Languages} size="sm" label={sentTranslated ? '보낸 메시지 보기' : '원문 보기'} pressed={flipped} onClick={() => actions.flipTranslation(message)} />
   ) : (
-    canTranslate && !empty && !failed && <IconButton icon={Languages} size="sm" label="번역" disabled={translatingText !== null} onClick={translateHere} />
+    canTranslate && version.text.trim() !== '' && !failed && <IconButton icon={Languages} size="sm" label="번역" disabled={translatingText !== null} onClick={translateHere} />
   );
   const translateAgain = canTranslate && translation && !sentTranslated && <MenuItem label={RETRANSLATE} disabled={translatingText !== null} onClick={translateHere} />;
   const listening = reading !== null && reading.failure === null;

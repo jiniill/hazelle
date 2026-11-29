@@ -15,7 +15,7 @@ import { onLast, type ScriptEffects } from './effects';
 import { noOutcome } from './binding';
 import type { ToolUnit } from '../../model/tool';
 import type { ObjectStore } from '../store/store';
-import { packsOf, pinned, scopeOf } from '../chat/chat-context';
+import { displayScope, packsOf, pinned } from '../chat/chat-context';
 
 // tools: those that may answer showing, run over each stretch after the Lua (ScriptExecution.showing).
 type Pass = { revision: number; generation: number; scripts: Script[]; tools: ToolUnit[]; chat: Chat; messages: Message[]; scope: ChatScope; snapshot: Snapshot; items: Missed[]; remaining: number; installed: boolean; view: Display; signal?: AbortSignal };
@@ -119,7 +119,7 @@ export class ScriptDisplay {
     const revision = ++this.revisions;
     this.characters.set(id, chat.character);
     const reader = { store: this.store };
-    const scope = { ...scopeOf(reader, id, chat, messages), screen };
+    const scope = { ...displayScope(reader, id, chat, messages), screen };
     const take = pinned(reader, chat);
     const all = scriptsOf(packsOf(this.store, chat));
     const scripts = all.filter(({ code }) => this.listens.get(code) !== false);
@@ -141,7 +141,7 @@ export class ScriptDisplay {
     const { display, work } = await this.store.evaluation.display({ asker: 'screen', chat: id }, scope, take, signal, { waits, generation, revision });
     if (!this.listeners.has(id) || signal?.aborted) return this.told(id, display);
     const wrote = this.wrote.get(id);
-    if (wrote) for (const item of work?.items ?? []) wrote.delete(item.version);
+    if (wrote) for (const item of work?.items ?? []) if (!item.translated) wrote.delete(item.version);
     this.settle(id, chat, messages, scope);
     if (work) {
       this.passes.set(id, { revision, generation, scripts, tools, chat, messages, scope, snapshot: luaSnapshot(scope, standing, work.staged, work.start), items: work.items, remaining: work.items.length, installed: false, view: display, signal });
@@ -242,8 +242,9 @@ export class ScriptDisplay {
             const present = new Set([messages.at(-1)?.id, greeting === null ? undefined : messages[0]?.id]);
             const wrote = this.wrote.get(chat) ?? new Map<string, Writes>();
             batch.writes.forEach((writes, at) => {
-              const { version } = items[at]!;
-              if (present.has(version)) this.wrote.set(chat, wrote.set(version, writes));
+              // What a translation's pass writes is its own display's to read, never the chat's to keep.
+              const { version, translated } = items[at]!;
+              if (present.has(version) && !translated) this.wrote.set(chat, wrote.set(version, writes));
             });
             this.settle(chat, pass.chat, pass.messages, pass.scope);
           }
@@ -259,15 +260,19 @@ export class ScriptDisplay {
         }
         size = Math.min(STRETCH_MOST, Math.max(1, Math.round((STRETCH_MS * items.length) / Math.max(1, performance.now() - began))));
         pass.remaining = batch.remaining;
-        const rows = pass.items.slice(batch.from, batch.from + batch.texts.length).map((item, at) => ({ version: item.version, text: item.text, stamp: item.stamp, shown: batch.texts[at]!, wrote: batch.writes[at] ?? [] }));
+        const rows = pass.items.slice(batch.from, batch.from + batch.texts.length).map((item, at) => ({ version: item.version, text: item.text, stamp: item.stamp, shown: batch.texts[at]!, wrote: batch.writes[at] ?? [], ...(item.translated && { translated: true as const }) }));
         try {
           const patch = await this.store.evaluation.patch({ asker: 'screen', chat }, pass.revision, pass.generation, rows);
           if (!patch || pass.signal?.aborted || this.passes.get(chat) !== pass || !this.listeners.has(chat)) continue;
           const texts = pass.view.texts.slice();
           const drawn = pass.view.drawn.slice();
           const boxes = pass.view.boxes.slice();
-          for (const row of patch.rows) { texts[row.index] = row.text; drawn[row.index] = row.drawn; boxes[row.index] = row.boxes; }
-          pass.view = { ...pass.view, texts, drawn, boxes, css: patch.css, pass: patch.pass, unfound: patch.unfound, sized: patch.sized, stopped: patch.stopped };
+          const translated = pass.view.translated.slice();
+          for (const row of patch.rows) {
+            if (row.translated) translated[row.index] = { text: row.text, boxes: row.boxes };
+            else { texts[row.index] = row.text; drawn[row.index] = row.drawn; boxes[row.index] = row.boxes; }
+          }
+          pass.view = { ...pass.view, texts, translated, drawn, boxes, css: patch.css, pass: patch.pass, unfound: patch.unfound, sized: patch.sized, stopped: patch.stopped };
           await this.tell(chat, this.told(chat, pass.view));
         } catch (error) {
           // A stuck patch whose chat was judged is said by the composer; a chat not saved yet cannot be judged from here.

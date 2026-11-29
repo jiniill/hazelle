@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import type { Display } from '../../engine/display';
 import type { Chat } from '../../model/chat';
 import { translateSwitches } from '../../runtime/library/characters';
 import type { Drawing } from '../../runtime/tasks/illustrate';
@@ -23,7 +24,7 @@ vi.mock('../session', () => ({
 }));
 vi.mock('../toast', () => ({ useToast: () => toast }));
 vi.mock('../../runtime/chat/message-acts', () => ({ pickVersion: vi.fn(async () => ({ ok: true })) }));
-vi.mock('../../runtime/tasks/translate', () => ({ translatorOf: () => ({ ok: false, failure: { kind: 'prompt-missing', own: false } }), translationShown: () => (text: string) => text }));
+vi.mock('../../runtime/tasks/translate', () => ({ translatorOf: () => ({ ok: false, failure: { kind: 'prompt-missing', own: false } }) }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -71,10 +72,11 @@ it('searches the original when translation is flipped and keeps the choice per r
   const second = message('second');
   const messages = [first, second];
   const texts = messages.map(() => 'Hello');
+  const view = { texts, translated: messages.map(() => ({ text: '안녕', boxes: [] })), boxes: messages.map(() => []) } as unknown as Display;
   const chat: Chat = { title: null, character: null, models: {} };
   function Probe() {
     translation = useChatTranslation('chat', chat, messages, texts, translateSwitches(session.store, null));
-    search = useChatSearch(messages, texts, translation.flipped, translation.shownTranslation, () => {}, null);
+    search = useChatSearch(messages, view, translation.flipped, () => {}, null);
     return null;
   }
   const root = probeRoot();

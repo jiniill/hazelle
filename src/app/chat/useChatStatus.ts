@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { Display } from '../../engine/display';
-import type { Chat } from '../../model/chat';
+import { readingOf, type Display } from '../../engine/display';
+import { shown, type Chat } from '../../model/chat';
 import type { Character } from '../../model/library';
 import { setStatusScript } from '../../runtime/library/characters';
 import { chatScripts, packsOf, statusBoxes, statusPlaces } from '../../runtime/chat/chat-context';
@@ -10,7 +10,8 @@ import { moduleName, scriptName } from '../common/words';
 import { useToast } from '../toast';
 import { useSeen } from './useSeen';
 
-export function useChatStatus(chat: Chat, settings: Character | null, view: Display, messages: Shown[]) {
+// flipped: the versions shown as their original (useChatTranslation), whose boxes are then the original's too.
+export function useChatStatus(chat: Chat, settings: Character | null, view: Display, messages: Shown[], flipped: ReadonlySet<string>) {
   const { store } = useSession();
   const toast = useToast();
   const { character } = chat;
@@ -27,7 +28,7 @@ export function useChatStatus(chat: Chat, settings: Character | null, view: Disp
   }, [bot, card, chat]);
   const statusScripts = statusPlaces(scripts, settings?.statusScripts ?? []);
   const nameAt = (place: number) => names[place]!;
-  const status = statusBoxes(view, messages, statusScripts).map((box) => ({ ...box, name: nameAt(box.place) }));
+  const status = statusBoxes((index) => readingOf(view, index, flipped.has(shown(messages[index]!).id)).boxes, messages, statusScripts).map((box) => ({ ...box, name: nameAt(box.place) }));
   const offered = (index: number) =>
     view.drawn[index]!.flatMap((place) => (scripts[place] ? [{ id: scripts[place].mark, name: nameAt(place), marked: statusScripts.some(({ place: marked }) => marked === place) }] : []));
   const hosted = (index: number) => status.flatMap(({ id, drawn }) => (drawn?.message === index ? [{ ...drawn, id }] : []));

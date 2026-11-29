@@ -39,8 +39,9 @@ export function messageRow(chat: OpenChat, index: number) {
       awaited: chat.awaited(version),
       flipped: chat.flipped.has(version),
       showOriginal: chat.translate.original,
-      shownTranslation: chat.shownTranslation,
-    }, { shownTranslation: Object.is }),
+      // The shown version's translation as the display shows it, as far as one being written has come; null with none.
+      translated: chat.view.translated[index]?.text ?? null,
+    }, {}),
     illustration: rowPart({
       // text with its 삽화's marks as the display left them, null for none (runtime/store/read-model ChatScreen).
       placed: chat.placed.get(index) ?? null,

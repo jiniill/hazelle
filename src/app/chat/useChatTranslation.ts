@@ -3,7 +3,7 @@ import { shown, type Chat, type TranslateSwitches } from '../../model/chat';
 import { setOwnTranslate, setTranslate, type TranslateSetup } from '../../runtime/library/characters';
 import { translationInput } from '../../runtime/chat/chat-context';
 import type { Shown } from '../../runtime/chat/talk';
-import { translationShown, translatorOf, type TranslatorFailure } from '../../runtime/tasks/translate';
+import { translatorOf, type TranslatorFailure } from '../../runtime/tasks/translate';
 import { languageLabel } from '../common/languages';
 import { useCaptured, useSession } from '../session';
 import { useToast } from '../toast';
@@ -15,7 +15,6 @@ export function useChatTranslation(chatId: string, chat: Chat, messages: Shown[]
   const { store, translator } = session;
   const toast = useToast();
   const translation = useCaptured((store) => translatorOf(store, chat), [chat]);
-  const shownTranslation = useCaptured((store) => translationShown(store, chat), [chat]);
   const sendLanguage = languageLabel(translate.inputLanguage);
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set());
   const last = messages.at(-1);
@@ -57,7 +56,7 @@ export function useChatTranslation(chatId: string, chat: Chat, messages: Shown[]
   }
 
   return {
-    translation, shownTranslation, sendLanguage, flipped, awaited,
+    translation, sendLanguage, flipped, awaited,
     actions: {
       translate: translateMessage,
       flipTranslation,

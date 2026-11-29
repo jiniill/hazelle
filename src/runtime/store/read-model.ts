@@ -4,6 +4,7 @@ import type { ChatScope } from '../../engine/render';
 import { chatTitle, originTitle, shown, standing, type Chat, type ChatSummary, type Message } from '../../model/chat';
 import { placeOf, withMarks, withoutMarks } from '../../model/illustration';
 import type { Illustrating, Illustrator } from '../tasks/illustrate';
+import type { Translating, Translator } from '../tasks/translate';
 import { byName, type Kind, type Stored, type StoreRead } from '../../model/kinds';
 import { indexFolders, nest, type FolderIndex, type FolderTree } from '../../model/folders';
 import { isLive, live, shelve, type CharacterShelf, type Shelf } from '../../model/library';
@@ -150,8 +151,8 @@ export class ReadModels {
     return { state: this.store.scopeState(chat), error: this.store.scopeError(chat) };
   }
 
-  screen(id: string, talk: Pick<Talk, 'snapshot' | 'subscribe'>, drawings: Drawings, opening: Opening, open: OpenDisplay): ChatScreenRead {
-    return new ChatScreenRead(this, talk, drawings, id, opening, open);
+  screen(id: string, talk: Pick<Talk, 'snapshot' | 'subscribe'>, drawings: Drawings, translations: Translations, opening: Opening, open: OpenDisplay): ChatScreenRead {
+    return new ChatScreenRead(this, talk, drawings, translations, id, opening, open);
   }
 
   async displayed(id: string): Promise<ScreenChat | null> {
@@ -252,6 +253,7 @@ export type ScreenChat = { chat: Chat; messages: Shown[]; display: Display; stuc
 // them (model/illustration withMarks); display.texts hold none.
 export type ChatScreen = ScreenChat & { placed: ReadonlyMap<number, string> };
 type Drawings = Pick<Illustrator, 'snapshot' | 'subscribe'>;
+type Translations = Pick<Translator, 'snapshot' | 'subscribe'>;
 
 // By version, the paragraphs its pictures and its picture being drawn stand after.
 function placesOf(store: ObjectStore, chat: string, messages: readonly Message[], drawings: Illustrating): Map<string, Set<number>> {
@@ -279,6 +281,16 @@ function marked(messages: Shown[], places: Map<string, Set<number>>): Shown[] {
   });
 }
 
+// A translation being written is displayed as far as it has come, as the one it will be saved as: of the source.
+function translating(messages: Shown[], live: Translating['live']): Shown[] {
+  if (!live.size) return messages;
+  return messages.map((message) => {
+    const version = shown(message);
+    const text = live.get(version.id);
+    return text ? { ...message, versions: message.versions.with(message.selected, { ...version, translation: { text, receipt: null, at: version.at, of: 'source' } }) } : message;
+  });
+}
+
 function placing(display: Display): { display: Display; placed: Map<number, string> } {
   const placed = new Map<number, string>();
   const texts = display.texts.map((text, index) => {
@@ -303,14 +315,16 @@ export class ChatScreenRead {
   private turn: Turn | null;
   private base: Opening | null;
   private drawing: string;
+  // The translations being written that the pass last begun displayed.
+  private live: Translating['live'] = new Map();
   private readonly listeners = new Set<() => void>();
   private leave: (() => void) | null = null;
 
-  constructor(private readonly models: ReadModels, private readonly talk: Pick<Talk, 'snapshot' | 'subscribe'>, private readonly drawings: Drawings, readonly id: string, private opening: Opening, private readonly open: OpenDisplay) {
+  constructor(private readonly models: ReadModels, private readonly talk: Pick<Talk, 'snapshot' | 'subscribe'>, private readonly drawings: Drawings, private readonly translations: Translations, readonly id: string, private opening: Opening, private readonly open: OpenDisplay) {
     this.base = this.based();
     this.turn = this.currentTurn();
     this.drawing = drawingKey(id, drawings.snapshot());
-    this.state = new Snapshot<ChatScreen>({ chat: opening.chat, messages: [], display: { texts: [], css: '', picture: null, background: '', drawn: [], boxes: [], pass: false, unfound: [], sized: false, stopped: null }, stuck: false, pending: true, placed: new Map() });
+    this.state = new Snapshot<ChatScreen>({ chat: opening.chat, messages: [], display: { texts: [], translated: [], css: '', picture: null, background: '', drawn: [], boxes: [], pass: false, unfound: [], sized: false, stopped: null }, stuck: false, pending: true, placed: new Map() });
   }
 
   readonly snapshot = () => this.state.snapshot();
@@ -336,12 +350,19 @@ export class ChatScreenRead {
         this.drawing = drawing;
         this.refresh();
       });
+      // Every chat's translations are told here: only a change to one of a version shown here is displayed.
+      const translated = this.translations.subscribe(() => {
+        const { live } = this.translations.snapshot();
+        const written = (version: string) => live.get(version) || undefined;
+        if (this.shownNow().every((message) => written(shown(message).id) === (this.live.get(shown(message).id) || undefined))) return;
+        this.refresh();
+      });
       const passed = this.open.subscribe(this.id, (display) => {
         if (!display) return this.refresh();
         this.state.set({ ...this.state.snapshot(), ...placing(display) });
         if (this.resized()) this.refresh();
       });
-      this.leave = () => { this.again = false; this.evaluation?.abort(); store(); talk(); drawn(); passed(); lease.release(); };
+      this.leave = () => { this.again = false; this.evaluation?.abort(); store(); talk(); drawn(); translated(); passed(); lease.release(); };
       const base = this.based();
       const turn = this.currentTurn();
       // A pass the display was missing while nobody listened was not run: it is asked for again now. A pass running
@@ -416,17 +437,22 @@ export class ChatScreenRead {
     }
   }
 
+  private shownNow() {
+    return withTurn(this.base ? this.base.messages : this.opening.messages, this.turn, this.id);
+  }
+
   private pass() {
     const evaluation = new AbortController();
     this.evaluation = evaluation;
     const judged = this.judged = this.verdict();
     this.passedAt = this.screen;
     const chat = this.base ? this.base.chat : this.opening.chat;
-    const messages = withTurn(this.base ? this.base.messages : this.opening.messages, this.turn, this.id);
+    const messages = this.shownNow();
+    const live = this.live = this.translations.snapshot().live;
     const { store } = this.models;
     const { value, reads } = store.capture(() => {
       const places = store.scopeState(this.id) === 'loaded' ? placesOf(store, this.id, messages, this.drawings.snapshot()) : new Map<string, Set<number>>();
-      return this.open.display(this.id, chat, marked(messages, places), this.screen, evaluation.signal);
+      return this.open.display(this.id, chat, translating(marked(messages, places), live), this.screen, evaluation.signal);
     });
     this.reads = reads;
     return value.then((display) => {

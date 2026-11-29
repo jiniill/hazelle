@@ -42,13 +42,13 @@ const messageTools: OpenChat['messageTools'] = [];
 const lineage = vi.fn();
 let status = 'HP 7';
 let bookmarked = new Set<string>();
-const plain = (text: string) => text;
-const frame = (messages: OpenChat['messages'], item: OpenChat['item'] = null) => ({
+const frame = (messages: OpenChat['messages'], item: OpenChat['item'] = null, translated: Record<string, string> = {}) => ({
   item, messages, texts: messages.map((message) => shown(message).text), keys: messages.map(({ id }) => id),
+  view: { translated: messages.map(({ id }) => (translated[id] === undefined ? null : { text: translated[id], boxes: [] })) },
   names: { character: { name: 'Bot', image: null }, me: null, modelName: null },
   decor: { bot: true, css: '', buttons: 'inert' },
   agents: { pre: false, post: true }, features: { translate: true, illustrate: true, mascot: false }, translate: { original: false },
-  awaited: () => false, flipped: new Set(), shownTranslation: plain,
+  awaited: () => false, flipped: new Set(),
   pictures: new Map([['old', [picture]]]), placed: new Map(), illustrating: new Map(), pictureSizes: pictureSizes({}), readings: new Map(), keptOf: () => [],
   remarks: new Map(), polishing: new Map(), badges: new Map([['old', ['badge']]]), messageTools,
   hosted: (index: number) => index === 0 ? [{ id: 'status', script: 0, html: status, at: 'top', message: 0 }] : [],
@@ -71,15 +71,21 @@ it('renders only changed rows through chunks and translation, including rebuilt 
     translations.live = new Map([['new', '지금']]);
     await act(() => translations.listeners.forEach((listener) => listener()));
     expect(counts()).toEqual([1, 3]);
-    expect(htmls(rendered.mock.calls.findLast(([props]) => props.id === 'new')![0]).join('')).toContain('지금');
+    // The translation being written shows once the display has it.
+    const latest = () => htmls(rendered.mock.calls.findLast(([props]) => props.id === 'new')![0]).join('');
+    expect(latest()).not.toContain('지금');
+    const translated = { new: '<i>지금</i>' };
+    await act(() => root.render(<ChatLog chat={frame(chunk, null, translated)} />));
+    expect(counts()).toEqual([1, 4]);
+    expect(latest()).toContain('<i>지금</i>');
     status = 'HP 6';
-    await act(() => root.render(<ChatLog chat={frame(chunk)} />));
-    expect(counts()).toEqual([2, 3]);
+    await act(() => root.render(<ChatLog chat={frame(chunk, null, translated)} />));
+    expect(counts()).toEqual([2, 4]);
     bookmarked = new Set(['old']);
-    await act(() => root.render(<ChatLog chat={frame(chunk)} />));
-    expect(counts()).toEqual([3, 3]);
-    await act(() => root.render(<ChatLog chat={frame(chunk)} />));
-    expect(counts()).toEqual([3, 3]);
+    await act(() => root.render(<ChatLog chat={frame(chunk, null, translated)} />));
+    expect(counts()).toEqual([3, 4]);
+    await act(() => root.render(<ChatLog chat={frame(chunk, null, translated)} />));
+    expect(counts()).toEqual([3, 4]);
   } finally {
     await act(() => root.unmount());
   }

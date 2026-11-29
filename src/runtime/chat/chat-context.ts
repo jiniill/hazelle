@@ -284,9 +284,22 @@ export async function chatNow(session: { store: ObjectStore; read: ReadModels },
   return result.ok ? result.data : null;
 }
 
+// The chat as its display reads it: each message with its translation, which no other reading of the chat takes, so
+// none pays for showing it.
+export function displayScope(reader: Reader, id: string, chat: Chat, messages: Message[]): ChatScope {
+  const scope = scopeOf(reader, id, chat, messages);
+  return {
+    ...scope,
+    messages: scope.messages.map((each, index) => {
+      const translation = shown(messages[index]!).translation;
+      return translation ? { ...each, translation: { text: translation.text, ...(translation.of && { of: translation.of }) } } : each;
+    }),
+  };
+}
+
 // screen: the window the chat is shown in, for a bot's layout; null for what is not shown, such as a preview.
 export const evaluateChat = async (reader: { store: Reader['store'] & Pick<ObjectStore, 'evaluation'> }, id: string, chat: Chat, messages: Message[], screen: ChatScope['screen'] = null, signal?: AbortSignal): Promise<Display> =>
-  (await reader.store.evaluation.display({ asker: 'headless', chat: id }, { ...scopeOf(reader, id, chat, messages), screen }, pinned(reader, chat), signal)).display;
+  (await reader.store.evaluation.display({ asker: 'headless', chat: id }, { ...displayScope(reader, id, chat, messages), screen }, pinned(reader, chat), signal)).display;
 
 // A new chat's 시작 전 설문 page, read with what the chat starts from, before it holds any message.
 export const onboardingPage = (reader: { store: Reader['store'] & Pick<ObjectStore, 'evaluation'> }, id: string, chat: Chat, html: string, signal?: AbortSignal) =>
@@ -306,7 +319,7 @@ export const statusPlaces = (scripts: ReturnType<typeof chatScripts>, marks: rea
     return place === -1 || scripts[place]!.script.off ? [] : [{ id, place }];
   });
 
-// The status window's scripts (상태창 지정), whose boxes leave every message and what is translated of it, unless
+// The status window's scripts (상태창 지정), whose boxes leave every message, and its translation as shown, unless
 // 봇 스타일 is off; the chat draws the latest box itself.
 export function pinned({ store }: Reader, chat: Chat): ReadonlySet<number> {
   const character = chat.character === null ? null : store.get('character', chat.character)?.value;
@@ -317,11 +330,12 @@ export function pinned({ store }: Reader, chat: Chat): ReadonlySet<number> {
 // do on older messages. null: no message drew one yet.
 export type StatusBox = StatusScript & { drawn: (Box & { message: number }) | null };
 
-export function statusBoxes(shown: Display, messages: Shown[], scripts: readonly StatusScript[]): StatusBox[] {
+// boxes: a message's, of what the reader reads of it (engine/display readingOf).
+export function statusBoxes(boxes: (index: number) => readonly Box[], messages: Shown[], scripts: readonly StatusScript[]): StatusBox[] {
   return scripts.map((script) => {
     for (let index = messages.length - 1; index >= 0; index--) {
       if (messages[index]!.live !== null) continue;
-      const box = shown.boxes[index]!.find((each) => each.script === script.place);
+      const box = boxes(index).find((each) => each.script === script.place);
       if (box?.html.trim()) return { ...script, drawn: { ...box, message: index } };
     }
     return { ...script, drawn: null };
@@ -332,7 +346,7 @@ export function statusBoxes(shown: Display, messages: Shown[], scripts: readonly
 export function translationInput(reader: Reader, id: string, chat: Chat, messages: Message[], request: TranslationRequest): TranslateInput {
   const switches = chatTranslate(reader.store, chat);
   const language = request.kind === 'message' ? switches.replyLanguage : switches.inputLanguage;
-  return { chat, scope: scopeOf(reader, id, chat, messages), take: pinned(reader, chat), translations: messages.map((message) => shown(message).translation?.text ?? null), request, language, lane: { asker: 'translation', chat: id } };
+  return { chat, scope: scopeOf(reader, id, chat, messages), translations: messages.map((message) => shown(message).translation?.text ?? null), request, language, lane: { asker: 'translation', chat: id } };
 }
 
 function reversed(message: Message): Message {

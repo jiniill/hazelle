@@ -2,6 +2,7 @@ import { refOf, sameModelRef, type ModelRef } from '../../connectors/assignment'
 import { joinAudio } from '../../connectors/audio';
 import { resolveConnection } from '../../connectors/registry';
 import type { Model, Speaks, Spoken, Voice } from '../../connectors/types';
+import { readingOf } from '../../engine/display';
 import { speechParts, speechText } from '../../engine/speech';
 import { shown } from '../../model/chat';
 import { byName, type Stored } from '../../model/kinds';
@@ -15,7 +16,6 @@ import type { Session } from '../session';
 import { KeyedSnapshot } from '../store/snapshot';
 import type { ObjectStore } from '../store/store';
 import { chatSpeech } from './features';
-import { translationShown } from './translate';
 
 // 음성 (design §6.19): one reading at a time, read as it is made and kept as one file for the next listen. Owns speech
 // writes.
@@ -227,8 +227,7 @@ export class Speaker {
     const route = speechRoute(store, switches.model);
     if ('kind' in route) return route;
     if (!switches.voice || switches.voice.connection !== route.connection.id) return { kind: 'no-voice' };
-    const shownText = of === 'translation' ? translationShown(store, view.chat)(shownVersion.translation!.text) : view.display.texts[index]!;
-    const text = speechText(shownText, switches.quotes);
+    const text = speechText(readingOf(view.display, index, of === 'text').text, switches.quotes);
     if (!text) return { kind: 'empty', quotes: switches.quotes };
     const made = await this.speak(message, route, switches.voice.id, speechParts(text, route.speaks.most(route.model)), signal);
     if ('kind' in made) return made;

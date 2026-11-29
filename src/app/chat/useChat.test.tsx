@@ -32,7 +32,7 @@ vi.mock('../../runtime/chat/turn-context', async (original) => ({ ...(await orig
 const facts = new AccountFacts({ suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0 });
 const account = { admin: false, localProviders: [], proxy: false, facts, guest: null, onLock() {}, onLogout: async () => null };
 const chat: Chat = { title: null, character: null, models: {} };
-const VIEW: Display = { texts: [], css: '', picture: null, background: '', drawn: [[0]], boxes: [], pass: false, unfound: [], sized: false, stopped: null };
+const VIEW: Display = { texts: [], translated: [], css: '', picture: null, background: '', drawn: [[0]], boxes: [], pass: false, unfound: [], sized: false, stopped: null };
 const IDLE: Translating = { awaited: new Set(), live: new Map(), failed: new Map() };
 const translator = new Snapshot(IDLE);
 const DRAWINGS = new Map();
@@ -76,7 +76,7 @@ it('renders the chat hooks for no unrelated write, while the forecast still runs
   function Probe() {
     renders += 1;
     const settings = useChatSettings('chat', chat, null);
-    useChatStatus(settings.chat, null, VIEW, []);
+    useChatStatus(settings.chat, null, VIEW, [], new Set());
     useChatTranslation('chat', settings.chat, [], [], translate);
     useChatIllustrations('chat', 'chat', settings.chat, []);
     useSendNotes('chat', null, settings.chat, [], null, '', false);
@@ -154,7 +154,7 @@ it("names a status script by its module's name as the module is renamed", async 
   let name: string | undefined;
   const bot = { card, folder: null, loreFolders: [] } as unknown as Character;
   function Probe() {
-    name = useChatStatus(chat, bot, VIEW, []).offered(0)[0]?.name;
+    name = useChatStatus(chat, bot, VIEW, [], new Set()).offered(0)[0]?.name;
     return null;
   }
   try {

@@ -53,7 +53,7 @@ async function translateReceived(session: Pick<Session, 'store' | 'read' | 'tran
   if (index === -1) return;
   const version = shown(view.messages[index]!);
   // Another version, already translated, may have been switched to while onOutput ran.
-  if (version.translation || !view.display.texts[index]!.trim()) return;
+  if (version.translation || !version.text.trim()) return;
   void session.translator.translate(chat, version, { ...translationInput(session, chat, view.chat, view.messages, { kind: 'message', index }), lane: { asker: 'auto-translation', chat } });
 }
 

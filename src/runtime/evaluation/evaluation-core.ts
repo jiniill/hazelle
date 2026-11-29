@@ -7,7 +7,7 @@ import { speakersOf, standing, type Standing } from '../../engine/memory';
 import { activeLore, assemble, assembleAgent, assembleIllustration, assembleMascot, assembleMemory, assemblePreread, assembleStatus, assembleTranslation, renderAfter, type AgentInput, type Assembled, type IllustrationInput, type MascotInput, type MemoryTaskInput, type PrereadInput, type PromptInput, type RanAway, type StatusInput, type TranslationInput } from '../../engine/pipeline';
 import type { RegexScript } from '../../engine/import/types';
 import { trySample } from '../../engine/regex/scripts';
-import { inspectVariables, renderChat, type VariableInspection, type ChatBasis, type ChatScope, type LuaDisplay } from '../../engine/render';
+import { inspectVariables, passKey, renderChat, type VariableInspection, type ChatBasis, type ChatScope, type LuaDisplay } from '../../engine/render';
 import type { Memory, Source } from '../../model/memory';
 import { applyTail, type Tail } from './history-delta';
 import { tokenizer } from './tokenizer';
@@ -33,7 +33,7 @@ export type EvaluationJob =
   | { kind: 'variables'; prefix: string }
   | { kind: 'text'; text: string; language: string | null }
   | { kind: 'onboarding'; html: string };
-export type LuaResult = LuaText & { version: string };
+export type LuaResult = LuaText & { version: string; translated?: true };
 export type TrialRead = CbsTrace & { read: string };
 export type OnboardingPage = ReturnType<typeof onboardingPage>;
 export type EvaluationInput =
@@ -103,9 +103,9 @@ export class Evaluator {
       const current = this.displays.get(input.lane);
       if (!current) return null;
       const held = this.held.get(input.lane)!;
-      for (const item of input.patch.items) held.set(item.version, { text: item.text, stamp: stamped(input.patch.generation, item.stamp), shown: item.shown, wrote: item.wrote });
+      for (const item of input.patch.items) held.set(passKey(item.version, item.translated), { text: item.text, stamp: stamped(input.patch.generation, item.stamp), shown: item.shown, wrote: item.wrote });
       if (current.revision !== input.patch.revision) return null;
-      const patch = current.pass.patch(input.patch.items.map(({ version, shown, wrote }) => ({ version, text: shown, wrote })));
+      const patch = current.pass.patch(input.patch.items.map(({ version, shown, wrote, translated }) => ({ version, text: shown, wrote, translated })));
       if (!patch.pass) this.displays.delete(input.lane);
       return patch;
     }
@@ -193,8 +193,8 @@ export class Evaluator {
     const lua = job.lua;
     const held = this.held.get(lane) ?? new Map<string, LuaText>();
     if (lua) this.held.set(lane, held);
-    const edited: LuaDisplay | undefined = lua && ((version, text, stamp) => {
-      const had = held.get(version);
+    const edited: LuaDisplay | undefined = lua && ((version, text, stamp, translated) => {
+      const had = held.get(passKey(version, translated));
       return had ? { text: had.shown, wrote: had.wrote, fresh: had.text === text && had.stamp === stamped(lua.generation, stamp) } : lua.waits ? null : { text, wrote: [], fresh: false };
     });
     // CBS can read later messages and threads variables forward: always display the whole chat, never only its tail.

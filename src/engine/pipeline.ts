@@ -509,8 +509,6 @@ const TAIL_CHARS = 1500;
 export type TranslationInput = {
   // The chat's, its messages as shown.
   scope: ChatScope;
-  // The display scripts that draw the status window (상태창 지정), whose boxes a message's source leaves out.
-  take: ReadonlySet<number>;
   prompt: TranslatePrompt;
   translations: (string | null)[];
   // 번역가의 노트, 전역 then the character's, already joined; empty for none.
@@ -522,18 +520,21 @@ export type TranslationInput = {
   countTokens: (text: string) => number;
 };
 
-// Translate displayed message text (post-CBS/display scripts) or typed input, never stored message text.
+// A message's source is its text past its input or output stage, its CBS run, as the display takes it: before the
+// bot's Lua editDisplay pass and the display scripts, which run over the translation when it is shown (engine/render
+// translatedAt). So what a display script writes itself, its template's words, is never translated, and a box drawn
+// from the message's words (상태창 지정 too) is drawn from the translated ones.
 // No chat means depth/card-replacement lore has no destination. spans masks protected source and must round-trip;
 // no source slot means no spans.
 export const assembleTranslation = (input: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid | RanAway => stoppable(() => translation(input));
 
-// A message whose CBS ran away is its source as shown, tags as written, and the display says so.
-function translation({ scope, take, prompt, translations, notes, request, language, seed, countTokens }: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid {
+// A message whose CBS ran away is its source as written, tags and all, and the display says so.
+function translation({ scope, prompt, translations, notes, request, language, seed, countTokens }: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid {
   const rules = protectRules(prompt.protect ?? []);
   if ('kind' in rules) return rules;
-  const { texts, variables } = renderChat('display', scope, take);
+  const { staged: texts, variables } = renderChat('display', scope);
   const before = request.kind === 'message' ? request.index : texts.length;
-  // A message is translated as shown, its CBS already run; typed text still holds its code.
+  // A message's CBS has already run; typed text still holds its code.
   const { masked: source, spans } = request.kind === 'message' ? protect(texts[request.index]!, rules) : protect(request.text, rules, codeSpans(request.text));
   const history = request.kind === 'message' ? scope.messages.slice(0, request.index + 1) : [...scope.messages, { id: seed, message: seed, seed, role: 'user' as const, text: request.text, time: null }];
   const laid = lay(scope, prompt.blocks, history, variables, seed, remembered(countTokens), language);
@@ -555,7 +556,7 @@ function keptSpans(parts: Part[], spans: string[], rule: string): string[] {
   return spans;
 }
 
-// 이전 메시지: the messages before the one at before, as displayed, each with its translation unless the slot holds none.
+// 이전 메시지: the messages before the one at before, each as a source is read, with its translation unless the slot holds none.
 const recentOf = (scope: ChatScope, texts: string[], before: number, translations: (string | null)[]) => ({ count, translations: withTranslations }: RecentSlot) => {
   const from = Math.max(before - count, 0);
   const speakers = speakersOf(scope);

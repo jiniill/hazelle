@@ -71,6 +71,7 @@ async function hold(store: ObjectStore, ...ids: string[]) {
 }
 
 const NO_DRAWINGS = { snapshot: () => new Map(), subscribe: () => () => true };
+const NO_TRANSLATIONS = { snapshot: () => ({ awaited: new Set<string>(), live: new Map<string, string>(), failed: new Map() }), subscribe: () => () => true };
 const chat: Chat = { title: null, character: null, models: {} };
 const message = (text: string) => ({ type: 'message' as const, role: 'user' as const, text, at: 0, receipt: null });
 const card = (name: string): Card => ({ name, nickname: null, description: '', personality: '', scenario: '', greetings: [], exampleDialogue: '', additionalText: '', systemPrompt: '', postHistoryInstructions: '', creatorNotes: '', creator: '', version: '', tags: [], variables: [], toggles: [], utility: false, bias: [], regex: [], triggers: [], loreSettings: { scanDepth: null, tokenBudget: null, recursive: null, fullWordMatching: null } });
@@ -567,6 +568,32 @@ describe('per-chat read models', () => {
     store.close();
   });
 
+  it('displays a translation being written of a version it shows as far as it has come, and passes for no other', async () => {
+    const { store } = await account();
+    await store.create('chat', chat, { id: 'a' });
+    const made = await store.create('entry', message('Hello'), { parent: 'a' });
+    const version = made.ok ? made.data.id : '';
+    await hold(store, 'a');
+    let live = new Map<string, string>();
+    const listeners = new Set<() => void>();
+    const translations = { snapshot: () => ({ awaited: new Set<string>(), live, failed: new Map() }), subscribe: (listener: () => void) => (listeners.add(listener), () => listeners.delete(listener)) };
+    const write = (next: [string, string][]) => { live = new Map(next); listeners.forEach((listener) => listener()); };
+    const screen = new ReadModels(store).screen('a', liveTalk(), NO_DRAWINGS, translations, { chat, messages: [] }, plainDisplay(store));
+    const leave = screen.subscribe(() => {});
+    await vi.waitFor(() => expect(screen.snapshot().display).toMatchObject({ texts: ['Hello'], translated: [null] }));
+    const displayed = vi.spyOn(store.evaluation, 'display');
+    write([['another', '다른 채팅']]);
+    write([['another', '다른 채팅'], [version, '']]);
+    expect(displayed).not.toHaveBeenCalled();
+    write([[version, '안녕']]);
+    await vi.waitFor(() => expect(screen.snapshot().display.translated).toEqual([{ text: '안녕', boxes: [] }]));
+    // Only the display reads it: the message has no translation until one is saved.
+    expect(chatModel.shown(screen.snapshot().messages[0]!).translation).toBeUndefined();
+    write([]);
+    await vi.waitFor(() => expect(screen.snapshot().display.translated).toEqual([null]));
+    leave();
+  });
+
   it('keeps transient sent messages stable across chunks, and passes only the open chat again for a size its display read', async () => {
     const { store } = await account();
     await store.create('chat', chat, { id: 'a' });
@@ -576,7 +603,7 @@ describe('per-chat read models', () => {
     const read = new ReadModels(store);
     const talk = liveTalk();
     const opening = { chat, messages: [] };
-    const screen = read.screen('a', talk, NO_DRAWINGS, opening, plainDisplay(store));
+    const screen = read.screen('a', talk, NO_DRAWINGS, NO_TRANSLATIONS, opening, plainDisplay(store));
     const leave = screen.subscribe(() => {});
     await hold(store, screen.id);
     screen.setInputs(opening, { width: 800, height: 600 });
@@ -619,7 +646,7 @@ describe('per-chat read models', () => {
     const open = plainDisplay(store);
     const talk = liveTalk();
     const opening = { chat, messages: [] };
-    const screen = read.screen('a', talk, NO_DRAWINGS, opening, open);
+    const screen = read.screen('a', talk, NO_DRAWINGS, NO_TRANSLATIONS, opening, open);
     const display = open.display.bind(open);
     const passes: Promise<unknown>[] = [];
     vi.spyOn(open, 'display').mockImplementation((...args) => {
@@ -651,7 +678,7 @@ describe('per-chat read models', () => {
     const read = new ReadModels(store);
     const talk = liveTalk();
     const opening = { chat, messages: [] };
-    const screen = read.screen('a', talk, NO_DRAWINGS, opening, plainDisplay(store));
+    const screen = read.screen('a', talk, NO_DRAWINGS, NO_TRANSLATIONS, opening, plainDisplay(store));
     const shown: string[][] = [];
     const leave = screen.subscribe(() => shown.push(screen.snapshot().messages.map((each) => each.id)));
     screen.setInputs(opening, { width: 800, height: 600 });
@@ -681,7 +708,7 @@ describe('per-chat read models', () => {
     await hold(store, 'a');
     const read = new ReadModels(store);
     const opening = { chat, messages: [] };
-    const screen = read.screen('a', liveTalk(), NO_DRAWINGS, opening, plainDisplay(store));
+    const screen = read.screen('a', liveTalk(), NO_DRAWINGS, NO_TRANSLATIONS, opening, plainDisplay(store));
     screen.setInputs(opening, { width: 800, height: 600 });
     screen.subscribe(() => {})();
     const leave = screen.subscribe(() => {});
@@ -698,7 +725,7 @@ describe('per-chat read models', () => {
     const read = new ReadModels(store);
     const open = plainDisplay(store);
     const opening = { chat, messages: [] };
-    const screen = read.screen('a', liveTalk(), NO_DRAWINGS, opening, open);
+    const screen = read.screen('a', liveTalk(), NO_DRAWINGS, NO_TRANSLATIONS, opening, open);
     const failing = vi.spyOn(open, 'display').mockRejectedValue(new Error('crash'));
     const leave = screen.subscribe(() => {});
     screen.setInputs(opening, { width: 800, height: 600 });
@@ -722,7 +749,7 @@ describe('per-chat read models', () => {
     const read = new ReadModels(store);
     const open = plainDisplay(store);
     const opening = { chat, messages: [] };
-    const screen = read.screen('n', liveTalk(), NO_DRAWINGS, opening, open);
+    const screen = read.screen('n', liveTalk(), NO_DRAWINGS, NO_TRANSLATIONS, opening, open);
     const display = open.display.bind(open);
     let stalled = false;
     const displayed = vi.spyOn(open, 'display').mockImplementation(async (...args) => {
@@ -775,7 +802,7 @@ describe('per-chat read models', () => {
     const talk = liveTalk();
     const greeting: chatModel.Message = { id: 'opening', role: 'assistant', at: 0, versions: [{ id: 'g', seed: 'g', text: '{{screenwidth}}', receipt: null, edited: false, at: 0 }], selected: 0 };
     const opening = { chat, messages: [greeting] };
-    const screen = read.screen('new', talk, NO_DRAWINGS, opening, plainDisplay(store));
+    const screen = read.screen('new', talk, NO_DRAWINGS, NO_TRANSLATIONS, opening, plainDisplay(store));
     const leave = screen.subscribe(() => {});
     await hold(store, screen.id);
     screen.setInputs(opening, { width: 800, height: 600 });
