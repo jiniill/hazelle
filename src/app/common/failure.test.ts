@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Receipt } from '../../model/chat';
 import type { AgentFailed } from '../../runtime/tasks/agents';
-import { describeAgentFailure, describeAskFailure, describeFailure, describeIllustrateFailure, describeMascotFailure, describeMemoryFailure, describePrereadFailure, describeTranslateFailure, describeTurnFailure } from './failure';
+import { describeAgentFailure, describeAskFailure, describeFailure, describeIllustrateFailure, describeMascotFailure, describeMemoryFailure, describePrereadFailure, describeSpeechFailure, describeTranslateFailure, describeTurnFailure } from './failure';
+import { TOOL_PAGES } from './words';
 
 const failed = { error: null } as Receipt;
 const refused = { error: { kind: 'network', detail: '' } } as Receipt;
@@ -17,6 +18,16 @@ it('has words of its own for each refusal the server answers about the account, 
   expect(new Set(words).size).toBe(codes.length);
   expect(generic).toContain('(not-a-code)');
   expect(describeFailure({ ok: false, error: 'server-error', status: 403 })).toContain('(server-error 403)');
+});
+
+it("sends a reading with no voice to where its own is picked: the chat's menu, or 음성 만들기", () => {
+  for (const kind of ['speech-model-gone', 'no-voice'] as const) {
+    expect(describeSpeechFailure({ kind })).toContain('채팅의 음성 메뉴');
+    expect(describeSpeechFailure({ kind }, 'tool')).toContain(`${TOOL_PAGES.speaker}에서`);
+    expect(describeSpeechFailure({ kind }, 'tool')).not.toContain('채팅');
+  }
+  expect(describeSpeechFailure({ kind: 'empty', quotes: false }, 'tool')).not.toContain('메시지');
+  expect(describeSpeechFailure({ kind: 'unjoined' }, 'tool')).toContain('파일');
 });
 
 it('says each task failure in its own words', () => {

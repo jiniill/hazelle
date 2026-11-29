@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { matches } from '../../common/search';
-import { FEATURE_NAMES, PAGES, PICTURE_PLACE, TOOL_PAGES } from '../../common/words';
+import { FEATURE_NAMES, PAGES, PICTURE_PLACE, READ_TEXT, TOOL_PAGES, VOICE } from '../../common/words';
 import { FEATURES } from '../../../model/features';
 import { EMPTY_SETTINGS } from '../../../model/settings';
 import type { Route, SettingsPage } from '../routes';
@@ -10,7 +10,7 @@ const PLACES = [
   ...(['models', 'connections', 'chat', 'labs', 'prompts', 'personas', 'modules', 'plugins', 'theme', 'display', 'controls', 'sounds', 'account', 'admin'] satisfies SettingsPage[]).map((page) => ({ page, label: PAGES[page] })),
   ...FEATURES.map((page) => ({ page, label: FEATURE_NAMES[page] })),
 ].map((place) => ({ ...place, route: { kind: 'settings' } as const }));
-const TOOL_PLACES = (['translator', 'calculator'] as const).map((page) => ({ page, label: TOOL_PAGES[page], route: { kind: page } }));
+const TOOL_PLACES = (['translator', 'speaker', 'calculator'] as const).map((page) => ({ page, label: TOOL_PAGES[page], route: { kind: page } }));
 const hits = hitsOf([...PLACES, ...TOOL_PLACES], subpages({ ...EMPTY_SETTINGS, profile: 'main' }, [{ id: 'main' }]));
 const search = (words: string) => hits.filter((hit) => matches(words, ...hitTexts(hit)));
 
@@ -43,6 +43,9 @@ describe('설정 검색', () => {
     expect(search('계산기').map(({ term, where, to }) => [term, where, to])).toEqual([[TOOL_PAGES.calculator, [], { kind: 'calculator' }]]);
     expect(search(TOOL_PAGES.translator).find(({ term }) => term === TOOL_PAGES.translator)).toMatchObject({ where: [], to: { kind: 'translator' } });
     expect(search('원문').find(({ where }) => where[0] === TOOL_PAGES.translator)?.to).toEqual({ kind: 'translator' });
+    expect(search('음성 생성').map(({ term, to }) => [term, to])).toEqual([[TOOL_PAGES.speaker, { kind: 'speaker' }]]);
+    expect(search(READ_TEXT).map(({ where, to }) => [where, to])).toEqual([[[TOOL_PAGES.speaker], { kind: 'speaker' }]]);
+    expect(search(VOICE).map(({ where }) => where[0])).toEqual(expect.arrayContaining([FEATURE_NAMES.speech, TOOL_PAGES.speaker]));
   });
 
   it('finds 이미지 위치 by 삽화 위치, on each page that shows it', () => {

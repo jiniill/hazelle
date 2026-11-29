@@ -65,6 +65,7 @@ const ActivityScreen = lazy(() => import('../board/ActivityScreen').then(({ Acti
 const MineScreen = lazy(() => import('../board/MineScreen').then(({ MineScreen }) => ({ default: MineScreen })));
 const LabsScreen = lazy(() => import('../settings/LabsScreen').then(({ LabsScreen }) => ({ default: LabsScreen })));
 const TranslatorScreen = lazy(() => import('../tools/TranslatorScreen').then(({ TranslatorScreen }) => ({ default: TranslatorScreen })));
+const SpeakerScreen = lazy(() => import('../tools/SpeakerScreen').then(({ SpeakerScreen }) => ({ default: SpeakerScreen })));
 const CalculatorScreen = lazy(() => import('../tools/CalculatorScreen').then(({ CalculatorScreen }) => ({ default: CalculatorScreen })));
 const SearchScreen = lazy(() => import('../search/SearchScreen').then(({ SearchScreen }) => ({ default: SearchScreen })));
 const ChatSide = lazy(() => import('./ChatSide').then(({ ChatSide }) => ({ default: ChatSide })));
@@ -173,6 +174,8 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
         return <SoundsScreen back={sideBack(at)} />;
       case 'translator':
         return <TranslatorScreen back={sideBack(at)} />;
+      case 'speaker':
+        return <SpeakerScreen back={sideBack(at)} />;
       case 'calculator':
         return <CalculatorScreen back={sideBack(at)} />;
       case 'board':

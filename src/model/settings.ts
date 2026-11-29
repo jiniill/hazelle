@@ -2,7 +2,7 @@ import type { Assignment, ModelRef } from '../connectors/assignment';
 import type { TranslateSwitches } from './chat';
 import type { FeatureSwitches } from './features';
 import type { IllustrateSwitches } from './illustration';
-import type { SpeechSwitches } from './speech';
+import type { SpeechPick, SpeechSwitches } from './speech';
 import type { MemorySettings } from './memory';
 import type { ToggleValues } from './prompt';
 
@@ -104,6 +104,8 @@ export type Settings = {
   toolLanguage?: string;
   // 번역기's own model; absent, 설정 › 모델's 보조 모델.
   toolModel?: ModelRef;
+  // 음성 만들기's own 음성 모델 and 목소리; its model absent, the first 음성 모델.
+  toolSpeech?: SpeechPick;
   importNotice?: true;
   ledger?: 'filled' | { after: string };
   // How far the one fill of the ledger's unknown purposes went (runtime/models/usage fillPurposes); absent, not begun.

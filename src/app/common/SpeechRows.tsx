@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { refOf, sameModelRef } from '../../connectors/assignment';
 import type { Voice } from '../../connectors/types';
-import type { SpeechSwitches } from '../../model/speech';
+import type { SpeechPick, SpeechSwitches } from '../../model/speech';
 import type { SpeechSetup } from '../../runtime/library/characters';
-import { speakingModels, speechRoute, voicesOf, type SpeechFailure, type SpeechRoute } from '../../runtime/tasks/speech';
+import { speakingModels, speechRoute, voiceOn, voicesOf, type SpeechFailure, type SpeechRoute } from '../../runtime/tasks/speech';
 import { useConnections, useSession, useStore } from '../session';
 import { navigate } from '../shell/router';
 import { Button, ChipButton, Empty, Menu, MenuHeading, MenuItem, SettingGroup, SettingRow, Switch, useMenuClose } from '../ui';
@@ -25,8 +25,6 @@ type Props = {
 
 // The rows of 음성 the chat's dialog and 설정 › 음성 share.
 export function SpeechRows({ speech, card, opens, onChange, children }: Props) {
-  const routes = speakingModels(useConnections());
-  const route = speechRoute(useStore(), speech.model);
   const group = (
     <SettingGroup label={FEATURE_NAMES.speech}>
       <SettingRow
@@ -34,20 +32,7 @@ export function SpeechRows({ speech, card, opens, onChange, children }: Props) {
         help="응답이 오면 바로 소리 내어 읽어요. 읽을 때마다 음성 모델 사용량이 차감돼요."
         control={<Switch label={AUTO_SPEECH} checked={speech.auto} onChange={(auto) => onChange({ auto })} />}
       />
-      <SettingRow
-        label={SPEECH_MODEL}
-        error={routes.length ? undefined : NO_SPEECH_MODEL}
-        control={
-          routes.length ? (
-            <SpeechModelMenu routes={routes} speech={speech} card={card} opens={opens} onChange={onChange} />
-          ) : (
-            <Button variant="ghost" size="sm" onClick={() => navigate({ kind: 'add-connection' })}>
-              {newOf('연결')}
-            </Button>
-          )
-        }
-      />
-      {!('kind' in route) && <VoiceRow route={route} speech={speech} card={card} opens={opens} onChange={onChange} />}
+      <SpeechPickRows pick={speech} heading={appliesTo(card, speech.own)} opens={opens} onChange={onChange} />
       {children}
     </SettingGroup>
   );
@@ -62,13 +47,40 @@ export function SpeechRows({ speech, card, opens, onChange, children }: Props) {
   );
 }
 
+// heading: what the pick applies to, over each menu's choices.
+type PickProps = { pick: SpeechPick; heading: string; opens: 'up' | 'down'; onChange: (change: SpeechPick) => void };
+
+// 음성 모델 and 목소리, the rows of a group: a chat's switches and 음성 만들기 each pick their own.
+export function SpeechPickRows(props: PickProps) {
+  const routes = speakingModels(useConnections());
+  const route = speechRoute(useStore(), props.pick.model);
+  return (
+    <>
+      <SettingRow
+        label={SPEECH_MODEL}
+        error={routes.length ? undefined : NO_SPEECH_MODEL}
+        control={
+          routes.length ? (
+            <SpeechModelMenu routes={routes} {...props} />
+          ) : (
+            <Button variant="ghost" size="sm" onClick={() => navigate({ kind: 'add-connection' })}>
+              {newOf('연결')}
+            </Button>
+          )
+        }
+      />
+      {!('kind' in route) && <VoiceRow route={route} {...props} />}
+    </>
+  );
+}
+
 // A voice is a connection's, so a model on another connection leaves none picked.
-function SpeechModelMenu({ routes, speech, card, opens, onChange }: Omit<Props, 'children'> & { routes: SpeechRoute[] }) {
-  const own = speech.model;
+function SpeechModelMenu({ routes, pick, heading, opens, onChange }: PickProps & { routes: SpeechRoute[] }) {
+  const own = pick.model;
   const choice = speechRoute(useStore(), own);
-  const pick = (route: SpeechRoute | null) => {
+  const choose = (route: SpeechRoute | null) => {
     const connection = (route ?? routes[0]!).connection.id;
-    onChange({ model: route ? refOf(route.connection.id, route.model) : undefined, ...(speech.voice && speech.voice.connection !== connection && { voice: undefined }) });
+    onChange({ model: route ? refOf(route.connection.id, route.model) : undefined, ...(pick.voice && pick.voice.connection !== connection && { voice: undefined }) });
   };
   return (
     <Menu
@@ -76,18 +88,18 @@ function SpeechModelMenu({ routes, speech, card, opens, onChange }: Omit<Props, 
       label={SPEECH_MODEL}
       trigger={(opener) => <ChipButton variant="field" opens={opens} label={'kind' in choice ? '연결된 모델에 없음' : choice.model.name} title={SPEECH_MODEL} tone={'kind' in choice ? 'warn' : 'plain'} {...opener} />}
     >
-      <MenuHeading>{appliesTo(card, speech.own)}</MenuHeading>
-      <MenuItem label={follows(`첫 ${SPEECH_MODEL}`)} description={routes[0]!.model.name} checked={!own} onClick={() => pick(null)} />
+      <MenuHeading>{heading}</MenuHeading>
+      <MenuItem label={follows(`첫 ${SPEECH_MODEL}`)} description={routes[0]!.model.name} checked={!own} onClick={() => choose(null)} />
       {routes.flatMap((route, at) => {
-        const item = <MenuItem key={`${route.connection.id}/${route.model.id}`} label={route.model.name} checked={!!own && sameModelRef(refOf(route.connection.id, route.model), own)} onClick={() => pick(route)} />;
+        const item = <MenuItem key={`${route.connection.id}/${route.model.id}`} label={route.model.name} checked={!!own && sameModelRef(refOf(route.connection.id, route.model), own)} onClick={() => choose(route)} />;
         return routes[at - 1]?.connection.id === route.connection.id ? [item] : [<MenuHeading key={`heading/${route.connection.id}`}>{route.connection.value.label}</MenuHeading>, item];
       })}
     </Menu>
   );
 }
 
-function VoiceRow({ route, speech, card, opens, onChange }: Omit<Props, 'children'> & { route: SpeechRoute }) {
-  const voice = speech.voice?.connection === route.connection.id ? speech.voice : null;
+function VoiceRow({ route, pick, heading, opens, onChange }: PickProps & { route: SpeechRoute }) {
+  const voice = voiceOn(route, pick.voice);
   return (
     <SettingRow
       label={VOICE}
@@ -98,7 +110,7 @@ function VoiceRow({ route, speech, card, opens, onChange }: Omit<Props, 'childre
           label={VOICE}
           trigger={(opener) => <ChipButton variant="field" opens={opens} label={voice?.name ?? NOT_PICKED} title={VOICE} tone={voice ? 'plain' : 'warn'} {...opener} />}
         >
-          <MenuHeading>{appliesTo(card, speech.own)}</MenuHeading>
+          <MenuHeading>{heading}</MenuHeading>
           <Voices route={route} current={voice?.id ?? null} onPick={({ id, name }) => onChange({ voice: { connection: route.connection.id, id, name } })} />
         </Menu>
       }
