@@ -1,0 +1,40 @@
+.gallery {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.large {
+  display: block;
+  width: 100%;
+  border: var(--border-thin) solid var(--color-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+
+.thumb {
+  width: var(--plugin-thumb);
+  padding: 0;
+  border: var(--border-medium) solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  overflow: hidden;
+}
+
+.thumb[aria-pressed='true'] {
+  border-color: var(--color-accent);
+}
+
+.small {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  object-position: top;
+}

@@ -1,0 +1,245 @@
+.shelf {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--space-16);
+}
+
+.cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--plugin-card-min)), 1fr));
+}
+
+.tiles {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--plugin-tile-min)), 1fr));
+}
+
+.rows {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--plugin-card-min)), 1fr));
+  column-gap: var(--space-32);
+  row-gap: 0;
+  counter-reset: rank;
+}
+
+.card {
+  composes: fill from '../foundation/hover.module.css';
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--plugin-face) minmax(0, 1fr) auto;
+  grid-template-areas:
+    'face words act'
+    'foot foot foot';
+  /* A card as tall as its row's tallest keeps its foot at the bottom. */
+  grid-template-rows: 1fr auto;
+  align-items: start;
+  gap: var(--space-12) var(--space-16);
+  padding: var(--space-16);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.card:has(.open:focus-visible) {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.face {
+  grid-area: face;
+  min-width: 0;
+}
+
+.picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+  object-position: top;
+}
+
+.words {
+  grid-area: words;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.where {
+  composes: detail from '../foundation/type.module.css';
+  color: var(--place-hue);
+  font-weight: var(--weight-semibold);
+}
+
+.badge,
+.menu {
+  --place-hue: var(--color-face-4);
+}
+
+.composer {
+  --place-hue: var(--color-face-3);
+}
+
+.illustration {
+  --place-hue: var(--color-face-5);
+}
+
+.memory,
+.background {
+  --place-hue: var(--color-face-1);
+}
+
+.page {
+  --place-hue: var(--color-face-2);
+}
+
+.name {
+  composes: titleLg from '../foundation/type.module.css';
+  margin: 0;
+  line-height: var(--leading-tight);
+}
+
+.open {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.open:focus-visible {
+  outline: none;
+}
+
+.open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.line {
+  margin: 0;
+  color: var(--color-text-soft);
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  overflow-wrap: anywhere;
+}
+
+.act {
+  grid-area: act;
+  position: relative;
+  z-index: var(--layer-raised);
+}
+
+.foot {
+  grid-area: foot;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+  min-width: 0;
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.byline {
+  composes: detail from '../foundation/type.module.css';
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.author {
+  font-family: var(--font-mono);
+}
+
+/* A ranked row: its number, a small face, its words and the act on one line, a hairline under each. */
+.rows .card {
+  grid-template-columns: var(--plugin-rank) var(--plugin-face-row) minmax(0, 1fr) auto;
+  grid-template-areas: 'rank face words act';
+  grid-template-rows: auto;
+  align-items: center;
+  padding: var(--space-12) 0;
+  border-bottom: var(--border-thin) solid var(--color-divider);
+  border-radius: 0;
+  background: none;
+  counter-increment: rank;
+}
+
+.rows .card::before {
+  content: counter(rank);
+  grid-area: rank;
+  color: var(--color-text-muted);
+  font-size: var(--text-lg);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* composes takes a single class, so a row's name and line are classes of their own. */
+.rowName {
+  composes: title from '../foundation/type.module.css';
+  margin: 0;
+}
+
+.rowLine {
+  composes: note from '../foundation/type.module.css';
+  composes: ellipsis from '../foundation/a11y.module.css';
+  margin: 0;
+}
+
+.rows .byline {
+  margin-inline-start: 0;
+}
+
+/* A tile: the face across its top, then its words, the act at its foot beside the byline. */
+.tiles .card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'face face'
+    'words words'
+    'foot act';
+  grid-template-rows: auto 1fr auto;
+  padding: 0;
+  background: none;
+}
+
+.tiles .foot {
+  align-self: center;
+}
+
+.tiles .byline {
+  margin-inline-start: 0;
+}
+
+.tiles .act {
+  align-self: center;
+}
+
+@media (max-width: 599px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* The act goes down beside the foot, so the words keep the width. */
+  .cards .card {
+    grid-template-columns: var(--plugin-face-row) minmax(0, 1fr) auto;
+    grid-template-areas:
+      'face words words'
+      'foot foot act';
+  }
+
+  .cards .act {
+    align-self: center;
+  }
+}

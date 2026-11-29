@@ -1,0 +1,68 @@
+.place {
+  display: block;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-md);
+  background: var(--place-bg);
+  color: var(--place-hue);
+  overflow: hidden;
+}
+
+.mark {
+  flex-shrink: 0;
+  width: var(--plugin-mark);
+}
+
+.drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.quiet {
+  fill: var(--color-border-strong);
+}
+
+.line {
+  fill: none;
+  stroke: var(--color-border-strong);
+}
+
+.lit {
+  fill: currentColor;
+}
+
+.wash {
+  fill: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.out {
+  fill: none;
+  stroke: currentColor;
+}
+
+.badge,
+.menu {
+  --place-hue: var(--color-face-4);
+  --place-bg: var(--color-face-4-bg);
+}
+
+.composer {
+  --place-hue: var(--color-face-3);
+  --place-bg: var(--color-face-3-bg);
+}
+
+.illustration {
+  --place-hue: var(--color-face-5);
+  --place-bg: var(--color-face-5-bg);
+}
+
+.memory,
+.background {
+  --place-hue: var(--color-face-1);
+  --place-bg: var(--color-face-1-bg);
+}
+
+.page {
+  --place-hue: var(--color-face-2);
+  --place-bg: var(--color-face-2-bg);
+}

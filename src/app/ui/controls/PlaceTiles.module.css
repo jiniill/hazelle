@@ -1,0 +1,28 @@
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--plugin-place-min), 1fr));
+  gap: var(--space-8);
+}
+
+.tile {
+  composes: fill from '../foundation/hover.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-8);
+  border: var(--border-medium) solid transparent;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.tile[aria-checked='true'] {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.label {
+  composes: note from '../foundation/type.module.css';
+  color: inherit;
+  text-align: center;
+}

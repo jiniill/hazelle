@@ -19,6 +19,7 @@ export { pasteFiles } from './pasteFiles';
 export { PhraseField } from './PhraseField';
 export { PickCard, PickCards } from './PickCard';
 export { Pill } from './Pill';
+export { PlaceTiles } from './PlaceTiles';
 export { SearchField } from './SearchField';
 export { SendButton } from './SendButton';
 export { SendNote } from './SendNote';

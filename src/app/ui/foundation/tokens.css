@@ -649,6 +649,16 @@
   --flow-dots: 2 4;
   --flow-label-inset: 6px;
   --flow-swatch: 26px;
+  /* The plugin shelf (PluginCard, PlaceMark, PlaceTiles, Gallery): a card's face beside its words and a ranked row's, a
+     plugin page's mark, a screenshot's thumb, and the narrowest a card, a tile and a place to pick may stand. */
+  --plugin-face: 148px;
+  --plugin-face-row: 84px;
+  --plugin-mark: 76px;
+  --plugin-thumb: 84px;
+  --plugin-card-min: 400px;
+  --plugin-tile-min: 220px;
+  --plugin-place-min: 120px;
+  --plugin-rank: 20px;
   --lineage-unit: 4px;
   --lineage-line-min: 48px;
   --lineage-line-max: 360px;
