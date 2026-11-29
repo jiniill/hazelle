@@ -10,11 +10,11 @@
 
 // 응답 하나가 호감도를 움직인 정도, 낮은 쪽부터. 가운데가 '그대로'예요.
 const RUBRIC = [
-  'Much colder, more hurt or more hostile toward the user than before.',
-  'Slightly colder or more guarded toward the user.',
+  'A break: the character is betrayed, deeply hurt or openly hostile toward the user.',
+  'A little colder: annoyed, hurt or more guarded toward the user.',
   'No change in how the character feels about the user.',
-  'Slightly warmer or more at ease with the user.',
-  'Much warmer, closer or more trusting toward the user.',
+  'A little warmer: pleased, amused or more at ease with the user.',
+  'A turning point: the character is deeply moved, or trusts or loves the user far more than before.',
 ];
 // 한 응답이 움직일 수 있는 가장 큰 점수.
 const MOST = 10;
