@@ -50,7 +50,7 @@ export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: strin
   return (
     <>
       <Callout tone="tip" action={{ label: ACTS.update.label, onClick: () => setAsking(true) }}>
-        {[`새 버전 ${toolVersion(manifest.version)}이 있어요.`, newer.change && `${TOOL_FACTS.change}: ${newer.change}`].filter(Boolean).join(' ')}
+        {[`새 버전(${toolVersion(manifest.version)})이 있어요.`, newer.change && `${TOOL_FACTS.change}: ${newer.change}`].filter(Boolean).join(' ')}
       </Callout>
       {asking && (
         <InstallDialog
@@ -58,7 +58,7 @@ export function PluginUpdate({ tool, name }: { tool: Stored<'tool'>; name: strin
           confirm={ACTS.update.label}
           manifest={manifest}
           previous={tool.value.manifest}
-          warnings={newer.changed ? ['받은 뒤 여기서 코드를 바꿨어요. 업데이트하면 바뀐 코드를 덮어써요.'] : []}
+          warnings={newer.changed ? ['받은 뒤 코드를 직접 바꿨어요. 업데이트하면 바뀐 내용을 덮어써요.'] : []}
           onInstall={install}
           onClose={() => setAsking(false)}
         />

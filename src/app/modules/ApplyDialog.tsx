@@ -47,7 +47,7 @@ export function ApplyDialog({ id, draft, onClose }: { id: string; draft: ToolDra
       confirm="적용"
       manifest={manifest}
       previous={previous?.manifest ?? null}
-      warnings={replaces ? ['마지막으로 적용한 뒤 설치된 코드가 바뀌었어요. 적용하면 바뀐 코드를 덮어써요.'] : []}
+      warnings={replaces ? ['마지막으로 적용한 뒤 설치된 코드가 바뀌었어요. 적용하면 바뀐 내용을 덮어써요.'] : []}
       onInstall={apply}
       onClose={onClose}
     />

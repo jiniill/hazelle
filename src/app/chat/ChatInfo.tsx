@@ -165,7 +165,7 @@ function WebSearchFacts({ receipt }: { receipt: Receipt }) {
       <Facts
         variant="tiles"
         items={[
-          { label: '검색 횟수', value: billed ? `${billed}번` : UNKNOWN, tone: billed ? undefined : 'muted', notes: apart ? ['검색 요금은 비용에 포함 안 됨'] : undefined },
+          { label: '검색 횟수', value: billed ? `${billed}번` : UNKNOWN, tone: billed ? undefined : 'muted', notes: apart ? ['검색 요금은 비용에 포함되지 않음'] : undefined },
           ...(queries.length ? [{ label: '검색어', value: `${queries.length}개`, notes: queries }] : []),
         ]}
       />
@@ -305,7 +305,7 @@ function Call({ receipt, entry, onCache }: { receipt: Receipt; entry: LogEntry |
 }
 
 const UNMEASURED = { preparation: '요청을 만들기 전에 멈춤', tokenizer: '토큰 수를 세지 못함' } as const;
-const UNLEARNED = { pictures: '이미지가 포함되어 보정 안 함', incomplete: '응답이 중단되어 보정 안 함', 'missing-input': '제공자가 입력 토큰을 알려 주지 않음', empty: '전송한 텍스트 없음', 'web-search': `${WEB_SEARCH} 결과가 입력에 포함되어 보정 안 함` } as const;
+const UNLEARNED = { pictures: '이미지가 있어 보정하지 않음', incomplete: '응답이 멈춰 보정하지 않음', 'missing-input': '제공자가 입력 토큰을 알려 주지 않음', empty: '보낸 텍스트 없음', 'web-search': `${WEB_SEARCH} 결과가 입력에 들어가 보정하지 않음` } as const;
 const SOURCE = { prior: '기본값', model: '이 모델의 기록', chat: '이 채팅의 기록', 'drift-reset': '변경된 배율 재보정 중', unavailable: '보정 안 함' } as const;
 const BOUND = { 'hard-upper': '모델 한도에 여유를 두고 보정', 'hard-centre': '모델 한도 기준', 'user-centre': '컨텍스트 한도 기준', refusal: '한도 초과 후 축소 보정' } as const;
 

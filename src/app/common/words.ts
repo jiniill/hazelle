@@ -35,7 +35,7 @@ export const UNKNOWN_PICTURES = `이 모델이 이미지 입력을 지원하는�
 // 웹 검색: the provider's own search a chat's replies go with (model/chat Chat webSearch).
 export const WEB_SEARCH = '웹 검색';
 export const NO_WEB_SEARCH = `이 모델은 ${WEB_SEARCH}을 할 수 없어요.`;
-export const UNKNOWN_WEB_SEARCH = `이 모델이 ${WEB_SEARCH}을 지원하는지 확인할 수 없어요. 지원하지 않으면 요청이 실패해요.`;
+export const UNKNOWN_WEB_SEARCH = `이 모델이 ${WEB_SEARCH}을 지원하는지 확인할 수 없어요. 지원하지 않으면 응답을 받지 못해요.`;
 
 export const MAIN_HELP = '프롬프트나 채팅에서 모델을 따로 정하지 않았을 때 쓰는 모델이에요.';
 export const AUX_HELP = '번역이나 장기 기억 정리처럼 대화 밖의 작업에 써요.';
@@ -120,7 +120,7 @@ export const SAVE_FAILED = '저장하지 못했어요.';
 export const REMOVE_FAILED = '삭제하지 못했어요.';
 export const CHANGE_FAILED = '바꾸지 못했어요.';
 export const APPLY_FAILED = '적용하지 못했어요.';
-export const INSTALL_NEW = `새 ${TOOL}으로 설치할까요?`;
+export const INSTALL_NEW = `${TOOL}을 설치할까요?`;
 export const UNDO_FAILED = '되돌리지 못했어요.';
 export const MOVE_FAILED = '순서를 바꾸지 못했어요.';
 // Goes to what a notice or a row points at; not the 보기 a status panel is drawn in (statusWords).

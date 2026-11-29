@@ -96,11 +96,11 @@ function TakeDialog({ share, taking: { tool, key, version } }: { share: string; 
 
   return (
     <InstallDialog
-      title={previous ? `'${manifest.displayName}' ${TOOL}을 바꿀까요?` : INSTALL_NEW}
+      title={previous ? `'${manifest.displayName}' ${TOOL}을 덮어쓸까요?` : INSTALL_NEW}
       confirm={SHARE.take}
       manifest={manifest}
       previous={previous}
-      warnings={elsewhere ? [`이 링크에서 받지 않은 같은 ${TOOL}이 있어요. 받으면 그 ${TOOL}을 바꿔요.`] : []}
+      warnings={elsewhere ? [`이 링크에서 받지 않은 같은 ${TOOL}이 이미 있어요. 받으면 기존 ${TOOL}을 덮어써요.`] : []}
       onInstall={take}
       onClose={leave}
     />

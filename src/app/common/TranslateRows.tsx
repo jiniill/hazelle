@@ -24,7 +24,7 @@ type Props = {
 };
 
 // The switches by their names. The chat's 번역 button lists the first three when on (chat/ChatTranslate).
-export const TRANSLATE_SWITCHES = { replies: '응답 번역', input: '내 메시지 번역', reverse: '반전 모드', ofSource: '화면 정규식 전 텍스트 번역' } satisfies Partial<Record<keyof TranslateSwitches, string>>;
+export const TRANSLATE_SWITCHES = { replies: '응답 번역', input: '내 메시지 번역', reverse: '반전 모드', ofSource: '화면 정규식 적용 전 번역' } satisfies Partial<Record<keyof TranslateSwitches, string>>;
 
 // Shared by chat dialog and global settings; fold uncommon settings and count explicit values.
 export function TranslateRows({ translate, translation, card, note, opens, onChange, onEditPrompt, children }: Props) {
@@ -65,7 +65,7 @@ export function TranslateRows({ translate, translation, card, note, opens, onCha
       />
       <SettingRow
         label={TRANSLATE_SWITCHES.ofSource}
-        help={{ text: '화면 정규식이 꾸미기 전의 텍스트를 번역하고, 번역문에 화면 정규식을 적용해요. 번역으로 바뀐 단어에는 정규식이 맞지 않을 수 있고, 상태창으로 지정한 내용도 번역돼요.' }}
+        help={{ text: '원문을 먼저 번역한 뒤 화면 정규식을 적용해요. 번역하면서 단어가 바뀌면 정규식이 맞지 않을 수 있고, 상태창으로 지정한 내용도 함께 번역돼요.' }}
         control={<Switch label={TRANSLATE_SWITCHES.ofSource} checked={translate.ofSource} onChange={(ofSource) => onChange({ ofSource })} />}
       />
       {note}

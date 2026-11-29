@@ -89,7 +89,7 @@ function SpeechModelMenu({ routes, pick, heading, opens, onChange }: PickProps &
       trigger={(opener) => <ChipButton variant="field" opens={opens} label={'kind' in choice ? '연결된 모델에 없음' : choice.model.name} title={SPEECH_MODEL} tone={'kind' in choice ? 'warn' : 'plain'} {...opener} />}
     >
       <MenuHeading>{heading}</MenuHeading>
-      <MenuItem label={follows(`첫 ${SPEECH_MODEL}`)} description={routes[0]!.model.name} checked={!own} onClick={() => choose(null)} />
+      <MenuItem label={follows(`첫 번째 ${SPEECH_MODEL}`)} description={routes[0]!.model.name} checked={!own} onClick={() => choose(null)} />
       {routes.flatMap((route, at) => {
         const item = <MenuItem key={`${route.connection.id}/${route.model.id}`} label={route.model.name} checked={!!own && sameModelRef(refOf(route.connection.id, route.model), own)} onClick={() => choose(route)} />;
         return routes[at - 1]?.connection.id === route.connection.id ? [item] : [<MenuHeading key={`heading/${route.connection.id}`}>{route.connection.value.label}</MenuHeading>, item];

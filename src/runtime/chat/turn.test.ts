@@ -299,7 +299,7 @@ describe('내 메시지 번역', () => {
       expect(shown(fold(session.store.children('entry', chat))[0]!)).toMatchObject({ text: 'Hello there', translation: { text: '안녕', receipt: { state: 'done' }, sentIn: 'English' } });
     }));
 
-  it('says what the user typed is shown through the display only with 화면 정규식 전 텍스트 번역 on', () =>
+  it('says what the user typed is shown through the display only with 화면 정규식 적용 전 번역 on', () =>
     server.withSession(async (session) => {
       await answerable(session);
       const chat = crypto.randomUUID();

@@ -80,7 +80,7 @@ export function SpeakerScreen({ back }: { back: Back | null }) {
       <SettingGroup label={TOOL_PAGES.speaker}>
         <SpeechPickRows
           pick={toolSpeech(store)}
-          heading={`${TOOL_PAGES.speaker}에서만 써요. 채팅의 ${FEATURE_NAMES.speech} 설정은 그대로예요.`}
+          heading={`${TOOL_PAGES.speaker}에만 적용돼요. 채팅의 ${FEATURE_NAMES.speech} 설정은 그대로예요.`}
           opens="down"
           onChange={(picked) => toast.settled(setToolSpeech(store, picked))}
         />
@@ -90,8 +90,8 @@ export function SpeakerScreen({ back }: { back: Back | null }) {
         lines={10}
         value={text}
         count={text ? `${count(text.length)}자` : undefined}
-        placeholder="소리 내어 읽을 텍스트를 입력하거나 붙여 넣어요."
-        help="만든 음성은 저장되지 않아요. 파일로 내보내 보관해요."
+        placeholder="글을 입력하거나 붙여 넣어 주세요."
+        help="만든 음성은 저장되지 않아요. 파일로 내보내 보관해 주세요."
         readOnly={making}
         expand={SHORTCUTS.bigEdit.keys}
         onChange={(text) => change({ text })}
@@ -110,7 +110,7 @@ export function SpeakerScreen({ back }: { back: Back | null }) {
           </Button>
         )}
       </Row>
-      {making && <Text variant="note">음성을 만드는 중… 만들어지는 대로 들려줘요.</Text>}
+      {making && <Text variant="note">음성을 만들고 있어요. 만들어지는 대로 들려드릴게요.</Text>}
       {run.kind === 'failed' && (
         <Callout tone="warn" action={RETRIED.has(run.failure.kind) && ready ? { label: ACTS.retry.label, onClick: () => void make() } : undefined}>
           {`음성을 만들지 못했어요. ${describeSpeechFailure(run.failure, 'tool')}`}

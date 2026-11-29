@@ -290,7 +290,7 @@ test('a new account imports a card, chats through the fake provider and finds th
     expect(violations).toEqual([]);
   });
 
-  await test.step('a translation is asked of the displayed text, or with 화면 정규식 전 텍스트 번역 of the text before its display scripts and shown through them (design §6.3)', async () => {
+  await test.step('a translation is asked of the displayed text, or with 화면 정규식 적용 전 번역 of the text before its display scripts and shown through them (design §6.3)', async () => {
     const asked = await fakeProvider(() => ['번역된 문장이에요.']);
     const mine = messages.nth(1);
     await mine.hover();
@@ -303,7 +303,7 @@ test('a new account imports a card, chats through the fake provider and finds th
     await page.getByRole('button', { name: '번역', exact: true }).last().click();
     const form = page.getByRole('dialog', { name: '번역', exact: true });
     await form.getByRole('button', { name: '세부 설정', exact: true }).click();
-    await form.getByRole('switch', { name: '화면 정규식 전 텍스트 번역', exact: true }).click();
+    await form.getByRole('switch', { name: '화면 정규식 적용 전 번역', exact: true }).click();
     await page.keyboard.press('Escape');
     const last = messages.nth(2);
     await last.hover();

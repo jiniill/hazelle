@@ -74,7 +74,7 @@ describe('Translator', () => {
       lease.release();
     }));
 
-  it('passes over a received reply with nothing to translate of it: nothing displayed of it, or with 화면 정규식 전 텍스트 번역 on no text', () =>
+  it('passes over a received reply with nothing to translate of it: nothing displayed of it, or with 화면 정규식 적용 전 번역 on no text', () =>
     server.withSession(async (session) => {
       await answerable(session);
       await setTranslate(session.store, null, { replies: true });
@@ -203,7 +203,7 @@ describe('Translator', () => {
       expect(live.filter(Boolean).at(-1)).toBe('안녕.');
     }));
 
-  it('translates the displayed text and shows the translation as it is, or with 화면 정규식 전 텍스트 번역 on the text before its display and shows it through the display, each translation as it was made whatever the switch says later', () =>
+  it('translates the displayed text and shows the translation as it is, or with 화면 정규식 적용 전 번역 on the text before its display and shows it through the display, each translation as it was made whatever the switch says later', () =>
     server.withSession(async (session) => {
       await answerable(session);
       const character = crypto.randomUUID();

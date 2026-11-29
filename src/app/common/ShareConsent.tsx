@@ -15,7 +15,7 @@ const BANNED = [
 const AFTER_REPORT = '신고가 접수되면 링크가 일시 보류돼요. 운영자가 위반을 확인하면 해당 파일을 모든 계정에서 차단하고 계정을 제재해요.';
 // A plugin's link shares its code, and one put on 둘러보기 (phase 2) is public without a link.
 const PLUGINS = [
-  '플러그인을 링크로 공유하면 플러그인 코드도 함께 공유돼요.',
+  '플러그인을 링크로 공유하면 코드도 함께 공유돼요.',
   '둘러보기에 올린 플러그인은 설명, 코드, 이미지를 링크 없이 누구나 볼 수 있어요.',
   '공유한 플러그인은 다른 사람이 복사해서 고쳐 쓸 수 있어요.',
 ];

@@ -3,7 +3,7 @@ import type { ModulePlace } from '../../runtime/library/modules';
 import type { ToolManifest } from '../../tool-api/manifest';
 import { Button, Callout, ChoiceGroup, Dialog, Facts, SettingGroup, SettingRow } from '../ui';
 import { UseTags } from './UseTags';
-import { ALWAYS, NOT_USED, TOOL_FACTS, toolVersion } from './words';
+import { ALWAYS, NOT_USED, TOOL, TOOL_FACTS, toolVersion, USED_IN } from './words';
 
 type Where = 'always' | 'none';
 const PLACES: Record<Where, ModulePlace | null> = { always: { kind: 'always' }, none: null };
@@ -11,6 +11,8 @@ const PLACES: Record<Where, ModulePlace | null> = { always: { kind: 'always' }, 
 // What installing a plugin does, asked before it is done: the version it moves to, the uses it adds, and on a first
 // install where it is on (ruled 2026-10-29: an update keeps where the plugin is on). warnings: what it replaces.
 type Props = { title: string; confirm: string; manifest: ToolManifest; previous: ToolManifest | null; warnings: string[]; onInstall: (place: ModulePlace | null) => Promise<unknown>; onClose: () => void };
+
+const NEW_USES = '새 권한';
 
 export function InstallDialog({ title, confirm, manifest, previous, warnings, onInstall, onClose }: Props) {
   const [where, setWhere] = useState<Where>('always');
@@ -36,16 +38,16 @@ export function InstallDialog({ title, confirm, manifest, previous, warnings, on
       {warnings.map((warning) => <Callout key={warning} tone="warn">{warning}</Callout>)}
       <Facts items={[{ label: TOOL_FACTS.version, value: previous ? `${toolVersion(previous.version)} → ${toolVersion(manifest.version)}` : toolVersion(manifest.version) }]} />
       {added.length > 0 && (
-        <SettingGroup label="새 권한">
-          <SettingRow label="새 권한" help="처음 쓰는 채팅에서 한 번 물어봐요." control={<UseTags uses={added} />} />
+        <SettingGroup label={NEW_USES}>
+          <SettingRow label={NEW_USES} help="채팅마다 처음 쓸 때 한 번 물어봐요." control={<UseTags uses={added} />} />
         </SettingGroup>
       )}
       {!previous && (
-        <SettingGroup label="사용처">
+        <SettingGroup label={USED_IN}>
           <SettingRow
-            label="사용처"
-            help="항상 켜 두면 모든 채팅에 적용돼요. 나중에 플러그인 화면에서 바꿀 수 있어요."
-            control={<ChoiceGroup label="사용처" layout="segmented" options={[{ value: 'always', label: ALWAYS }, { value: 'none', label: NOT_USED }]} value={where} onChange={setWhere} />}
+            label={USED_IN}
+            help={`항상 켜 두면 모든 채팅에 적용돼요. 나중에 ${TOOL} 화면에서 바꿀 수 있어요.`}
+            control={<ChoiceGroup label={USED_IN} layout="segmented" options={[{ value: 'always', label: ALWAYS }, { value: 'none', label: NOT_USED }]} value={where} onChange={setWhere} />}
           />
         </SettingGroup>
       )}

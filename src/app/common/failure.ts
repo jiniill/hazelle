@@ -35,7 +35,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -208,7 +208,7 @@ const REFUSED: Record<string, string> = {
   'no-picture-input': NO_PICTURES,
   'tools-unsupported': '이 모델은 도구를 사용할 수 없어요.',
   'web-search-unsupported': `${NO_WEB_SEARCH} 입력창의 ${WEB_SEARCH}을 끄거나 다른 모델을 선택해 주세요.`,
-  'web-search-with-tools': `이 모델은 ${WEB_SEARCH}과 플러그인 도구를 함께 쓸 수 없어요. 둘 중 하나를 꺼 주세요.`,
+  'web-search-with-tools': `이 모델은 ${WEB_SEARCH}과 ${TOOL} 도구를 함께 쓸 수 없어요. 둘 중 하나를 꺼 주세요.`,
   'too-many-characters': '이 모델이 한 장면에 그릴 수 있는 최대 인물 수를 넘었어요.',
   'unknown-model': '현재 버전에서 알 수 없는 모델이에요. 화면을 새로고침해 주세요.',
   'unknown-sampler': '이 모델이 지원하지 않는 샘플러예요. 삽화 프롬프트에서 샘플러를 다시 선택해 주세요.',
@@ -539,8 +539,8 @@ export function describeIllustrateFailure(failure: IllustrateFailure): string {
 
 // What a reading's words turn on: where its 음성 모델 and 목소리 are picked, what it reads, and what joining it was for.
 const SPEECH_PLACES = {
-  chat: { picks: `채팅의 ${FEATURE_NAMES.speech} 메뉴`, empty: '읽을 내용이 없는 메시지예요.', unjoined: '음성을 하나로 합치지 못해 저장하지 못했어요.' },
-  tool: { picks: TOOL_PAGES.speaker, empty: '읽을 내용이 없는 텍스트예요.', unjoined: '음성을 하나로 합치지 못해 파일로 만들지 못했어요.' },
+  chat: { picks: `채팅의 ${FEATURE_NAMES.speech} 메뉴`, empty: '읽을 내용이 없는 메시지예요.', unjoined: '음성을 하나로 합치지 못해 저장할 수 없었어요.' },
+  tool: { picks: TOOL_PAGES.speaker, empty: '읽을 내용이 없는 텍스트예요.', unjoined: '음성을 하나로 합치지 못해 파일로 만들 수 없었어요.' },
 };
 
 export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof SPEECH_PLACES = 'chat'): string {
