@@ -294,6 +294,15 @@ describe('Lua runs', () => {
     expect(outcome).toMatchObject({ writes: [['first', 'm1m2']], edits: [{ index: 1, text: 'hi there!' }], removed: [0], added: [{ role: 'char', text: 'new' }] });
   });
 
+  it("answers a dismissed alertSelect with nil, which a bot's own check passes over", async () => {
+    const code = `onStart = async(function(id)
+      local picked = alertSelect(id, { 'a', 'b' }):await()
+      if picked then setChatVar(id, 'next', tonumber(picked) + 1) end
+    end)`;
+    expect(await run(code, { kind: 'start' }, { ask: async () => null })).toMatchObject({ errors: [], writes: [] });
+    expect(await run(code, { kind: 'start' }, { ask: async () => '1' })).toMatchObject({ errors: [], writes: [['next', '2']] });
+  });
+
   it('hands alertInput\'s default to the host as what the line starts with', async () => {
     const asked: unknown[] = [];
     await run(`onStart = async(function(id) alertInput(id, 'name?', 'Jin'):await() alertInput(id, 'age?'):await() end)`, { kind: 'start' }, { ask: async (question) => { asked.push(question); return ''; } });

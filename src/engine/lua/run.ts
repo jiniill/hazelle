@@ -576,7 +576,9 @@ export class Lua {
     act('alertError', (run, value: unknown) => run.host.say('error', text(value), run.owner));
     act('alertInput', (run, value: unknown, filled: unknown) => run.host.ask({ kind: 'input', text: text(value), ...(typeof filled === 'string' && { filled }) }, run.owner).then((answer) => answer ?? ''));
     act('alertConfirm', (run, value: unknown) => run.host.ask({ kind: 'confirm', text: text(value) }, run.owner).then((answer) => answer !== null));
-    act('alertSelect', (run, options: unknown) => run.host.ask({ kind: 'select', options: Object.values((options ?? {}) as Record<string, unknown>).map(text) }, run.owner).then((answer) => answer ?? ''));
+    // Risu's select has no way out, so a bot reads its answer as an index. A dismissed one is nil, which a bot's
+    // `if answer then` passes over; '' would not be.
+    act('alertSelect', (run, options: unknown) => run.host.ask({ kind: 'select', options: Object.values((options ?? {}) as Record<string, unknown>).map(text) }, run.owner).then((answer) => answer ?? undefined));
     act('reloadDisplay', (run) => void (run.reload = true));
     act('reloadChat', (run) => void (run.reload = true));
     awaited('getTokens', (run, value: unknown) => run.host.tokens(text(value)));
