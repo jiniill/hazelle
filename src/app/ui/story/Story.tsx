@@ -142,30 +142,45 @@ function termRanges(shadow: ShadowRoot, term: string): Range[] {
 const NBSP_OUTSIDE_STRINGS = /(\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?)|\u00a0/g;
 export const cleanCss = (css: string, veiled: boolean) => css.replace(NBSP_OUTSIDE_STRINGS, (_, quoted?: string) => quoted ?? ' ').replaceAll('.x-risu-', '.').replace(veiled ? ANY_URL : OUTSIDE_URL, 'none');
 
-// Fixed boxes are clipped by message containment (Story.module.css). Returning them to flow must also remove
-// screen-relative offsets/transforms, e.g. top: 50% with translate(-50%, -50%).
-const SCREEN_PLACEMENT = ['top', 'right', 'bottom', 'left', 'inset', 'transform', 'translate'];
+// Fixed boxes are clipped by message containment (Story.module.css). Returned to the flow, one keeps no place on the
+// screen: a move such as translate(-50%, -50%) is dropped, and its offsets are set back over whatever rule of the
+// bot's gives them, which may name the box by another class than the rule that fixes it. A transform that only turns
+// or scales (a button's :hover) stays.
+const SIDES = ['top', 'right', 'bottom', 'left'];
+function unmove(style: Declarations) {
+  style.removeProperty('translate');
+  if (style.getPropertyValue('transform').includes('translate')) style.removeProperty('transform');
+}
+function unplace(style: Declarations) {
+  for (const property of [...SIDES, 'inset']) style.removeProperty(property);
+}
 // The screen's whole width or height: a backdrop over Risu's page would stand as a screen-sized block in the message.
 const SCREEN_SIZE = ['width', 'height'];
+// vw and vh, and the small, large and dynamic screens' (100dvh).
+const SCREEN_UNIT = '[dsl]?v[wh]';
+const WHOLE_SCREEN = new RegExp(`^100${SCREEN_UNIT}$`);
+const WHOLE = { width: /^100(?:[dsl]?vw|%)$/, height: /^100(?:[dsl]?vh|%)$/ };
 // Full-screen backdrops cover only the message so outside-drawer clicks still close it.
 // A sized element pinned on all four sides is a centered dialog, not a backdrop.
-const SIDES = ['top', 'right', 'bottom', 'left'];
 const OVER_MESSAGE = { position: 'absolute', top: '0', left: '0', width: '100%', height: '100%' };
 function covers(style: Declarations) {
   const [width, height] = SCREEN_SIZE.map((property) => style.getPropertyValue(property).trim());
-  if (/^100(?:vw|%)$/.test(width!) && /^100(?:vh|%)$/.test(height!)) return true;
+  if (WHOLE.width.test(width!) && WHOLE.height.test(height!)) return true;
   return !width && !height && SIDES.every((side) => /^0(?:px)?$/.test(style.getPropertyValue(side).trim()));
 }
 // Ruling tripwire (user, 2026-10-18): vw is read against the message's width (Story.module.css), in widths only. A
 // font or a gap sized in vw keeps the screen's, as the bot was drawn on Risu's.
 const WIDTHS = ['width', 'min-width', 'max-width', 'flex-basis'];
 // A number standing alone, not the end of a name (--width-100vw).
-const VW = /(?<![\w-])(\d*\.?\d+)vw\b/g;
-// Removing offsets must not expose parked drawers: hide them until their opening rule applies, then span the message.
-// Only fully off-screen drawers qualify (right: -33% with width: 33%); partially visible tabs stay shown.
+const VW = /(?<![\w-])(\d*\.?\d+)[dsl]?vw\b/g;
+// Removing offsets must not expose parked drawers, and one unseen where it stands must not hold its room in the
+// message: both leave the flow until the rule that opens them applies. Only fully off-screen drawers are parked
+// (right: -33% with width: 33%, or a slide by its own size); partially visible tabs stay shown.
 const EXTENT = { top: 'height', right: 'width', bottom: 'height', left: 'width' } as const;
 type Side = keyof typeof EXTENT;
 const LENGTH = /^(-?\d*\.?\d+)([a-z%]*)$/;
+const OF_SCREEN = new RegExp(`^(?:%|${SCREEN_UNIT})$`);
+const SLID_AWAY = new RegExp(`translate(?:[XY]|3d)?\\([^)]*?(?<![\\d.])\\d{3,}(?:\\.\\d+)?(?:%|${SCREEN_UNIT})`);
 type Declarations = Pick<CSSStyleDeclaration, 'getPropertyValue' | 'getPropertyPriority' | 'setProperty' | 'removeProperty'>;
 type StyleRule = { selectorText: string; style: Declarations };
 
@@ -175,12 +190,31 @@ function parkedSide(style: Declarations): Side | null {
     if (!offset || Number(offset[1]) >= 0) continue;
     const away = -Number(offset[1]);
     const extent = LENGTH.exec(style.getPropertyValue(EXTENT[side]).trim());
-    if ((away >= 100 && ['%', 'vw', 'vh'].includes(offset[2]!)) || (extent && extent[2] === offset[2] && away >= Number(extent[1]))) return side;
+    if ((away >= 100 && OF_SCREEN.test(offset[2]!)) || (extent && extent[2] === offset[2] && away >= Number(extent[1]))) return side;
   }
   return null;
 }
 
-const lastCompounds = ({ selectorText }: StyleRule) => selectorText.split(',').map((selector) => /[^\s>+~]+$/.exec(selector.trim())?.[0] ?? '');
+// by: the properties a rule closes a fixed box with, which the rule that opens it sets again. away: off the screen,
+// where the box stays out of sight whether or not a rule opens it; one only unseen may be shown by an animation.
+type Closed = { by: string[]; side: Side | null; away: boolean };
+function closedBy(style: Declarations): Closed | null {
+  const side = parkedSide(style);
+  const slid = SLID_AWAY.test(style.getPropertyValue('transform'));
+  const by = [
+    ...(side ? [side] : []),
+    ...(slid ? ['transform'] : []),
+    ...(style.getPropertyValue('visibility').trim() === 'hidden' ? ['visibility'] : []),
+    ...(Number(style.getPropertyValue('opacity') || 1) === 0 ? ['opacity'] : []),
+  ];
+  return by.length > 0 ? { by, side, away: side !== null || slid } : null;
+}
+
+const lastCompounds = ({ selectorText }: StyleRule) => selectorText.split(',').map((selector) => /[^\s>+~]+$/.exec(selector.trim())?.[0] ?? '').filter(Boolean);
+// A rule speaks of a fixed rule's element when its last compound goes on from that rule's (.panel.open and
+// :checked ~ .panel, of .panel). A pseudo-element is a box of its own.
+const speaksOf = (rule: StyleRule, names: readonly string[]) =>
+  lastCompounds(rule).some((compound) => names.some((name) => compound.startsWith(name) && /^(?:$|[[.#]|:(?!:|before\b|after\b))/.test(compound.slice(name.length))));
 const styleRules = (rules: Iterable<object>): StyleRule[] =>
   [...rules].flatMap((rule) => [...('selectorText' in rule && 'style' in rule ? [rule as StyleRule] : []), ...('cssRules' in rule ? styleRules(rule.cssRules as Iterable<object>) : [])]);
 
@@ -188,36 +222,61 @@ const styleRules = (rules: Iterable<object>): StyleRule[] =>
 // Answers whether it changed any rule.
 export function groundRules(rules: Iterable<object>): boolean {
   const all = styleRules(rules);
-  const fixed = all.filter(({ style }) => style.getPropertyValue('position').trim() === 'fixed');
+  const position = ({ style }: StyleRule) => style.getPropertyValue('position').trim();
+  const fixed = all.filter((rule) => position(rule) === 'fixed');
   let changed = fixed.length > 0;
-  const parked = fixed.flatMap((rule) => {
-    const side = parkedSide(rule.style);
-    return side ? [{ rule, side, compounds: lastCompounds(rule).filter(Boolean), display: rule.style.getPropertyValue('display') || 'block' }] : [];
+  // A bare tag names too many elements to say which one is fixed.
+  const names = fixed.flatMap(lastCompounds).filter((name) => /[.#[]/.test(name));
+  // A bot writes a fixed box's moves, size and closed state in rules apart from the one that fixes it. One that
+  // positions the box itself (a phone's static layout) keeps what it says.
+  const grounded = [...fixed, ...(names.length > 0 ? all.filter((rule) => !position(rule) && speaksOf(rule, names)) : [])];
+  const about = (rule: StyleRule) => names.filter((name) => speaksOf(rule, [name]));
+  const closers = grounded.flatMap((rule) => {
+    const closed = closedBy(rule.style);
+    return closed ? [{ rule, ...closed, of: about(rule) }] : [];
   });
-  const shown = all.flatMap((rule) => {
-    const drawer = parked.find(({ rule: own, side, compounds }) => {
-      const offset = LENGTH.exec(rule.style.getPropertyValue(side).trim());
-      return own !== rule && offset && Number(offset[1]) >= 0 && lastCompounds(rule).some((compound) => compounds.some((name) => compound.startsWith(name) && /^(?:$|[[.:#])/.test(compound.slice(name.length))));
-    });
-    return drawer ? [{ rule, display: drawer.display }] : [];
+  const closing = new Set(closers.map(({ rule }) => rule));
+  const openers = grounded.flatMap((rule) => {
+    if (closing.has(rule)) return [];
+    const of = about(rule);
+    const opened = closers.filter((closer) => closer.of.some((name) => of.includes(name)) && closer.by.some((property) => rule.style.getPropertyValue(property)));
+    return opened.length > 0 ? [{ rule, of, away: opened.some(({ away }) => away), opened }] : [];
   });
-  // A drawer parked off the screen opens across the message (parked below), not over it.
-  const covering = new Set(fixed.filter((rule) => covers(rule.style) && !parked.some((each) => each.rule === rule)));
-  for (const rule of fixed) {
+  const opened = new Set(openers.flatMap((opener) => opener.opened));
+  // A drawer parked off the screen opens across the message (below), not over it.
+  const covering = new Set(fixed.filter((rule) => covers(rule.style) && !closers.some((closer) => closer.rule === rule && closer.away)));
+  const covered = new Set([...covering].flatMap(lastCompounds));
+  // What lies over the message is outside the flow already, and stays there when its rule opens it.
+  const over = ({ rule, of }: { rule: StyleRule; of: string[] }) => covering.has(rule) || of.some((name) => covered.has(name));
+  for (const rule of grounded) {
     const { style } = rule;
-    for (const property of SCREEN_PLACEMENT) style.removeProperty(property);
+    unmove(style);
     if (covering.has(rule)) {
+      unplace(style);
       for (const [property, value] of Object.entries(OVER_MESSAGE)) style.setProperty(property, value);
       continue;
     }
-    style.setProperty('position', 'relative');
-    for (const property of SCREEN_SIZE) if (/^100v[wh]$/.test(style.getPropertyValue(property).trim())) style.removeProperty(property);
+    if (position(rule)) {
+      unplace(style);
+      style.setProperty('inset', 'auto', 'important');
+      style.setProperty('position', 'relative');
+    }
+    for (const property of SCREEN_SIZE) if (WHOLE_SCREEN.test(style.getPropertyValue(property).trim())) style.removeProperty(property);
   }
-  for (const { rule, side } of parked) {
-    rule.style.setProperty('display', 'none');
-    rule.style.removeProperty(EXTENT[side]);
+  // Out of the flow rather than display: none, which a display written on the element itself would beat.
+  for (const closer of closers) {
+    const { style } = closer.rule;
+    if (!closer.away && !opened.has(closer)) continue;
+    if (closer.away) style.setProperty('visibility', 'hidden');
+    if (over(closer)) continue;
+    style.setProperty('position', 'absolute');
+    if (closer.side) style.removeProperty(EXTENT[closer.side]);
   }
-  for (const { rule, display } of shown) rule.style.setProperty('display', display);
+  for (const opener of openers) {
+    const { style } = opener.rule;
+    if (opener.away) style.setProperty('visibility', 'visible');
+    if (!over(opener)) style.setProperty('position', 'relative');
+  }
   for (const { style } of all) {
     for (const property of WIDTHS) {
       const value = style.getPropertyValue(property);
