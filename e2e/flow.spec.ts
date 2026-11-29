@@ -290,17 +290,32 @@ test('a new account imports a card, chats through the fake provider and finds th
     expect(violations).toEqual([]);
   });
 
-  await test.step('a translation is asked of the text before its display scripts and shown through them (design §6.3)', async () => {
+  await test.step('a translation is asked of the displayed text, or with 화면 정규식 전 텍스트 번역 of the text before its display scripts and shown through them (design §6.3)', async () => {
     const asked = await fakeProvider(() => ['번역된 문장이에요.']);
+    const mine = messages.nth(1);
+    await mine.hover();
+    await mine.getByRole('button', { name: '번역', exact: true }).click();
+    await expect(mine).toContainText('번역된 문장이에요.');
+    await expect(mine).not.toContainText('[bell:');
+    expect(asked).toHaveLength(1);
+    expect(JSON.stringify(asked[0])).toContain('[bell:');
+    // The composer's tool stands after every message's own button.
+    await page.getByRole('button', { name: '번역', exact: true }).last().click();
+    const form = page.getByRole('dialog', { name: '번역', exact: true });
+    await form.getByRole('button', { name: '세부 설정', exact: true }).click();
+    await form.getByRole('switch', { name: '화면 정규식 전 텍스트 번역', exact: true }).click();
+    await page.keyboard.press('Escape');
     const last = messages.nth(2);
     await last.hover();
     await last.getByRole('button', { name: '번역', exact: true }).click();
     await expect(last).toContainText('번역된 문장이에요.');
     await expect(last).toContainText('[bell:2]');
     await expect(last.getByRole('button', { name: '벨 울리기', exact: true })).toBeVisible();
-    expect(asked).toHaveLength(1);
-    expect(JSON.stringify(asked[0])).toContain('smiles.');
-    expect(JSON.stringify(asked[0])).not.toContain('[bell:');
+    expect(asked).toHaveLength(2);
+    expect(JSON.stringify(asked[1])).toContain('smiles.');
+    expect(JSON.stringify(asked[1])).not.toContain('[bell:');
+    // What was translated before the switch stays as it was made.
+    await expect(mine).not.toContainText('[bell:');
     await fakeProvider();
   });
 
