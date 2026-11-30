@@ -4,6 +4,7 @@ import type { CacheBreak, CacheForecast, CacheRecurrence, Forecast } from '../..
 import type { Route } from '../../runtime/models/assignment';
 import { modelProfile } from '../../runtime/models/profiles';
 import { tokens } from '../common/receipt';
+import { minutes } from '../common/time';
 import { MODEL_SETTINGS, CACHE_BROKEN } from '../common/words';
 import { useCaptured } from '../session';
 import { SendNote } from '../ui';
@@ -54,10 +55,7 @@ export function readShare({ parts, against }: Forecast): number | null {
 }
 export const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-const clock = (ms: number) => {
-  const seconds = Math.ceil(ms / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-};
+const clock = (ms: number) => minutes(Math.ceil(ms / 1000));
 
 // The ticking lives here, so only this note draws each second.
 export function useNow(until: number | null) {

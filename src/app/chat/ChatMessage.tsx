@@ -235,7 +235,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const listening = reading !== null && reading.failure === null;
   const speaks = canSpeak && !mine && !empty && !failed;
   const listenTool = speaks && (listening ? (
-    <IconButton icon={Square} size="sm" label={`${ACTS.listen.label} ${STOP}`} pressed onClick={actions.stopListening} />
+    <IconButton icon={Square} size="sm" label={`${ACTS.listen.label} ${STOP}`} busy={!reading.playing} pressed={reading.playing} onClick={actions.stopListening} />
   ) : (
     <IconButton icon={ACTS.listen.icon} size="sm" label={ACTS.listen.label} onClick={() => actions.listen(message.id, version.id, flipped)} />
   ));
@@ -384,7 +384,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
 
   return (
     <StoryMessage
-      avatar={<Avatar size="story" {...(mine ? { face: me?.name ?? '?', image: me?.image, tone: 'you' } : character ? { face: character.name, image: character.image } : { face: Bot })} />}
+      avatar={<Avatar size="story" {...(mine ? { face: me?.name ?? '?', image: me?.image, tone: 'you' } : characterFace(character))} />}
       name={speaker(message, character, me, modelName)}
       time={timeOfDay(version.at)}
       mine={mine && editing === null}
@@ -392,12 +392,13 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
       badges={badges}
       after={after}
       tools={tools}
-      stay={editing !== null || Boolean(wide && switcher) || (!opening && Boolean(remark))}
+      stay={editing !== null || Boolean(wide && switcher) || (!opening && Boolean(remark)) || listening}
       plain={editing !== null}
       id={message.id}
       found={found}
       marked={marked}
       writing={live || reveal.revealing}
+      sound={listening && reading.playing ? { still: reading.paused, note: reading.paused ? ACTS.pause.label : undefined } : undefined}
     >
       {body}
       {/* The wait's line goes on under the text as it comes, the same clock, and 사용량 표시's capsule takes its place once the receipt lands. */}
@@ -427,6 +428,9 @@ function Writing({ reading, text, reasoning }: { reading: Reading; text: string;
   const written = useTokens([text.slice(reading.text), reasoning.slice(reading.reasoning)]);
   return <Elapsed note={WRITING} since={reading.at} written={writtenSoFar(written)} />;
 }
+
+// The character's face, the app's own where the chat has no character.
+export const characterFace = (character: { name: string; image: string | null } | null) => (character ? { face: character.name, image: character.image } : { face: Bot });
 
 export const speaker = (message: Message, character: { name: string } | null, me: { name: string } | null, modelName: string | null) =>
   message.role === 'user' ? (me?.name ?? NO_PERSONA) : (character?.name ?? shown(message).receipt?.modelName ?? modelName ?? '모델');

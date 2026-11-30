@@ -444,6 +444,9 @@
   --radius-squircle: 38%;
   --radius-full: 999px;
 
+  /* The live mark (LiveMark): its bars' height and each bar's width. */
+  --live-mark-height: 11px;
+  --live-mark-bar: 2px;
   /* Control marks are not a rung in the control-height scale. */
   --control-mark: 20px;
   --control-xs: 28px;
@@ -762,6 +765,8 @@
   --duration-spin: 800ms;
   --duration-blink: 1s;
   --duration-pulse: 1.1s;
+  /* One rise and fall of a live mark's bar. */
+  --duration-sound: 1.1s;
   --duration-dot: 1.2s;
   --duration-stagger: 150ms;
   /* How long a calendar takes to light from its first day to its last (motion.module.css lightIn). */

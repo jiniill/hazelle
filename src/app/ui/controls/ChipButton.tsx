@@ -9,6 +9,7 @@ type Props = {
   title: string;
   leading?: ReactNode;
   variant?: 'chip' | 'field' | 'ghost' | 'value';
+  size?: 'xs' | 'sm';
   opens?: 'down' | 'up';
   // warn: the current choice is missing.
   tone?: 'plain' | 'warn';
@@ -19,8 +20,8 @@ type Props = {
   onClick: () => void;
 };
 
-export function ChipButton({ label, title, leading, variant = 'chip', opens = 'down', tone = 'plain', phone = 'full', popup, expanded, ref, onClick }: Props) {
-  const classes = classNames(styles.chip, variant !== 'chip' && styles[variant], tone === 'warn' && styles.warn, phone === 'icon' && styles.phoneIcon);
+export function ChipButton({ label, title, leading, variant = 'chip', size = 'sm', opens = 'down', tone = 'plain', phone = 'full', popup, expanded, ref, onClick }: Props) {
+  const classes = classNames(styles.chip, variant !== 'chip' && styles[variant], size === 'xs' && styles.xs, tone === 'warn' && styles.warn, phone === 'icon' && styles.phoneIcon);
   return (
     <button ref={ref} type="button" className={classes} title={title} aria-label={`${title} · ${label}`} aria-haspopup={popup} aria-expanded={expanded} onClick={onClick}>
       {leading}

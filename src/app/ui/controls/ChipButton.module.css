@@ -42,6 +42,10 @@
   margin-inline-end: calc(var(--space-8) * -1);
 }
 
+.xs {
+  height: var(--control-xs);
+}
+
 .chip svg {
   flex-shrink: 0;
   color: var(--color-text-muted);

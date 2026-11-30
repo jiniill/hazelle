@@ -22,6 +22,10 @@ export const GLIDE = { label: '자동으로 천천히 내려가기', pace: '내�
 export type Pace = 'slow' | 'normal' | 'fast' | 'fastest';
 export const PACE: Record<Pace, string> = { slow: '느리게', normal: '보통', fast: '빠르게', fastest: '더 빠르게' };
 export const SIDE: Record<StageSide, string> = { right: '오른쪽', left: '왼쪽' };
+// 음성's 속도, one for every reading on the device.
+export const SPEECH_RATES = [0.8, 1, 1.2, 1.5, 2] as const;
+export type SpeechRate = (typeof SPEECH_RATES)[number];
+export const rateLabel = (rate: SpeechRate) => `${rate.toFixed(1)}×`;
 
 export const choices = <T extends string>(labels: Record<T, string>) => (Object.keys(labels) as T[]).map((value) => ({ value, label: labels[value] }));
 
@@ -30,6 +34,7 @@ const known = <T extends string>(labels: Record<T, unknown>, value: unknown, oth
 const sized = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value >= SIZE.min && value <= SIZE.max ? value : undefined);
 const percent = (value: unknown) => (typeof value === 'number' && Number.isInteger(value) && value >= PICTURE_PERCENT.min && value <= PICTURE_PERCENT.max ? value : undefined);
 const flag = (value: unknown, otherwise: boolean) => (typeof value === 'boolean' ? value : otherwise);
+const rated = (value: unknown) => SPEECH_RATES.find((rate) => rate === value);
 
 function fields<K extends string>(stored: string): Partial<Record<K, unknown>> {
   const parsed: unknown = JSON.parse(stored);
@@ -56,13 +61,13 @@ export const lettersOf = ({ font, size, leading, width }: Letters): Letters => (
 // Portrait stage is reserved for chats without illustration (user, 2026-10-16); width cap preserves old default (2026-10-17).
 // Track last system mode so reload preserves manual edits until the next mode change (user, 2026-10-20).
 // Chimes default off and use chimeSounds once enabled (user, 2026-10-26).
-export type Display = Scheme & { theme: ThemeId; chimes: boolean; chimeSounds: Record<Cue, Chime>; follow: Follow | null; quotes: QuoteShape; hideHeader: boolean; foldComposer: boolean; enterSendsChoice: boolean | null; hidePictures: boolean; pictureWidest: number; wideFill: boolean; pictureSide: StageSide; inlineIllustrations: boolean; portrait: boolean; stepButtons: boolean; scrubber: boolean; toolsFollow: boolean; splitReplies: boolean; userStops: boolean; glide: boolean; glidePace: Pace; modes: Partial<Record<ThemeId, Mode>> };
+export type Display = Scheme & { theme: ThemeId; chimes: boolean; chimeSounds: Record<Cue, Chime>; follow: Follow | null; quotes: QuoteShape; hideHeader: boolean; foldComposer: boolean; enterSendsChoice: boolean | null; hidePictures: boolean; pictureWidest: number; wideFill: boolean; pictureSide: StageSide; inlineIllustrations: boolean; portrait: boolean; stepButtons: boolean; scrubber: boolean; toolsFollow: boolean; splitReplies: boolean; userStops: boolean; glide: boolean; glidePace: Pace; speechRate: SpeechRate; modes: Partial<Record<ThemeId, Mode>> };
 
 export type Follow = Record<Mode, string> & { applied: Mode };
 
 const PLAIN = { bg: 'base', ink: 'base', accent: 'base', dialogue: 'base' } as const;
 
-export const DISPLAY_DEFAULT: Display = { theme: 'base', chimes: false, chimeSounds: { 'reply-started': 'off', 'reply-received': 'ding', translated: 'dingdong' }, mode: 'dark', ...PLAIN, follow: null, quotes: 'color', hideHeader: false, foldComposer: true, enterSendsChoice: null, hidePictures: false, pictureWidest: 100, wideFill: true, pictureSide: 'right', inlineIllustrations: false, portrait: false, stepButtons: false, scrubber: true, toolsFollow: true, splitReplies: true, userStops: false, glide: false, glidePace: 'normal', modes: {} };
+export const DISPLAY_DEFAULT: Display = { theme: 'base', chimes: false, chimeSounds: { 'reply-started': 'off', 'reply-received': 'ding', translated: 'dingdong' }, mode: 'dark', ...PLAIN, follow: null, quotes: 'color', hideHeader: false, foldComposer: true, enterSendsChoice: null, hidePictures: false, pictureWidest: 100, wideFill: true, pictureSide: 'right', inlineIllustrations: false, portrait: false, stepButtons: false, scrubber: true, toolsFollow: true, splitReplies: true, userStops: false, glide: false, glidePace: 'normal', speechRate: 1, modes: {} };
 
 export function parseDisplay(stored: string, fallback: Display): Display {
   const read = fields<keyof Display | 'enterSends'>(stored);
@@ -97,6 +102,7 @@ export function parseDisplay(stored: string, fallback: Display): Display {
     userStops: flag(read.userStops, fallback.userStops),
     glide: flag(read.glide, fallback.glide),
     glidePace: known(PACE, read.glidePace, fallback.glidePace),
+    speechRate: rated(read.speechRate) ?? fallback.speechRate,
     modes: parseModes(read.modes),
   };
 }
