@@ -32,8 +32,8 @@ export type Host = {
 };
 // A tool reaches the network too, which Lua never does, and says what it is doing to whoever waits on its run.
 export type ToolReach = Omit<Host, 'model'> & {
-  // role: one of its own models too (//@model), by id.
-  model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal): Promise<ModelResult>;
+  // role: one of its own models too (//@model), by id. onText: told the reply so far, whole, each time it changes.
+  model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
   progress(text: string): void;
   // With the account's 판단 모델, under the same answer as model.
   decide(input: string, questions: Record<string, Hazelle.DecideQuestion>, spender: PackOwner, signal?: AbortSignal): Promise<DecideResult>;

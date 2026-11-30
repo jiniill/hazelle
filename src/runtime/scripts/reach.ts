@@ -11,7 +11,7 @@ import { plainPicture } from '../../engine/illustrate';
 import type { DecideResult, DrawResult, EmbedResult, FetchResult, Host, ModelMessage, ModelRefusal, ModelResult, ToolReach } from '../../engine/script-api';
 import type { Receipt } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
-import { chatModel, decideModel, embedModel, sharedModel, taskModel, type Route } from '../models/assignment';
+import { decideModel, embedModel, scriptModel, sharedModel, type Route } from '../models/assignment';
 import { setBackground } from '../library/pack';
 import { illustrationPrompt } from '../library/prompts';
 import { chatIllustrate } from '../tasks/features';
@@ -54,7 +54,7 @@ export class ScriptReach {
       ...this.reads(chat, scope, () => this.interactions.tell(chat, 'runaway', { kind: 'runaway' })),
       say: (tone, text, from) => { if (!signal?.aborted) this.interactions.note(chat, { kind: 'said', tone, text, pressed }, from); },
       ask: (question, from, callSignal) => this.interactions.ask(chat, question, from, either(callSignal)),
-      model: (role, messages, from, callSignal) => this.model(chat, role, messages, from, deadline, either(callSignal)),
+      model: (role, messages, from, callSignal, onText) => this.model(chat, role, messages, from, deadline, either(callSignal), onText),
       embed: (texts, as, from, callSignal) => this.embed(chat, texts, as, from, deadline, either(callSignal)),
       decide: (input, questions, from, callSignal) => this.decide(chat, input, questions, from, deadline, either(callSignal)),
       draw: (picture, from, callSignal) => this.draw(chat, picture, from, deadline, either(callSignal), paid),
@@ -81,7 +81,7 @@ export class ScriptReach {
 
   // Only consented spenders may call the chat's role model. Keep receipts on the last shown message for usage.
   // Keep failure reasons structured for tools; Lua formats them at its binding.
-  private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<ModelResult> {
+  private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult> {
     const { store } = this.session;
     const refused = (reason: ModelRefusal | 'no-vision', why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
     if (signal?.aborted || this.closing.aborted) return refused('failed', 'stopped');
@@ -90,21 +90,16 @@ export class ScriptReach {
     if (!(await this.interactions.allowed(chat, from, deadline, signal))) return refused('not-allowed', 'the user has not allowed this script to call models');
     if (signal?.aborted || !live(store.get(from.kind, from.id))) return refused('failed', 'stopped');
 
-    // A module's own model serves its 보조 calls alone: a call for the 대화 모델 is one for the chat's. One of its
-    // plugin's own models (//@model) is a 보조 call on the model picked for it.
-    const asked = role === 'main' ? 'main' : 'aux';
-    const module = asked === 'aux' && from.kind === 'module' ? store.get('module', from.id)!.value : undefined;
-    const own = module?.models?.[role] ?? module?.model;
-    const route = own ? taskModel(store, stored.value, own) : chatModel(store, stored.value, asked);
+    const { runs: route, own } = scriptModel(store, stored.value, role, from);
     const writer = 'kind' in route ? route : writerOf(store, route);
     if ('kind' in writer) {
-      this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role: asked, ...(own && { own: true }) }, from);
+      this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role: role === 'main' ? 'main' : 'aux', ...(own && { own: true }) }, from);
       return refused('no-model', 'no model is set');
     }
     const sent = await this.pictured(writer, messages);
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
-    const text = gather();
+    const text = gather(onText);
     const answer = await generateOnce(this.session, writer, { messages: sent, ...(await this.called(writer, chat, signal)), onText: text });
     if (answer.error?.kind === 'app' && answer.error.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
@@ -117,7 +112,7 @@ export class ScriptReach {
 
   // A studio test's model call, on the model its 테스트 picked (else the 보조 모델) whichever role the plugin asked for.
   // Turning 모델 부르기 on is the user's answer, so no plugin consent is asked; its receipt is kept outside any chat.
-  async tried(picked: ModelRef | null, messages: Hazelle.AskedMessage[], signal: AbortSignal): Promise<{ result: ModelResult; cost: Cost | null }> {
+  async tried(picked: ModelRef | null, messages: Hazelle.AskedMessage[], signal: AbortSignal, onText?: (text: string) => void): Promise<{ result: ModelResult; cost: Cost | null }> {
     const refused = (reason: ModelRefusal | 'no-vision', why: string) => ({ result: { success: false, reason, result: `Error: ${why}` } as ModelResult, cost: null });
     const route = sharedModel(this.session.store, 'aux', picked);
     const writer = 'kind' in route ? route : writerOf(this.session.store, route);
@@ -125,7 +120,7 @@ export class ScriptReach {
     const sent = await this.pictured(writer, messages);
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
-    const text = gather();
+    const text = gather(onText);
     const { answer, receipt } = await taskCall(this.session, writer, { messages: sent, ...(await this.called(writer, null, signal)), onText: text });
     await keepRow(this.session.store, 'script', receipt, Date.now(), { chat: null, character: null });
     return answer.state === 'failed' ? { ...refused('failed', answer.error?.kind ?? 'failed'), cost: receipt.cost } : { result: { success: true, result: text.value() }, cost: receipt.cost };

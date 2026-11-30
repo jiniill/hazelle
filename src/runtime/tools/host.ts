@@ -415,7 +415,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       if (frame.calls.size >= 128) { this.send(frame, { kind: 'answer', call, ok: false, value: 'too-many-calls' }); return; }
       const cancel = new AbortController();
       frame.calls.set(call, cancel);
-      void this.api.call(frame, data.method, data.args, data.event, cancel.signal).then(
+      void this.api.call(frame, data.method, data.args, data.event, cancel.signal, (from, text) => this.send(frame, { kind: 'part', call, from, text })).then(
         (value) => this.send(frame, { kind: 'answer', call, ok: true, value }),
         (error: unknown) => this.send(frame, { kind: 'answer', call, ok: false, value: told(error) }),
       ).finally(() => frame.calls.delete(call));
