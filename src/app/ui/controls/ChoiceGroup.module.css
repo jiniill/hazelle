@@ -104,6 +104,16 @@
   background: var(--color-surface-hover);
 }
 
+/* ChoiceSet's ✓: its room is kept while its option is off. */
+.picked {
+  display: inline-flex;
+  visibility: hidden;
+}
+
+.choice[aria-pressed='true'] .picked {
+  visibility: visible;
+}
+
 /* A quiet word after an option's label, such as the one in use now. */
 .tag {
   padding: 0 var(--space-4);

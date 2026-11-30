@@ -2,7 +2,7 @@ export { Attachments, type Attached } from './Attachments';
 export { Button } from './Button';
 export { Checkbox } from './Checkbox';
 export { ChipButton } from './ChipButton';
-export { ChoiceGroup } from './ChoiceGroup';
+export { ChoiceGroup, ChoiceSet } from './ChoiceGroup';
 export { CommentBox } from './CommentBox';
 export { CodeField, type CodeAside } from './CodeField';
 export type { CodeCompletion, CodeDoc, CodeItem, CodeLanguage, CodeProblem, CodeSpan } from './codeLanguage';

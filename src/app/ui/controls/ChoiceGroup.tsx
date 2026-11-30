@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Item } from '../collections/Item';
+import { CheckMark } from '../foundation/Icon';
 import { Menu, MenuItem } from '../overlays/Menu';
 import { ChipButton } from './ChipButton';
 import styles from './ChoiceGroup.module.css';
@@ -21,6 +22,27 @@ type Props<T extends string> = {
   // fit and menu, near the bottom of the screen.
   opens?: 'up' | 'down';
 };
+
+// Any of several, each on or off: the segmented strip with a ✓ on every one picked, which tells it from one choice.
+// The ✓ keeps its place while off, so no button moves under the pointer that pressed one. The last one picked stays.
+export function ChoiceSet<T extends string>({ label, options, value, onChange }: { label: string; options: { value: T; label: string }[]; value: readonly T[]; onChange: (value: T[]) => void }) {
+  return (
+    <div className={styles.segmented} role="group" aria-label={label}>
+      {options.map((option) => {
+        const on = value.includes(option.value);
+        const held = on && value.length === 1;
+        return (
+          <button key={option.value} type="button" className={`${styles.choice} ${styles.segment}`} aria-pressed={on} aria-disabled={held || undefined} onClick={() => held || onChange(options.map((each) => each.value).filter((each) => (each === option.value) !== value.includes(each)))}>
+            <span className={styles.picked} aria-hidden>
+              <CheckMark />
+            </span>
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export function ChoiceGroup<T extends string>({ label, showLabel = false, options, value, empty, onChange, layout = 'chips', opens = 'down' }: Props<T>) {
   const id = useId();
