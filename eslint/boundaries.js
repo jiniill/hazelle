@@ -11,7 +11,8 @@ const FEATURE = {
 };
 const AREAS = {
   toolApi: { paths: ['src/tool-api'], why: 'the public tool contract imports no application code.' },
-  sandbox: { paths: ['src/sandbox'], imports: ['toolApi', 'errorMessage', 'base64'], why: 'the sandbox reaches only the public tool contract, the one way to say what was thrown and the one base64 codec.' },
+  sandbox: { paths: ['src/sandbox'], imports: ['toolApi', 'errorMessage', 'base64', 'checkSweep'], why: 'the sandbox reaches only the public tool contract, the one way to say what was thrown, the one base64 codec and the checkbox sweep a tool page shares with the app.' },
+  checkSweep: { paths: ['src/check-sweep'], why: 'one checkbox sweep for the app\'s document and a tool page\'s; it imports nothing, so neither learns of the other through it.' },
   changeSignal: { paths: ['src/change-signal'], why: 'argument-free change notifications import no application or environment code.' },
   base64: { paths: ['src/base64'], why: 'one base64 codec for the vault, the connectors, the engine, the server and the sandbox; it imports nothing, so none of them learns of another layer through it.' },
   hex: { paths: ['src/hex'], why: 'one lowercase hex writer for the ids and names the runtime, the vault, the engine and the server derive from bytes; it imports nothing, so none of them learns of another layer through it.' },
@@ -65,7 +66,7 @@ const AREAS = {
     imports: ['ui', 'common', ...BELOW_APP],
     why: 'session, display, toast and shortcuts are read by every feature, so they compose no feature and take nothing from the shell.',
   },
-  main: { paths: ['src/app/main'], imports: ['ui', 'shell', 'routes', 'common', 'root', ...FEATURES, ...BELOW_APP], why: 'main.tsx reaches the server over HTTP only.' },
+  main: { paths: ['src/app/main'], imports: ['ui', 'shell', 'routes', 'common', 'root', 'checkSweep', ...FEATURES, ...BELOW_APP], why: 'main.tsx reaches the server over HTTP only, and turns on what holds for the whole document.' },
 };
 
 const REPO = path.dirname(import.meta.dirname);

@@ -7,6 +7,7 @@ import { applyStoredScheme } from './common/reading';
 import { ScreenLoad, screenChunk } from './common/ScreenLoad';
 import { watchProblems } from '../runtime/diagnostics/diagnostics';
 import { markSelfHost } from '../runtime/installation';
+import { sweepChecks } from '../check-sweep';
 import { START_AGAIN } from '../contracts/start';
 import { pulsePage } from './pulse/route';
 import { sharePage } from './share/route';
@@ -24,6 +25,7 @@ watchProblems();
 adoptThemes(Object.values(THEMES));
 applyStoredScheme();
 markScrollbars();
+sweepChecks(document);
 
 const page = legalPage(location.pathname) ?? guidePage(location.pathname) ?? pulsePage(location.pathname) ?? sharePage(location.pathname, location.hash) ?? (location.pathname === START_AGAIN.path ? <ScreenLoad><StartPage doors={null} /></ScreenLoad> : null);
 if (!page && returning()) void startWorkspace();
