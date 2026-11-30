@@ -1,7 +1,9 @@
-/* On a narrow composer the player takes a line of the tools to itself. */
+/* It stands on the tools' line while its least width fits, its words giving way, and grows no wider than it is. */
 .slot {
   display: flex;
+  flex: 1 1 var(--player-least-width);
   min-width: 0;
+  max-width: max-content;
 }
 
 .capsule {
@@ -9,6 +11,7 @@
   align-items: center;
   gap: var(--space-2);
   min-width: 0;
+  max-width: 100%;
   height: var(--control-chip);
   padding: 0 var(--space-2) 0 var(--space-4);
   border: var(--border-thin) solid var(--color-border-strong);
@@ -72,10 +75,6 @@
 }
 
 @container composer (max-width: 599px) {
-  .slot {
-    flex-basis: 100%;
-  }
-
   .words,
   .lead {
     display: none;

@@ -734,6 +734,8 @@
   --chip-max-width: 240px;
   --field-choice-width: 220px;
   --chip-max-width-narrow: 132px;
+  /* A reading's player (PlayerCapsule) without its words: under this it takes the tools' next line. */
+  --player-least-width: 240px;
   --number-input-width: 110px;
   --phrase-input-width: 160px;
   --edit-min-height: 96px;

@@ -63,7 +63,8 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
   const { id, busy, panel, scroll, prompt, actions } = chat;
   const autopilot = useAutopilot(chat);
   const wide = useWide();
-  const fold = useComposerFold((display.foldComposer && scroll.away) || (!wide && chat.editing !== null), scroll.scrollRef);
+  // A reading's player stands among the composer's tools and is its stop, so the composer stays open under it.
+  const fold = useComposerFold((display.foldComposer && scroll.away && !chat.speechReading) || (!wide && chat.editing !== null), scroll.scrollRef);
   const url = useAssetUrl([display.portrait, display.hidePictures, shelf?.avatar]);
   // The thumbnail stands in until the full picture is read.
   const portrait = display.portrait && !display.hidePictures && shelf?.avatar ? (url('avatar', shelf.avatar) ?? shelf.face ?? undefined) : undefined;
