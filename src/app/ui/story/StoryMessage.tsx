@@ -2,6 +2,7 @@ import { Ban, ChevronDown, ChevronUp, ImageIcon, Languages, Scissors, Square, Tr
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Button } from '../controls/Button';
 import { Facts, type FactItem } from '../collections/Facts';
+import { LiveMark } from '../feedback/LiveMark';
 import { classNames } from '../foundation/classNames';
 import { Icon } from '../foundation/Icon';
 import { Text } from '../foundation/Text';
@@ -54,6 +55,8 @@ type Props = {
   marked?: boolean;
   // Still being written: its reading rail has no end yet.
   writing?: boolean;
+  // Read aloud now: the live mark by the name, still while held, and its note.
+  sound?: { still: boolean; note?: string };
 };
 
 // prose: the words on the ground under a name, mine in a box, the time shown when asked for, the tools on a line of
@@ -87,7 +90,7 @@ export const useSplitsReplies = () => SHAPES[useShape('message')].words(false, t
 type Tools = 'stand' | 'shy' | 'float';
 export const toolsShown = (shape: Shapes['message'], mine: boolean, hover: boolean, stay: boolean): Tools => (hover && !stay ? SHAPES[shape].tools(mine) : 'stand');
 
-export function StoryMessage({ avatar, name, time, mine, mark, badges = [], children, after, tools, stay = false, plain = false, id, found = 0, marked = false, writing = false }: Props) {
+export function StoryMessage({ avatar, name, time, mine, mark, badges = [], children, after, tools, stay = false, plain = false, id, found = 0, marked = false, writing = false, sound }: Props) {
   const hover = useHover();
   const drawn = useShape('message');
   const shape = SHAPES[drawn];
@@ -136,6 +139,8 @@ export function StoryMessage({ avatar, name, time, mine, mark, badges = [], chil
               {badges.slice(0, BADGES_SHOWN).map((badge, index) => <span key={index} className={styles.badge}>{badge}</span>)}
               {badges.length > BADGES_SHOWN && <span className={styles.badge} title={badges.slice(BADGES_SHOWN).join(' · ')}>{`+${badges.length - BADGES_SHOWN}`}</span>}
               {at === 'head' && stamp}
+              {sound && <LiveMark still={sound.still} />}
+              {sound?.note && <span className={styles.time}>{sound.note}</span>}
             </>
           }
         >

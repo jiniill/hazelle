@@ -1,9 +1,9 @@
-import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { presetsOf } from '../model/settings';
 import { DISPLAY, DISPLAY_DEFAULT, effectiveEnterSends, firstLook, wornLook, parseStoredDisplay, presetOf, savedPresets, systemMode, type Display, type Follow, type Look, type Preset } from './common/reading';
 import { useReading } from './common/useReading';
 import { usePersisted } from './common/usePersisted';
-import { useSettings } from './session';
+import { useSession, useSettings } from './session';
 import { applyScheme, BubblesContext, QuoteShapeContext, SchemeContext, ThemeContext, THEMES, useCoarsePointer, useDarkScheme, Veil, VeilContext, type Letters, type Mode, type Reading, type ThemeId } from './ui';
 
 type DisplayControl = {
@@ -43,6 +43,10 @@ export function DisplayProvider({ children }: { children: ReactNode }) {
   const scheme = useMemo(() => ({ mode, bg, ink, accent, dialogue }), [mode, bg, ink, accent, dialogue]);
   useLayoutEffect(() => applyScheme(scheme, theme), [scheme, theme]);
   const veil = useMemo(() => (display.hidePictures ? new Veil() : null), [display.hidePictures]);
+  const { speaker } = useSession();
+  useEffect(() => {
+    speaker.setRate(display.speechRate);
+  }, [speaker, display.speechRate]);
   const find = (id: string | undefined) => (id === undefined ? undefined : presets.find((preset) => preset.id === id));
   const wear = ({ mode, bg, ink, accent, dialogue, ...look }: Look, follow: Follow | null) => {
     setReading({ ...reading, ...look });

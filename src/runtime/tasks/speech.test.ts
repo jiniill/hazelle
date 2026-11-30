@@ -13,10 +13,29 @@ const server = testServer();
 const audio = (...bytes: number[]) => new Response(new Uint8Array(bytes), { headers: { 'x-relay': 'upstream', 'content-type': 'audio/mpeg' } });
 const REPLY = `${'ㄱ'.repeat(100)}\n\n${'ㄴ'.repeat(200)}`;
 
+const quiet = { unlock: () => {}, pause: () => {}, resume: () => {}, rate: () => {}, heard: () => 0 };
+
 function listener() {
   const heard: Spoken[] = [];
-  const player: Player = { unlock: () => {}, play: (sound) => (heard.push(sound), Promise.resolve('ended')) };
+  const player: Player = { ...quiet, play: (sound) => (heard.push(sound), Promise.resolve('ended')) };
   return { heard, player };
+}
+
+// Sounds each stretch until it is let end, or stopped.
+function held() {
+  const ends: (() => void)[] = [];
+  const calls: string[] = [];
+  const player: Player = {
+    ...quiet,
+    pause: () => calls.push('pause'),
+    resume: () => calls.push('resume'),
+    rate: (rate) => calls.push(`rate ${rate}`),
+    play: (_, signal) => new Promise((resolve) => {
+      ends.push(() => resolve('ended'));
+      signal.addEventListener('abort', () => resolve('stopped'), { once: true });
+    }),
+  };
+  return { ends, calls, player };
 }
 
 async function voiced(session: Session) {
@@ -54,7 +73,7 @@ describe('Speaker', () => {
       const sent = stubRelay(inTurn([audio(1, 2), audio(3)]));
       speaker.play(chat, message, version);
       await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(1));
-      await vi.waitFor(() => expect(speaker.snapshot().size).toBe(0));
+      await vi.waitFor(() => expect(speaker.snapshot()).toBeNull());
 
       expect(sent.map(({ sent }) => [sent.url, JSON.parse(sent.body!)])).toEqual([
         ['https://api.elevenlabs.io/v1/text-to-speech/voice-1?output_format=mp3_44100_64', { text: 'ㄱ'.repeat(100), model_id: 'eleven_v3' }],
@@ -114,7 +133,7 @@ describe('Speaker', () => {
       await setSpeech(session.store, null, { as: { kind: 'language', language: 'English' } });
       const failed = stubRelay(inTurn([upstream(400, { error: { message: 'no' } })]));
       speaker.play(chat, message, version);
-      await vi.waitFor(() => expect(speaker.snapshot().get(message)?.failure).toMatchObject({ kind: 'untranslated', failure: { kind: 'failed' } }));
+      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toMatchObject({ kind: 'untranslated', failure: { kind: 'failed' } }));
       expect(failed).toHaveLength(1);
       expect(heard).toHaveLength(3);
     }));
@@ -126,8 +145,48 @@ describe('Speaker', () => {
       const speaker = new Speaker({ ...session, player: listener().player });
       const sent = stubRelay(inTurn([]));
       speaker.play(chat, message, version);
-      await vi.waitFor(() => expect(speaker.snapshot().get(message)?.failure).toEqual({ kind: 'empty', parts: ['dialogue', 'thought'] }));
+      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'empty', parts: ['dialogue', 'thought'] }));
       expect(sent).toEqual([]);
+    }));
+
+  it('pauses and resumes only while sound plays, and hands the rate to the player once it changes', () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      const { ends, calls, player } = held();
+      const speaker = new Speaker({ ...session, player });
+      const making = stubRelay(inTurn([audio(1), audio(2)]));
+      speaker.play(chat, message, version);
+      speaker.pause();
+      expect(speaker.snapshot()).toMatchObject({ making: true, playing: false, paused: false });
+      await vi.waitFor(() => expect(ends).toHaveLength(1));
+      speaker.pause();
+      expect(speaker.snapshot()).toMatchObject({ playing: true, paused: true });
+      await vi.waitFor(() => expect(making).toHaveLength(2));
+      speaker.resume();
+      expect(speaker.snapshot()?.paused).toBe(false);
+      speaker.setRate(1);
+      speaker.setRate(1.5);
+      expect(calls).toEqual(['resume', 'pause', 'resume', 'rate 1.5']);
+      ends[0]!();
+      await vi.waitFor(() => expect(ends).toHaveLength(2));
+      ends[1]!();
+      await vi.waitFor(() => expect(speaker.snapshot()).toBeNull());
+    }));
+
+  it("clears an earlier reading's failure when another message is read, so one reading stands at a time", () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      const speaker = new Speaker({ ...session, player: listener().player });
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'no-voice' }));
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      stubRelay(inTurn([]));
+      speaker.play(chat, 'another', version);
+      expect(speaker.snapshot()).toMatchObject({ message: 'another', failure: null });
+      await vi.waitFor(() => expect(speaker.snapshot()).toMatchObject({ message: 'another', failure: { kind: 'gone' } }));
+      speaker.dismiss();
+      expect(speaker.snapshot()).toBeNull();
     }));
 
   it('reads nothing with no voice picked on the 음성 모델\'s connection, and says so', () =>
@@ -138,7 +197,7 @@ describe('Speaker', () => {
       const speaker = new Speaker({ ...session, player });
       const sent = stubRelay(inTurn([]));
       speaker.play(chat, message, version);
-      await vi.waitFor(() => expect(speaker.snapshot().get(message)?.failure).toEqual({ kind: 'no-voice' }));
+      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'no-voice' }));
       expect(sent).toEqual([]);
       expect(heard).toEqual([]);
     }));
@@ -211,7 +270,7 @@ describe('음성 만들기', () => {
     server.withSession(async (session) => {
       const connection = await voiced(session);
       await setToolSpeech(session.store, { voice: { connection, id: 'voice-1', name: 'Ari' } });
-      const player: Player = { unlock: () => {}, play: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve('stopped'), { once: true })) };
+      const player: Player = { ...quiet, play: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve('stopped'), { once: true })) };
       const speaker = new Speaker({ ...session, player });
       stubRelay(inTurn([audio(1)]));
       const made = await speaker.readLoose('읽을 글', page());

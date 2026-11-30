@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CircleArrowUp, CopyPlus, Copy, Download, Flag, MessageSquarePlus, Pencil, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleArrowUp, CopyPlus, Copy, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
 import { EXPORT, SHARE } from './words';
 
 // Keep action icons synchronized across screens (lint-enforced). Retry, regenerate and restore are distinct acts.
@@ -27,6 +27,9 @@ export const ACTS = {
   star: { label: '즐겨찾기', icon: Star },
   // A message read aloud (음성).
   listen: { label: '듣기', icon: Volume2 },
+  // A reading's sound held, and let go on from where it was.
+  pause: { label: '일시정지', icon: Pause },
+  resume: { label: '이어 듣기', icon: Play },
   // A share link let go of, by its sharer.
   unlink: { label: SHARE.cut, icon: Unlink },
   // A plugin taken from a link moved to the version its link holds now.

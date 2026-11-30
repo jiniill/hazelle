@@ -419,6 +419,12 @@ export const SPEECH_MODEL = '음성 모델';
 export const NO_SPEECH_MODEL = `연결된 ${SPEECH_MODEL}이 없어요.`;
 export const VOICE = '목소리';
 export const AUTO_SPEECH = '자동 읽기';
+export const SPEECH_MAKING = '만드는 중';
+export const SPEECH_RATE = '속도';
+export const SPEECH_SETTINGS = `${FEATURE_NAMES.speech} 설정`;
+// The player's failure, said short: the toast says why.
+export const SPEECH_FAILED = '읽지 못했어요.';
+export const TO_READING = '읽는 메시지로 가기';
 export const SPEECH_PARTS = '읽을 부분';
 export const SPEECH_AS = '읽는 언어';
 // 읽는 언어's choices that are no language.
@@ -524,6 +530,7 @@ export const resetTo = (value: string) => `${value}으로 되돌리기`;
 export const RESET = resetTo('기본값');
 export const UNDO = '되돌리기';
 export const STOP = '멈추기';
+export const CLOSE = '닫기';
 // What is written in a place taken out whole.
 export const CLEAR = '비우기';
 export const LOADING = '불러오는 중…';

@@ -3,13 +3,14 @@ import { Fragment, useState, type ReactNode } from 'react';
 import { hideTool, setToolOrder } from '../../runtime/library/characters';
 import { useSettings, useStore } from '../session';
 import { IN_USE } from '../common/words';
-import { CheckList, ComposerTools, MenuBack, NavRow, Section, useMenuClose, useToolRow } from '../ui';
+import { CheckList, ComposerTools, FoldedTools, MenuBack, NavRow, Section, useMenuClose, useToolRow } from '../ui';
 import { behindMenu, inToolOrder, standing } from './toolMenu';
 
 // live: it acts in this chat. Hiding moves the button only, so the menu and its line mark a hidden one that is live; 기능 is what stops a feature.
 // running: its button is the only stop, so it stands by the field while hidden.
+// folds: it stands wide for now, and the row's labelled tools fold to their icons beside it.
 // open: what the panel shows for a hidden one, or what it does at once.
-export type RowTool = { key: string; label: string; icon: LucideIcon; live: boolean; running?: boolean; node: ReactNode; open: ReactNode | (() => void); openLabel?: string };
+export type RowTool = { key: string; label: string; icon: LucideIcon; live: boolean; running?: boolean; folds?: boolean; node: ReactNode; open: ReactNode | (() => void); openLabel?: string };
 
 // row: the composer stands its tools in a row.
 function useRowTools(declared: RowTool[]) {
@@ -22,11 +23,12 @@ function useRowTools(declared: RowTool[]) {
 // after: buttons by the field that are not tools to hide, which stand with or without a row.
 export function ChatToolRow({ tools: declared, after }: { tools: RowTool[]; after: ReactNode }) {
   const { tools, hidden } = useRowTools(declared);
+  const shown = standing(tools, hidden);
   return (
-    <>
-      {standing(tools, hidden).map((tool) => <Fragment key={tool.key}>{tool.node}</Fragment>)}
+    <FoldedTools value={shown.some((tool) => tool.folds)}>
+      {shown.map((tool) => <Fragment key={tool.key}>{tool.node}</Fragment>)}
       {after}
-    </>
+    </FoldedTools>
   );
 }
 

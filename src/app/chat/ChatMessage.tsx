@@ -235,7 +235,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const listening = reading !== null && reading.failure === null;
   const speaks = canSpeak && !mine && !empty && !failed;
   const listenTool = speaks && (listening ? (
-    <IconButton icon={Square} size="sm" label={`${ACTS.listen.label} ${STOP}`} pressed onClick={actions.stopListening} />
+    <IconButton icon={Square} size="sm" label={`${ACTS.listen.label} ${STOP}`} busy={!reading.playing} pressed={reading.playing} onClick={actions.stopListening} />
   ) : (
     <IconButton icon={ACTS.listen.icon} size="sm" label={ACTS.listen.label} onClick={() => actions.listen(message.id, version.id, flipped)} />
   ));
@@ -392,12 +392,13 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
       badges={badges}
       after={after}
       tools={tools}
-      stay={editing !== null || Boolean(wide && switcher) || (!opening && Boolean(remark))}
+      stay={editing !== null || Boolean(wide && switcher) || (!opening && Boolean(remark)) || listening}
       plain={editing !== null}
       id={message.id}
       found={found}
       marked={marked}
       writing={live || reveal.revealing}
+      sound={listening && reading.playing ? { still: reading.paused, note: reading.paused ? ACTS.pause.label : undefined } : undefined}
     >
       {body}
       {/* The wait's line goes on under the text as it comes, the same clock, and 사용량 표시's capsule takes its place once the receipt lands. */}

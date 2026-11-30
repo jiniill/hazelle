@@ -14,7 +14,7 @@ import { noteStep } from '../diagnostics/auto-diagnosis';
 import { callLabel } from '../service/pulse';
 import { accountSettings, changeSettings } from '../account-settings';
 import type { Session } from '../session';
-import { KeyedSnapshot } from '../store/snapshot';
+import { Snapshot } from '../store/snapshot';
 import type { ObjectStore } from '../store/store';
 import { chatSpeech } from './features';
 import { translateText, type TranslatorFailure } from './translate';
@@ -71,14 +71,15 @@ export type SpeechFailure =
   | { kind: 'unplayable' }
   | { kind: 'gone' };
 
-// making: stretches still being read from the provider; a failure stays until the next play or 닫기.
-export type Reading = { chat: string; version: string; making: boolean; playing: boolean; failure: SpeechFailure | null };
-export type Readings = ReadonlyMap<string, Reading>;
+// began: when it was asked for, which 만드는 중 counts from. making: stretches still being read from the provider.
+// paused: its sound held by 일시정지, which only a reading that sounds takes. A failure stays until the next reading or 닫기.
+export type Reading = { chat: string; message: string; version: string; began: number; making: boolean; playing: boolean; paused: boolean; failure: SpeechFailure | null };
 type Hearing = Partial<Pick<Reading, 'making' | 'playing'>>;
 
 export type Played = 'ended' | 'stopped' | 'blocked' | 'unplayable';
-// What sounds a reading: the page's own player (app), a stand-in in tests.
-export type Player = { play(sound: Spoken, signal: AbortSignal): Promise<Played>; unlock(): void };
+// What sounds a reading: the page's own player (app), a stand-in in tests. Held by pause, a stretch handed to play
+// waits for resume. heard: the media seconds it has sounded over every stretch, so a pause or a rate does not skew it.
+export type Player = { play(sound: Spoken, signal: AbortSignal): Promise<Played>; unlock(): void; pause(): void; resume(): void; rate(rate: number): void; heard(): number };
 
 type Deps = Pick<Session, 'store' | 'read' | 'credentials' | 'files' | 'log' | 'tokens'> & { player: Player };
 
@@ -145,7 +146,12 @@ function silence(): Uint8Array<ArrayBuffer> {
 export function pagePlayer(): Player {
   let audio: HTMLAudioElement | null = null;
   let unlocked = false;
+  let held = false;
+  let past = 0;
+  // The stretch handed to play and not ended: start sounds it.
+  let loaded: { start: () => void } | null = null;
   const element = () => (audio ??= new Audio());
+  const refused = (error: unknown): Played => (error instanceof DOMException && error.name === 'NotAllowedError' ? 'blocked' : 'unplayable');
   const sound = (element: HTMLAudioElement, spoken: Spoken) => {
     const url = URL.createObjectURL(new Blob([spoken.bytes], { type: spoken.type }));
     element.src = url;
@@ -164,10 +170,16 @@ export function pagePlayer(): Player {
         if (signal.aborted) return resolve('stopped');
         const player = element();
         const url = sound(player, spoken);
+        let over = false;
+        // Once: a stop's pause rejects the play it cut short.
         const done = (played: Played) => {
+          if (over) return;
+          over = true;
           player.onended = player.onerror = null;
           signal.removeEventListener('abort', stopped);
           player.pause();
+          past += player.currentTime;
+          loaded = null;
           URL.revokeObjectURL(url);
           resolve(played);
         };
@@ -175,9 +187,25 @@ export function pagePlayer(): Player {
         signal.addEventListener('abort', stopped, { once: true });
         player.onended = () => done('ended');
         player.onerror = () => done('unplayable');
-        player.play().catch((error: unknown) => done(error instanceof DOMException && error.name === 'NotAllowedError' ? 'blocked' : 'unplayable'));
+        loaded = { start: () => void player.play().catch((error: unknown) => done(refused(error))) };
+        if (!held) loaded.start();
       });
     },
+    pause() {
+      held = true;
+      audio?.pause();
+    },
+    resume() {
+      if (!held) return;
+      held = false;
+      loaded?.start();
+    },
+    // A new src sets playbackRate back to defaultPlaybackRate.
+    rate(rate) {
+      const player = element();
+      player.defaultPlaybackRate = player.playbackRate = rate;
+    },
+    heard: () => past + (loaded && audio ? audio.currentTime : 0),
   };
 }
 
@@ -193,8 +221,14 @@ export type LooseReading = ({ ok: true } & Whole) | { ok: false; failure: Speech
 
 export class Speaker {
   private closed = false;
-  private readonly state = new KeyedSnapshot<Reading>();
+  // One reading stands at a time, under way or failed: the next one, whatever its message, takes its place.
+  private readonly state = new Snapshot<Reading | null>(null);
   private current: AbortController | null = null;
+  // The play the snapshot shows, so an earlier reading's end writes nothing over a later one.
+  private shown: AbortController | null = null;
+  // What the player had heard when the reading shown began.
+  private from = 0;
+  private rate = 1;
 
   constructor(private readonly deps: Deps) {}
 
@@ -209,18 +243,25 @@ export class Speaker {
   play(chat: string, message: string, version: string, { original = false, remake = false }: { original?: boolean; remake?: boolean } = {}) {
     if (this.closed) return;
     const abort = this.begin();
-    this.state.put(message, { chat, version, making: true, playing: false, failure: null });
+    const reading: Reading = { chat, message, version, began: Date.now(), making: true, playing: false, paused: false, failure: null };
+    this.shown = abort;
+    this.from = this.deps.player.heard();
+    this.state.set(reading);
+    const show = (next: Reading | null) => {
+      if (this.shown === abort) this.state.set(next);
+    };
+    const on = (change: Hearing) => show({ ...this.state.snapshot()!, ...change });
     const lease = this.deps.store.retainChat(chat);
     void lease.ready
-      .then(async (failure) => (failure ? { kind: 'unsaved' as const, failure } : this.run(chat, message, version, original, remake, abort.signal)))
+      .then(async (failure) => (failure ? { kind: 'unsaved' as const, failure } : this.run(chat, message, version, original, remake, abort.signal, on)))
       .then(
         (outcome) => {
           this.ended(abort);
           noteStep(`speech:${outcome?.kind ?? 'done'}`);
-          this.state.put(message, outcome && outcome.kind !== 'stopped' ? { chat, version, making: false, playing: false, failure: outcome } : null);
+          show(outcome && outcome.kind !== 'stopped' ? { ...reading, making: false, failure: outcome } : null);
         },
         (error: unknown) => {
-          this.state.put(message, null);
+          show(null);
           throw error;
         },
       )
@@ -255,10 +296,39 @@ export class Speaker {
     this.current = null;
   }
 
+  // 일시정지, while sound plays; the stretches still being read go on being read.
+  pause() {
+    const reading = this.state.snapshot();
+    if (!reading?.playing || reading.paused) return;
+    this.deps.player.pause();
+    noteStep('speech:pause');
+    this.state.set({ ...reading, paused: true });
+  }
+
+  resume() {
+    const reading = this.state.snapshot();
+    if (!reading?.paused) return;
+    this.deps.player.resume();
+    noteStep('speech:resume');
+    this.state.set({ ...reading, paused: false });
+  }
+
+  // The device's 속도, for every reading.
+  setRate(rate: number) {
+    if (rate === this.rate) return;
+    this.rate = rate;
+    this.deps.player.rate(rate);
+    noteStep('speech:rate', rate * 100);
+  }
+
+  // Seconds of the reading shown heard so far.
+  readonly heard = () => this.deps.player.heard() - this.from;
+
   // 닫기 on a failure.
-  dismiss(message: string) {
-    const reading = this.state.snapshot().get(message);
-    if (reading?.failure) this.state.put(message, null);
+  dismiss() {
+    if (!this.state.snapshot()?.failure) return;
+    this.shown = null;
+    this.state.set(null);
   }
 
   close() {
@@ -266,9 +336,10 @@ export class Speaker {
     this.stop();
   }
 
-  // One reading at a time, a chat's or the tool's: the one before stops.
+  // One reading at a time, a chat's or the tool's: the one before stops, and a pause it was held by goes with it.
   private begin(): AbortController {
     this.stop();
+    this.deps.player.resume();
     return (this.current = new AbortController());
   }
 
@@ -290,12 +361,7 @@ export class Speaker {
     };
   }
 
-  private update(message: string, change: Partial<Reading>) {
-    const reading = this.state.snapshot().get(message);
-    if (reading) this.state.put(message, { ...reading, ...change });
-  }
-
-  private async run(chat: string, message: string, version: string, original: boolean, remake: boolean, signal: AbortSignal): Promise<SpeechFailure | Stopped | null> {
+  private async run(chat: string, message: string, version: string, original: boolean, remake: boolean, signal: AbortSignal, on: (change: Hearing) => void): Promise<SpeechFailure | Stopped | null> {
     const { store, read } = this.deps;
     const view = await read.displayed(chat);
     if (signal.aborted) return STOPPED;
@@ -305,10 +371,10 @@ export class Speaker {
     const switches = chatSpeech(store, view.chat);
     const source = speechSource(switches.as, !!shownVersion.translation, original);
     const held = store.children('speech', chat).find(({ value }) => value.version === version && sameSource(value, source));
-    if (held && !remake) return this.playKept(message, held.value, signal);
+    if (held && !remake) return this.playKept(held.value, signal, on);
     const parts = switches.parts ?? null;
     const { into } = source;
-    const made = await this.whole(switches, speechText(readingOf(view.display, index, source.of === 'text').text, parts), parts, signal, (change) => this.update(message, change), into ? (text) => this.put(view.chat, text, into, signal) : null);
+    const made = await this.whole(switches, speechText(readingOf(view.display, index, source.of === 'text').text, parts), parts, signal, on, into ? (text) => this.put(view.chat, text, into, signal) : null);
     if ('kind' in made) return made;
     const { spoken } = made;
     const saved = await this.deps.files.save([spoken.bytes], { signal });
@@ -348,10 +414,10 @@ export class Speaker {
     return made.translation.text;
   }
 
-  private async playKept(message: string, speech: Speech, signal: AbortSignal): Promise<SpeechFailure | Stopped | null> {
+  private async playKept(speech: Speech, signal: AbortSignal, on: (change: Hearing) => void): Promise<SpeechFailure | Stopped | null> {
     const bytes = await this.deps.files.read(speech.file, { signal });
     if (!bytes.ok) return bytes.error === 'stopped' ? STOPPED : { kind: 'unsaved', failure: bytes };
-    this.update(message, { making: false, playing: true });
+    on({ making: false, playing: true });
     return after(await this.deps.player.play({ bytes: bytes.data, type: speech.type }, signal));
   }
 

@@ -17,6 +17,16 @@
   border-radius: var(--button-radius, var(--radius-sm));
 }
 
+.xs {
+  width: var(--control-xs);
+  height: var(--control-xs);
+  border-radius: var(--button-radius, var(--radius-sm));
+}
+
+.spinner {
+  composes: spinner from './ToolButton.module.css';
+}
+
 .rail {
   width: var(--control-lg);
   height: var(--control-lg);

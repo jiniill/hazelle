@@ -1,22 +1,56 @@
+import { Square } from 'lucide-react';
+import type { ReactNode } from 'react';
 import type { SpeechSetup } from '../../runtime/library/characters';
+import type { Reading } from '../../runtime/tasks/speech';
+import { ACTS } from '../common/acts';
 import { FEATURE_ICONS } from '../common/featureIcons';
+import { rateLabel, SPEECH_RATES } from '../common/reading';
 import { SpeechRows } from '../common/SpeechRows';
 import { PerCharacter } from '../common/TaskPrompt';
-import { AUTO_SPEECH, FEATURE_NAMES, scopeTag } from '../common/words';
-import { Menu, Section, ToolButton } from '../ui';
+import { minutes } from '../common/time';
+import { AUTO_SPEECH, CLOSE, FEATURE_NAMES, scopeTag, SPEECH_FAILED, SPEECH_MAKING, SPEECH_RATE, SPEECH_SETTINGS, STOP, TO_READING } from '../common/words';
+import { useDisplay } from '../display';
+import { useShortcut } from '../shortcuts';
+import { ChipButton, Divider, Menu, MenuItem, PlayerCapsule, Section, ToolButton, useMenuHandle, useMenuOpener } from '../ui';
+import { useNow } from './ChatCache';
 import type { RowTool } from './ChatToolRow';
 import type { SpeechActions } from './useChatSpeech';
+
+// This chat's reading and what is done to it. face, words: who reads and the first words read.
+export type SpeechPlayer = {
+  reading: Reading;
+  face: ReactNode;
+  words: string;
+  heard: () => number;
+  onGo: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onStop: () => void;
+  onRetry: () => void;
+  onDismiss: () => void;
+};
 
 type Props = {
   speech: SpeechSetup;
   card: { name: string } | null;
   onChange: SpeechActions['setSpeech'];
   onOwnChange: SpeechActions['setOwnSpeech'];
+  player: SpeechPlayer | null;
 };
 
 const NAME = FEATURE_NAMES.speech;
 
-export const speechTool = (props: Props): RowTool => ({ key: 'speech', label: NAME, icon: FEATURE_ICONS.speech, live: props.speech.auto, node: <ChatSpeech {...props} />, open: <SpeechForm {...props} /> });
+// The player is a stop, so it stands while the tool is hidden, and the row's labelled tools fold beside it.
+export const speechTool = (props: Props): RowTool => ({
+  key: 'speech',
+  label: NAME,
+  icon: FEATURE_ICONS.speech,
+  live: props.speech.auto,
+  running: props.player !== null,
+  folds: props.player !== null,
+  node: props.player ? <ChatSpeechPlayer {...props} player={props.player} /> : <ChatSpeech {...props} />,
+  open: <SpeechForm {...props} />,
+});
 
 function ChatSpeech(props: Props) {
   const { auto } = props.speech;
@@ -33,7 +67,40 @@ function ChatSpeech(props: Props) {
   );
 }
 
-function SpeechForm({ speech, card, onChange, onOwnChange }: Props) {
+// The 음성 tool while a reading stands: its form opens from the speed's menu.
+function ChatSpeechPlayer({ player, ...props }: Props & { player: SpeechPlayer }) {
+  const { reading } = player;
+  const { display, changeDisplay } = useDisplay();
+  const form = useMenuHandle();
+  const openForm = useMenuOpener(form);
+  const now = useNow(reading.failure ? null : Infinity);
+  useShortcut('listenPause', () => {
+    if (!reading.playing) return false;
+    if (reading.paused) player.onResume();
+    else player.onPause();
+  });
+  if (reading.failure) return <PlayerCapsule state="failed" words={SPEECH_FAILED} retry={{ label: ACTS.retry.label, onClick: player.onRetry }} close={{ label: CLOSE, onClick: player.onDismiss }} />;
+  const rate = (
+    <>
+      <Menu label={SPEECH_RATE} place="above-end" trigger={(opener) => <ChipButton variant="ghost" size="xs" opens="up" label={rateLabel(display.speechRate)} title={SPEECH_RATE} {...opener} />}>
+        {SPEECH_RATES.map((each) => (
+          <MenuItem key={each} label={rateLabel(each)} checked={each === display.speechRate} onClick={() => changeDisplay({ speechRate: each })} />
+        ))}
+        <Divider variant="menu" />
+        <MenuItem icon={FEATURE_ICONS.speech} label={SPEECH_SETTINGS} onClick={openForm.onClick} />
+      </Menu>
+      <Menu kind="dialog" size="form" place="above-end" label={NAME} handle={form} trigger={() => null}>
+        <SpeechForm {...props} />
+      </Menu>
+    </>
+  );
+  const shared = { face: player.face, words: player.words, go: { label: TO_READING, onClick: player.onGo }, stop: { label: STOP, icon: Square, onClick: player.onStop }, rate };
+  if (!reading.playing) return <PlayerCapsule {...shared} state="making" note={SPEECH_MAKING} time={`${Math.max(0, Math.floor((now - reading.began) / 1000))}초`} />;
+  const toggle = reading.paused ? { ...ACTS.resume, onClick: player.onResume } : { ...ACTS.pause, onClick: player.onPause };
+  return <PlayerCapsule {...shared} state={reading.paused ? 'paused' : 'playing'} time={minutes(Math.floor(player.heard()))} toggle={toggle} />;
+}
+
+function SpeechForm({ speech, card, onChange, onOwnChange }: Omit<Props, 'player'>) {
   return (
     <Section level={3} title={NAME} tag={scopeTag(card && speech.own ? 'character' : 'default')}>
       <SpeechRows speech={speech} card={card} opens="up" onChange={onChange}>

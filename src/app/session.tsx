@@ -12,7 +12,7 @@ import type { AccountFacts, Standing } from '../runtime/account/account';
 import type { Memory } from '../model/memory';
 import type { Files } from '../runtime/files/files';
 import type { Illustrating } from '../runtime/tasks/illustrate';
-import type { Readings } from '../runtime/tasks/speech';
+import type { Reading } from '../runtime/tasks/speech';
 import type { Commenting } from '../runtime/tasks/mascot';
 import type { StatusWriting } from '../runtime/tasks/status';
 import type { Polishing } from '../runtime/tasks/agents';
@@ -343,7 +343,8 @@ export function useIllustrating(): Illustrating {
   return useSyncExternalStore(illustrator.subscribe, illustrator.snapshot);
 }
 
-export function useReadings(): Readings {
+// 음성's one reading, under way or failed.
+export function useSpeechReading(): Reading | null {
   const { speaker } = useSession();
   return useSyncExternalStore(speaker.subscribe, speaker.snapshot);
 }

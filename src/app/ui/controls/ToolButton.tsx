@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { Ref } from 'react';
+import { createContext, useContext, type Ref } from 'react';
 import { Icon } from '../foundation/Icon';
 import styles from './ToolButton.module.css';
 import { classNames } from '../foundation/classNames';
@@ -20,13 +20,17 @@ type Props = {
   onClick: () => void;
 };
 
+// A tool beside them stands wide for now, such as a player: one that folds to its icon on a phone does so everywhere.
+export const FoldedTools = createContext(false);
+
 export function ToolButton({ icon, label, detail, mark, busy = false, phone = 'full', wide = 'full', expanded, popup, ref, onClick }: Props) {
+  const folded = useContext(FoldedTools) && phone === 'icon';
   const shown = mark?.kind === 'dot' || (mark?.kind === 'count' && mark.count > 0);
   return (
     <button
       ref={ref}
       type="button"
-      className={classNames(styles.tool, phone === 'icon' && styles.phoneIcon, wide === 'icon' && styles.wideIcon)}
+      className={classNames(styles.tool, phone === 'icon' && styles.phoneIcon, (wide === 'icon' || folded) && styles.wideIcon)}
       title={label}
       aria-label={detail ? `${label}, ${detail}` : label}
       aria-haspopup={popup}

@@ -9,6 +9,8 @@ const sameYear = (at: number, now: number) => new Date(at).getFullYear() === new
 const daysBetween = (at: number, now: number) => Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
 
 export const timeOfDay = (at: number) => clock.format(at);
+// A length of whole seconds as m:ss.
+export const minutes = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
 export const monthDay = (at: number) => date.format(at);
 

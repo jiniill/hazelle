@@ -1,0 +1,33 @@
+.mark {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  gap: var(--space-2);
+  height: var(--live-mark-height);
+}
+
+/* --rest: where a bar stands while nothing moves it, held or under reduced motion. */
+.bar {
+  composes: level from '../foundation/motion.module.css';
+  --order: 0.2;
+  --rest: 0.45;
+  width: var(--live-mark-bar);
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--color-accent);
+  transform: scaleY(var(--rest));
+}
+
+.bar:nth-child(2) {
+  --order: 0.6;
+  --rest: 0.75;
+}
+
+.bar:nth-child(3) {
+  --order: 0.85;
+}
+
+.still .bar {
+  background: var(--color-text-faint);
+  animation: none;
+}

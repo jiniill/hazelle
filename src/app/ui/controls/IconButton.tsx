@@ -17,7 +17,9 @@ type Props = {
   popup?: 'menu' | 'dialog';
   expanded?: boolean;
   ref?: Ref<HTMLButtonElement>;
-  size?: 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md';
+  // What it started is under way: a spinner in the icon's place.
+  busy?: boolean;
   disabled?: boolean;
   dot?: boolean;
   // How many wait behind it, such as unread alerts; shown from 1, and read out with the label.
@@ -27,7 +29,7 @@ type Props = {
 };
 
 // label is required: an icon-only button has no other accessible name.
-export function IconButton({ icon, label, title = label, onClick, pressed, current, popup, expanded, ref, size = 'md', disabled = false, dot = false, count = 0, rail = false }: Props) {
+export function IconButton({ icon, label, title = label, onClick, pressed, current, popup, expanded, ref, size = 'md', busy = false, disabled = false, dot = false, count = 0, rail = false }: Props) {
   const labelled = useShape('rail') === 'labels' && rail;
   return (
     <button
@@ -40,15 +42,18 @@ export function IconButton({ icon, label, title = label, onClick, pressed, curre
       aria-current={current ? 'page' : undefined}
       aria-haspopup={popup}
       aria-expanded={expanded}
+      aria-busy={busy || undefined}
       disabled={disabled}
       onClick={onClick}
     >
-      {typeof icon === 'string' ? (
+      {busy ? (
+        <span className={styles.spinner} aria-hidden />
+      ) : typeof icon === 'string' ? (
         <span className={styles.glyph} aria-hidden>
           {icon}
         </span>
       ) : (
-        <Icon icon={icon} size={size} />
+        <Icon icon={icon} size={size === 'md' ? 'md' : 'sm'} />
       )}
       {labelled && (
         <span className={styles.caption} aria-hidden>

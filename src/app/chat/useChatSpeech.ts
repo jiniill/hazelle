@@ -6,7 +6,7 @@ import { setOwnSpeech, setSpeech } from '../../runtime/library/characters';
 import { chatSpeech } from '../../runtime/tasks/features';
 import { sameSource, speechSource, type SpeechFailure } from '../../runtime/tasks/speech';
 import { describeSpeechFailure } from '../common/failure';
-import { useCaptured, useChildren, useReadings, useSession } from '../session';
+import { useCaptured, useChildren, useSession, useSpeechReading } from '../session';
 import { useToast } from '../toast';
 import { useToldFailures } from './useToldFailures';
 
@@ -27,7 +27,8 @@ export function useChatSpeech(chatId: string, id: string | null, chat: Chat) {
   const speech = useCaptured((store) => chatSpeech(store, chat), [chat]);
   const speeches = useChildren('speech', id);
   const kept = useMemo(() => keptByVersion(speeches), [speeches]);
-  const readings = useReadings();
+  const reading = useSpeechReading();
+  const readings = useMemo(() => new Map(reading ? [[reading.message, reading]] : []), [reading]);
 
   useToldFailures(readings, chatId, { told, failures: (reading) => [reading.failure], key: (failure) => failure, describe: describeSpeechFailure });
 
@@ -52,7 +53,9 @@ export function useChatSpeech(chatId: string, id: string | null, chat: Chat) {
 
   return {
     speech,
-    readings,
+    // This chat's reading, under way or failed; null with none.
+    speechReading: reading?.chat === id ? reading : null,
+    heard: speaker.heard,
     // Whether what 듣기 would read of the version now is kept read: translated, it has a translation; original, it shows
     // its original over it.
     keptOf: (version: string, translated: boolean, original: boolean) => kept.get(version)?.some((held) => sameSource(held, speechSource(speech.as, translated, original))) ?? false,
@@ -61,6 +64,9 @@ export function useChatSpeech(chatId: string, id: string | null, chat: Chat) {
       setOwnSpeech: (own: boolean) => toast.settled(setOwnSpeech(store, character!, own)),
       listen,
       stopListening: () => speaker.stop(),
+      pauseListening: () => speaker.pause(),
+      resumeListening: () => speaker.resume(),
+      dismissListening: () => speaker.dismiss(),
     },
   };
 }

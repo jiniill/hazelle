@@ -1,13 +1,15 @@
-import { ImageOff, MessageSquareOff } from 'lucide-react';
+import { Bot, ImageOff, MessageSquareOff } from 'lucide-react';
 import { useRef, useState, type KeyboardEvent } from 'react';
 import type { GapCause } from '../../contracts/auto-diagnosis';
 import { refOf } from '../../connectors/assignment';
 import { importable } from '../../engine/import/extensions';
+import { previewLine, shown } from '../../model/chat';
 import { toolId } from '../../model/tool';
 import type { DraftAttachment } from '../../runtime/device/drafts';
 import { grantReturn } from '../../runtime/account/grant';
 import { leavingCauses } from '../../runtime/tasks/memory-view';
 import type { Blocked } from '../../runtime/chat/turn-context';
+import type { Reading } from '../../runtime/tasks/speech';
 import { describeTurnFailure } from '../common/failure';
 import { FEATURE_ICONS } from '../common/featureIcons';
 import { withParticle } from '../common/particles';
@@ -21,7 +23,7 @@ import { SHORTCUTS, typing, useSendKeys, useShortcut } from '../shortcuts';
 import { useDisplay } from '../display';
 import { useConnections, useRemembering, useSettings, useTools } from '../session';
 import { useImport } from '../common/importing';
-import { Attachments, type Attached, Callout, Composer, DropOverlay, Hint, pressed, pressedKey, SendButton, SendNote, titled, useAside, useFileDrop, useMenuOpener } from '../ui';
+import { Attachments, type Attached, Avatar, Callout, Composer, DropOverlay, Hint, pressed, pressedKey, SendButton, SendNote, titled, useAside, useFileDrop, useMenuOpener } from '../ui';
 import { ChatAsk } from './ChatAsk';
 import { attachTool } from './ChatAttach';
 import { ChatCache } from './ChatCache';
@@ -29,7 +31,7 @@ import { ChatFirstKey, FIRST_KEY, UNCONNECTED } from './ChatFirstKey';
 import { ChatModel } from './ChatModel';
 import { composerTool } from './ChatComposerTools';
 import { illustrateTool } from './ChatIllustrate';
-import { speechTool } from './ChatSpeech';
+import { speechTool, type SpeechPlayer } from './ChatSpeech';
 import { noteTool } from './ChatNote';
 import { ChatPinnedToggles, PinnedTogglesLayout } from './ChatPinnedToggles';
 import { personaTool } from './ChatPersonaPicker';
@@ -61,6 +63,22 @@ const attachedItem = (each: DraftAttachment): Attached =>
   each.kind === 'picture'
     ? { kind: 'picture', key: each.name, url: each.url, label: '이미지', state: each.state.kind }
     : { kind: 'file', key: each.value.name, label: each.value.title, detail: `${count(each.value.text.split('\n').length)}줄`, state: 'saved' };
+
+function speechPlayer({ messages, texts, names: { character }, flipped, heard, actions }: OpenChat, reading: Reading): SpeechPlayer {
+  const at = messages.findIndex(({ id }) => id === reading.message);
+  return {
+    reading,
+    face: <Avatar size="sm" {...(character ? { face: character.name, image: character.image } : { face: Bot })} />,
+    words: at === -1 ? '' : previewLine(texts[at]!, shown(messages[at]!).text),
+    heard,
+    onGo: () => actions.find([reading.message]),
+    onPause: actions.pauseListening,
+    onResume: actions.resumeListening,
+    onStop: actions.stopListening,
+    onRetry: () => actions.listen(reading.message, reading.version, flipped.has(reading.version)),
+    onDismiss: actions.dismissListening,
+  };
+}
 
 // fold: ChatScreen's, which the frame's footer measures by, so the two never disagree.
 export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFold }) {
@@ -96,7 +114,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
       onEditCharacter: shelf ? () => actions.side({ kind: 'character', id: shelf.id, part: 'instructions' }) : undefined,
     })] : []),
     ...(chat.features.illustrate ? [illustrateTool({ id: chat.id, illustrate: chat.illustrate, note: chat.illustrateNote, card: chat.card, holder: chat.illustrateHolderName, onChange: actions.setIllustrate, onOwnChange: actions.setOwnIllustrate, onSaveNote: actions.setIllustrateNote, sceneWriter: chat.sceneWriter, onEditPrompt: editPrompt })] : []),
-    ...(chat.features.speech ? [speechTool({ speech: chat.speech, card: chat.card, onChange: actions.setSpeech, onOwnChange: actions.setOwnSpeech })] : []),
+    ...(chat.features.speech ? [speechTool({ speech: chat.speech, card: chat.card, onChange: actions.setSpeech, onOwnChange: actions.setOwnSpeech, player: chat.speechReading && speechPlayer(chat, chat.speechReading) })] : []),
     ...chat.composerTools.map((tool) => composerTool({
       tool,
       running: chat.toolInput,

@@ -58,7 +58,7 @@ export function messageRow(chat: OpenChat, index: number) {
     speech: rowPart({
       canSpeak: chat.features.speech,
       // The shown version's reading under way or failed, null with none.
-      reading: chat.readings.get(message.id)?.version === version ? chat.readings.get(message.id)! : null,
+      reading: chat.speechReading?.message === message.id && chat.speechReading.version === version ? chat.speechReading : null,
       // Whether what 듣기 reads of the shown version now is kept read.
       kept: chat.keptOf(version, shown(message).translation !== undefined, chat.flipped.has(version)),
     }, { reading: Object.is }),

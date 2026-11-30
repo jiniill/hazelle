@@ -100,6 +100,13 @@
     animation: sway var(--duration-sway) var(--ease-loop) infinite;
   }
 
+  /* A bar of a sound playing, rising and falling from its foot, --order of a beat ahead of the first. */
+  .level {
+    transform-origin: bottom;
+    animation: level var(--duration-sound) var(--ease-loop) infinite;
+    animation-delay: calc(var(--order) * var(--duration-sound) * -1);
+  }
+
   .popIn {
     animation: pop var(--duration-pop) var(--ease-enter) both;
   }
@@ -125,7 +132,8 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lightIn {
+    .lightIn,
+    .level {
       animation: none;
     }
   }
@@ -303,6 +311,17 @@
 
     80% {
       transform: translateX(2px);
+    }
+  }
+
+  @keyframes level {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+    }
+
+    50% {
+      transform: scaleY(1);
     }
   }
 
