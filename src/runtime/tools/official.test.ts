@@ -1,11 +1,18 @@
 import { readFile } from 'node:fs/promises';
+import { runInNewContext } from 'node:vm';
 import { expect, it, vi } from 'vitest';
+import { blankCard } from '../../engine/import/card';
 import { readTool } from '../../engine/import/tool';
 import type { ToolReach } from '../../engine/script-api';
+import { fold } from '../../model/chat';
+import { appendScripted, appendUserMessage, startChat } from '../chat/chat-log';
+import { setModuleAlways } from '../library/modules';
 import { setModels } from '../library/pack';
 import type { Session } from '../session';
-import { pluginChat, testServer, type PluginRun } from '../testing';
-import { importTool } from './store';
+import { answerable, pluginChat, saying, stubRelay, testServer, type PluginRun } from '../testing';
+import { inProcessTools } from '../testing/tool-transport';
+import { ToolHost } from './host';
+import { importTool, toolChatData } from './store';
 
 const server = testServer();
 // An official plugin (plugins/official) as its file is, with its model calls allowed.
@@ -43,3 +50,80 @@ it('rewrites the typed text with the aux model in the direction its setting says
   expect((await run({ kind: 'input', item: 'polish', text: '그녀는 웃엇다' }, { model: async () => ({ success: false, result: '', reason: 'no-model' }) })).value).toBeUndefined();
   expect((await run({ kind: 'input', item: 'polish', text: '  ' }, { model })).value).toBeUndefined();
 }));
+
+// As much of a page's document as aside.js draws on.
+class Node extends EventTarget {
+  children: (Node | string)[] = [];
+  parent: Node | null = null;
+  className = '';
+  value = '';
+  hidden = false;
+  title = '';
+  scrollTop = 0;
+  readonly scrollHeight = 0;
+  readonly clientHeight = 0;
+  readonly style: Record<string, string> = {};
+  private readonly attributes = new Map<string, string>();
+  constructor(readonly tag: string) { super(); }
+  get textContent(): string { return this.children.map((child) => (typeof child === 'string' ? child : child.textContent)).join(''); }
+  set textContent(text: string) { this.children = [text]; }
+  get previousSibling() { return this.parent?.children[this.parent.children.indexOf(this) - 1] ?? null; }
+  append(...children: (Node | string)[]) { for (const child of children) { if (typeof child !== 'string') child.parent = this; this.children.push(child); } }
+  replaceChildren(...children: (Node | string)[]) { this.children = []; this.append(...children); }
+  remove() { if (this.parent) this.parent.children = this.parent.children.filter((child) => child !== this); }
+  setAttribute(name: string, value: string) { this.attributes.set(name, value); }
+  getAttribute(name: string) { return this.attributes.get(name) ?? null; }
+  scrollIntoView() {}
+  focus() {}
+  find(by: (node: Node) => boolean): Node | undefined { return this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.find(by)])).find((child) => child && by(child)); }
+}
+
+it('answers a question beside the chat from the card, its lorebook and the talk, shows the reply as marked and keeps the thread with the chat, which gains no message', async () => {
+  const body = new Node('body');
+  const transport = inProcessTools((api, code) => {
+    runInNewContext(code, { hazelle: api, document: { head: new Node('head'), body: api.page ? body : new Node('body'), createElement: (tag: string) => new Node(tag) }, navigator: {}, AbortController }, { timeout: 1000 });
+  });
+  await server.withSession(async (session) => {
+    await answerable(session);
+    const read = readTool(new Uint8Array(await readFile('plugins/official/aside.js')));
+    if (!read.ok) throw new Error(read.failure.kind);
+    expect(read.tool.manifest).toMatchObject({ uses: ['model'], models: [{ id: 'ask', label: '질문 모델' }], composer: { label: '질문' }, inputs: [] });
+    const saved = await importTool(session.store, session.files, read.tool);
+    if (!saved.ok) throw new Error(saved.error);
+    const module = saved.data.id;
+    await setModuleAlways(session.store, module, true);
+    await setModels(session.store, { kind: 'module', id: module }, true);
+    const character = await session.store.create('character', { card: { ...blankCard('Mira'), description: 'A sailor of the north sea.', toggles: [{ key: 'storm', label: 'Storms', kind: 'check', default: '1' }] }, folder: null, loreFolders: [] });
+    if (!character.ok) throw new Error(character.error);
+    const entry = { keys: ['port'], secondaryKeys: [], enabled: true, constant: false, selective: false, useRegex: false, caseSensitive: false, insertionOrder: 0, priority: null, position: null, folder: null };
+    await session.store.create('lore', { ...entry, name: 'Port', content: 'The port never freezes.' }, { parent: character.data.id });
+    await session.store.create('lore', { ...entry, name: 'Shut', content: 'A closed entry.', enabled: false }, { parent: character.data.id });
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: character.data.id, models: {} }, null);
+    await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'hello' });
+    await appendScripted(session.store, chat, { edits: [], removed: [], added: [{ follows: null, ahead: null, messages: [{ role: 'assistant', text: 'The tide turns.' }] }], vars: null });
+    await session.store.projections.evaluate(chat);
+    const log = stubRelay(() => saying('**미라**는 ', '북해의 선원이에요.'));
+    const close = session.tools.page(module, { window: {} as Window, chat, theme: 'dark', colors: { page: '#131216', surface: '#26232d', line: '#383441', text: '#f1ece4', muted: '#a8a1b4', accent: '#e6b35c', onAccent: '#1b1407' }, close: () => {} });
+    try {
+      const meter = await vi.waitFor(() => { const found = body.find(({ className }) => className === 'meter'); expect(found?.textContent).toMatch(/^약 [\d,]+ 토큰$/); return found!; });
+      expect(meter.title).toBe('카드 · 로어북 1 · 대화 2');
+      expect(log).toEqual([]);
+      body.find(({ tag }) => tag === 'textarea')!.value = '어떤 봇이에요?';
+      body.find(({ className }) => className === 'send')!.dispatchEvent(new Event('click'));
+      const thread = body.find(({ className }) => className === 'thread')!;
+      await vi.waitFor(() => expect(thread.find(({ className }) => className === 'foot')?.textContent).toBe('카드 · 로어북 1 · 대화 2복사'));
+      expect(thread.find(({ tag }) => tag === 'strong')?.textContent).toBe('미라');
+      expect(thread.textContent).toContain('어떤 봇이에요?미라는 북해의 선원이에요.');
+      const sent = JSON.parse(log[0]!.sent.body!) as { messages: { role: string; content: string }[] };
+      expect(sent.messages.map(({ role }) => role)).toEqual(['system', 'system', 'user']);
+      for (const text of ['You are a guide beside a roleplay chat', 'Do not give away secrets', '# Character card: Mira', 'A sailor of the north sea.', '- Storms (storm): on', '### Lorebook entry: Port [sent when the talk says: port]\nThe port never freezes.']) expect(sent.messages[0]!.content).toContain(text);
+      expect(sent.messages[0]!.content).not.toContain('A closed entry.');
+      expect(sent.messages[1]!.content).toContain('Mira: The tide turns.');
+      expect(sent.messages[2]!.content).toBe('어떤 봇이에요?');
+      await vi.waitFor(() => expect(toolChatData(session.store, module, chat, 'turns')).toEqual([{ q: '어떤 봇이에요?', a: '**미라**는 북해의 선원이에요.', note: '카드 · 로어북 1 · 대화 2' }]));
+      expect(fold(session.store.children('entry', chat))).toHaveLength(2);
+    } finally { close(); }
+  }, (session, services) => new ToolHost(session, services, transport.open));
+});

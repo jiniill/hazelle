@@ -1104,7 +1104,7 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
   const character = session.store.get('chat', f.chat)!.value.character!;
   await upsertChatLore(session.store, f.chat, { name: 'Gate', keys: ['gate'], secondaryKeys: [], content: 'The gate is shut.', enabled: true, constant: false, selective: false, useRegex: false, caseSensitive: false, insertionOrder: 0, priority: null, position: null });
   const bold = { name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null } as const;
-  const tick = { name: 'tick', on: 'start', conditions: [], effects: [], kind: 'lua', code: 'print(1)' } as const;
+  const tick = { name: 'tick', on: 'start', conditions: [], effects: [], kind: 'lua' as const, code: 'print(1)' };
   await session.store.update('module', f.module, (module) => ({
     ...module, regex: [{ id: 'r1', ...bold }, { id: 'r2', ...bold, name: 'off', off: true }], triggers: [{ id: 't1', ...tick }, { id: 't2', ...tick, off: true }, { id: 't3', ...tick, kind: 'blocks' }],
     toggles: [{ kind: 'divider', label: 'Tone' }, { key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], default: '1' }],
