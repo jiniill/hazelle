@@ -49,9 +49,17 @@ export function readRow(line: unknown): Stored<Kind> | null {
 
 function upgradeSettings(value: Record<string, unknown>) {
   let upgraded: Record<string, unknown> | null = null;
-  for (const step of [presetsHoldAll, presetsNameMode, callsNameRoute]) upgraded = step(upgraded ?? value) ?? upgraded;
+  for (const step of [presetsHoldAll, presetsNameMode, callsNameRoute, speechParts('speech')]) upgraded = step(upgraded ?? value) ?? upgraded;
   return upgraded;
 }
+
+// Until 2026-11-30 음성 read the whole message or, with quotes on, its dialogue alone; parts now names what is read.
+// An app from before still writes quotes.
+const speechParts = (field: 'speech' | 'ownSpeech') => (value: Record<string, unknown>) => {
+  const switches = value[field];
+  if (!isRecord(switches) || !('quotes' in switches)) return null;
+  return { ...value, [field]: { ...without(switches, 'quotes'), ...(switches.quotes === true && { parts: ['dialogue'] }) } };
+};
 
 // Until 2026-11-22 직접 요청 was a switch of its own; with the proxy, where calls leave from became one choice.
 // An app from before still writes the switch, and one it turned on is the later word.
@@ -94,7 +102,7 @@ const onCard = (step: (pack: Record<string, unknown>) => Record<string, unknown>
 // gives.
 function upgradeCharacter(value: Record<string, unknown>) {
   let upgraded: Record<string, unknown> | null = null;
-  for (const step of [dropTranslate, translationsByText, onCard(scriptIds), statusIds, dropKeepStatus, onCard(luaSteps), onCard(effectsRead), onCard(togglesRead), dropPictureHeight, onCard(additionalText)]) upgraded = step(upgraded ?? value) ?? upgraded;
+  for (const step of [dropTranslate, translationsByText, onCard(scriptIds), statusIds, dropKeepStatus, onCard(luaSteps), onCard(effectsRead), onCard(togglesRead), dropPictureHeight, onCard(additionalText), speechParts('ownSpeech')]) upgraded = step(upgraded ?? value) ?? upgraded;
   return upgraded;
 }
 

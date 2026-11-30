@@ -35,7 +35,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_AS, SPEECH_PART_NAMES, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -553,7 +553,9 @@ export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof S
     case 'no-voice':
       return `선택한 ${VOICE}가 없어요. ${place.picks}에서 먼저 선택해 주세요.`;
     case 'empty':
-      return failure.quotes ? '따옴표 안에 읽을 대사가 없어요.' : place.empty;
+      return failure.parts ? `읽을 ${withParticle(failure.parts.map((part) => SPEECH_PART_NAMES[part]).join('·'), '이/가')} 없는 메시지예요.` : place.empty;
+    case 'untranslated':
+      return `${SPEECH_AS} 번역에 실패해서 읽지 못했어요. ${describeTranslateFailure(failure.failure)}`;
     case 'unspoken':
       return describeReplyError(failure.error);
     case 'not-audio':

@@ -73,7 +73,7 @@ it('says a failed making with 다시 시도 where another try may pass, and noth
   speaker.readLoose.mockResolvedValueOnce({ ok: false, failure: { kind: 'not-audio' } });
   await make();
   expect(warning()!.action).toMatchObject({ label: ACTS.retry.label });
-  speaker.readLoose.mockResolvedValueOnce({ ok: false, failure: { kind: 'empty', quotes: false } });
+  speaker.readLoose.mockResolvedValueOnce({ ok: false, failure: { kind: 'empty', parts: null } });
   await make();
   expect(warning()!.action).toBeUndefined();
   speaker.readLoose.mockResolvedValueOnce({ ok: false, failure: { kind: 'stopped' } });

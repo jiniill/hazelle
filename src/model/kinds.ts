@@ -238,7 +238,7 @@ const SHAPES = {
       model: shape(all(str, 'connection', 'model')),
       sent: shape({ prompt: str, negative: str, characters: listOf(shape({ prompt: str, negative: str, center: shape(all(num, 'x', 'y')) })), ...all(num, 'width', 'height', 'seed') }),
     })(value)),
-  speech: shape({ ...all(str, 'message', 'version', 'type'), of: (value) => value === 'text' || value === 'translation', file: shape({ id: str, key: str }), size: num, at: num }),
+  speech: shape({ ...all(str, 'message', 'version', 'type'), of: (value) => value === 'text' || value === 'translation', into: (value) => value === undefined || str(value), file: shape({ id: str, key: str }), size: num, at: num }),
   remark: shape({ ...all(str, 'message', 'version', 'mascot', 'expression', 'line'), receipt: isRecord, model: shape(all(str, 'connection', 'model')), at: num }),
   connection: shape({
     type: str,

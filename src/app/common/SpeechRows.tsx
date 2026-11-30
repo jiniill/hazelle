@@ -1,18 +1,20 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { refOf, sameModelRef } from '../../connectors/assignment';
 import type { Voice } from '../../connectors/types';
-import type { SpeechPick, SpeechSwitches } from '../../model/speech';
+import type { SpeechAs, SpeechPart, SpeechPick, SpeechSwitches } from '../../model/speech';
 import type { SpeechSetup } from '../../runtime/library/characters';
 import { speakingModels, speechRoute, voiceOn, voicesOf, type SpeechFailure, type SpeechRoute } from '../../runtime/tasks/speech';
 import { useConnections, useSession, useStore } from '../session';
 import { navigate } from '../shell/router';
-import { Button, ChipButton, Empty, Menu, MenuHeading, MenuItem, SettingGroup, SettingRow, Switch, useMenuClose } from '../ui';
+import { Button, ChipButton, Divider, Empty, Menu, MenuHeading, MenuItem, SettingGroup, SettingRow, Switch, useMenuClose } from '../ui';
 import { newOf } from './acts';
 import { DetailFold } from './DetailFold';
 import { describeSpeechFailure } from './failure';
+import { LanguageChoices } from './IntoLanguage';
+import { languageLabel } from './languages';
 import { appliesTo } from './TaskPrompt';
 import { useSearch } from './useSearch';
-import { AUTO_SPEECH, FEATURE_NAMES, follows, NO_SPEECH_MODEL, NOT_PICKED, QUOTES_ONLY, searchOf, SPEECH_MODEL, VOICE } from './words';
+import { AUTO_SPEECH, FEATURE_NAMES, follows, NO_SPEECH_MODEL, NOT_PICKED, searchOf, SPANS, SPEECH_AS, SPEECH_AS_WORDS, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_PARTS, TASK_MODELS, VOICE } from './words';
 
 type Props = {
   speech: SpeechSetup;
@@ -37,13 +39,48 @@ export function SpeechRows({ speech, card, opens, onChange, children }: Props) {
     </SettingGroup>
   );
   return (
-    <DetailFold set={speech.quotes ? 1 : 0} above={group}>
+    <DetailFold set={(speech.parts ? 1 : 0) + (speech.as ? 1 : 0)} above={group}>
+      <SettingRow label={SPEECH_PARTS} help="대사는 큰따옴표, 속마음은 작은따옴표 안의 글이에요. 고르지 않은 부분은 건너뛰어요." control={<PartsMenu parts={speech.parts} opens={opens} onChange={(parts) => onChange({ parts })} />} />
       <SettingRow
-        label={QUOTES_ONLY}
-        help="따옴표 안의 대사만 읽고 서술은 건너뛰어요."
-        control={<Switch label={QUOTES_ONLY} checked={speech.quotes} onChange={(quotes) => onChange({ quotes })} />}
+        label={SPEECH_AS}
+        help={`${SPEECH_AS_WORDS.original}은 번역이 보여도 원문을 읽어요. 언어를 고르면 읽기 전에 ${TASK_MODELS.translate}로 그 언어로 옮겨요. 읽을 때마다 번역 사용량이 들어요.`}
+        control={<AsMenu as={speech.as} opens={opens} onChange={(as) => onChange({ as })} />}
       />
     </DetailFold>
+  );
+}
+
+function AsMenu({ as, opens, onChange }: { as: SpeechAs | undefined; opens: 'up' | 'down'; onChange: (as: SpeechAs | undefined) => void }) {
+  const label = !as ? SPEECH_AS_WORDS.shown : as.kind === 'original' ? SPEECH_AS_WORDS.original : languageLabel(as.language);
+  return (
+    <Menu kind="dialog" place={opens === 'up' ? 'above-end' : 'below-end'} label={SPEECH_AS} trigger={(opener) => <ChipButton variant="field" opens={opens} label={label} title={SPEECH_AS} {...opener} />}>
+      <MenuItem label={SPEECH_AS_WORDS.shown} checked={!as} onClick={() => onChange(undefined)} />
+      <MenuItem label={SPEECH_AS_WORDS.original} checked={as?.kind === 'original'} onClick={() => onChange({ kind: 'original' })} />
+      <Divider variant="menu" />
+      <LanguageChoices value={as?.kind === 'language' ? as.language : null} onPick={(language) => onChange({ kind: 'language', language })} />
+    </Menu>
+  );
+}
+
+const PARTS = Object.keys(SPEECH_PART_NAMES) as SpeechPart[];
+
+// Every part read is no pick at all, and the last one read stays.
+function PartsMenu({ parts, opens, onChange }: { parts: SpeechPart[] | undefined; opens: 'up' | 'down'; onChange: (parts: SpeechPart[] | undefined) => void }) {
+  const read = parts ?? PARTS;
+  const toggle = (part: SpeechPart) => {
+    const next = PARTS.filter((each) => (each === part) !== read.includes(each));
+    onChange(next.length === PARTS.length ? undefined : next);
+  };
+  return (
+    <Menu
+      place={opens === 'up' ? 'above-end' : 'below-end'}
+      label={SPEECH_PARTS}
+      trigger={(opener) => <ChipButton variant="field" opens={opens} label={parts ? parts.map((part) => SPEECH_PART_NAMES[part]).join(' · ') : SPANS.all} title={SPEECH_PARTS} {...opener} />}
+    >
+      {PARTS.map((part) => (
+        <MenuItem key={part} label={SPEECH_PART_NAMES[part]} checked={read.includes(part)} multiple disabled={read.length === 1 && read[0] === part} onClick={() => toggle(part)} />
+      ))}
+    </Menu>
   );
 }
 

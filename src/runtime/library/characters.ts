@@ -351,11 +351,11 @@ export const setIllustrate = (store: ObjectStore, character: string | null, chan
 export const setOwnIllustrate = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'illustrate', own);
 
 // A chat reads them through 기능 (runtime/tasks/features chatSpeech).
-export type SpeechSetup = Omit<SpeechSwitches, 'auto' | 'quotes'> & { auto: boolean; quotes: boolean; own: boolean };
+export type SpeechSetup = Omit<SpeechSwitches, 'auto'> & { auto: boolean; own: boolean };
 
 export function speechSwitches(store: Pick<ObjectStore, 'get'>, character: string | null): SpeechSetup {
   const { switches, own } = scoped(store, character, 'speech');
-  return { ...switches, auto: switches?.auto ?? false, quotes: switches?.quotes ?? false, own };
+  return { ...switches, auto: switches?.auto ?? false, own };
 }
 
 export const setSpeech = (store: ObjectStore, character: string | null, change: Partial<SpeechSwitches>) => setScoped(store, character, 'speech', change);

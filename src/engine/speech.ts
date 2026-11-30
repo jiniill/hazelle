@@ -1,3 +1,6 @@
+import type { SpeechPart } from '../model/speech';
+import { apostrophe, QUOTED } from './quotes';
+
 // What 음성 reads of a message (design §6.19): the text the screen shows, without its markup.
 
 // A code block is the bot's own box (a status window, a log), not the story: skipped, quotes inside it too.
@@ -22,14 +25,44 @@ function unmarked(line: string): string {
     .replace(/(\*{1,3}|_{2,3}|~~|`+)/g, '');
 }
 
-const QUOTED = /"([^"\n]+)"|“([^”\n]+)”|「([^」\n]+)」|『([^』\n]+)』/g;
+// The display's marks, and the corner brackets a story written as Japanese is keeps its dialogue in.
+const OPENS: Record<string, { part: SpeechPart; close: string }> = {
+  ...Object.fromEntries(Object.entries(QUOTED).map(([mark, part]) => [mark, { part, close: mark === '“' ? '”' : mark === '‘' ? '’' : mark }])),
+  '「': { part: 'dialogue', close: '」' },
+  '『': { part: 'dialogue', close: '』' },
+};
+const SAID = /[\p{L}\p{N}]/u;
 
-// quotes: only what stands inside quotation marks, a line each (Risu's ttsReadOnlyQuoted).
-export function speechText(shown: string, quotes: boolean): string {
+// A line as its parts in turn: what stands between a mark and its closer on the line, without the marks, and the
+// narration around it. The outermost mark names the part, so 속마음 quoted inside dialogue is dialogue. A ' that is
+// an apostrophe, or that a space follows, opens and closes nothing, as on the screen.
+function partsOf(line: string): { part: SpeechPart; text: string }[] {
+  const runs: { part: SpeechPart; text: string }[] = [];
+  const single = (at: number) => apostrophe(line[at - 1] ?? '', line[at + 1] ?? '');
+  let told = 0;
+  for (let at = 0; at < line.length; at++) {
+    const open = OPENS[line[at]!];
+    if (!open || (line[at] === "'" && (single(at) || !(line[at + 1] ?? '').trim()))) continue;
+    let end = line.indexOf(open.close, at + 1);
+    while (end !== -1 && open.part === 'thought' && single(end)) end = line.indexOf(open.close, end + 1);
+    if (end <= at + 1) continue;
+    runs.push({ part: 'narration', text: line.slice(told, at) }, { part: open.part, text: line.slice(at + 1, end) });
+    told = at = end + 1;
+    at--;
+  }
+  return [...runs, { part: 'narration', text: line.slice(told) }];
+}
+
+// only: the parts read, each stretch of one a line (dialogue alone is Risu's ttsReadOnlyQuoted); null, the whole text.
+export function speechText(shown: string, only: readonly SpeechPart[] | null): string {
   const plain = entities(shown.replace(DROPPED, '').replace(BREAKS, '\n').replace(/<[^>]*>/g, ''));
   const lines = plain.split('\n').map((line) => unmarked(line).replace(/\s+/g, ' ').trim());
-  if (quotes) return lines.flatMap((line) => [...line.matchAll(QUOTED)].map((match) => match.slice(1).find((part) => part !== undefined)!.trim())).filter(Boolean).join('\n');
-  return lines.filter((line) => line !== '' && !/^[-*_=]{3,}$/.test(line)).join('\n');
+  if (!only) return lines.filter((line) => line !== '' && !/^[-*_=]{3,}$/.test(line)).join('\n');
+  return lines
+    .flatMap(partsOf)
+    .filter(({ part, text }) => only.includes(part) && SAID.test(text))
+    .map(({ text }) => text.trim())
+    .join('\n');
 }
 
 // The first stretch is small so the reading starts soon; each after it may be twice the one before, up to most, the

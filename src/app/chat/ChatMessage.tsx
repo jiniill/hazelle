@@ -239,9 +239,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   ) : (
     <IconButton icon={ACTS.listen.icon} size="sm" label={ACTS.listen.label} onClick={() => actions.listen(message.id, version.id, flipped)} />
   ));
-  // What 듣기 plays now: the translation shown, else the text.
-  const keptNow = kept.includes(translation && !flipped ? 'translation' : 'text');
-  const listenAgain = speaks && keptNow && <MenuItem label="음성 다시 만들기" disabled={listening} onClick={() => actions.listen(message.id, version.id, flipped, true)} />;
+  const listenAgain = speaks && kept && <MenuItem label="음성 다시 만들기" disabled={listening} onClick={() => actions.listen(message.id, version.id, flipped, true)} />;
   // The language it went out in, not the setting now.
   const mark = !translation || editing !== null ? undefined : sentTranslated ? `${withParticle(languageLabel(translation.sentIn!), '으로/로')} 보냄` : flipped ? '원문' : '번역';
 

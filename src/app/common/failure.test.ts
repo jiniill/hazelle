@@ -26,7 +26,8 @@ it("sends a reading with no voice to where its own is picked: the chat's menu, o
     expect(describeSpeechFailure({ kind }, 'tool')).toContain(`${TOOL_PAGES.speaker}에서`);
     expect(describeSpeechFailure({ kind }, 'tool')).not.toContain('채팅');
   }
-  expect(describeSpeechFailure({ kind: 'empty', quotes: false }, 'tool')).not.toContain('메시지');
+  expect(describeSpeechFailure({ kind: 'empty', parts: null }, 'tool')).not.toContain('메시지');
+  expect(describeSpeechFailure({ kind: 'empty', parts: ['dialogue', 'thought'] })).toBe('읽을 대사·속마음이 없는 메시지예요.');
   expect(describeSpeechFailure({ kind: 'unjoined' }, 'tool')).toContain('파일');
 });
 

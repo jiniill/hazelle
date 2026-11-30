@@ -4,9 +4,9 @@ import { resolveConnection } from '../../connectors/registry';
 import type { Model, Speaks, Spoken, Voice } from '../../connectors/types';
 import { readingOf } from '../../engine/display';
 import { speechParts, speechText } from '../../engine/speech';
-import { shown } from '../../model/chat';
+import { shown, type Chat } from '../../model/chat';
 import { byName, type Stored } from '../../model/kinds';
-import type { Speech, SpeechPick, VoicePick } from '../../model/speech';
+import type { Speech, SpeechAs, SpeechPart, SpeechPick, VoicePick } from '../../model/speech';
 import type { ApiFailure } from '../api';
 import type { ReplyError } from '../models/generate';
 import { relayBytes, relayJson } from '../models/relay';
@@ -17,6 +17,7 @@ import type { Session } from '../session';
 import { KeyedSnapshot } from '../store/snapshot';
 import type { ObjectStore } from '../store/store';
 import { chatSpeech } from './features';
+import { translateText, type TranslatorFailure } from './translate';
 
 // 음성 (design §6.19): one reading at a time, read as it is made and kept as one file for the next listen. Owns speech
 // writes, and 음성 만들기 (도구), the same reading of a text of no chat.
@@ -55,7 +56,10 @@ export type SpeechFailure =
   | { kind: 'speech-model-gone' }
   // None picked, or the one picked is another connection's.
   | { kind: 'no-voice' }
-  | { kind: 'empty'; quotes: boolean }
+  // parts: the ones a reading was kept to, none of which the text holds; null where it read everything.
+  | { kind: 'empty'; parts: readonly SpeechPart[] | null }
+  // 읽는 언어's translation did not come; nothing was read.
+  | { kind: 'untranslated'; failure: TranslatorFailure }
   | { kind: 'unspoken'; error: Exclude<ReplyError, { kind: 'stopped' }> }
   | { kind: 'not-audio' }
   // Stretches the app cannot join into one file; heard, not kept.
@@ -76,7 +80,17 @@ export type Played = 'ended' | 'stopped' | 'blocked' | 'unplayable';
 // What sounds a reading: the page's own player (app), a stand-in in tests.
 export type Player = { play(sound: Spoken, signal: AbortSignal): Promise<Played>; unlock(): void };
 
-type Deps = Pick<Session, 'store' | 'read' | 'credentials' | 'files'> & { player: Player };
+type Deps = Pick<Session, 'store' | 'read' | 'credentials' | 'files' | 'log' | 'tokens'> & { player: Player };
+
+// What a reading of a version takes, which is also what its file is kept by: its translation where one is shown
+// (translated) and the original is not asked for, by the message (original) or by 읽는 언어, else its text; into, the
+// language that is put into first.
+export type SpeechSource = Pick<Speech, 'of' | 'into'>;
+export const speechSource = (as: SpeechAs | undefined, translated: boolean, original: boolean): SpeechSource => ({
+  of: translated && !original && as?.kind !== 'original' ? 'translation' : 'text',
+  ...(as?.kind === 'language' && { into: as.language }),
+});
+export const sameSource = (one: SpeechSource, other: SpeechSource) => one.of === other.of && one.into === other.into;
 
 // Shown on 목소리 while the account's own are read; past this many pages a list is cut where it is.
 const VOICE_PAGES = 10;
@@ -218,7 +232,7 @@ export class Speaker {
   async readLoose(text: string, signal: AbortSignal): Promise<LooseReading> {
     const began = performance.now();
     const reading = this.loose(signal);
-    const made = await this.whole(toolSpeech(this.deps.store), speechText(text, false), false, reading.signal, () => {});
+    const made = await this.whole(toolSpeech(this.deps.store), speechText(text, null), null, reading.signal, () => {}, null);
     if ('kind' in made) {
       reading.over(made);
       return { ok: false, failure: made };
@@ -288,35 +302,50 @@ export class Speaker {
     const index = view?.messages.findIndex(({ id }) => id === message) ?? -1;
     const shownVersion = index === -1 ? null : shown(view!.messages[index]!);
     if (!view || !shownVersion || shownVersion.id !== version) return { kind: 'gone' };
-    const of: Speech['of'] = shownVersion.translation && !original ? 'translation' : 'text';
-    const held = store.children('speech', chat).find(({ value }) => value.version === version && value.of === of);
-    if (held && !remake) return this.playKept(message, held.value, signal);
     const switches = chatSpeech(store, view.chat);
-    const made = await this.whole(switches, speechText(readingOf(view.display, index, of === 'text').text, switches.quotes), switches.quotes, signal, (change) => this.update(message, change));
+    const source = speechSource(switches.as, !!shownVersion.translation, original);
+    const held = store.children('speech', chat).find(({ value }) => value.version === version && sameSource(value, source));
+    if (held && !remake) return this.playKept(message, held.value, signal);
+    const parts = switches.parts ?? null;
+    const { into } = source;
+    const made = await this.whole(switches, speechText(readingOf(view.display, index, source.of === 'text').text, parts), parts, signal, (change) => this.update(message, change), into ? (text) => this.put(view.chat, text, into, signal) : null);
     if ('kind' in made) return made;
     const { spoken } = made;
     const saved = await this.deps.files.save([spoken.bytes], { signal });
     if (!saved.ok) return saved.error === 'stopped' ? STOPPED : { kind: 'unsaved', failure: saved };
     const file = saved.data[0];
     if (!file) return { kind: 'file-refused' };
-    const value: Speech = { message, version, of, file, type: spoken.type, size: spoken.bytes.byteLength, at: Date.now() };
+    const value: Speech = { message, version, ...source, file, type: spoken.type, size: spoken.bytes.byteLength, at: Date.now() };
     const written = held ? await store.update('speech', held.id, () => value) : await store.create('speech', value, { parent: chat });
     if (!written.ok) return { kind: 'unsaved', failure: written };
     return made.heard;
   }
 
-  // text: what speechText left to read; quotes: whether that was its quoted lines alone. The reading as one file, once
-  // every stretch is read. One the listener did not hear to its end is none: its later stretches were never read.
-  private async whole(pick: SpeechPick, text: string, quotes: boolean, signal: AbortSignal, on: (change: Hearing) => void): Promise<SpeechFailure | Stopped | Whole> {
+  // text: what speechText left to read; parts: the ones it was kept to; put: the text into 읽는 언어, once a voice is
+  // there to read it. The reading as one file, once every stretch is read. One the listener did not hear to its end is none: its later stretches were never read.
+  private async whole(pick: SpeechPick, text: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, put: ((text: string) => Promise<string | SpeechFailure | Stopped>) | null): Promise<SpeechFailure | Stopped | Whole> {
     const picked = speechWith(this.deps.store, pick);
     if ('kind' in picked) return picked;
-    if (!text) return { kind: 'empty', quotes };
+    if (!text) return { kind: 'empty', parts };
+    noteStep('speech:text', text.length);
+    if (parts) noteStep('speech:parts', parts.length);
+    const read = put ? await put(text) : text;
+    if (typeof read !== 'string') return read;
     const { route } = picked;
-    const made = await this.speak(route, picked.voice.id, speechParts(text, route.speaks.most(route.model)), signal, on);
+    const made = await this.speak(route, picked.voice.id, speechParts(read, route.speaks.most(route.model)), signal, on);
     if ('kind' in made) return made;
     const heard = made.playing.then(after);
     const spoken = made.whole ? joinAudio(made.parts) : null;
     return spoken ? { spoken, heard } : ((await heard) ?? { kind: 'unjoined' });
+  }
+
+  // The chat's translator, its prompt, 번역 모델 and notes, as it translates a text of no message.
+  private async put(chat: Chat, text: string, language: string, signal: AbortSignal): Promise<string | SpeechFailure | Stopped> {
+    const began = performance.now();
+    const made = await translateText(this.deps, chat, text, language, signal, () => {});
+    if (!made.ok) return made.failure.kind === 'stopped' ? STOPPED : { kind: 'untranslated', failure: made.failure };
+    noteStep('speech:translated', performance.now() - began);
+    return made.translation.text;
   }
 
   private async playKept(message: string, speech: Speech, signal: AbortSignal): Promise<SpeechFailure | Stopped | null> {

@@ -5,6 +5,7 @@ import { evaluate, Runaway } from './cbs/evaluate';
 import { BACKGROUND } from './cbs/tags';
 import type { RanAway } from './pipeline';
 import { progressed } from './progress';
+import { apostrophe, QUOTED, type Quoted } from './quotes';
 import type { Box } from './regex/scripts';
 import { contexts, passKey, renderChat, type ChatScope, type LuaDisplay, type Missed } from './render';
 
@@ -322,11 +323,9 @@ function lines(state: StateCore) {
 type Mark = '**' | '*' | '"' | '“' | "'" | '‘';
 const MARK = /\*\*|\*|"|“|”|'|‘|’/g;
 const TAGS: Record<Mark, { type: string; tag: string }> = { '**': { type: 'strong', tag: 'strong' }, '*': { type: 'em', tag: 'em' }, '"': { type: 'mark', tag: 'mark' }, '“': { type: 'mark', tag: 'mark' }, "'": { type: 'mark', tag: 'mark' }, '‘': { type: 'mark', tag: 'mark' } };
-// Risu's names: quote2 for dialogue, quote1 for 속마음.
-const QUOTES: Partial<Record<Mark, string>> = { '"': 'quote2', '“': 'quote2', "'": 'quote1', '‘': 'quote1' };
-// don't, it’s: an apostrophe after a Latin letter or digit, before a letter. A Korean '속마음'이라고 closes its quote.
-const APOSTROPHE_BEFORE = /[\p{Script=Latin}\d]/u;
-const APOSTROPHE_AFTER = /[\p{L}\d]/u;
+// Risu's names for the marks.
+const RISU_MARK: Record<Quoted, string> = { dialogue: 'quote2', thought: 'quote1' };
+const QUOTES: Partial<Record<Mark, Quoted>> = QUOTED;
 
 // *Actions* lose their asterisks and **bold** its pairs; “dialogue” and "dialogue", ‘속마음’ and '속마음' keep their
 // quotes, in the marks Risu gives them, so a bot's CSS for them applies. A mark closed later in its paragraph runs
@@ -351,7 +350,7 @@ function readMarks(state: StateCore, children: Token[], carried?: Set<number>) {
   const tag = (mark: Mark, nesting: 1 | -1) => {
     const { type, tag } = TAGS[mark];
     const token = new state.Token(nesting === 1 ? `${type}_open` : `${type}_close`, tag, nesting);
-    if (nesting === 1 && type === 'mark') token.attrSet('risu-mark', QUOTES[mark]!);
+    if (nesting === 1 && type === 'mark') token.attrSet('risu-mark', RISU_MARK[QUOTES[mark]!]);
     out.push(token);
   };
   const text = (content: string) => content && out.push(Object.assign(new state.Token('text', '', 0), { content }));
@@ -384,7 +383,7 @@ function readMarks(state: StateCore, children: Token[], carried?: Set<number>) {
       text(child.content.slice(last, match.index));
       last = match.index + mark.length;
       const after = child.content[last] ?? '';
-      if ((mark === "'" || mark === '’') && APOSTROPHE_BEFORE.test(child.content[match.index - 1] ?? '') && APOSTROPHE_AFTER.test(after)) {
+      if ((mark === "'" || mark === '’') && apostrophe(child.content[match.index - 1] ?? '', after)) {
         text(mark);
         continue;
       }
