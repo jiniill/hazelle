@@ -5,7 +5,7 @@ import { unfiled } from '../../engine/import/status';
 import { UNSUPPORTED_KINDS, type Card, type Imported, type Pack, type Picture, type Unsupported } from '../../engine/import/types';
 import type { Translation, TranslateSwitches } from '../../model/chat';
 import type { IllustrateSwitches, Rung } from '../../model/illustration';
-import type { SpeechSwitches } from '../../model/speech';
+import type { SpeechSwitches, SpeechVoices } from '../../model/speech';
 import type { Stored, Values } from '../../model/kinds';
 import { readableTexts, STARTER_AVATAR_ID, STARTER_CHARACTER_ID, type Asset, type Avatar, type Backdrop, type Character, type Lore, type Pictures } from '../../model/library';
 import { likenessId, type Likeness } from '../../model/likeness';
@@ -301,6 +301,14 @@ const FILL: { [S in Scoped]: (saved: SwitchesOf[S] | undefined, change?: Partial
   speech: (saved, change = {}) => ({ ...saved, ...change }),
 };
 
+// What a character's own switches start from: the shared ones, but for the voices, which stay the character's own
+// whether or not it keeps its switches (Character.voices).
+const OWN_FROM: { [S in Scoped]: (shared: SwitchesOf[S]) => SwitchesOf[S] } = {
+  translate: (shared) => shared,
+  illustrate: (shared) => shared,
+  speech: (shared) => without(without(shared as SwitchesOf['speech'] & SpeechVoices, 'voice'), 'narrator'),
+};
+
 function scoped<S extends Scoped>(store: Pick<ObjectStore, 'get'>, character: string | null, scope: S): { switches: SwitchesOf[S] | undefined; own: boolean } {
   const own = character === null ? undefined : (store.get('character', character)?.value[OWN[scope]] as SwitchesOf[S] | undefined);
   return { switches: own ?? (accountSettings(store)[scope] as SwitchesOf[S] | undefined), own: own !== undefined };
@@ -320,7 +328,7 @@ function setScoped<S extends Scoped>(store: ObjectStore, character: string | nul
 // On starts from the shared switches as they are; off follows them again.
 function setOwnScoped<S extends Scoped>(store: ObjectStore, character: string, scope: S, own: boolean): Promise<ApiResult<Stored<'character'>>> {
   const fill = FILL[scope] as (saved: SwitchesOf[S] | undefined) => SwitchesOf[S];
-  const copy = fill(accountSettings(store)[scope] as SwitchesOf[S] | undefined);
+  const copy = (OWN_FROM[scope] as (shared: SwitchesOf[S]) => SwitchesOf[S])(fill(accountSettings(store)[scope] as SwitchesOf[S] | undefined));
   return store.update('character', character, (current) => (own ? { ...current, [OWN[scope]]: copy } : without(current, OWN[scope])));
 }
 
@@ -350,15 +358,29 @@ export const setIllustrate = (store: ObjectStore, character: string | null, chan
 
 export const setOwnIllustrate = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'illustrate', own);
 
-// A chat reads them through 기능 (runtime/tasks/features chatSpeech).
-export type SpeechSetup = Omit<SpeechSwitches, 'auto'> & { auto: boolean; own: boolean };
+// A chat reads them through 기능 (runtime/tasks/features chatSpeech). voice and narrator: what its readings take, the
+// character's own over the shared ones, where voices holds both as picked.
+export type SpeechSetup = Omit<SpeechSwitches, 'auto'> & SpeechVoices & { auto: boolean; own: boolean; voices: Voicing };
+// picked: the character's own voices, or with no character the shared ones; defaults: the shared ones under a
+// character's, null with none.
+export type Voicing = { picked: SpeechVoices; defaults: SpeechVoices | null };
 
 export function speechSwitches(store: Pick<ObjectStore, 'get'>, character: string | null): SpeechSetup {
   const { switches, own } = scoped(store, character, 'speech');
-  return { ...switches, auto: switches?.auto ?? false, own };
+  const { voice, narrator } = accountSettings(store).speech ?? {};
+  const shared = { voice, narrator };
+  const voices: Voicing = character === null ? { picked: shared, defaults: null } : { picked: store.get('character', character)?.value.voices ?? {}, defaults: shared };
+  return { ...switches, auto: switches?.auto ?? false, own, voices, voice: voices.picked.voice ?? voices.defaults?.voice, narrator: voices.picked.narrator ?? voices.defaults?.narrator };
 }
 
 export const setSpeech = (store: ObjectStore, character: string | null, change: Partial<SpeechSwitches>) => setScoped(store, character, 'speech', change);
+
+// A character's own voices, or with none the shared ones. A field given as undefined follows again: the shared voice, or
+// for the shared 서술 목소리 the 대사's.
+export function setVoices(store: ObjectStore, character: string | null, change: Partial<SpeechVoices>): Promise<ApiResult<Stored<'character'> | Stored<'settings'>>> {
+  if (character === null) return changeSettings(store, (current) => ({ ...current, speech: { ...current.speech, ...change } }));
+  return store.update('character', character, (current) => ({ ...current, voices: { ...current.voices, ...change } }));
+}
 
 export const setOwnSpeech = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'speech', own);
 

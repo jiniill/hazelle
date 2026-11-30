@@ -3,7 +3,7 @@ import type { Spoken } from '../../connectors/types';
 import { fold, shown } from '../../model/chat';
 import { appendTranslation, appendUserMessage, startChat } from '../chat/chat-log';
 import { takeTurn } from '../chat/turn';
-import { setSpeech } from '../library/characters';
+import { setSpeech, setVoices } from '../library/characters';
 import type { Session } from '../session';
 import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
 import { setToolSpeech, Speaker, speakingModels, type Player } from './speech';
@@ -44,14 +44,14 @@ async function voiced(session: Session) {
   return voice.data.id;
 }
 
-async function replied(session: Session) {
+async function replied(session: Session, reply = REPLY) {
   await answerable(session);
   const connection = await voiced(session);
   const chat = crypto.randomUUID();
   await server.hold(session.store, chat);
   await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
   await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'Go on' });
-  stubRelay(inTurn([saying(REPLY)]));
+  stubRelay(inTurn([saying(reply)]));
   expect(await takeTurn(session, chat, { kind: 'answer' })).toBeNull();
   const message = fold(session.store.children('entry', chat)).at(-1)!;
   return { chat, connection, message: message.id, version: shown(message).id };
@@ -67,7 +67,7 @@ describe('Speaker', () => {
   it('reads the shown reply in stretches, each heard as it comes, and keeps them as one file the next listen plays without a call', () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
       const { heard, player } = listener();
       const speaker = new Speaker({ ...session, player });
       const sent = stubRelay(inTurn([audio(1, 2), audio(3)]));
@@ -92,7 +92,7 @@ describe('Speaker', () => {
   it('reads a translated reply as its translation is shown', () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
       await appendTranslation(session.store, chat, version, { text: 'Go {{user}}', receipt: null, at: 1, of: 'source' }, crypto.randomUUID());
       const speaker = new Speaker({ ...session, player: listener().player });
       const sent = stubRelay(inTurn([audio(1)]));
@@ -104,7 +104,8 @@ describe('Speaker', () => {
   it('reads the original over a translation shown where 읽는 언어 asks for it, kept apart from the translation\'s reading', () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, as: { kind: 'original' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setSpeech(session.store, null, { as: { kind: 'original' } });
       await appendTranslation(session.store, chat, version, { text: 'Go {{user}}', receipt: null, at: 1, of: 'source' }, crypto.randomUUID());
       const speaker = new Speaker({ ...session, player: listener().player });
       const sent = stubRelay(inTurn([audio(1), audio(2)]));
@@ -116,7 +117,8 @@ describe('Speaker', () => {
   it("puts what it reads into 읽는 언어 first by the chat's translator, keeps that reading by its language, and reads nothing when the translation fails", () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, as: { kind: 'language', language: 'Japanese' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setSpeech(session.store, null, { as: { kind: 'language', language: 'Japanese' } });
       const { heard, player } = listener();
       const speaker = new Speaker({ ...session, player });
       const sent = stubRelay(inTurn([saying('行こう。'), audio(7)]));
@@ -141,7 +143,8 @@ describe('Speaker', () => {
   it('reads only the parts 읽을 부분 keeps, and says which the message has none of', () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, parts: ['dialogue', 'thought'] });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setSpeech(session.store, null, { parts: ['dialogue', 'thought'] });
       const speaker = new Speaker({ ...session, player: listener().player });
       const sent = stubRelay(inTurn([]));
       speaker.play(chat, message, version);
@@ -152,7 +155,7 @@ describe('Speaker', () => {
   it('pauses and resumes only while sound plays, and hands the rate to the player once it changes', () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
       const { ends, calls, player } = held();
       const speaker = new Speaker({ ...session, player });
       const making = stubRelay(inTurn([audio(1), audio(2)]));
@@ -180,7 +183,7 @@ describe('Speaker', () => {
       const speaker = new Speaker({ ...session, player: listener().player });
       speaker.play(chat, message, version);
       await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'no-voice' }));
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
       stubRelay(inTurn([]));
       speaker.play(chat, 'another', version);
       expect(speaker.snapshot()).toMatchObject({ message: 'another', failure: null });
@@ -189,17 +192,39 @@ describe('Speaker', () => {
       expect(speaker.snapshot()).toBeNull();
     }));
 
-  it('reads nothing with no voice picked on the 음성 모델\'s connection, and says so', () =>
+  it("reads nothing with a voice picked on another connection than the 음성 모델's, none in its place, and says which", () =>
     server.withSession(async (session) => {
-      const { chat, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection: 'another', id: 'voice-1', name: 'Ari' } });
+      const { chat, connection, message, version } = await replied(session);
+      const elsewhere = { connection: 'another', id: 'voice-1', name: 'Ari' };
+      await setVoices(session.store, null, { voice: elsewhere });
       const { heard, player } = listener();
       const speaker = new Speaker({ ...session, player });
       const sent = stubRelay(inTurn([]));
       speaker.play(chat, message, version);
-      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'no-voice' }));
+      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'voice-elsewhere', which: 'voice' }));
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, narrator: elsewhere });
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(speaker.snapshot()?.failure).toEqual({ kind: 'voice-elsewhere', which: 'narrator' }));
       expect(sent).toEqual([]);
       expect(heard).toEqual([]);
+    }));
+
+  it('reads the narration in the 서술 목소리 and the dialogue and 속마음 in the 목소리, a request each turn where the provider reads one voice a request', () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session, '그가 웃었다. "가자." \'늦겠어.\'\n문이 열렸다.');
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, narrator: { connection, id: 'voice-2', name: 'Bo' } });
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const sent = stubRelay(inTurn([audio(1), audio(2), audio(3)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(1));
+      expect(sent.map(({ sent }) => [new URL(sent.url).pathname, JSON.parse(sent.body!).text])).toEqual([
+        ['/v1/text-to-speech/voice-2', '그가 웃었다.'],
+        ['/v1/text-to-speech/voice-1', '가자.\n늦겠어.'],
+        ['/v1/text-to-speech/voice-2', '문이 열렸다.'],
+      ]);
+      expect(heard.map(({ bytes }) => [...bytes])).toEqual([[1], [2], [3]]);
+      expect(session.store.children('speech', chat)[0]!.value).toMatchObject({ message, version, type: 'audio/mpeg', size: 3 });
     }));
 });
 
@@ -209,7 +234,7 @@ describe('음성 만들기', () => {
   it("reads a text of no chat in the tool's own voice, heard as it comes, and hands back one file kept nowhere, which sounds again without a call", () =>
     server.withSession(async (session) => {
       const connection = await voiced(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'chat-voice', name: 'Mina' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'chat-voice', name: 'Mina' } });
       await setToolSpeech(session.store, { voice: { connection, id: 'tool-voice', name: 'Ari' } });
       const { heard, player } = listener();
       const speaker = new Speaker({ ...session, player });
@@ -233,7 +258,7 @@ describe('음성 만들기', () => {
       expect([...heard[2]!.bytes]).toEqual([1, 2, 3]);
     }));
 
-  it('says which is missing before any call: a 음성 모델, the one picked, a voice on its connection, a text to read', () =>
+  it('says which is missing before any call: a 음성 모델, the one picked, a voice, one on its connection, a text to read', () =>
     server.withSession(async (session) => {
       const { player } = listener();
       const speaker = new Speaker({ ...session, player });
@@ -246,7 +271,7 @@ describe('음성 만들기', () => {
       const connection = await voiced(session);
       expect(await failure()).toEqual({ kind: 'no-voice' });
       await setToolSpeech(session.store, { voice: { connection: 'another', id: 'voice-1', name: 'Ari' } });
-      expect(await failure()).toEqual({ kind: 'no-voice' });
+      expect(await failure()).toEqual({ kind: 'voice-elsewhere', which: 'voice' });
       await setToolSpeech(session.store, { model: { connection, model: 'gone' } });
       expect(await failure()).toEqual({ kind: 'speech-model-gone' });
       await setToolSpeech(session.store, { model: undefined, voice: { connection, id: 'voice-1', name: 'Ari' } });
@@ -302,7 +327,7 @@ describe('미리 듣기', () => {
   it('is one reading among the others: it stops a chat reading, and the next reading stops it', () =>
     server.withSession(async (session) => {
       const { chat, connection, message, version } = await replied(session);
-      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      await setVoices(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
       const { ends, player } = held();
       const speaker = new Speaker({ ...session, player });
       const sent = stubRelay(inTurn([audio(1), audio(2), audio(9)]));

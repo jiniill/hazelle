@@ -131,7 +131,15 @@ describe('upgradeValue', () => {
     expect(upgradeValue('settings', { models: {}, speech: { parts: ['dialogue', 'thought'] } })).toBeNull();
     const card = { regex: [], triggers: [], additionalText: '' };
     expect(upgradeValue('character', { card, ownSpeech: { quotes: true } })).toEqual({ card, ownSpeech: { parts: ['dialogue'] } });
-    expect(upgradeValue('character', { card, ownSpeech: { voice } })).toBeNull();
+  });
+
+  it("moves a character's voice out of its own switches to its own voices, over one a newer app picked", () => {
+    const voice = { connection: 'c', id: 'v', name: 'Ari' };
+    const card = { regex: [], triggers: [], additionalText: '' };
+    const narrator = { connection: 'c', id: 'n', name: 'Bo' };
+    expect(upgradeValue('character', { card, ownSpeech: { auto: true, voice } })).toEqual({ card, ownSpeech: { auto: true }, voices: { voice } });
+    expect(upgradeValue('character', { card, ownSpeech: { voice }, voices: { voice: narrator, narrator } })).toEqual({ card, ownSpeech: {}, voices: { voice, narrator } });
+    expect(upgradeValue('character', { card, ownSpeech: { auto: true }, voices: { voice } })).toBeNull();
   });
 
   it('leaves a current character or module alone, so the write-back touches only old ones', () => {

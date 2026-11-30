@@ -17,7 +17,7 @@ describe('ElevenLabs', () => {
   });
 
   it('reads a voice with its model as 64 kbps MP3, the key in its own header', () => {
-    const request = speaks.request({ model: v3!, voice: 'abc/1', text: '안녕' });
+    const request = speaks.request({ model: v3!, turns: [{ role: 'character', voice: 'abc/1', text: '안녕' }] });
     expect(request).toMatchObject({ url: 'https://api.elevenlabs.io/v1/text-to-speech/abc%2F1?output_format=mp3_44100_64', method: 'POST' });
     expect(JSON.parse(request.body!)).toEqual({ text: '안녕', model_id: 'eleven_v3' });
     expect(speaks.authHeaders('sk_key')).toEqual({ 'xi-api-key': 'sk_key' });

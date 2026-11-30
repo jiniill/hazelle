@@ -413,7 +413,9 @@ export type Draws = {
 // shows. preview: the address of a sample of it, a site's file, where the provider has one.
 export type Voice = { id: string; name: string; labels: VoiceLabels; preview: string | null };
 export type VoiceLabels = Partial<Record<'gender' | 'accent' | 'age', string>>;
-export type SpeechRequest = { model: Model; voice: string; text: string };
+// role: who reads it, the narration's voice or the character's; voice: the id of the voice that does.
+export type SpeechTurn = { role: 'narrator' | 'character'; voice: string; text: string };
+export type SpeechRequest = { model: Model; turns: SpeechTurn[] };
 export type Spoken = { bytes: Uint8Array<ArrayBuffer>; type: string };
 export type VoicePage = { voices: Voice[]; next: string | null };
 
@@ -424,6 +426,8 @@ export type Speaks = {
   most(model: Model): number;
   // The type's fixed voices, or the account's own, read a page at a time with its credential.
   voices: readonly Voice[] | { request(secret: string, after: string | null): HttpRequest; parse(payload: unknown): VoicePage | null };
+  // How many voices one request reads in: a request's turns are of that many at most (engine/speech speechParts).
+  speakers: number;
   request(speech: SpeechRequest): HttpRequest;
   authHeaders(secret: string): Record<string, string>;
   // null when the answer holds no audio.

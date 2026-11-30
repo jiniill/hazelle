@@ -102,8 +102,16 @@ const onCard = (step: (pack: Record<string, unknown>) => Record<string, unknown>
 // gives.
 function upgradeCharacter(value: Record<string, unknown>) {
   let upgraded: Record<string, unknown> | null = null;
-  for (const step of [dropTranslate, translationsByText, onCard(scriptIds), statusIds, dropKeepStatus, onCard(luaSteps), onCard(effectsRead), onCard(togglesRead), dropPictureHeight, onCard(additionalText), speechParts('ownSpeech')]) upgraded = step(upgraded ?? value) ?? upgraded;
+  for (const step of [dropTranslate, translationsByText, onCard(scriptIds), statusIds, dropKeepStatus, onCard(luaSteps), onCard(effectsRead), onCard(togglesRead), dropPictureHeight, onCard(additionalText), speechParts('ownSpeech'), ownVoice]) upgraded = step(upgraded ?? value) ?? upgraded;
   return upgraded;
+}
+
+// Until 2026-11-30 a character's voice was one of its own switches, read only while it kept them; it is now the
+// character's own. An app from before still writes it there, and one it wrote is the later word.
+function ownVoice(value: Record<string, unknown>) {
+  const switches = value.ownSpeech;
+  if (!isRecord(switches) || !('voice' in switches)) return null;
+  return { ...value, ownSpeech: without(switches, 'voice'), voices: { ...(isRecord(value.voices) ? value.voices : {}), voice: switches.voice } };
 }
 
 function upgradeModule(value: Record<string, unknown>) {

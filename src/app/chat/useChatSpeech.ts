@@ -1,8 +1,8 @@
 import { useEffect, useMemo } from 'react';
 import type { Chat } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
-import type { Speech, SpeechSwitches } from '../../model/speech';
-import { setOwnSpeech, setSpeech } from '../../runtime/library/characters';
+import type { Speech, SpeechSwitches, SpeechVoices } from '../../model/speech';
+import { setOwnSpeech, setSpeech, setVoices } from '../../runtime/library/characters';
 import { chatSpeech } from '../../runtime/tasks/features';
 import { sameSource, speechSource, type SpeechFailure } from '../../runtime/tasks/speech';
 import { describeSpeechFailure } from '../common/failure';
@@ -62,6 +62,7 @@ export function useChatSpeech(chatId: string, id: string | null, chat: Chat) {
     actions: {
       setSpeech: (change: Partial<SpeechSwitches>) => toast.settled(setSpeech(store, character, change)),
       setOwnSpeech: (own: boolean) => toast.settled(setOwnSpeech(store, character!, own)),
+      setVoices: (change: Partial<SpeechVoices>) => toast.settled(setVoices(store, character, change)),
       listen,
       stopListening: () => speaker.stop(),
       pauseListening: () => speaker.pause(),

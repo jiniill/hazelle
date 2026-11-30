@@ -58,13 +58,19 @@ export const elevenlabs: ConnectionType = {
         return { voices: payload.voices.flatMap(voiceOf), next };
       },
     },
-    // 64 kbps: speech loses nothing a listener hears, and a minute stays near half a megabyte in the picture budget.
-    request: ({ model, voice, text }) => ({
-      url: `${API}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`,
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, model_id: model.id }),
-    }),
+    // Its text-to-dialogue endpoint, which takes several, was not tried.
+    speakers: 1,
+    // 64 kbps: speech loses nothing a listener hears, and a minute stays near half a megabyte in the picture budget. One
+    // voice a request is one turn: those next to each other in a voice are one (engine/speech speechParts).
+    request: ({ model, turns }) => {
+      const { voice, text } = turns[0]!;
+      return {
+        url: `${API}/v1/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`,
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ text, model_id: model.id }),
+      };
+    },
     authHeaders: key,
     parse: (bytes, type) => (bytes.byteLength > 0 && type?.startsWith('audio/') ? { bytes, type: 'audio/mpeg' } : null),
   },

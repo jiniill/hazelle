@@ -35,6 +35,7 @@ type Props = {
   card: { name: string } | null;
   onChange: SpeechActions['setSpeech'];
   onOwnChange: SpeechActions['setOwnSpeech'];
+  onVoicesChange: SpeechActions['setVoices'];
   player: SpeechPlayer | null;
 };
 
@@ -100,10 +101,10 @@ function ChatSpeechPlayer({ player, ...props }: Props & { player: SpeechPlayer }
   return <PlayerCapsule {...shared} state={reading.paused ? 'paused' : 'playing'} time={minutes(Math.floor(player.heard()))} toggle={toggle} />;
 }
 
-function SpeechForm({ speech, card, onChange, onOwnChange }: Omit<Props, 'player'>) {
+function SpeechForm({ speech, card, onChange, onOwnChange, onVoicesChange }: Omit<Props, 'player'>) {
   return (
     <Section level={3} title={NAME} tag={scopeTag(card && speech.own ? 'character' : 'default')}>
-      <SpeechRows speech={speech} card={card} opens="up" onChange={onChange}>
+      <SpeechRows speech={speech} card={card} opens="up" onChange={onChange} onVoices={onVoicesChange}>
         <PerCharacter card={card} own={speech.own} onChange={onOwnChange} />
       </SpeechRows>
     </Section>
