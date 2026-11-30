@@ -2,12 +2,15 @@ import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { ChangeSignal } from '../../../change-signal';
 import { Item } from '../collections/Item';
+import { RowControl } from '../collections/RowControl';
 import { ButtonSlot } from '../controls/Button';
+import { LiveMark } from '../feedback/LiveMark';
 import { CheckMark, Icon } from '../foundation/Icon';
 import { faceStyle, type FontId } from '../foundation/fonts';
 import { isComposing } from '../foundation/keys';
 import { useLeaves } from '../foundation/leave';
 import { hasFinePointer } from '../foundation/media';
+import { Tag } from '../foundation/Tag';
 import { anchorTo, keepOnScreen, lift, menuEdge, openingField, restBox, useLayer } from './layers';
 import styles from './Menu.module.css';
 
@@ -212,6 +215,12 @@ type ItemProps = {
   icon?: LucideIcon;
   avatar?: ReactNode;
   tag?: ReactNode;
+  // Chips under the label, in description's place, such as what a provider says of a voice.
+  tags?: readonly string[];
+  // The live mark beside the label, while what the row names sounds (a voice's 미리 듣기).
+  sound?: boolean;
+  // Before the row, outside its button: a control of its own that acts on what the row names without picking it.
+  control?: ReactNode;
   checked?: boolean;
   multiple?: boolean;
   tone?: 'plain' | 'muted' | 'warn';
@@ -221,26 +230,48 @@ type ItemProps = {
 
 // The menu closes before onClick runs, so a dialog it opens takes the button that opened the menu as the place to
 // give the focus back to.
-export function MenuItem({ label, description, face, icon, avatar, tag, checked, multiple, tone, disabled, onClick }: ItemProps) {
+export function MenuItem({ label, description, face, icon, avatar, tag, tags, sound = false, control, checked, multiple, tone, disabled, onClick }: ItemProps) {
   const close = useContext(CloseMenu);
+  const named = face === undefined ? label : <span className={styles.face} style={faceStyle(face)}>{label}</span>;
   return (
-    <Item
-      density="compact"
-      scheme="list"
-      role={checked === undefined ? 'menuitem' : multiple ? 'menuitemcheckbox' : 'menuitemradio'}
-      checked={checked}
-      tone={tone}
-      disabled={disabled}
-      leading={avatar ?? (icon && <Icon icon={icon} size="sm" />)}
-      title={face === undefined ? label : <span className={styles.face} style={faceStyle(face)}>{label}</span>}
-      meta={tag}
-      preview={description}
-      trailing={checked && <CheckMark />}
-      onClick={() => {
-        close();
-        onClick();
-      }}
-    />
+    <RowControl control={control} lead>
+      <Item
+        density="compact"
+        scheme="list"
+        role={checked === undefined ? 'menuitem' : multiple ? 'menuitemcheckbox' : 'menuitemradio'}
+        checked={checked}
+        tone={tone}
+        disabled={disabled}
+        leading={avatar ?? (icon && <Icon icon={icon} size="sm" />)}
+        title={
+          sound ? (
+            <span className={styles.sounding}>
+              {named}
+              <LiveMark />
+            </span>
+          ) : (
+            named
+          )
+        }
+        meta={tag}
+        preview={
+          tags?.length ? (
+            <span className={styles.tags}>
+              {tags.map((each) => (
+                <Tag key={each}>{each}</Tag>
+              ))}
+            </span>
+          ) : (
+            description
+          )
+        }
+        trailing={checked && <CheckMark />}
+        onClick={() => {
+          close();
+          onClick();
+        }}
+      />
+    </RowControl>
   );
 }
 

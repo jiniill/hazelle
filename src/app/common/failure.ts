@@ -558,6 +558,8 @@ export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof S
       return `${SPEECH_AS} 번역에 실패해서 읽지 못했어요. ${describeTranslateFailure(failure.failure)}`;
     case 'unspoken':
       return describeReplyError(failure.error);
+    case 'unsampled':
+      return `${ACTS.preview.label} 파일을 받지 못했어요. ${describeReplyError(failure.error)}`;
     case 'not-audio':
       return '음성이 아닌 응답을 받았어요.';
     case 'unjoined':

@@ -1,6 +1,6 @@
 import { bareModel } from './chat-completions';
 import { CONNECTOR_MODELS } from './models-dev';
-import type { ConnectionType, Meter, Model, Voice } from './types';
+import type { ConnectionType, Meter, Model, Voice, VoiceLabels } from './types';
 import { count } from './values';
 import { isRecord } from '../record';
 
@@ -14,11 +14,13 @@ const MOST: Partial<Record<string, number>> = { eleven_v3: 5_000, eleven_multili
 
 const key = (secret: string) => ({ 'xi-api-key': secret });
 
+const LABELS: (keyof VoiceLabels)[] = ['gender', 'accent', 'age'];
+
 function voiceOf(raw: unknown): Voice[] {
   if (!isRecord(raw) || typeof raw.voice_id !== 'string' || typeof raw.name !== 'string') return [];
-  const labels = isRecord(raw.labels) ? Object.values(raw.labels).filter((label): label is string => typeof label === 'string' && label !== '') : [];
-  const about = typeof raw.description === 'string' && raw.description.trim() ? raw.description.trim() : labels.join(' · ') || null;
-  return [{ id: raw.voice_id, name: raw.name, about }];
+  const given = isRecord(raw.labels) ? raw.labels : {};
+  const labels = Object.fromEntries(LABELS.flatMap((field) => (typeof given[field] === 'string' && given[field] !== '' ? [[field, given[field]]] : [])));
+  return [{ id: raw.voice_id, name: raw.name, labels, preview: typeof raw.preview_url === 'string' && raw.preview_url !== '' ? raw.preview_url : null }];
 }
 
 const subscription = (secret: string) => ({ url: `${API}/v1/user/subscription`, method: 'GET' as const, headers: key(secret), body: null });

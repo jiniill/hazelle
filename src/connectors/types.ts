@@ -409,8 +409,10 @@ export type Draws = {
   free?: { request(secret: string): HttpRequest; costs(payload: unknown, picture: PictureRequest): Costs | null };
 };
 
-// A voice a speech model reads in. about: the provider's own words on it, where it lists any.
-export type Voice = { id: string; name: string; about: string | null };
+// A voice a speech model reads in. labels: what the provider says of it in its own closed words, the fields 목소리
+// shows. preview: the address of a sample of it, a site's file, where the provider has one.
+export type Voice = { id: string; name: string; labels: VoiceLabels; preview: string | null };
+export type VoiceLabels = Partial<Record<'gender' | 'accent' | 'age', string>>;
 export type SpeechRequest = { model: Model; voice: string; text: string };
 export type Spoken = { bytes: Uint8Array<ArrayBuffer>; type: string };
 export type VoicePage = { voices: Voice[]; next: string | null };

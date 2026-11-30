@@ -124,6 +124,18 @@
   font-family: var(--prose-font);
 }
 
+.sounding {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
 /* The chevron's own margin pulled out, so its point stands on the title's line. */
 .back {
   composes: detail from '../foundation/type.module.css';

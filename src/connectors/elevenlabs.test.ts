@@ -31,23 +31,23 @@ describe('ElevenLabs', () => {
     expect(speaks.parse(new Uint8Array(), 'audio/mpeg')).toBeNull();
   });
 
-  it("lists the account's voices a page at a time, each with its description or else its labels", () => {
+  it("lists the account's voices a page at a time, each with the labels 목소리 shows and its sample's address", () => {
     expect(voices.request('sk_key', null).url).toBe('https://api.elevenlabs.io/v2/voices?page_size=100');
     expect(voices.request('sk_key', 'n/1').url).toBe('https://api.elevenlabs.io/v2/voices?page_size=100&next_page_token=n%2F1');
     expect(voices.parse({
       voices: [
-        { voice_id: 'a', name: '아린', description: ' 밝은 목소리 ', labels: { gender: 'female' } },
-        { voice_id: 'b', name: 'Bella', description: '', labels: { gender: 'female', age: 'young' } },
-        { voice_id: 'c', name: 'Plain' },
+        { voice_id: 'a', name: '아린', description: '밝은 목소리', labels: { gender: 'female', use_case: 'narration' }, preview_url: 'https://storage.googleapis.com/a.mp3' },
+        { voice_id: 'b', name: 'Bella', labels: { gender: 'female', accent: 'american', age: 'middle_aged', language: 'en', descriptive: 'warm' }, preview_url: null },
+        { voice_id: 'c', name: 'Plain', labels: { gender: '', age: 3 }, preview_url: '' },
         { name: 'no id' },
       ],
       has_more: true,
       next_page_token: 'next',
     })).toEqual({
       voices: [
-        { id: 'a', name: '아린', about: '밝은 목소리' },
-        { id: 'b', name: 'Bella', about: 'female · young' },
-        { id: 'c', name: 'Plain', about: null },
+        { id: 'a', name: '아린', labels: { gender: 'female' }, preview: 'https://storage.googleapis.com/a.mp3' },
+        { id: 'b', name: 'Bella', labels: { gender: 'female', accent: 'american', age: 'middle_aged' }, preview: null },
+        { id: 'c', name: 'Plain', labels: {}, preview: null },
       ],
       next: 'next',
     });

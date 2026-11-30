@@ -30,6 +30,8 @@ export const ACTS = {
   // A reading's sound held, and let go on from where it was.
   pause: { label: '일시정지', icon: Pause },
   resume: { label: '이어 듣기', icon: Play },
+  // A voice's sample heard before it is picked.
+  preview: { label: '미리 듣기', icon: Play },
   // A share link let go of, by its sharer.
   unlink: { label: SHARE.cut, icon: Unlink },
   // A plugin taken from a link moved to the version its link holds now.
