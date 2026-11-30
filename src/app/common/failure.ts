@@ -36,7 +36,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, CHARACTER_EDIT, DISCOUNT, FEATURES_TITLE, FIELD_ERRORS, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_AS, SPEECH_PART_NAMES, SPEECH_ROLES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, CHARACTER_EDIT, DISCOUNT, FEATURES_TITLE, FIELD_ERRORS, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_ROLES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -570,20 +570,20 @@ export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof S
       return `선택한 ${VOICE}가 없어요. ${place.picks}에서 먼저 선택해 주세요.`;
     case 'voice-elsewhere': {
       const [voice, picks] = failure.which === 'role' ? [`${failure.name}의 ${VOICE}`, CAST_PICKS] : [VOICE_NAMES[failure.which], place.picks];
-      return `${withParticle(voice, '이/가')} ${SPEECH_MODEL}과 다른 연결의 것이에요. ${picks}에서 다시 선택해 주세요.`;
+      return `${withParticle(voice, '이/가')} ${SPEECH_MODEL}과 연결이 달라요. ${picks}에서 다시 선택해 주세요.`;
     }
     case 'no-decide-model':
       return `${withParticle(SPEECH_ROLES, '을/를')} 나눠 읽으려면 ${MODEL_ROLES.decide}이 필요해요. ${describeRoleFailure('decide', failure.failure)}`;
     case 'undecided':
-      return `${withParticle(SPEECH_ROLES, '을/를')} 정하지 못해서 읽지 못했어요. ${failure.error ? describeReplyError(failure.error) : `${MODEL_ROLES.decide}을 호출하지 못했어요.`}`;
+      return `${withParticle(SPEECH_ROLES, '을/를')} 구분하지 못했어요. ${failure.error ? describeReplyError(failure.error) : `${MODEL_ROLES.decide}에 요청하지 못했어요.`}`;
     case 'empty':
-      return failure.parts ? `읽을 ${withParticle(failure.parts.map((part) => SPEECH_PART_NAMES[part]).join('·'), '이/가')} 없는 메시지예요.` : place.empty;
+      return failure.parts ? `읽을 ${failure.parts.map((part) => SPEECH_PART_NAMES[part]).join('·')} 부분이 없는 메시지예요.` : place.empty;
     case 'untranslated':
-      return `${SPEECH_AS} 번역에 실패해서 읽지 못했어요. ${describeTranslateFailure(failure.failure)}`;
+      return `읽기 전에 번역하지 못했어요. ${describeTranslateFailure(failure.failure)}`;
     case 'unspoken':
       return describeReplyError(failure.error);
     case 'unsampled':
-      return `${ACTS.preview.label} 파일을 받지 못했어요. ${describeReplyError(failure.error)}`;
+      return `${ACTS.preview.label} ${FEATURE_NAMES.speech}을 불러오지 못했어요. ${describeReplyError(failure.error)}`;
     case 'not-audio':
       return '음성이 아닌 응답을 받았어요.';
     case 'unjoined':

@@ -424,11 +424,11 @@ export const SPEECH_MODEL = '음성 모델';
 export const NO_SPEECH_MODEL = `연결된 ${SPEECH_MODEL}이 없어요.`;
 export const VOICE = '목소리';
 // A voice picked on another connection than the 음성 모델's, said where it is picked.
-export const VOICE_ELSEWHERE = `${SPEECH_MODEL}의 연결에 없는 ${VOICE}예요.`;
+export const VOICE_ELSEWHERE = `${SPEECH_MODEL}과 다른 연결의 ${VOICE}예요.`;
 export const AUTO_SPEECH = '자동 읽기';
 export const SPEECH_MAKING = '만드는 중';
 export const SPEECH_RATE = '속도';
-export const SPEECH_SETTINGS = `${FEATURE_NAMES.speech} 설정`;
+export const SPEECH_SETTINGS = opens(`${FEATURE_NAMES.speech} 설정`);
 // The player's failure, said short: the toast says why.
 export const SPEECH_FAILED = '읽지 못했어요.';
 export const TO_READING = '읽는 메시지로 가기';

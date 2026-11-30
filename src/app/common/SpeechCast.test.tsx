@@ -69,8 +69,8 @@ it('lists each member with its face, name and voice, counted by the title', () =
 
 it("warns on the member whose voice is on another connection than the 음성 모델's, and on no other", () => {
   const html = shown([MINA, { name: '점장', voice: voice('Kore', 'google') }]);
-  expect(html.match(/aria-label="음성 모델의 연결에 없는 목소리예요\."/g)).toHaveLength(1);
-  expect(html.indexOf('음성 모델의 연결에 없는 목소리예요.')).toBeGreaterThan(html.indexOf('Sarah'));
+  expect(html.match(/aria-label="음성 모델과 다른 연결의 목소리예요\."/g)).toHaveLength(1);
+  expect(html.indexOf('음성 모델과 다른 연결의 목소리예요.')).toBeGreaterThan(html.indexOf('Sarah'));
 });
 
 it('says, above the members kept as they are, that no 판단 모델 reads them, with the way to 설정 › 모델', () => {

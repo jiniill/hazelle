@@ -13,7 +13,7 @@ import { howMany } from './pack';
 import { VoiceChoice } from './VoiceMenu';
 import { inSettings, MODEL_ROLES, NAME, NOT_PICKED, opens, SAVE, SPEECH_PART_NAMES, SPEECH_ROLES, THINGS, VOICE, VOICE_ELSEWHERE } from './words';
 
-const CAST_HELP = `${SPEECH_PART_NAMES.dialogue}와 ${SPEECH_PART_NAMES.thought}마다 누가 말하는지 ${MODEL_ROLES.decide}이 정해서 그 사람의 ${VOICE}로 읽어요. ${SPEECH_ROLES}에 없는 사람은 캐릭터의 ${VOICE}로 읽어요. 읽을 때마다 ${MODEL_ROLES.decide}을 한 번 불러요.`;
+const CAST_HELP = `${SPEECH_PART_NAMES.dialogue}와 ${SPEECH_PART_NAMES.thought}마다 ${MODEL_ROLES.decide}이 누가 말하는지 구분해 그 ${VOICE}로 읽어요. ${SPEECH_ROLES}에 없는 사람은 캐릭터의 ${VOICE}로 읽어요. 읽을 때마다 ${MODEL_ROLES.decide}을 한 번 써요.`;
 const castCount = (roles: readonly SpeechRole[]) => howMany(roles.length, THINGS.character.unit);
 
 // What stops a reading by 배역 before it starts, said where 배역 stand: no 판단 모델, or the one assigned gone.
@@ -126,7 +126,7 @@ export function RoleDialog({ route, role, taken, onSave, onClose }: DialogProps)
       <SettingRow
         label={VOICE}
         error={elsewhere ? VOICE_ELSEWHERE : undefined}
-        control={<VoiceChoice label={VOICE} route={route} heading={`${name.trim() || SPEECH_ROLES}의 ${SPEECH_PART_NAMES.dialogue}와 ${SPEECH_PART_NAMES.thought}을 읽어요.`} opens="down" shown={voice?.name ?? NOT_PICKED} warn={elsewhere} picked={voice} onPick={setVoice} />}
+        control={<VoiceChoice label={VOICE} route={route} heading={`${name.trim() || `이 ${SPEECH_ROLES}`}의 ${SPEECH_PART_NAMES.dialogue}와 ${SPEECH_PART_NAMES.thought}을 읽어요.`} opens="down" shown={voice?.name ?? NOT_PICKED} warn={elsewhere} picked={voice} onPick={setVoice} />}
       />
     </Dialog>
   );

@@ -27,15 +27,15 @@ it("sends a reading with no voice to where its own is picked: the chat's menu, o
     expect(describeSpeechFailure({ kind }, 'tool')).not.toContain('채팅');
   }
   expect(describeSpeechFailure({ kind: 'empty', parts: null }, 'tool')).not.toContain('메시지');
-  expect(describeSpeechFailure({ kind: 'empty', parts: ['dialogue', 'thought'] })).toBe('읽을 대사·속마음이 없는 메시지예요.');
+  expect(describeSpeechFailure({ kind: 'empty', parts: ['dialogue', 'thought'] })).toBe('읽을 대사·속마음 부분이 없는 메시지예요.');
   expect(describeSpeechFailure({ kind: 'unjoined' }, 'tool')).toContain('파일');
 });
 
 it('says why 배역 read nothing: which 판단 모델 is missing, why its call failed, or whose voice is on another connection', () => {
   expect(describeSpeechFailure({ kind: 'no-decide-model', failure: { kind: 'no-model' } })).toBe('배역을 나눠 읽으려면 판단 모델이 필요해요. 판단 모델이 지정되지 않았어요. 설정 › 모델에서 모델을 선택해 주세요.');
-  expect(describeSpeechFailure({ kind: 'undecided', error: { kind: 'provider', status: 400, detail: 'bad' } })).toMatch(/^배역을 정하지 못해서 읽지 못했어요\. .*400/);
-  expect(describeSpeechFailure({ kind: 'undecided', error: null })).toBe('배역을 정하지 못해서 읽지 못했어요. 판단 모델을 호출하지 못했어요.');
-  expect(describeSpeechFailure({ kind: 'voice-elsewhere', which: 'role', name: '민서' })).toBe('민서의 목소리가 음성 모델과 다른 연결의 것이에요. 캐릭터 편집 › 기능에서 다시 선택해 주세요.');
+  expect(describeSpeechFailure({ kind: 'undecided', error: { kind: 'provider', status: 400, detail: 'bad' } })).toMatch(/^배역을 구분하지 못했어요\. .*400/);
+  expect(describeSpeechFailure({ kind: 'undecided', error: null })).toBe('배역을 구분하지 못했어요. 판단 모델에 요청하지 못했어요.');
+  expect(describeSpeechFailure({ kind: 'voice-elsewhere', which: 'role', name: '민서' })).toBe('민서의 목소리가 음성 모델과 연결이 달라요. 캐릭터 편집 › 기능에서 다시 선택해 주세요.');
   expect(describeSpeechFailure({ kind: 'voice-elsewhere', which: 'voice' })).toContain('채팅의 음성 메뉴에서');
 });
 

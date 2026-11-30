@@ -47,10 +47,10 @@ export function SpeechRows({ speech, card, opens, onChange, onVoices, children }
   );
   return (
     <DetailFold set={(speech.parts ? 1 : 0) + (speech.as ? 1 : 0)} above={group}>
-      <SettingRow label={SPEECH_PARTS} help="대사는 큰따옴표, 속마음은 작은따옴표 안의 글이에요. 고르지 않은 부분은 건너뛰어요." control={<ChoiceSet label={SPEECH_PARTS} options={PARTS} value={speech.parts ?? PARTS.map(({ value }) => value)} onChange={(parts) => onChange({ parts: parts.length === PARTS.length ? undefined : parts })} />} />
+      <SettingRow label={SPEECH_PARTS} help="서술은 따옴표 밖, 대사는 큰따옴표, 속마음은 작은따옴표 안의 글이에요. 고르지 않은 부분은 건너뛰어요." control={<ChoiceSet label={SPEECH_PARTS} options={PARTS} value={speech.parts ?? PARTS.map(({ value }) => value)} onChange={(parts) => onChange({ parts: parts.length === PARTS.length ? undefined : parts })} />} />
       <SettingRow
         label={SPEECH_AS}
-        help={`${SPEECH_AS_WORDS.original}은 번역이 보여도 원문을 읽어요. 언어를 고르면 읽기 전에 ${TASK_MODELS.translate}로 그 언어로 옮겨요. 읽을 때마다 번역 사용량이 들어요.`}
+        help={`${SPEECH_AS_WORDS.original}을 고르면 번역이 보여도 원래 글을 읽어요. 언어를 따로 고르면 ${TASK_MODELS.translate}로 옮긴 뒤 읽어요. 읽을 때마다 ${TASK_MODELS.translate}을 써요.`}
         control={<AsMenu as={speech.as} opens={opens} onChange={(as) => onChange({ as })} />}
       />
     </DetailFold>
@@ -158,7 +158,7 @@ const UNSET: Record<keyof SpeechVoices, string> = { voice: NOT_PICKED, narrator:
 // shared ones, 서술 목소리 first reading as the 목소리 does.
 function VoiceRows({ route, speech, card, opens, onChange }: { route: SpeechRoute; speech: SpeechSetup; card: Card | null; opens: Opens; onChange: (change: Partial<SpeechVoices>) => void }) {
   const { picked, defaults } = speech.voices;
-  const heading = card ? appliesTo(card, true) : `${VOICE}를 고르지 않은 캐릭터의 채팅에 적용돼요.`;
+  const heading = card ? appliesTo(card, true) : `${VOICE}를 따로 고르지 않은 캐릭터에 적용돼요.`;
   const first = (role: keyof SpeechVoices) => (defaults ? { label: follows(SCOPE.default), description: defaults[role]?.name ?? UNSET[role] } : role === 'narrator' ? { label: SAME_AS_DIALOGUE } : null);
   return (
     <>
@@ -169,7 +169,7 @@ function VoiceRows({ route, speech, card, opens, onChange }: { route: SpeechRout
   );
 }
 
-const VOICE_HELP: Record<keyof SpeechVoices, string | undefined> = { voice: undefined, narrator: '따옴표 밖의 서술을 이 목소리로 읽어요. 대사와 속마음은 목소리로 읽어요.' };
+const VOICE_HELP: Record<keyof SpeechVoices, string | undefined> = { voice: undefined, narrator: `따옴표 밖의 서술만 이 목소리로 읽어요. 대사와 속마음은 '${VOICE}'에서 고른 목소리로 읽어요.` };
 
 // picked: the pick of the layer shown; reads: what a reading takes, the one picked or the one it follows; first: the
 // choice of none at this layer, which follows.
