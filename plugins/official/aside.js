@@ -12,6 +12,7 @@
 //@page 잠깐 질문
 
 /** @typedef {{ q: string, a: string, note: string }} Turn 한 번의 문답. note 는 그때 무엇을 읽고 답했는지예요. */
+/** @typedef {{ id: string, title: string, at: number, count: number }} Kept 기록 목록의 한 줄. 문답은 'session:' + id 아래에 따로 둬요. */
 /** @typedef {{ messages: Hazelle.AskedMessage[], tokens: number, limit: number | null, note: string }} Asked 보낼 요청과, 무엇을 얼마나 실었는지. */
 /* global document, navigator, AbortController */
 
@@ -36,7 +37,9 @@ const REFUSED = {
 };
 const ASK = '질문하기';
 const TOO_BIG = '봇 내용이 질문 모델의 한도를 넘어요. 한도가 더 큰 모델을 골라 주세요.';
-const KEPT = 30;       // 채팅에 남겨 두는 문답 수
+const KEPT = 30;       // 세션 하나에 남겨 두는 문답 수
+const SESSIONS = 20;   // 채팅 하나에 남겨 두는 세션 수
+const TITLE = 60;      // 세션 이름으로 쓰는 첫 질문의 글자 수
 const RECALLED = 6;    // 다음 질문에 함께 보내는 지난 문답 수
 const SCRIPT = 4000;   // 스크립트 하나에서 읽는 글자 수
 const SPARE = 1000;    // 한도에서 비워 두는 토큰
@@ -201,6 +204,13 @@ function marked(text) {
 const STYLE = String.raw`
   html, body { height: 100%; }
   body { display: flex; flex-direction: column; padding: 0; line-height: 1.6; }
+  .top { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; border-bottom: 1px solid var(--hazelle-line); font-size: 0.8125em; }
+  .list { display: grid; gap: 4px; }
+  .row { display: flex; align-items: center; gap: 12px; font-size: 0.8125em; }
+  .open { flex: 1; min-width: 0; display: grid; gap: 2px; padding: 8px 12px; border-color: transparent; background: none; font-size: 1.154em; text-align: start; }
+  .open[aria-current='true'] { background: var(--hazelle-surface); }
+  .open .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .open .meta { color: var(--hazelle-muted); font-size: 0.8125em; }
   .thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 16px; }
   .lone { margin: auto; padding: 24px; color: var(--hazelle-muted); text-align: center; }
   .empty { margin-block: auto; display: grid; gap: 12px; }
@@ -245,7 +255,9 @@ async function opened(page) {
   input.setAttribute('aria-label', '질문 입력');
   const send = el('button', { className: 'send', type: 'button', textContent: ASK });
   const meter = el('span', { className: 'meter' });
-  const clear = el('button', { className: 'link', type: 'button', textContent: '기록 지우기' });
+  const history = el('button', { className: 'pick', type: 'button', textContent: '지난 질문' });
+  const fresh = el('button', { className: 'link', type: 'button', textContent: '새 질문' });
+  const top = el('div', { className: 'top' }, history, fresh);
   /** @param {string} key @param {string} label */
   const pick = (key, label) => {
     const button = el('button', { className: 'pick', type: 'button', textContent: label });
@@ -253,10 +265,16 @@ async function opened(page) {
     return button;
   };
   const picks = { talk: pick('talk', '대화 읽기'), spoilers: pick('spoilers', '스포일러 허용') };
-  document.body.append(thread, el('div', { className: 'bar' }, el('div', { className: 'reads' }, picks.talk, picks.spoilers, clear, meter), el('div', { className: 'box' }, input, send)));
+  document.body.append(top, thread, el('div', { className: 'bar' }, el('div', { className: 'reads' }, picks.talk, picks.spoilers, meter), el('div', { className: 'box' }, input, send)));
 
+  // 가장 최근에 물은 세션이 맨 앞이에요. 패널을 열면 그 세션을 이어 가요.
+  /** @type {Kept[]} */
+  let sessions = (await chat.data.get('sessions')) ?? [];
+  /** @type {string | null} 아직 묻지 않은 새 세션은 null 이에요. */
+  let current = sessions[0]?.id ?? null;
   /** @type {Turn[]} */
-  let turns = (await chat.data.get('turns')) ?? [];
+  let turns = current ? (await chat.data.get('session:' + current)) ?? [] : [];
+  let listed = false;
   /** @type {AbortController | null} */
   let asking = null;
 
@@ -277,8 +295,41 @@ async function opened(page) {
     copy.addEventListener('click', () => { void navigator.clipboard.writeText(turn.a).then(() => { copy.textContent = '복사했어요'; }); });
     return el('div', { className: 'foot' }, turn.note, copy);
   };
+  /** @param {string | null} id */
+  const show = async (id) => {
+    current = id;
+    turns = id ? (await chat.data.get('session:' + id)) ?? [] : [];
+    listed = false;
+    draw();
+    input.focus();
+    await read();
+  };
+  /** @param {Kept} kept */
+  const row = (kept) => {
+    const open = el('button', { className: 'open', type: 'button' },
+      el('span', { className: 'title', textContent: kept.title }),
+      el('span', { className: 'meta', textContent: '질문 ' + kept.count + '개 · ' + new Date(kept.at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) }));
+    if (kept.id === current) open.setAttribute('aria-current', 'true');
+    open.addEventListener('click', () => void show(kept.id));
+    const drop = el('button', { className: 'link', type: 'button', textContent: '지우기' });
+    drop.addEventListener('click', () => {
+      sessions = sessions.filter(({ id }) => id !== kept.id);
+      chat.data.delete('session:' + kept.id);
+      chat.data.set('sessions', sessions);
+      if (kept.id === current) { current = null; turns = []; void read(); }
+      listed = sessions.length > 0;
+      draw();
+    });
+    return el('div', { className: 'row' }, open, drop);
+  };
+  const marks = () => {
+    top.hidden = sessions.length === 0;
+    fresh.hidden = turns.length === 0;
+    history.setAttribute('aria-pressed', String(listed));
+  };
   const draw = () => {
-    clear.hidden = turns.length === 0;
+    marks();
+    if (listed) return thread.replaceChildren(el('div', { className: 'list' }, ...sessions.map(row)));
     if (turns.length) {
       thread.replaceChildren(...turns.flatMap((turn) => [el('div', { className: 'q', textContent: turn.q }), el('div', {}, el('div', { className: 'a' }, ...marked(turn.a)), foot(turn))]));
       thread.scrollTop = thread.scrollHeight;
@@ -295,6 +346,8 @@ async function opened(page) {
     if (asking || !question.trim()) return;
     const stop = asking = new AbortController();
     send.textContent = '멈추기';
+    history.disabled = fresh.disabled = true;
+    if (listed) { listed = false; draw(); }
     if (!turns.length) thread.replaceChildren();
     const answer = el('div', { className: 'a wait', textContent: '답을 준비하고 있어요' });
     const shown = el('div', {}, answer);
@@ -318,11 +371,16 @@ async function opened(page) {
       if (!told.ok) return failed(REFUSED[told.reason] ?? told.reason);
       const turn = { q: question, a: told.text.trim(), note };
       turns = [...turns, turn].slice(-KEPT);
-      chat.data.set('turns', turns);
+      const id = current ??= Date.now().toString(36);
+      const kept = { id, title: sessions.find((each) => each.id === id)?.title ?? question.trim().slice(0, TITLE), at: Date.now(), count: turns.length };
+      sessions = [kept, ...sessions.filter((each) => each.id !== id)];
+      for (const old of sessions.splice(SESSIONS)) chat.data.delete('session:' + old.id);
+      chat.data.set('session:' + id, turns);
+      chat.data.set('sessions', sessions);
       answer.className = 'a';
       answer.replaceChildren(...marked(turn.a));
       shown.append(foot(turn));
-      clear.hidden = false;
+      marks();
     } catch (error) {
       failed(stop.signal.aborted ? '멈췄어요.' : error instanceof Error ? error.message : String(error));
     } finally {
@@ -330,6 +388,7 @@ async function opened(page) {
       if (answer.className !== 'a') answer.remove();
       asking = null;
       send.textContent = ASK;
+      history.disabled = fresh.disabled = false;
       void read();
     }
   };
@@ -348,7 +407,8 @@ async function opened(page) {
     event.preventDefault();
     submit();
   });
-  clear.addEventListener('click', () => { turns = []; chat.data.delete('turns'); draw(); void read(); });
+  history.addEventListener('click', () => { listed = !listed; draw(); });
+  fresh.addEventListener('click', () => void show(null));
   draw();
   await read();
   input.focus();
