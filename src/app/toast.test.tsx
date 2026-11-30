@@ -113,6 +113,29 @@ it('counts a notice said again while it is up, a speaker\'s words too, but shows
   }
 });
 
+it('gathers a speaker\'s words said while its notice is up into that notice, in order behind the newest, and files each as read', async () => {
+  const { toasts, notices, start, end } = provider();
+  try {
+    await start();
+    const bot = { name: '미라', face: null };
+    await act(() => { toasts().show('복사했어요'); for (const word of ['하나', '둘', '둘', '셋']) toasts().said(bot, word, 'plain'); });
+    expect(props()).toEqual([expect.objectContaining({ message: '셋', times: 1, before: [{ message: '하나', times: 1 }, { message: '둘', times: 2 }] }), expect.objectContaining({ message: '복사했어요' })]);
+    // Another tone, another speaker and a 되돌리기 each stand alone, and the gathered words wait their turn behind them.
+    await act(() => { toasts().said(bot, '실패', 'warn'); toasts().said({ name: '주사위', face: null }, '6', 'plain'); toasts().said(bot, '삭제했어요', 'plain', undefined, () => {}); });
+    expect(props().map(({ message }) => message)).toEqual(['삭제했어요', '6', '실패']);
+    expect(waiting).toBe(1);
+    expect(notices().filed.map(({ message, times, seen }) => ({ message, times, seen }))).toEqual([
+      { message: '6', times: 1, seen: true },
+      { message: '실패', times: 1, seen: true },
+      { message: '셋', times: 1, seen: true },
+      { message: '둘', times: 2, seen: true },
+      { message: '하나', times: 1, seen: true },
+    ]);
+  } finally {
+    await end();
+  }
+});
+
 it('holds a must-see notice until it is closed, one notice however often it is said, and files it in 알림함 as open then past', async () => {
   vi.useFakeTimers();
   const { toasts, notices, start, end } = provider();

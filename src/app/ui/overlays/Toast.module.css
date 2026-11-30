@@ -59,6 +59,67 @@
   composes: note from '../foundation/type.module.css';
 }
 
+/* The message and its ×N on one line. */
+.told {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+/* A folded notice's message keeps to its line (Toast's Tight). */
+.cut {
+  composes: ellipsis from '../foundation/a11y.module.css';
+  min-width: 0;
+}
+
+/* What a notice folds away: its height is none until a mouse has rested on the notice, and none again as it leaves. A
+   finger opens it with 보기 instead. */
+.fold {
+  composes: fold folded from '../foundation/motion.module.css';
+}
+
+.foldBody {
+  composes: foldBody from '../foundation/motion.module.css';
+}
+
+@media (hover: hover) {
+  .toast:hover .fold,
+  .toast:focus-within .fold {
+    grid-template-rows: 1fr;
+    transition-delay: var(--duration-intent);
+  }
+
+  .toast:hover .cut,
+  .toast:focus-within .cut {
+    white-space: normal;
+    transition: white-space var(--duration-instant) var(--duration-intent) allow-discrete;
+  }
+}
+
+/* A speaker's earlier words over its line, each on a line of its own. */
+.peek {
+  padding: var(--space-8) var(--space-16) 0;
+}
+
+.earlier {
+  composes: note from '../foundation/type.module.css';
+  composes: ellipsis from '../foundation/a11y.module.css';
+}
+
+.more {
+  composes: detail from '../foundation/type.module.css';
+}
+
+/* How many words a speaker's notice holds. */
+.count {
+  composes: note from '../foundation/type.module.css';
+  flex-shrink: 0;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-full);
+  background: var(--color-accent-wash);
+  color: var(--color-accent-mark);
+}
+
 .times {
   composes: note from '../foundation/type.module.css';
   margin-left: var(--space-8);
@@ -91,11 +152,19 @@
 }
 
 .whole {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
   max-height: var(--toast-words-most);
   overflow-y: auto;
   padding: 0 var(--space-16) var(--space-16);
   white-space: pre-wrap;
   touch-action: pan-y;
+}
+
+/* The earlier words stand back from the newest. */
+.word:not(:last-child) {
+  color: var(--color-text-muted);
 }
 
 .action {

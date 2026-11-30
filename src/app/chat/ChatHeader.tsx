@@ -3,6 +3,8 @@ import { toolMenu } from './toolMenu';
 import { BookKey, BookOpen, Bookmark, ClipboardList, FolderInput, GitGraph, Keyboard, Package, PanelRight, PlaneTakeoff, ScanSearch, Search, SlidersHorizontal, Smartphone, SquarePen, ToggleRight, UsersRound } from 'lucide-react';
 import { ACTS } from '../common/acts';
 import { FeatureSwitches } from '../common/FeatureSwitches';
+import { NoticesBox, useWaitingNotices } from '../common/NoticesBox';
+import { PLACES } from '../common/places';
 import { AgentSwitches } from '../common/AgentSwitches';
 import type { Writes } from '../../model/chat';
 import { BOOKMARK, CAST, CHARACTER_EDIT, CHAT_LORE, EXPORT, FEATURE_NAMES, FEATURES_TITLE, LINEAGE, NO_CHARACTER, ONBOARDING, PHONE, STATUS_DETAIL, READING_SETTINGS } from '../common/words';
@@ -60,6 +62,8 @@ export function ChatHeaderActions({ chat }: { chat: OpenChat }) {
   const folders = useChatFolders(shelf?.id ?? null);
   const fileable = item && folders.index.folders.length > 0;
   const aside = useAside();
+  // A phone has no rail for 알림함's bell, so its chat keeps the way in here, and the ⋯ says when something waits.
+  const waiting = useWaitingNotices();
   return (
     <>
       <ChatPromptPicker prompt={chat.prompt} out={chat.promptOut && chat.card === null} open={chat.dialog === 'prompt'} onOpen={() => actions.openDialog('prompt')} />
@@ -81,7 +85,7 @@ export function ChatHeaderActions({ chat }: { chat: OpenChat }) {
       />
       {/* One press where the header has room; in the ⋯ where it does not. */}
       {item && wide && <IconButton icon={ACTS.star.icon} label={ACTS.star.label} size="sm" pressed={item.chat.starred ?? false} onClick={actions.star} />}
-      <MoreMenu of="채팅" dot={failed}>
+      <MoreMenu of="채팅" dot={failed || (!wide && waiting > 0)}>
         {shelf && <MenuItem icon={SquarePen} label={CHARACTER_EDIT} onClick={() => actions.side({ kind: 'character', id: shelf.id, part: null })} />}
         {!wide && <MenuItem icon={ACTS.newChat.icon} label={ACTS.newChat.label} onClick={() => navigate({ kind: 'new-chat', character: shelf?.id ?? null })} />}
         {item && <MenuItem icon={ACTS.rename.icon} label={ACTS.rename.label} onClick={() => actions.openDialog('rename')} />}
@@ -107,6 +111,7 @@ export function ChatHeaderActions({ chat }: { chat: OpenChat }) {
           {tools.map((tool) => <MenuItem key={`${tool.module}:${tool.kind === 'page' ? 'page' : `menu:${tool.item}`}`} icon={Package} label={tool.label} description={tool.name} checked={tool.kind === 'page' ? panel?.kind === 'tool' && panel.module === tool.module : undefined} onClick={() => tool.kind === 'page' ? actions.tool(tool.module) : actions.toolMenu(tool.module, tool.item)} />)}
         </>}
         <Divider variant="menu" />
+        {!wide && <MenuItem icon={PLACES.notices.icon} label={PLACES.notices.label} description={waiting > 0 ? `${waiting}개` : undefined} onClick={() => actions.openDialog('notices')} />}
         <MenuItem icon={BookOpen} label={READING_SETTINGS} onClick={() => actions.openDialog('reading')} />
         <MenuItem icon={Keyboard} label="단축키" onClick={() => runShortcut('shortcutList')} />
         {item && (
@@ -142,6 +147,7 @@ export function ChatDialogs({ chat }: { chat: OpenChat }) {
   );
   if (dialog === 'prompt') return <PromptDialog prompt={chat.prompt} plain={chat.card === null} out={chat.promptOut && chat.card === null} onChoose={actions.setPrompt} onKeepOut={actions.keepPromptOut} onEdit={(id) => actions.side({ kind: 'prompts', id, pane: null })} onClose={actions.closeDialog} />;
   if (dialog === 'presets') return <ChatPresetsDialog chat={chat} />;
+  if (dialog === 'notices') return <NoticesBox onClose={actions.closeDialog} />;
   if (dialog === 'reading') return <ReadingDialog character={chat.shelf && { id: chat.shelf.id, look: chat.shelf.character.look }} onClose={actions.closeDialog} />;
   if (dialog === 'onboarding' && chat.onboarding) {
     const done = (answers: Writes) => {

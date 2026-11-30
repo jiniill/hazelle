@@ -1,7 +1,7 @@
+import { NoticesButton } from '../../common/NoticesBox';
 import { PLACES } from '../../common/places';
 import { useStanding } from '../../session';
 import { IconButton, Row } from '../../ui';
-import { NoticesButton } from '../NoticesButton';
 import { navigate } from '../router';
 import { settingsEntry } from '../settings/SettingsNav';
 

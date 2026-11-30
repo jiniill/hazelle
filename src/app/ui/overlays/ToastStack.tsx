@@ -3,6 +3,7 @@ import { classNames } from '../foundation/classNames';
 import { leaves, useLeaves } from '../foundation/leave';
 import { useWide } from '../foundation/media';
 import { tokenPx } from '../foundation/tokenPx';
+import { Tight } from './Toast';
 import styles from './ToastStack.module.css';
 
 type Props = {
@@ -37,7 +38,7 @@ export function ToastStack({ items, waiting, held, onHold, floor }: Props) {
     <div className={classNames(styles.stack, stands && styles[stands])} {...holding} ref={leaving}>
       <div key={key} ref={leaves} className={classNames(styles.item, away === 1 ? styles.rises : styles.drops)}>
         <Swiped away={away} onClose={onClose}>
-          {toast}
+          <Tight.Provider value={stands === 'above'}>{toast}</Tight.Provider>
           {behind > 0 && <span className={styles.behind}>+{behind}</span>}
         </Swiped>
       </div>

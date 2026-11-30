@@ -8,7 +8,7 @@ import { useStanding } from '../../session';
 import { FaceButton, IconButton, Rail, titled, Viewport } from '../../ui';
 import { navigate, type RouteLink } from '../router';
 import { AddMenu } from './AddMenu';
-import { NoticesButton } from '../NoticesButton';
+import { NoticesButton } from '../../common/NoticesBox';
 import { HOME } from '../routes';
 import { settingsEntry } from '../settings/SettingsNav';
 
