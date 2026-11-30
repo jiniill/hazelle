@@ -12,7 +12,7 @@ import { useSearch } from '../common/useSearch';
 import { counted } from '../common/pack';
 import { useConnections, usePrompts, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
-import { AGENTS, defaultMark, EMPTY_FOLDER, MODEL_ROLES, PAGES, promptName, STAGE_NAMES, THINGS, USED_IN, SEARCH_RESULTS, searchOf, IN_USE } from '../common/words';
+import { AGENTS, defaultMark, EMPTY_FOLDER, MODEL_ROLES, NAME, PAGES, promptName, STAGE_NAMES, THINGS, USED_IN, SEARCH_RESULTS, searchOf, IN_USE } from '../common/words';
 import { Button, Callout, ChoiceGroup, Empty, FoldButton, Hint, Menu, MenuItem, Row, Stack, Table, Tabs, useMenuHandle, type TableColumn, type TableRow } from '../ui';
 import { useImport } from '../common/importing';
 import { EMPTY_USE, promptUseWords, usePromptUse } from '../common/usePromptUse';
@@ -45,12 +45,12 @@ const SORTS: { sort: PromptSort; label: string; hint?: string; none: string }[] 
 ];
 type Order = 'name' | 'recent';
 
-const NAME: TableColumn = { label: '이름', track: 'name' };
+const NAMES: TableColumn = { label: NAME, track: 'name' };
 const MODEL: TableColumn = { label: '모델', track: 'fill' };
 const HOLDS: TableColumn = { label: '구성', track: 'fill' };
 const columnsOf = (sort: PromptSort): TableColumn[] =>
-  sort === 'conversation' ? [NAME, MODEL, HOLDS, { label: USED_IN, track: 'fill' }] : sort === 'agent' ? [NAME, MODEL, HOLDS, { label: '단계', track: 'fill' }] : [NAME, HOLDS];
-const FOUND_COLUMNS: TableColumn[] = [NAME, { label: '종류', track: 'fill' }, { label: USED_IN, track: 'fill' }];
+  sort === 'conversation' ? [NAMES, MODEL, HOLDS, { label: USED_IN, track: 'fill' }] : sort === 'agent' ? [NAMES, MODEL, HOLDS, { label: '단계', track: 'fill' }] : [NAMES, HOLDS];
+const FOUND_COLUMNS: TableColumn[] = [NAMES, { label: '종류', track: 'fill' }, { label: USED_IN, track: 'fill' }];
 
 export const promptHolds = ({ blocks, toggles }: Pick<Prompt, 'blocks' | 'toggles'>) => counted([['블록', blocks.length], ['토글', toggles.filter(isToggle).length]]).join(' · ');
 
@@ -201,7 +201,7 @@ export function PromptList({ onPick, inUse, defaults = false, place, onGo, frame
       showLabel
       layout="segmented"
       options={[
-        { value: 'name', label: '이름' },
+        { value: 'name', label: NAME },
         { value: 'recent', label: '최근 사용' },
       ]}
       value={order}

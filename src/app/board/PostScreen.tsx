@@ -30,7 +30,7 @@ import { moment } from '../common/time';
 import { count, readCount } from '../common/typedNumber';
 import { useAttempt } from '../common/useAttempt';
 import { useLoaded } from '../common/useLoaded';
-import { BOARD, REMOVE_FAILED, CHANGE_FAILED, DIAGNOSIS } from '../common/words';
+import { BOARD, REMOVE_FAILED, CHANGE_FAILED, DIAGNOSIS, SAVE } from '../common/words';
 import { useAccount } from '../session';
 import { useSendKeys } from '../shortcuts';
 import { backBar, navigate } from '../shell/router';
@@ -327,7 +327,7 @@ function Comments({ post, admin, guest, gate, onAsk, onChanged }: { post: Post; 
           <CommentComposer
             label={BOARD.comment}
             initial={comment.text ?? ''}
-            confirm="저장"
+            confirm={SAVE}
             focus
             gate={gate}
             send={(text) => editComment(comment.id, text)}
@@ -488,7 +488,7 @@ function StatusDialog({ post, onDone, onClose }: { post: Post; onDone: () => voi
       onSubmit={() => void submit()}
       actions={
         <Button type="submit" icon={Check} busy={busy}>
-          저장
+          {SAVE}
         </Button>
       }
     >

@@ -13,7 +13,7 @@ import { CATEGORY_LOOK } from '../common/postRow';
 import { counted } from '../common/TextDialog';
 import { readPersisted } from '../common/usePersisted';
 import { useLoaded } from '../common/useLoaded';
-import { BOARD, DIAGNOSIS_NOTE, DIAGNOSIS } from '../common/words';
+import { BOARD, DIAGNOSIS_NOTE, DIAGNOSIS, SAVE } from '../common/words';
 import { useAccount, useSession, useStanding } from '../session';
 import { useToast } from '../toast';
 import { backBar, navigate } from '../shell/router';
@@ -163,7 +163,7 @@ export function WriteScreen({ editing, operator, category: preset, back }: { edi
       actions={
         // Not a form: Enter in 제목 would post it.
         <Button busy={busy} disabled={!ready} onClick={post}>
-          {editing ? '저장' : '올리기'}
+          {editing ? SAVE : '올리기'}
         </Button>
       }
     >

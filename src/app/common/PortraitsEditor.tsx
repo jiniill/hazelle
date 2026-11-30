@@ -12,7 +12,7 @@ import { describeLikenessFailure } from './failure';
 import { filled, typedText } from './typed';
 import { useAutosave } from './useAutosave';
 import { useRemoval } from './useRemoval';
-import { portraitName, REMOVE_FAILED, TOOL } from './words';
+import { NAME, portraitName, REMOVE_FAILED, TOOL } from './words';
 
 const SOURCES: Record<PortraitSource, string> = { metadata: '이미지 메타데이터', vision: '이미지 분석', text: '캐릭터 설명', user: '직접 입력', tool: TOOL };
 
@@ -157,7 +157,7 @@ function PortraitFields({ owner, index, portrait, onRemove }: { owner: string; i
     >
       <Stack gap="related">
         <TextField
-          label="이름"
+          label={NAME}
           value={name}
           onChange={(next) => {
             setTyped(next);

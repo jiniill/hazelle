@@ -1,5 +1,5 @@
 import { EntryList } from './EntryList';
-import { DEFAULT_VARIABLES, FIELD_ERRORS } from './words';
+import { DEFAULT_VARIABLES, FIELD_ERRORS, NAME } from './words';
 import { FieldRow, Section, TextField } from '../ui';
 import { addOf } from './acts';
 
@@ -27,7 +27,7 @@ export function DefaultVariables({ variables, help, onChange }: { variables: [st
       >
         {({ value: [name, value], index, name: label, set, remove }) => (
           <FieldRow
-            name={<TextField label={`${label} 이름`} showLabel={false} placeholder="이름" kind="key" value={name} onChange={(next) => set([next, value])} error={variableError(variables, index)} />}
+            name={<TextField label={`${label} ${NAME}`} showLabel={false} placeholder={NAME} kind="key" value={name} onChange={(next) => set([next, value])} error={variableError(variables, index)} />}
             value={<TextField label={`${label} 값`} showLabel={false} placeholder="값" kind="key" value={value} onChange={(next) => set([name, next])} />}
             action={remove}
           />

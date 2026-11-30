@@ -10,7 +10,7 @@ import { ToggleList } from './ToggleList';
 import { keyProblem, LINE_WORDS, lineTitle } from './toggleWords';
 import { useSearch } from './useSearch';
 import { Button, Checkbox, ChoiceGroup, Dialog, Empty, Menu, MenuItem, MoreMenu, Row, Section, SettingRow, Switch, TextField } from '../ui';
-import { NO_TOGGLES, searchOf, FIELD_ERRORS } from './words';
+import { NAME, NO_TOGGLES, SAVE, searchOf, FIELD_ERRORS } from './words';
 
 type Props = {
   // The prompt's, character's or module's id (common/ToggleList).
@@ -39,7 +39,7 @@ type Field = 'label' | 'key' | 'line';
 type TextToggle = Extract<Toggle, { kind: 'text' }>;
 type Editing = { at: number; field: Field } | { add: Labeled };
 
-const FIELD: Record<Labeled, string> = { divider: '이름', caption: '내용', group: '이름' };
+const FIELD: Record<Labeled, string> = { divider: NAME, caption: '내용', group: NAME };
 const LINE_ONLY = '비워 두면 선만 보여요.';
 
 // While searching, only the toggles found show, without the layout lines a few found rows would sit oddly under, and
@@ -131,7 +131,7 @@ export function TogglePane({ owner, lines, uses, onAdd, onEdit, onType, onMove, 
     return (
       <NameDialog
         title={line.kind === 'caption' ? '내용 수정' : ACTS.rename.label}
-        field={isToggle(line) ? '이름' : FIELD[line.kind]}
+        field={isToggle(line) ? NAME : FIELD[line.kind]}
         value={line.label}
         blank={line.kind === 'divider' ? LINE_ONLY : undefined}
         onClose={close}
@@ -247,7 +247,7 @@ function LineDialog({ line, lines, onClose, onSave }: { line: UnreadLine; lines:
         onSave(read);
       }}
       actionsLayout="full"
-      actions={<Button type="submit">저장</Button>}
+      actions={<Button type="submit">{SAVE}</Button>}
     >
       <TextField label="줄" kind="key" value={text} onChange={setText} help="Risu의 토글 형식은 키=이름=종류=선택지예요." error={error ?? undefined} />
     </Dialog>
@@ -295,7 +295,7 @@ function NewToggleDialog({ lines, onClose, onSave }: { lines: readonly ToggleLin
         </Button>
       }
     >
-      <TextField label="이름" value={label} onChange={setLabel} placeholder="예: 시뮬레이터 모드" error={error.label} />
+      <TextField label={NAME} value={label} onChange={setLabel} placeholder="예: 시뮬레이터 모드" error={error.label} />
       <TextField
         label="키"
         kind="key"

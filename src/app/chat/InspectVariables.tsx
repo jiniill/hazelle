@@ -8,7 +8,7 @@ import { writerName } from '../common/code/variables';
 import { shownValue } from '../common/HookDetail';
 import { useLoad } from '../common/useLoaded';
 import { useSearch } from '../common/useSearch';
-import { UNKNOWN, searchOf } from '../common/words';
+import { SAVE, UNKNOWN, searchOf } from '../common/words';
 import { useSession } from '../session';
 import { useToast } from '../toast';
 import { Button, Empty, List, ListItem, Row, Section, Stack, Text, TextField } from '../ui';
@@ -35,7 +35,7 @@ function ValueEditor({ chat, version, busy, variable, onDone }: { chat: string; 
     <Stack gap="related">
       <TextField label="값" showLabel={false} value={draft} onChange={(value) => { setDraft(value); setError(null); }} lines={variable.last.value.includes('\n') ? 4 : undefined} error={error ?? undefined} />
       <Row kind="actions">
-        <Button size="sm" busy={saving} disabled={draft === variable.last.value} onClick={() => void save()}>저장</Button>
+        <Button size="sm" busy={saving} disabled={draft === variable.last.value} onClick={() => void save()}>{SAVE}</Button>
         <Button variant="secondary" size="sm" onClick={onDone}>취소</Button>
       </Row>
     </Stack>

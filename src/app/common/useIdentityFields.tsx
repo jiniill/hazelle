@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { TextField } from '../ui';
 import { filled, typedText } from './typed';
-import { FIELD_ERRORS } from './words';
+import { FIELD_ERRORS, NAME } from './words';
 
 type Identity = { name: string; alias: string };
 
@@ -13,7 +13,7 @@ export function useIdentityFields({ name, alias, nameHelp, aliasExample, focus, 
   const fields = (
     <>
       <TextField
-        label="이름"
+        label={NAME}
         focus={focus && 'select'}
         value={shown}
         help={nameHelp}

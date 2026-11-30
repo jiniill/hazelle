@@ -174,7 +174,10 @@ export const MOVE_FAILED = '순서를 바꾸지 못했어요.';
 // Goes to what a notice or a row points at; not the 보기 a status panel is drawn in (statusWords).
 export const SEE = '보기';
 // A field left without what it needs.
-export const FIELD_ERRORS = { name: '이름을 입력해 주세요.', number: '숫자를 입력해 주세요.' };
+// A thing's name as a field calls it, and the act that keeps what a form holds.
+export const NAME = '이름';
+export const SAVE = '저장';
+export const FIELD_ERRORS = { name: `${NAME}을 입력해 주세요.`, number: '숫자를 입력해 주세요.' };
 export const COUNTING = '계산하는 중…';
 // The spans a usage count is read over.
 export const SPANS = { hour: '지난 1시간', today: '오늘', week: '이번 주', month: '이번 달', year: '올해', all: '전체' };
@@ -265,6 +268,8 @@ export const THINGS: Record<Removable, { noun: string; unit: string }> = {
   persona: { noun: PAGES.personas, unit: '개' },
   profile: { noun: MODEL_SETTINGS, unit: '개' },
 };
+// The character's editor, a page or the chat's side panel.
+export const CHARACTER_EDIT = `${THINGS.character.noun} 편집`;
 export const makeFailed = (kind: Removable) => `${withParticle(THINGS[kind].noun, '을/를')} 만들지 못했어요.`;
 
 // Always name message direction: operator → account, account → operator, or operator sending.
@@ -418,6 +423,8 @@ export const NO_IMAGE_MODEL = `연결된 ${IMAGE_MODEL}이 없어요.`;
 export const SPEECH_MODEL = '음성 모델';
 export const NO_SPEECH_MODEL = `연결된 ${SPEECH_MODEL}이 없어요.`;
 export const VOICE = '목소리';
+// A voice picked on another connection than the 음성 모델's, said where it is picked.
+export const VOICE_ELSEWHERE = `${SPEECH_MODEL}의 연결에 없는 ${VOICE}예요.`;
 export const AUTO_SPEECH = '자동 읽기';
 export const SPEECH_MAKING = '만드는 중';
 export const SPEECH_RATE = '속도';

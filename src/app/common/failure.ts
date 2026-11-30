@@ -12,6 +12,7 @@ import type { RouteFailure } from '../../runtime/models/assignment';
 import type { CatalogFailure } from '../../runtime/models/catalog';
 import type { IllustrateFailure } from '../../runtime/tasks/illustrate';
 import type { SpeechFailure } from '../../runtime/tasks/speech';
+import { ROLES_MOST, type RolesRefusal } from '../../runtime/library/characters';
 import type { LikenessFailure } from '../../runtime/tasks/likeness';
 import type { MascotFailure } from '../../runtime/tasks/mascot';
 import type { StatusFailure } from '../../runtime/tasks/status';
@@ -35,7 +36,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_AS, SPEECH_PART_NAMES, SPEECH_ROLES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, CHARACTER_EDIT, DISCOUNT, FEATURES_TITLE, FIELD_ERRORS, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_AS, SPEECH_PART_NAMES, SPEECH_ROLES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -543,6 +544,21 @@ const SPEECH_PLACES = {
   tool: { picks: TOOL_PAGES.speaker, empty: '읽을 내용이 없는 텍스트예요.', unjoined: '음성을 하나로 합치지 못해 파일로 만들 수 없었어요.' },
 };
 
+// 배역 are the character's own, picked in its editor wherever a reading stopped.
+const CAST_PICKS = `${CHARACTER_EDIT} › ${FEATURES_TITLE}`;
+
+// setRoles's refusals (runtime/library/characters), said at the name typed or as the save's failure.
+export const ROLES_REFUSED: Record<RolesRefusal, string> = {
+  unnamed: FIELD_ERRORS.name,
+  'named-twice': `이미 있는 ${SPEECH_ROLES} 이름이에요.`,
+  'too-many': `${SPEECH_ROLES}은 ${ROLES_MOST}명까지 추가할 수 있어요.`,
+};
+// A refusal's words, or none where the write itself failed.
+export function rolesRefused(failure: ApiFailure): string | undefined {
+  const words: Partial<Record<string, string>> = ROLES_REFUSED;
+  return words[failure.error];
+}
+
 export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof SPEECH_PLACES = 'chat'): string {
   const place = SPEECH_PLACES[at];
   switch (failure.kind) {
@@ -553,8 +569,8 @@ export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof S
     case 'no-voice':
       return `선택한 ${VOICE}가 없어요. ${place.picks}에서 먼저 선택해 주세요.`;
     case 'voice-elsewhere': {
-      const voice = failure.which === 'role' ? `${failure.name}의 ${VOICE}` : VOICE_NAMES[failure.which];
-      return `${withParticle(voice, '이/가')} ${SPEECH_MODEL}과 다른 연결의 것이에요. ${place.picks}에서 다시 선택해 주세요.`;
+      const [voice, picks] = failure.which === 'role' ? [`${failure.name}의 ${VOICE}`, CAST_PICKS] : [VOICE_NAMES[failure.which], place.picks];
+      return `${withParticle(voice, '이/가')} ${SPEECH_MODEL}과 다른 연결의 것이에요. ${picks}에서 다시 선택해 주세요.`;
     }
     case 'no-decide-model':
       return `${withParticle(SPEECH_ROLES, '을/를')} 나눠 읽으려면 ${MODEL_ROLES.decide}이 필요해요. ${describeRoleFailure('decide', failure.failure)}`;

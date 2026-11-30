@@ -27,7 +27,7 @@ import { typedText, useTypedNumber } from './typed';
 import { count, readCount, readOptional, reader } from './typedNumber';
 import { useAutosave } from './useAutosave';
 import { useSearch } from './useSearch';
-import { firstOf, follows, LORE_SCAN_WORDS, loreName, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
+import { firstOf, follows, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
 
 type Position = Lore['position'];
 const POSITIONS: { value: NonNullable<Position> | 'lorebook'; label: string }[] = [
@@ -298,7 +298,7 @@ function EntryFields({ shown, folders, language, trial, change }: FieldsProps) {
 
   return (
     <>
-      <TextField label="이름" value={shown.name} onChange={(name) => change({ name })} />
+      <TextField label={NAME} value={shown.name} onChange={(name) => change({ name })} />
       <SettingGroup label="키워드">
         <SettingRow label="키워드" help="최근 대화에 이 중 하나라도 나오면 내용이 프롬프트에 들어가요." wide control={<PhraseField label="키워드" phrases={shown.keys} onChange={(keys) => change({ keys })} />} />
         {toggle('selective', `${SECONDARY_KEYS} 사용`, `키워드 하나와 ${SECONDARY_KEYS} 하나가 함께 나와야 프롬프트에 들어가요.`)}

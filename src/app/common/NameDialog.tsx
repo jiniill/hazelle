@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Button, Dialog, TextField } from '../ui';
 import { withParticle } from './particles';
+import { NAME, SAVE } from './words';
 
 // Only an explicit blank prop permits empty names and describes their meaning. Otherwise refuse blanks
 // without calling onSave, preserving the old name (user ruling).
 type Props = { title: string; field?: string; value: string; hint?: string; blank?: string; onSave: (name: string) => void; onClose: () => void };
 
-export function NameDialog({ title, field = '이름', value, hint, blank, onSave, onClose }: Props) {
+export function NameDialog({ title, field = NAME, value, hint, blank, onSave, onClose }: Props) {
   const [name, setName] = useState(value);
   const refused = blank === undefined && !name.trim();
   return (
@@ -17,7 +18,7 @@ export function NameDialog({ title, field = '이름', value, hint, blank, onSave
       actionsLayout="full"
       actions={
         <Button type="submit" disabled={refused}>
-          저장
+          {SAVE}
         </Button>
       }
     >

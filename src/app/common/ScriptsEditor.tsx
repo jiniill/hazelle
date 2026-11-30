@@ -18,7 +18,7 @@ import { choices } from './reading';
 import { OpenRow, RowFoot, useRowEdits, type RowEdits } from './OpenRows';
 import { useAutosave } from './useAutosave';
 import { useSearch } from './useSearch';
-import { COMMAND, SAVE_FAILED, scriptName, SCRIPTS, STAGES, TRIAL } from './words';
+import { COMMAND, NAME, SAVE_FAILED, scriptName, SCRIPTS, STAGES, TRIAL } from './words';
 
 type Lua = Extract<Trigger, { kind: 'lua' }>;
 type Blocks = Extract<Trigger, { kind: 'blocks' }>;
@@ -177,7 +177,7 @@ function RegexItem(props: ItemProps & { script: RegexScript; status: boolean; se
   const tag = shown.off ? OFF : check ? CHECKS[check] : status ? '상태창' : null;
   return (
     <Item {...props} title={name} tag={tag} note={searched ? STAGES[shown.stage] : undefined}>
-      <TextField label="이름" value={shown.name} onChange={(value) => save.change({ name: value })} />
+      <TextField label={NAME} value={shown.name} onChange={(value) => save.change({ name: value })} />
       <ChoiceGroup label="단계" showLabel layout="segmented" options={STAGE_OPTIONS} value={shown.stage} onChange={(stage) => save.change({ stage })} />
       <TextField label="패턴" kind="key" lines={2} value={shown.find} onChange={(find) => save.change({ find })} error={check === 'invalid' ? '패턴 형식이 맞지 않아요.' : undefined} />
       <TextField
@@ -238,7 +238,7 @@ function LuaItem(props: ItemProps & { trigger: Lua; language: CodeLanguage; tria
   const tag = shown.off ? OFF : pending ? '적용 전' : !shown.code.trim() ? '코드 없음' : null;
   return (
     <Item {...props} title={name} tag={tag}>
-      <TextField label="이름" value={shown.name} onChange={(value) => save.change({ name: value })} />
+      <TextField label={NAME} value={shown.name} onChange={(value) => save.change({ name: value })} />
       <TextField label="코드" kind="key" lines={20} expand={SHORTCUTS.bigEdit.keys} language={language} aside={trial({ ...trigger, owner })} value={code} onChange={onDraft} />
       {(shown.conditions.length > 0 || shown.effects.length > 0) && <Steps trigger={shown} />}
       <Row kind="actions">
