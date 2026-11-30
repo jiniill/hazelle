@@ -7,8 +7,12 @@
   gap: var(--space-16);
 }
 
-.cards {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--plugin-card-min)), 1fr));
+/* One surface, a hairline between its rows. */
+.list {
+  gap: 0;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  overflow: hidden;
 }
 
 /* The few it holds share the width: four across a page, two on a phone. */
@@ -26,17 +30,29 @@
 .card {
   position: relative;
   display: grid;
-  grid-template-columns: var(--plugin-face) minmax(0, 1fr) auto;
-  grid-template-areas:
-    'face words act'
-    'foot foot foot';
-  /* A card as tall as its row's tallest keeps its foot at the bottom. */
-  grid-template-rows: 1fr auto;
-  align-items: start;
+  align-items: center;
   gap: var(--space-12) var(--space-16);
+}
+
+/* A listed row: where it shows, then its words on a line of their own, its picture after them and the act last. */
+.list .card {
+  grid-template-columns: var(--plugin-emblem) minmax(0, 1fr) var(--plugin-face) auto;
+  grid-template-areas: 'emblem words face act';
   padding: var(--space-16);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+}
+
+.list .card + .card {
+  border-top: var(--border-thin) solid var(--color-divider);
+}
+
+/* The list clips what leaves it, so a row's ring stands inside the row. */
+.list .card:has(.open:focus-visible) {
+  outline-offset: calc(-1 * var(--focus-ring-width));
+}
+
+.emblem {
+  grid-area: emblem;
+  align-self: start;
 }
 
 /* Only a card that opens answers the pointer. */
@@ -71,32 +87,12 @@
   gap: var(--space-4);
 }
 
-.where {
-  composes: detail from '../foundation/type.module.css';
-  color: var(--place-hue);
-  font-weight: var(--weight-semibold);
-}
-
-.badge,
-.menu {
-  --place-hue: var(--color-face-4);
-}
-
-.composer {
-  --place-hue: var(--color-face-3);
-}
-
-.illustration {
-  --place-hue: var(--color-face-5);
-}
-
-.memory,
-.background {
-  --place-hue: var(--color-face-1);
-}
-
-.page {
-  --place-hue: var(--color-face-2);
+/* A row's name with the marks beside it; a tile's place over its name. */
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
 }
 
 .name {
@@ -175,11 +171,8 @@
   grid-template-columns: var(--plugin-rank) var(--plugin-face-row) minmax(0, 1fr) auto;
   grid-template-areas: 'rank face words act';
   grid-template-rows: auto;
-  align-items: center;
   padding: var(--space-12) 0;
   border-bottom: var(--border-thin) solid var(--color-divider);
-  border-radius: 0;
-  background: none;
   counter-increment: rank;
 }
 
@@ -204,6 +197,12 @@
   margin: 0;
 }
 
+.list .foot,
+.rows .foot {
+  justify-content: flex-start;
+}
+
+.list .byline,
 .rows .byline {
   margin-inline-start: 0;
 }
@@ -216,8 +215,8 @@
     'words words'
     'foot act';
   grid-template-rows: auto 1fr auto;
-  padding: 0;
-  background: none;
+  align-items: start;
+  border-radius: var(--radius-lg);
 }
 
 .tiles .foot {
@@ -232,16 +231,37 @@
   align-self: center;
 }
 
-/* A narrow shelf, a phone's or a column's beside a form: the act goes down beside the foot, so the words keep the width. */
+/* A narrow shelf, a phone's or a column's beside a form: the name and the act share the first line, the line of words
+   takes the whole width under them, and the picture goes down beside the foot. */
 @container (max-width: 560px) {
-  .cards .card {
-    grid-template-columns: var(--plugin-face-row) minmax(0, 1fr) auto;
+  .list .card {
+    grid-template-columns: var(--plugin-emblem-narrow) minmax(0, 1fr) auto;
     grid-template-areas:
-      'face words words'
-      'foot foot act';
+      'emblem head act'
+      'line line line'
+      'foot foot face';
+    gap: var(--space-8) var(--space-12);
+    padding: var(--space-12);
   }
 
-  .cards .act {
+  .list .words {
+    display: contents;
+  }
+
+  .list .emblem {
     align-self: center;
+  }
+
+  .list .head {
+    grid-area: head;
+  }
+
+  .list .line {
+    grid-area: line;
+  }
+
+  .list .face {
+    width: var(--plugin-face-row);
+    justify-self: end;
   }
 }

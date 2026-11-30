@@ -1,9 +1,16 @@
+import { Image, MessageSquareDot, MessageSquareMore, NotebookText, PanelRight, Radio, TextCursorInput, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { classNames } from '../foundation/classNames';
+import { Icon } from '../foundation/Icon';
 import styles from './PlaceMark.module.css';
 
 // Where a plugin shows in the app, as the names its owner gives them (contracts/plugins PLUGIN_PLACES).
 export type PlaceKind = 'badge' | 'menu' | 'composer' | 'illustration' | 'memory' | 'page' | 'background';
+
+// The faces' tint each place takes: its drawing's, and its words' as a Tag.
+export const PLACE_HUE: Record<PlaceKind, 1 | 2 | 3 | 4 | 5> = { badge: 4, menu: 4, composer: 3, illustration: 5, memory: 1, background: 1, page: 2 };
+const HUES = { 1: styles.hue1, 2: styles.hue2, 3: styles.hue3, 4: styles.hue4, 5: styles.hue5 };
+const GLYPH: Record<PlaceKind, LucideIcon> = { badge: MessageSquareDot, menu: MessageSquareMore, composer: TextCursorInput, illustration: Image, memory: NotebookText, page: PanelRight, background: Radio };
 
 const quiet = (x: number, y: number, width: number) => <rect className={styles.quiet} x={x} y={y} width={width} height="6" rx="3" />;
 const composer = <rect className={styles.line} x="12" y="44" width="72" height="11" rx="5.5" strokeWidth="1.5" />;
@@ -71,13 +78,18 @@ const DRAWN: Record<PlaceKind, ReactNode> = {
   ),
 };
 
-// face: fills the width it is given, as a card's face. mark: a plugin page's mark beside its name.
-export function PlaceMark({ place, size = 'face' }: { place: PlaceKind; size?: 'face' | 'mark' }) {
+// face: the drawing, filling the width it is given, as a card's face. mark: the drawing beside a plugin page's name.
+// emblem: the place's glyph on its tint, a square as wide as it is given, before a row's words. dot: the hue alone,
+// before a filter's words.
+export function PlaceMark({ place, size = 'face' }: { place: PlaceKind; size?: 'face' | 'mark' | 'emblem' | 'dot' }) {
   return (
-    <span className={classNames(styles.place, styles[place], size === 'mark' && styles.mark)} aria-hidden>
-      <svg className={styles.drawing} viewBox="0 0 96 64">
-        {DRAWN[place]}
-      </svg>
+    <span className={classNames(styles.place, HUES[PLACE_HUE[place]], size !== 'face' && styles[size])} aria-hidden>
+      {size === 'emblem' && <Icon icon={GLYPH[place]} />}
+      {(size === 'face' || size === 'mark') && (
+        <svg className={styles.drawing} viewBox="0 0 96 64">
+          {DRAWN[place]}
+        </svg>
+      )}
     </span>
   );
 }

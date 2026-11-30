@@ -13,7 +13,7 @@ export { NoticeCard } from './NoticeCard';
 export { Intro } from './Intro';
 export { Moment } from './Moment';
 export { Outcome } from './Outcome';
-export { PlaceMark, type PlaceKind } from './PlaceMark';
+export { PLACE_HUE, PlaceMark, type PlaceKind } from './PlaceMark';
 export { Progress, type ProgressStep } from './Progress';
 export { SendLine, type SendFate } from './SendLine';
 export { RunMarks, SendRuns, type SendRun } from './SendRuns';

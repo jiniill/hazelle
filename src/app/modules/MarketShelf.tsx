@@ -10,7 +10,7 @@ import { PluginCard, PluginShelf, PostStat, Tag } from '../ui';
 import { TakeAct, type useTake } from './useTake';
 
 // Listed plugins as the shelf draws them, each one press to its page and 받기 on it.
-export function MarketShelf({ kind, label, plugins, take }: { kind: 'cards' | 'rows' | 'tiles'; label: string; plugins: ListedPlugin[]; take: ReturnType<typeof useTake> }) {
+export function MarketShelf({ kind, label, plugins, take }: { kind: 'list' | 'rows' | 'tiles'; label: string; plugins: ListedPlugin[]; take: ReturnType<typeof useTake> }) {
   const faces = useSharedPictures(plugins.flatMap(({ id, picture }) => (picture ? [{ source: { id, operator: false }, ref: picture }] : [])));
   return (
     <PluginShelf label={label} kind={kind}>
