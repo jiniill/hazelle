@@ -31,12 +31,13 @@ const WISH = 'The user\'s standing request for how you answer. Follow it whereve
 /** @type {Record<string, string>} */
 const REFUSED = {
   'not-allowed': '모델 호출이 꺼져 있어요. 플러그인 페이지에서 켜 주세요.',
-  'no-model': '질문 모델이 정해지지 않았어요. 플러그인 페이지에서 고르거나 보조 모델을 설정해 주세요.',
+  'no-model': '질문 모델이 정해지지 않았어요. 플러그인 페이지에서 선택하거나 보조 모델을 설정해 주세요.',
   flood: '짧은 시간에 너무 많이 물어봤어요. 잠시 뒤에 다시 시도해 주세요.',
   failed: '모델이 답하지 못했어요.',
 };
 const ASK = '질문하기';
-const TOO_BIG = '봇 내용이 질문 모델의 한도를 넘어요. 한도가 더 큰 모델을 골라 주세요.';
+const DROPPED = '지난 질문을 삭제했어요.';
+const TOO_BIG = '봇 내용이 질문 모델의 한도를 넘어요. 한도가 더 큰 모델을 선택해 주세요.';
 const KEPT = 30;       // 세션 하나에 남겨 두는 문답 수
 const SESSIONS = 20;   // 채팅 하나에 남겨 두는 세션 수
 const TITLE = 60;      // 세션 이름으로 쓰는 첫 질문의 글자 수
@@ -295,6 +296,13 @@ async function opened(page) {
     copy.addEventListener('click', () => { void navigator.clipboard.writeText(turn.a).then(() => { copy.textContent = '복사했어요'; }); });
     return el('div', { className: 'foot' }, turn.note, copy);
   };
+  // 넘치는 세션은 오래된 것부터 문답까지 버려요.
+  /** @param {Kept[]} next */
+  const keep = (next) => {
+    sessions = next;
+    for (const old of sessions.splice(SESSIONS)) chat.data.delete('session:' + old.id);
+    chat.data.set('sessions', sessions);
+  };
   /** @param {string | null} id */
   const show = async (id) => {
     current = id;
@@ -311,14 +319,22 @@ async function opened(page) {
       el('span', { className: 'meta', textContent: '질문 ' + kept.count + '개 · ' + new Date(kept.at).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' }) }));
     if (kept.id === current) open.setAttribute('aria-current', 'true');
     open.addEventListener('click', () => void show(kept.id));
-    const drop = el('button', { className: 'link', type: 'button', textContent: '지우기' });
-    drop.addEventListener('click', () => {
-      sessions = sessions.filter(({ id }) => id !== kept.id);
+    const drop = el('button', { className: 'link', type: 'button', textContent: '삭제' });
+    drop.addEventListener('click', async () => {
+      drop.disabled = true;
+      /** @type {Turn[]} */
+      const lost = kept.id === current ? turns : (await chat.data.get('session:' + kept.id)) ?? [];
       chat.data.delete('session:' + kept.id);
-      chat.data.set('sessions', sessions);
+      keep(sessions.filter(({ id }) => id !== kept.id));
       if (kept.id === current) { current = null; turns = []; void read(); }
       listed = sessions.length > 0;
       draw();
+      // 한도를 넘겨 되돌리기를 못 받은 것은 지운 채로 둬요.
+      void chat.undoable(DROPPED, () => {
+        chat.data.set('session:' + kept.id, lost);
+        keep([...sessions, kept].sort((a, b) => b.at - a.at));
+        draw();
+      }).catch(() => {});
     });
     return el('div', { className: 'row' }, open, drop);
   };
@@ -373,10 +389,8 @@ async function opened(page) {
       turns = [...turns, turn].slice(-KEPT);
       const id = current ??= Date.now().toString(36);
       const kept = { id, title: sessions.find((each) => each.id === id)?.title ?? question.trim().slice(0, TITLE), at: Date.now(), count: turns.length };
-      sessions = [kept, ...sessions.filter((each) => each.id !== id)];
-      for (const old of sessions.splice(SESSIONS)) chat.data.delete('session:' + old.id);
       chat.data.set('session:' + id, turns);
-      chat.data.set('sessions', sessions);
+      keep([kept, ...sessions.filter((each) => each.id !== id)]);
       answer.className = 'a';
       answer.replaceChildren(...marked(turn.a));
       shown.append(foot(turn));

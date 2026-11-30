@@ -65,6 +65,11 @@ export default defineConfig([
     rules: { 'no-restricted-syntax': ['error', RETIRED_COPY] },
   },
   {
+    // The app's own plugins speak in the app's words.
+    files: ['plugins/official/**'],
+    rules: { 'no-restricted-syntax': ['error', RETIRED_COPY] },
+  },
+  {
     files: ['src/app/common/acts.ts'],
     rules: { 'no-restricted-imports': ['error', { patterns: [CSS_IMPORT] }] },
   },

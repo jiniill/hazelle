@@ -374,6 +374,35 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
   } finally { host.close(); }
 }));
 
+it('offers a page\'s 되돌리기 as a notice under a cap of its own, runs it on the page once pressed, tells when nothing could run it any more, and refuses it in an event', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const undone: number[] = [];
+  let refused: unknown;
+  let shown: Hazelle.Chat | undefined;
+  const transport = inProcessTools((api) => {
+    if (api.page) { shown = api.page.chat!; return; }
+    api.on('prompt', async (chat) => { refused = await chat.undoable('removed', () => {}).catch((error: unknown) => error); return null; });
+  });
+  const host = connect(transport.open);
+  const offered = () => session.scriptInteractions.snapshot().notes.flatMap((note) => (note.kind === 'said' && note.undo ? [{ text: note.text, pressed: note.pressed, ...note.undo }] : []));
+  try {
+    const context = f.context();
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    expect(refused).toEqual(expect.objectContaining({ message: expect.stringContaining('An event ends before a press') }));
+    const close = host.page(f.module, page(f.chat));
+    const chat = await vi.waitFor(() => { expect(shown).toBeDefined(); return shown!; });
+    const answers = await Promise.all(Array.from({ length: 21 }, (_, at) => chat.undoable(`removed ${at}`, () => { undone.push(at); }).then(() => 'offered', (error: Error) => error.message)));
+    expect(answers).toEqual([...Array.from({ length: 20 }, () => 'offered'), 'flood']);
+    expect(offered()).toHaveLength(20);
+    expect(offered()[3]).toMatchObject({ text: 'removed 3', pressed: true });
+    offered()[3]!.run();
+    await vi.waitFor(() => expect(undone).toEqual([3]));
+    expect(offered()[0]!.gone.aborted).toBe(false);
+    close();
+    await vi.waitFor(() => expect(offered()[0]!.gone.aborted).toBe(true));
+  } finally { host.close(); }
+}));
+
 it('passes a model call its cache points and nothing else of a message', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const transport = inProcessTools((api) => api.on('prompt', async (chat) => {

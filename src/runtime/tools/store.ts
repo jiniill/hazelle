@@ -28,6 +28,7 @@ export const TOOL_DATA_BYTES = 32 * 1024 * 1024;
 export const TOOL_CHAT_BYTES = 8 * 1024 * 1024;
 const TOOL_WRITES_PER_MINUTE = 30;
 export const TOOL_NOTICES_PER_MINUTE = 3;
+export const TOOL_UNDOS_PER_MINUTE = 20;
 const WRITE_PAUSE_MS = 1000;
 // Past an upload's claim, so the sweep may release the file a write replaced.
 const SWEEP_AFTER_MS = CLAIM_SETTLE_MS + 60_000;

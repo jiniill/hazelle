@@ -542,6 +542,10 @@ export class ToolApi {
         if (method === 'lore' && (first === null || typeof first === 'number' && Number.isFinite(first) && first >= 0)) return context.host.lore(first);
         if (method === 'ask' && isQuestion(first)) return context.host.ask(first, owner, context.signal);
         if (method === 'say' && (first === 'normal' || first === 'error') && typeof second === 'string') return context.host.say(first, second, owner);
+        if (method === 'undoable' && event === undefined && typeof first === 'string' && typeof second === 'number') {
+          if (!context.host.undoable(first, owner, { run: () => this.runtime.send(frame, { kind: 'undo', key: second }), gone: frame.closing.signal })) throw new Error('flood');
+          return;
+        }
         if (method === 'progress' && typeof first === 'string') return context.host.progress(first.trim().slice(0, TOOL_PROGRESS_CHARS));
       }
     }

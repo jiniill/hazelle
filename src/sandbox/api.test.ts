@@ -190,6 +190,30 @@ it('keeps page writes readable until acknowledged and fans out storage changes a
   close();
 });
 
+it('keeps a page\'s 되돌리기 until the host says it was pressed, runs it once, and forgets one the host refused', async () => {
+  const port = new FakePort();
+  const ran: string[] = [];
+  let api!: Hazelle.Api;
+  const close = connectApi(port, (_code, given) => { api = given; });
+  port.receive(load('page'));
+  await vi.waitFor(() => expect(port.sent).toContainEqual({ kind: 'loaded', listens: [] }));
+  const kept = api.page!.chat!.undoable('removed', () => { ran.push('kept'); });
+  const refused = api.page!.chat!.undoable('removed', () => { ran.push('refused'); });
+  const [first, second] = port.sent.filter((message) => message.kind === 'call');
+  expect(first).toMatchObject({ method: 'undoable', args: ['removed', expect.any(Number)] });
+  expect(first).not.toHaveProperty('event');
+  port.receive({ kind: 'answer', call: first!.call, ok: true, value: null });
+  port.receive({ kind: 'answer', call: second!.call, ok: false, value: 'flood' });
+  await kept;
+  await expect(refused).rejects.toThrow('flood');
+  const [key, lost] = [first, second].map((call) => call!.args[1] as number);
+  port.receive({ kind: 'undo', key: key! });
+  port.receive({ kind: 'undo', key: key! });
+  port.receive({ kind: 'undo', key: lost! });
+  await vi.waitFor(() => expect(ran).toEqual(['kept']));
+  close();
+});
+
 it('sends only once the page writes before it have landed, its lore writes among them', async () => {
   const port = new FakePort();
   let api!: Hazelle.Api;
