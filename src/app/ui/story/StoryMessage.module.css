@@ -121,9 +121,13 @@
   white-space: nowrap;
 }
 
-.time {
+.note {
   color: var(--color-text-faint);
   font-size: var(--text-xs);
+}
+
+.time {
+  composes: note;
   opacity: 0;
   transition: opacity var(--motion-respond);
 }
@@ -382,9 +386,8 @@
 /* Beside the last bubble, which may be narrower than the widest (--bubble-slack, Speech): moved, not laid out
    there, so the room it keeps at the line's end is what keeps the widest bubble clear of it. */
 .stamp {
+  composes: note;
   flex: none;
-  color: var(--color-text-faint);
-  font-size: var(--text-xs);
   translate: calc(var(--bubble-slack, 0px) * -1);
 }
 

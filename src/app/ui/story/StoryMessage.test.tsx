@@ -30,6 +30,13 @@ test('a bubble message sets its words a bubble a block, or in one box where told
   for (const name of [styles.box, styles.fit, styles.line]) expect(theirs).not.toContain(name);
 });
 
+test('a message read aloud keeps its live mark and note before the time, so the hidden time leaves no hole between them', () => {
+  const read = renderToStaticMarkup(<StoryMessage avatar={null} name="미라" time="오후 9:39" mine={false} id="m" badges={['따뜻함']} sound={{ still: true, note: '일시정지' }}>본문</StoryMessage>);
+  expect(read.indexOf('따뜻함')).toBeLessThan(read.indexOf('일시정지'));
+  expect(read.indexOf('일시정지')).toBeLessThan(read.indexOf('오후 9:39'));
+  expect(read).toContain(`<span class="${styles.note}">일시정지</span>`);
+});
+
 test('a page message draws no face and no name but still says who spoke, with the time after the tools; a bubble does so for mine alone', () => {
   const message = (mine: boolean) => <StoryMessage avatar={<i>얼굴</i>} name="미라" time="오후 9:39" mine={mine} id="m" tools="도구">본문</StoryMessage>;
   const drawn = (theme: (typeof THEMES)[keyof typeof THEMES], mine: boolean) => renderToStaticMarkup(<ThemeContext value={theme}>{message(mine)}</ThemeContext>);

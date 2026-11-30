@@ -138,9 +138,10 @@ export function StoryMessage({ avatar, name, time, mine, mark, badges = [], chil
               {mark && <span className={styles.mark}>{mark}</span>}
               {badges.slice(0, BADGES_SHOWN).map((badge, index) => <span key={index} className={styles.badge}>{badge}</span>)}
               {badges.length > BADGES_SHOWN && <span className={styles.badge} title={badges.slice(BADGES_SHOWN).join(' · ')}>{`+${badges.length - BADGES_SHOWN}`}</span>}
-              {at === 'head' && stamp}
               {sound && <LiveMark still={sound.still} />}
-              {sound?.note && <span className={styles.time}>{sound.note}</span>}
+              {sound?.note && <span className={styles.note}>{sound.note}</span>}
+              {/* Last: hidden until asked for, it would leave a hole before anything after it. */}
+              {at === 'head' && stamp}
             </>
           }
         >
