@@ -31,13 +31,13 @@ const WISH = 'The user\'s standing request for how you answer. Follow it whereve
 /** @type {Record<string, string>} */
 const REFUSED = {
   'not-allowed': '모델 호출이 꺼져 있어요. 플러그인 페이지에서 켜 주세요.',
-  'no-model': '질문 모델이 정해지지 않았어요. 플러그인 페이지에서 선택하거나 보조 모델을 설정해 주세요.',
+  'no-model': '질문 모델이 아직 없어요. 플러그인 페이지에서 선택하거나 보조 모델을 설정해 주세요.',
   flood: '짧은 시간에 너무 많이 물어봤어요. 잠시 뒤에 다시 시도해 주세요.',
   failed: '모델이 답하지 못했어요.',
 };
 const ASK = '질문하기';
-const DROPPED = '지난 질문을 삭제했어요.';
-const TOO_BIG = '봇 내용이 질문 모델의 한도를 넘어요. 한도가 더 큰 모델을 선택해 주세요.';
+const DROPPED = '질문을 삭제했어요.';
+const TOO_BIG = '봇 내용이 질문 모델 한도를 넘었어요. 한도가 더 큰 모델을 선택해 주세요.';
 const KEPT = 30;       // 세션 하나에 남겨 두는 문답 수
 const SESSIONS = 20;   // 채팅 하나에 남겨 두는 세션 수
 const TITLE = 60;      // 세션 이름으로 쓰는 첫 질문의 글자 수
