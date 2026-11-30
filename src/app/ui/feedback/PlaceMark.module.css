@@ -12,6 +12,20 @@
   width: var(--plugin-mark);
 }
 
+.emblem {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+}
+
+.dot {
+  flex-shrink: 0;
+  width: var(--space-8);
+  aspect-ratio: 1;
+  border-radius: var(--radius-full);
+  background: var(--place-hue);
+}
+
 .drawing {
   display: block;
   width: 100%;
@@ -40,29 +54,27 @@
   stroke: currentColor;
 }
 
-.badge,
-.menu {
-  --place-hue: var(--color-face-4);
-  --place-bg: var(--color-face-4-bg);
-}
-
-.composer {
-  --place-hue: var(--color-face-3);
-  --place-bg: var(--color-face-3-bg);
-}
-
-.illustration {
-  --place-hue: var(--color-face-5);
-  --place-bg: var(--color-face-5-bg);
-}
-
-.memory,
-.background {
+.hue1 {
   --place-hue: var(--color-face-1);
   --place-bg: var(--color-face-1-bg);
 }
 
-.page {
+.hue2 {
   --place-hue: var(--color-face-2);
   --place-bg: var(--color-face-2-bg);
+}
+
+.hue3 {
+  --place-hue: var(--color-face-3);
+  --place-bg: var(--color-face-3-bg);
+}
+
+.hue4 {
+  --place-hue: var(--color-face-4);
+  --place-bg: var(--color-face-4-bg);
+}
+
+.hue5 {
+  --place-hue: var(--color-face-5);
+  --place-bg: var(--color-face-5-bg);
 }

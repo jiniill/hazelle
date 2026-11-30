@@ -6,12 +6,12 @@ import { useSettled } from '../common/useSettled';
 import { MARKET, noResults, PLUGIN_PLACE_WORDS, searchOf, SPANS, TOOL } from '../common/words';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
-import { ChoiceGroup, Empty, NavBar, Row, Screen, SearchField, Section, Stack, Switch, Tabs } from '../ui';
+import { ChoiceGroup, Empty, NavBar, PlaceMark, Row, Screen, SearchField, Section, Stack, Switch, Tabs } from '../ui';
 import { MarketShelf } from './MarketShelf';
 import { useTake } from './useTake';
 
 const ALL = 'all';
-const PLACE_TABS = [{ value: ALL, label: SPANS.all }, ...PLUGIN_PLACES.map((value) => ({ value, label: PLUGIN_PLACE_WORDS[value] }))];
+const PLACE_TABS = [{ value: ALL, label: SPANS.all }, ...PLUGIN_PLACES.map((value) => ({ value, label: PLUGIN_PLACE_WORDS[value], leading: <PlaceMark place={value} size="dot" /> }))];
 const SORTS = MARKET_SORTS.map((value) => ({ value, label: MARKET.sorts[value] }));
 // What the two heads over the list ask for.
 const POPULAR = 6;
@@ -32,16 +32,16 @@ export function MarketScreen({ back }: { back: Back }) {
   return (
     <Screen width="page" top={<NavBar title={MARKET.title} {...backBar(back)} />}>
       <Stack gap="section">
-        <SearchField label={searchOf(TOOL)} value={typed} onChange={(value) => setTyped(value.slice(0, MARKET_SEARCH))} />
+        <Row kind="spread">
+          <SearchField label={searchOf(TOOL)} value={typed} onChange={(value) => setTyped(value.slice(0, MARKET_SEARCH))} />
+          <Row kind="toolbar">
+            <Switch variant="labeled" label={MARKET.plain} checked={plain} onChange={setPlain} />
+            <ChoiceGroup label="정렬" options={SORTS} value={sort} onChange={setSort} layout="segmented" />
+          </Row>
+        </Row>
         {browsing && <Heads take={take} />}
         <Stack gap="group">
-          <Row kind="spread">
-            <Tabs label={MARKET.place} items={PLACE_TABS} value={place ?? ALL} onChange={(tab) => setPlace(tab === ALL ? null : (tab as PluginPlace))} />
-            <Row kind="toolbar">
-              <Switch variant="labeled" label={MARKET.plain} checked={plain} onChange={setPlain} />
-              <ChoiceGroup label="정렬" options={SORTS} value={sort} onChange={setSort} layout="segmented" />
-            </Row>
-          </Row>
+          <Tabs label={MARKET.place} items={PLACE_TABS} value={place ?? ALL} onChange={(tab) => setPlace(tab === ALL ? null : (tab as PluginPlace))} />
           <Listed key={JSON.stringify(ask)} ask={ask} take={take} empty={q ? noResults(q) : browsing ? MARKET.empty : `조건에 맞는 ${TOOL}이 없어요.`} />
         </Stack>
       </Stack>
@@ -73,7 +73,7 @@ function Listed({ ask, take, empty }: { ask: MarketAsk; take: Take; empty: strin
   return (
     <>
       {pages.loading}
-      {pages.rows && (pages.rows.length > 0 ? <MarketShelf kind="cards" label={TOOL} plugins={pages.rows} take={take} /> : <Empty>{empty}</Empty>)}
+      {pages.rows && (pages.rows.length > 0 ? <MarketShelf kind="list" label={TOOL} plugins={pages.rows} take={take} /> : <Empty>{empty}</Empty>)}
       {pages.failure}
       {pages.more}
     </>

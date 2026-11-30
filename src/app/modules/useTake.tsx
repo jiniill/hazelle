@@ -48,7 +48,7 @@ export function TakeAct({ share, version, card = false, busy = false, onTake }: 
   const size = card ? 'sm' : 'lg';
   if (!held) {
     return (
-      <Button variant={card ? 'secondary' : 'primary'} size={size} busy={busy} onClick={onTake}>
+      <Button variant="primary" size={size} busy={busy} onClick={onTake}>
         {SHARE.take}
       </Button>
     );

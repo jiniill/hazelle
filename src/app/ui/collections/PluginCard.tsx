@@ -1,15 +1,15 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { PlaceMark, type PlaceKind } from '../feedback/PlaceMark';
+import { PLACE_HUE, PlaceMark, type PlaceKind } from '../feedback/PlaceMark';
 import { classNames } from '../foundation/classNames';
 import { Tag } from '../foundation/Tag';
 import styles from './PluginCard.module.css';
 
-// cards: the whole list, two across where they fit. rows: a ranked few, numbered. tiles: a few newest, each a large
-// face over its words.
-type Kind = 'cards' | 'rows' | 'tiles';
-const Shelf = createContext<Kind>('cards');
+// list: the whole list on one surface, a row each, what it is and does read before its picture. rows: a ranked few,
+// numbered. tiles: a few newest, each a large face over its words.
+type Kind = 'list' | 'rows' | 'tiles';
+const Shelf = createContext<Kind>('list');
 
-export function PluginShelf({ label, kind = 'cards', children }: { label: string; kind?: Kind; children: ReactNode }) {
+export function PluginShelf({ label, kind = 'list', children }: { label: string; kind?: Kind; children: ReactNode }) {
   const List = kind === 'rows' ? 'ol' : 'ul';
   return (
     <List className={classNames(styles.shelf, styles[kind])} aria-label={label}>
@@ -21,7 +21,7 @@ export function PluginShelf({ label, kind = 'cards', children }: { label: string
 type Props = {
   name: string;
   line: string;
-  // Where it shows: its words stand over the name, and its drawing is the face of a plugin with no picture.
+  // Where it shows: its words stand by the name in the place's hue, and its drawing is the face of a plugin with no picture.
   place: PlaceKind;
   placeLabel: string;
   picture?: string | null;
@@ -42,39 +42,56 @@ type Props = {
 export function PluginCard({ name, line, place, placeLabel, picture, tags, author, official, stat, when, act, onClick }: Props) {
   const kind = useContext(Shelf);
   const row = kind === 'rows';
-  const byline = (
-    <span className={styles.byline}>
-      <span className={styles.author}>{author}</span>
-      {official && <Tag tone="accent">{official}</Tag>}
-      {stat}
-      {when && <span>{when}</span>}
-    </span>
+  const list = kind === 'list';
+  const where = <Tag hue={PLACE_HUE[place]}>{placeLabel}</Tag>;
+  const mark = official && <Tag tone="accent">{official}</Tag>;
+  const title = (
+    <h3 className={row ? styles.rowName : styles.name}>
+      {/* The name's button covers the whole card (::after); the act stands above it. */}
+      {onClick ? (
+        <button type="button" className={styles.open} onClick={onClick}>
+          {name}
+        </button>
+      ) : (
+        name
+      )}
+    </h3>
+  );
+  const foot = (
+    <div className={styles.foot}>
+      {!row && tags && <span className={styles.tags}>{tags}</span>}
+      <span className={styles.byline}>
+        <span className={styles.author}>{author}</span>
+        {!list && mark}
+        {stat}
+        {when && <span>{when}</span>}
+      </span>
+    </div>
   );
   return (
     <li className={styles.card}>
-      <div className={styles.face}>{picture ? <img className={styles.picture} src={picture} alt="" /> : <PlaceMark place={place} />}</div>
-      <div className={styles.words}>
-        {!row && <span className={classNames(styles.where, styles[place])}>{placeLabel}</span>}
-        <h3 className={row ? styles.rowName : styles.name}>
-          {/* The name's button covers the whole card (::after); the act stands above it. */}
-          {onClick ? (
-            <button type="button" className={styles.open} onClick={onClick}>
-              {name}
-            </button>
-          ) : (
-            name
-          )}
-        </h3>
-        <p className={row ? styles.rowLine : styles.line}>{line}</p>
-        {row && byline}
-      </div>
-      <div className={styles.act}>{act}</div>
-      {!row && (
-        <div className={styles.foot}>
-          {tags && <span className={styles.tags}>{tags}</span>}
-          {byline}
+      {list && (
+        <div className={styles.emblem}>
+          <PlaceMark place={place} size="emblem" />
         </div>
       )}
+      <div className={styles.face}>{picture ? <img className={styles.picture} src={picture} alt="" /> : <PlaceMark place={place} />}</div>
+      <div className={styles.words}>
+        {kind === 'tiles' && <span className={styles.head}>{where}</span>}
+        {list ? (
+          <div className={styles.head}>
+            {title}
+            {where}
+            {mark}
+          </div>
+        ) : (
+          title
+        )}
+        <p className={row ? styles.rowLine : styles.line}>{line}</p>
+        {kind !== 'tiles' && foot}
+      </div>
+      <div className={styles.act}>{act}</div>
+      {kind === 'tiles' && foot}
     </li>
   );
 }
