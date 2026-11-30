@@ -34,10 +34,12 @@ const OPENS: Record<string, { part: SpeechPart; close: string }> = {
 const SAID = /[\p{L}\p{N}]/u;
 
 // A line as its parts in turn: what stands between a mark and its closer on the line, without the marks, and the
-// narration around it. The outermost mark names the part, so 속마음 quoted inside dialogue is dialogue. A ' that is
-// an apostrophe, or that a space follows, opens and closes nothing, as on the screen.
-function partsOf(line: string): { part: SpeechPart; text: string }[] {
-  const runs: { part: SpeechPart; text: string }[] = [];
+// narration around it; as: the run as the line holds it, marks and all. The outermost mark names the part, so 속마음
+// quoted inside dialogue is dialogue. A ' that is an apostrophe, or that a space follows, opens and closes nothing, as on
+// the screen.
+function partsOf(line: string): (SpeechRun & { as: string })[] {
+  const runs: (SpeechRun & { as: string })[] = [];
+  const narration = (text: string) => ({ part: 'narration' as const, text, as: text });
   const single = (at: number) => apostrophe(line[at - 1] ?? '', line[at + 1] ?? '');
   let told = 0;
   for (let at = 0; at < line.length; at++) {
@@ -46,11 +48,11 @@ function partsOf(line: string): { part: SpeechPart; text: string }[] {
     let end = line.indexOf(open.close, at + 1);
     while (end !== -1 && open.part === 'thought' && single(end)) end = line.indexOf(open.close, end + 1);
     if (end <= at + 1) continue;
-    runs.push({ part: 'narration', text: line.slice(told, at) }, { part: open.part, text: line.slice(at + 1, end) });
+    runs.push(narration(line.slice(told, at)), { part: open.part, text: line.slice(at + 1, end), as: line.slice(at, end + 1) });
     told = at = end + 1;
     at--;
   }
-  return [...runs, { part: 'narration', text: line.slice(told) }];
+  return [...runs, narration(line.slice(told))];
 }
 
 const linesOf = (shown: string) =>
@@ -60,17 +62,30 @@ const linesOf = (shown: string) =>
 
 export type SpeechRun = { part: SpeechPart; text: string };
 
+const kept = (only: readonly SpeechPart[]) => ({ part, text }: SpeechRun) => only.includes(part) && SAID.test(text);
+const worded = (line: string) => line !== '' && !/^[-*_=]{3,}$/.test(line);
+
 // Each stretch of a part read, without its marks, in turn: what a voice of its own may read.
 export const speechRuns = (shown: string, only: readonly SpeechPart[]): SpeechRun[] =>
   linesOf(shown)
     .flatMap(partsOf)
-    .filter(({ part, text }) => only.includes(part) && SAID.test(text))
+    .filter(kept(only))
     .map(({ part, text }) => ({ part, text: text.trim() }));
 
 // only: the parts read, each run of one a line (dialogue alone is Risu's ttsReadOnlyQuoted); null, the whole text.
 export function speechText(shown: string, only: readonly SpeechPart[] | null): string {
   if (only) return speechRuns(shown, only).map(({ text }) => text).join('\n');
-  return linesOf(shown).filter((line) => line !== '' && !/^[-*_=]{3,}$/.test(line)).join('\n');
+  return linesOf(shown).filter(worded).join('\n');
+}
+
+// The whole text, narration and all, with [n] before each run of dialogue or 속마음 among only: the nth such run
+// speechRuns gives, counted from 1. What the 판단 모델 is asked who says each by.
+export function markedSpeech(shown: string, only: readonly SpeechPart[]): string {
+  let said = 0;
+  return linesOf(shown)
+    .map((line) => partsOf(line).map((run) => (run.part !== 'narration' && kept(only)(run) ? `[${++said}]${run.as}` : run.as)).join(''))
+    .filter(worded)
+    .join('\n');
 }
 
 // The first stretch is small so the reading starts soon; each after it may be twice the one before, up to most, the

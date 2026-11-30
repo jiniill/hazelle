@@ -431,6 +431,8 @@ export const SPEECH_AS = '읽는 언어';
 export const SPEECH_AS_WORDS = { shown: '보이는 대로', original: '원문' };
 export const SPEECH_PART_NAMES: Record<SpeechPart, string> = { narration: '서술', dialogue: '대사', thought: '속마음' };
 export const VOICE_NAMES: Record<keyof SpeechVoices, string> = { voice: VOICE, narrator: `${SPEECH_PART_NAMES.narration} ${VOICE}` };
+// The people a character plays, each read in a voice of its own.
+export const SPEECH_ROLES = '배역';
 // 서술 목소리 unset: the 목소리 reads the narration too.
 export const SAME_AS_DIALOGUE = `${SPEECH_PART_NAMES.dialogue}와 같음`;
 // 음성 만들기's field.

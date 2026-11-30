@@ -26,6 +26,7 @@ const PURPOSES: Record<CallPurpose, string> = {
   agent: FEATURE_NAMES.agents,
   status: FEATURE_NAMES.status,
   embedding: ROLE_TAGS.embed,
+  speech: FEATURE_NAMES.speech,
 };
 
 // call: the entry opened at first, by its receipt's id.

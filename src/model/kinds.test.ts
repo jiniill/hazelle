@@ -93,6 +93,16 @@ it("reads a chat's bookmarks and cast as absent or well formed, and refuses a ma
   expect(isValue('chat', { ...chat, cast: 'c' })).toBe(false);
 });
 
+it("reads a character's 배역 as absent or each name with a whole voice, and refuses a role without one", () => {
+  const card = { ...Object.fromEntries(['name', 'description', 'personality', 'scenario', 'exampleDialogue', 'additionalText', 'systemPrompt', 'postHistoryInstructions', 'creatorNotes', 'creator', 'version'].map((field) => [field, ''])), toggles: [], nickname: null, greetings: [], tags: [], variables: [], bias: [], regex: [], triggers: [], utility: false, loreSettings: {} };
+  const character = { card, folder: null, loreFolders: [], voices: { voice: { connection: 'c', id: 'v', name: 'Ari' } } };
+  const role = { name: '민서', voice: { connection: 'c', id: 'm', name: 'Mina' } };
+  expect(isValue('character', character)).toBe(true);
+  expect(isValue('character', { ...character, voices: { ...character.voices, roles: [role] } })).toBe(true);
+  expect(isValue('character', { ...character, voices: { roles: [{ name: '민서' }] } })).toBe(false);
+  expect(isValue('character', { ...character, voices: { roles: role } })).toBe(false);
+});
+
 it('accepts a call’s marker held by the server (its key) or by a provider’s batch, and refuses one held by neither', () => {
   const marker = { calibration: unavailableCalibration('historical'), call: { connection: 'c', source: 'Anthropic', model: 'm', modelName: 'M' }, at: 1, result: 'r', for: { kind: 'reply', message: null, replaces: null, continues: null } };
   expect(isValue('stream', { ...marker, key: { kty: 'EC' } })).toBe(true);

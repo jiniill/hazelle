@@ -413,8 +413,8 @@ export type Draws = {
 // shows. preview: the address of a sample of it, a site's file, where the provider has one.
 export type Voice = { id: string; name: string; labels: VoiceLabels; preview: string | null };
 export type VoiceLabels = Partial<Record<'gender' | 'accent' | 'age', string>>;
-// role: who reads it, the narration's voice or the character's; voice: the id of the voice that does.
-export type SpeechTurn = { role: 'narrator' | 'character'; voice: string; text: string };
+// speaker: a name for the voice that reads it, one a voice in a reading (runtime/tasks/speech); voice: that voice's id.
+export type SpeechTurn = { speaker: string; voice: string; text: string };
 export type SpeechRequest = { model: Model; turns: SpeechTurn[] };
 export type Spoken = { bytes: Uint8Array<ArrayBuffer>; type: string };
 export type VoicePage = { voices: Voice[]; next: string | null };

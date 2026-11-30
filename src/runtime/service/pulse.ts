@@ -34,6 +34,7 @@ export const PULSE_ROLE: Record<CallPurpose, PulseRole> = {
   agent: 'aux',
   status: 'aux',
   embedding: 'embedding',
+  speech: 'aux',
 };
 
 export const labelledType = (connection: Connection) => (connection.type === GENERIC ? DIRECT_TYPE : connection.type);

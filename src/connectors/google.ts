@@ -90,12 +90,13 @@ function spokenIn(body: Uint8Array<ArrayBuffer>): Spoken | null {
 }
 
 // Two voices are two speakers, each turn's text marked with its speaker, as a live call took them on 2026-11-30; one
-// voice is the single voice's form. One voice's turns next to each other are one, so one turn is one voice.
+// voice is the single voice's form. One voice's turns next to each other are one, so one turn is one voice, and a
+// speaker is one voice.
 function spoken(turns: SpeechTurn[]) {
   if (turns.length === 1) return { content: [{ type: 'text', text: turns[0]!.text }], config: [{ voice: turns[0]!.voice }] };
   return {
-    content: turns.map(({ role, text }) => ({ type: 'text', text, annotations: [{ type: 'speech_metadata', speaker: role }] })),
-    config: { speakers: [...new Map(turns.map(({ role, voice }) => [role, voice]))].map(([speaker, voice]) => ({ speaker, voice })) },
+    content: turns.map(({ speaker, text }) => ({ type: 'text', text, annotations: [{ type: 'speech_metadata', speaker }] })),
+    config: { speakers: [...new Map(turns.map(({ speaker, voice }) => [speaker, voice]))].map(([speaker, voice]) => ({ speaker, voice })) },
   };
 }
 

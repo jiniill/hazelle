@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Spoken } from '../../connectors/types';
+import { toBase64 } from '../../base64';
+import type { Model, Spoken } from '../../connectors/types';
+import { blankCard } from '../../engine/import/card';
 import { fold, shown } from '../../model/chat';
 import { appendTranslation, appendUserMessage, startChat } from '../chat/chat-log';
 import { takeTurn } from '../chat/turn';
-import { setSpeech, setVoices } from '../library/characters';
+import { setRoles, setSpeech, setVoices } from '../library/characters';
+import { setDefaultModel } from '../models/assignment';
 import type { Session } from '../session';
 import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
 import { setToolSpeech, Speaker, speakingModels, type Player } from './speech';
@@ -44,12 +47,12 @@ async function voiced(session: Session) {
   return voice.data.id;
 }
 
-async function replied(session: Session, reply = REPLY) {
+async function replied(session: Session, reply = REPLY, character: string | null = null) {
   await answerable(session);
   const connection = await voiced(session);
   const chat = crypto.randomUUID();
   await server.hold(session.store, chat);
-  await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+  await startChat(session.store, chat, { title: null, character, models: {} }, null);
   await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'Go on' });
   stubRelay(inTurn([saying(reply)]));
   expect(await takeTurn(session, chat, { kind: 'answer' })).toBeNull();
@@ -225,6 +228,148 @@ describe('Speaker', () => {
       ]);
       expect(heard.map(({ bytes }) => [...bytes])).toEqual([[1], [2], [3]]);
       expect(session.store.children('speech', chat)[0]!.value).toMatchObject({ message, version, type: 'audio/mpeg', size: 3 });
+    }));
+});
+
+describe('배역', () => {
+  const DECIDER: Model = { id: 'gemini-decision-1', name: 'Gemini Decision 1', input: null, output: ['decision'], contextLength: 262144, maxOutput: 1, reasoning: false, tools: null, protocol: null, takes: { settings: null, reasoning: null } };
+  const SCENE = '민서가 웃었다. "가자." 준호가 고개를 저었다. "싫어." \'귀찮아.\'\n"둘 다 조용히 해." 문이 열렸다.';
+  const MARKED = '민서가 웃었다. [1]"가자." 준호가 고개를 저었다. [2]"싫어." [3]\'귀찮아.\'\n[4]"둘 다 조용히 해." 문이 열렸다.';
+  const OPTIONS = { c1: 'The character 민서.', c2: 'The character 준호.', other: 'Someone else, or the text does not tell.' };
+
+  // The 판단 모델's answer, a choice each line in turn.
+  const decided = (...choices: string[]) =>
+    upstream(200, { answers: Object.fromEntries(choices.map((choice, at) => [`l${at + 1}`, { type: 'choice', choice, probabilities: { c1: 0, c2: 0, other: 0, [choice]: 1 } }])), usage: { total_input_tokens: 793 } });
+  const gemini = (byte: number) =>
+    new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'audio', data: toBase64(new Uint8Array([byte])), mime_type: 'audio/mpeg' }] }] }), { headers: { 'x-relay': 'upstream', 'content-type': 'application/json' } });
+
+  // A Google connection, which decides and speaks; judge: its decision model is the account's 판단 모델.
+  async function google(session: Session, judge = true) {
+    const made = await session.store.create('connection', { type: 'google', label: 'Google', baseUrl: null, protocol: null, accounts: [{ id: 'key', secret: 'AIza' }], turns: null, starred: [DECIDER] });
+    if (!made.ok) throw new Error('fixture');
+    if (judge) await setDefaultModel(session.store, 'decide', { connection: made.data.id, model: DECIDER.id });
+    return made.data.id;
+  }
+
+  // A reply of a character with 민서 and 준호 in its 배역, each a voice of its own on on (by default the ElevenLabs
+  // connection), the character's own voice-1.
+  async function cast(session: Session, reply = SCENE, on?: string) {
+    const made = await session.store.create('character', { card: blankCard('루나'), folder: null, loreFolders: [] });
+    if (!made.ok) throw new Error('fixture');
+    const character = made.data.id;
+    const read = await replied(session, reply, character);
+    const voice = (id: string) => ({ connection: on ?? read.connection, id, name: id });
+    await setVoices(session.store, character, { voice: voice('voice-1') });
+    await setRoles(session.store, character, [{ name: '민서', voice: voice('minseo') }, { name: '준호', voice: voice('junho') }]);
+    return { ...read, character, voice };
+  }
+
+  const failed = async (speaker: Speaker, { chat, message, version }: { chat: string; message: string; version: string }) => {
+    speaker.play(chat, message, version);
+    await vi.waitFor(() => expect(speaker.snapshot()?.failure).toBeTruthy());
+    return speaker.snapshot()!.failure;
+  };
+
+  it("reads each 대사 and 속마음 in the voice of the 배역 the 판단 모델 gives it in one call, anyone else's and the narration in the character's, a request a voice where the provider reads one", () =>
+    server.withSession(async (session) => {
+      const { chat, message, version } = await cast(session);
+      await google(session);
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const sent = stubRelay(inTurn([decided('c1', 'c2', 'c2', 'other'), audio(1), audio(2), audio(3), audio(4), audio(5)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(1));
+
+      const [asked, ...spoken] = sent.map(({ sent }) => sent);
+      const question = (line: number) => ({ type: 'choice', instructions: `Who says or thinks the line marked [${line}]?`, criteria: OPTIONS });
+      expect(asked!.url).toBe('https://generativelanguage.googleapis.com/v1beta/decisions');
+      expect(JSON.parse(asked!.body!)).toEqual({ model: DECIDER.id, input: MARKED, questions: { l1: question(1), l2: question(2), l3: question(3), l4: question(4) } });
+      expect(spoken.map(({ url, body }) => [new URL(url).pathname, JSON.parse(body!).text])).toEqual([
+        ['/v1/text-to-speech/voice-1', '민서가 웃었다.'],
+        ['/v1/text-to-speech/minseo', '가자.'],
+        ['/v1/text-to-speech/voice-1', '준호가 고개를 저었다.'],
+        ['/v1/text-to-speech/junho', '싫어.\n귀찮아.'],
+        ['/v1/text-to-speech/voice-1', '둘 다 조용히 해.\n문이 열렸다.'],
+      ]);
+      expect(heard).toHaveLength(5);
+      expect(session.store.children('entry', chat).flatMap(({ value }) => (value.type === 'call' ? [value.receipt.model] : []))).toEqual([DECIDER.id]);
+      expect(session.log.of(chat).entries).toContainEqual(expect.objectContaining({ purpose: 'speech', receipt: expect.objectContaining({ model: DECIDER.id }) }));
+
+      const again = stubRelay(inTurn([]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(heard).toHaveLength(6));
+      expect(again).toEqual([]);
+    }));
+
+  it('names a voice a speaker in each request, two voices a request where the provider reads two, the 서술 목소리 among them', () =>
+    server.withSession(async (session) => {
+      const made = await session.store.create('character', { card: blankCard('루나'), folder: null, loreFolders: [] });
+      const character = made.ok ? made.data.id : '';
+      const { chat, message, version } = await replied(session, SCENE, character);
+      const on = await google(session);
+      const voice = (id: string) => ({ connection: on, id, name: id });
+      await setSpeech(session.store, null, { model: { connection: on, model: 'gemini-3.8-flash-tts' } });
+      await setVoices(session.store, character, { voice: voice('Kore'), narrator: voice('Charon') });
+      await setRoles(session.store, character, [{ name: '민서', voice: voice('Puck') }, { name: '준호', voice: voice('Fenrir') }]);
+      const speaker = new Speaker({ ...session, player: listener().player });
+      const sent = stubRelay(inTurn([decided('c1', 'c2', 'c2', 'other'), gemini(1), gemini(2), gemini(3)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(1));
+
+      const said = sent.slice(1).map(({ sent }) => JSON.parse(sent.body!) as { input: [{ content: { text: string; annotations?: [{ speaker: string }] }[] }]; generation_config: { speech_config: unknown } });
+      expect(said.map(({ input, generation_config }) => [input[0].content.map(({ text, annotations }) => [annotations?.[0].speaker ?? null, text]), generation_config.speech_config])).toEqual([
+        [[['narrator', '민서가 웃었다.'], ['c1', '가자.'], ['narrator', '준호가 고개를 저었다.']], { speakers: [{ speaker: 'narrator', voice: 'Charon' }, { speaker: 'c1', voice: 'Puck' }] }],
+        [[['c2', '싫어.\n귀찮아.'], ['character', '둘 다 조용히 해.']], { speakers: [{ speaker: 'c2', voice: 'Fenrir' }, { speaker: 'character', voice: 'Kore' }] }],
+        [[[null, '문이 열렸다.']], [{ voice: 'Charon' }]],
+      ]);
+    }));
+
+  it('asks who says each line after 읽는 언어 has put the text into its language, on the text that is read', () =>
+    server.withSession(async (session) => {
+      const { chat, message, version } = await cast(session);
+      await google(session);
+      await setSpeech(session.store, null, { as: { kind: 'language', language: 'English' } });
+      const speaker = new Speaker({ ...session, player: listener().player });
+      const sent = stubRelay(inTurn([saying('Minseo smiled. "Let\'s go." Junho shook his head. "No."'), decided('c1', 'c2'), audio(1), audio(2), audio(3), audio(4)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(1));
+      expect(JSON.parse(sent[1]!.sent.body!)).toMatchObject({ input: 'Minseo smiled. [1]"Let\'s go." Junho shook his head. [2]"No."' });
+      expect(sent.slice(2).map(({ sent }) => [new URL(sent.url).pathname, JSON.parse(sent.body!).text])).toEqual([
+        ['/v1/text-to-speech/voice-1', 'Minseo smiled.'],
+        ['/v1/text-to-speech/minseo', "Let's go."],
+        ['/v1/text-to-speech/voice-1', 'Junho shook his head.'],
+        ['/v1/text-to-speech/junho', 'No.'],
+      ]);
+    }));
+
+  it('asks nothing, and needs no 판단 모델, where no 대사 or 속마음 is read', () =>
+    server.withSession(async (session) => {
+      const { chat, message, version } = await cast(session, '문이 열렸다.');
+      const sent = stubRelay(inTurn([audio(1)]));
+      new Speaker({ ...session, player: listener().player }).play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(1));
+      expect(sent.map(({ sent }) => [new URL(sent.url).pathname, JSON.parse(sent.body!).text])).toEqual([['/v1/text-to-speech/voice-1', '문이 열렸다.']]);
+    }));
+
+  it('reads nothing in a guessed voice: with no 판단 모델, with its call refused, or with a role whose voice is on another connection, and says which', () =>
+    server.withSession(async (session) => {
+      const reading = await cast(session);
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const none = stubRelay(inTurn([]));
+      expect(await failed(speaker, reading)).toEqual({ kind: 'no-decide-model', failure: { kind: 'no-model' } });
+      expect(none).toEqual([]);
+
+      await google(session);
+      const refused = stubRelay(inTurn([upstream(400, { error: { message: 'bad' } })]));
+      expect(await failed(speaker, reading)).toMatchObject({ kind: 'undecided', error: { kind: 'provider', status: 400 } });
+      expect(refused).toHaveLength(1);
+
+      await setRoles(session.store, reading.character, [{ name: '민서', voice: reading.voice('minseo') }, { name: '준호', voice: { connection: 'another', id: 'junho', name: 'Junho' } }]);
+      const elsewhere = stubRelay(inTurn([]));
+      expect(await failed(speaker, reading)).toEqual({ kind: 'voice-elsewhere', which: 'role', name: '준호' });
+      expect(elsewhere).toEqual([]);
+      expect(heard).toEqual([]);
     }));
 });
 

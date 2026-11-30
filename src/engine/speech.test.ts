@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { speechParts, speechRuns, speechText } from './speech';
+import { markedSpeech, speechParts, speechRuns, speechText } from './speech';
 
 describe('speechText', () => {
   it("reads the shown text without its markup, a styled box's rules or a picture", () => {
@@ -43,6 +43,15 @@ describe('speechRuns', () => {
       { part: 'narration', text: '하고 손짓했다.' },
     ]);
     expect(speechRuns(shown, ['narration'])).toEqual([{ part: 'narration', text: '그가 말했다.' }, { part: 'narration', text: '하고 손짓했다.' }]);
+  });
+});
+
+describe('markedSpeech', () => {
+  it('keeps the whole text with its marks and numbers each run of dialogue or 속마음 kept, in the order speechRuns gives them', () => {
+    const shown = '<b>민서</b>가 웃었다. "가자." \'늦겠어.\'\n---\n“여기야” 하고 손짓했다. "!"';
+    expect(markedSpeech(shown, ['narration', 'dialogue', 'thought'])).toBe('민서가 웃었다. [1]"가자." [2]\'늦겠어.\'\n[3]“여기야” 하고 손짓했다. "!"');
+    expect(markedSpeech(shown, ['dialogue'])).toBe('민서가 웃었다. [1]"가자." \'늦겠어.\'\n[2]“여기야” 하고 손짓했다. "!"');
+    expect(speechRuns(shown, ['dialogue']).map(({ text }) => text)).toEqual(['가자.', '여기야']);
   });
 });
 

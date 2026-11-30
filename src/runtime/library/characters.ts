@@ -5,13 +5,14 @@ import { unfiled } from '../../engine/import/status';
 import { UNSUPPORTED_KINDS, type Card, type Imported, type Pack, type Picture, type Unsupported } from '../../engine/import/types';
 import type { Translation, TranslateSwitches } from '../../model/chat';
 import type { IllustrateSwitches, Rung } from '../../model/illustration';
-import type { SpeechSwitches, SpeechVoices } from '../../model/speech';
+import type { CharacterVoices, SpeechRole, SpeechSwitches, SpeechVoices } from '../../model/speech';
 import type { Stored, Values } from '../../model/kinds';
 import { readableTexts, STARTER_AVATAR_ID, STARTER_CHARACTER_ID, type Asset, type Avatar, type Backdrop, type Character, type Lore, type Pictures } from '../../model/library';
 import { likenessId, type Likeness } from '../../model/likeness';
 import type { ToggleValues } from '../../model/prompt';
 import { ORDER_ID, putBack, rearrange, toFront } from '../../model/order';
 import { stateShownWith, type StateShow } from '../../model/status';
+import { DECIDE_LIMITS } from '../../connectors/decide';
 import type { ApiResult } from '../api';
 import { saveEach, type Files } from '../files/files';
 import { thumbnail } from '../files/picture';
@@ -359,18 +360,18 @@ export const setIllustrate = (store: ObjectStore, character: string | null, chan
 export const setOwnIllustrate = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'illustrate', own);
 
 // A chat reads them through 기능 (runtime/tasks/features chatSpeech). voice and narrator: what its readings take, the
-// character's own over the shared ones, where voices holds both as picked.
-export type SpeechSetup = Omit<SpeechSwitches, 'auto'> & SpeechVoices & { auto: boolean; own: boolean; voices: Voicing };
+// character's own over the shared ones, where voices holds both as picked; roles: the character's 배역.
+export type SpeechSetup = Omit<SpeechSwitches, 'auto'> & CharacterVoices & { auto: boolean; own: boolean; voices: Voicing };
 // picked: the character's own voices, or with no character the shared ones; defaults: the shared ones under a
 // character's, null with none.
-export type Voicing = { picked: SpeechVoices; defaults: SpeechVoices | null };
+export type Voicing = { picked: CharacterVoices; defaults: SpeechVoices | null };
 
 export function speechSwitches(store: Pick<ObjectStore, 'get'>, character: string | null): SpeechSetup {
   const { switches, own } = scoped(store, character, 'speech');
   const { voice, narrator } = accountSettings(store).speech ?? {};
   const shared = { voice, narrator };
   const voices: Voicing = character === null ? { picked: shared, defaults: null } : { picked: store.get('character', character)?.value.voices ?? {}, defaults: shared };
-  return { ...switches, auto: switches?.auto ?? false, own, voices, voice: voices.picked.voice ?? voices.defaults?.voice, narrator: voices.picked.narrator ?? voices.defaults?.narrator };
+  return { ...switches, auto: switches?.auto ?? false, own, voices, voice: voices.picked.voice ?? voices.defaults?.voice, narrator: voices.picked.narrator ?? voices.defaults?.narrator, roles: voices.picked.roles };
 }
 
 export const setSpeech = (store: ObjectStore, character: string | null, change: Partial<SpeechSwitches>) => setScoped(store, character, 'speech', change);
@@ -380,6 +381,16 @@ export const setSpeech = (store: ObjectStore, character: string | null, change: 
 export function setVoices(store: ObjectStore, character: string | null, change: Partial<SpeechVoices>): Promise<ApiResult<Stored<'character'> | Stored<'settings'>>> {
   if (character === null) return changeSettings(store, (current) => ({ ...current, speech: { ...current.speech, ...change } }));
   return store.update('character', character, (current) => ({ ...current, voices: { ...current.voices, ...change } }));
+}
+
+// A character's 배역, whole and in its order, names trimmed. Refused: a name left empty, two alike, or more than one
+// choice of the 판단 모델 holds beside its "anyone else" (runtime/tasks/speech).
+export async function setRoles(store: ObjectStore, character: string, roles: readonly SpeechRole[]) {
+  const named = roles.map((role) => ({ ...role, name: role.name.trim() }));
+  if (named.some(({ name }) => name === '')) return { ok: false, error: 'unnamed' } as const;
+  if (new Set(named.map(({ name }) => name)).size < named.length) return { ok: false, error: 'named-twice' } as const;
+  if (named.length >= DECIDE_LIMITS.options.most) return { ok: false, error: 'too-many' } as const;
+  return store.update('character', character, (current) => ({ ...current, voices: named.length ? { ...current.voices, roles: named } : without(current.voices ?? {}, 'roles') }));
 }
 
 export const setOwnSpeech = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'speech', own);

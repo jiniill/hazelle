@@ -9,7 +9,7 @@ import { likenessId } from '../../model/likeness';
 import { randomBytes } from '../../vault/aead';
 import { sealFile } from '../../vault/files';
 import { api, holdAccount } from '../api';
-import { addAssets, addCharacter, addStarter, removeAssets, replaceAsset, restoreAssets, copyCharacter, createCharacter, illustrateSwitches, importCharacter, setIllustrate, setOwnIllustrate, pinToggle, setPinnedTogglesSpread, hideTool, setToolOrder, resetToggles, setAvatar, setDeleted, setBackdrop, setLook, setOwnTranslate, setPictures, setTextTranslation, setToggleValues, setTranslate, translateSwitches, setOwnSpeech, setSpeech, setVoices, speechSwitches } from './characters';
+import { addAssets, addCharacter, addStarter, removeAssets, replaceAsset, restoreAssets, copyCharacter, createCharacter, illustrateSwitches, importCharacter, setIllustrate, setOwnIllustrate, pinToggle, setPinnedTogglesSpread, hideTool, setToolOrder, resetToggles, setAvatar, setDeleted, setBackdrop, setLook, setOwnTranslate, setPictures, setTextTranslation, setToggleValues, setTranslate, translateSwitches, setOwnSpeech, setRoles, setSpeech, setVoices, speechSwitches } from './characters';
 import { markDeleted, purgeExpired, purgeNow } from './removal';
 import { createFolder } from './folders';
 import { appendUserMessage, removeChat, restoreChat, startChat } from '../chat/chat-log';
@@ -597,5 +597,25 @@ describe('음성 voices', () => {
     expect(speechSwitches(store, luna!)).toMatchObject({ voice: own, narrator, own: false, voices: { picked: { voice: own }, defaults: { voice: shared, narrator } } });
     await setVoices(store, luna!, { voice: undefined, narrator: own });
     expect(speechSwitches(store, luna!)).toMatchObject({ voice: shared, narrator: own });
+  });
+
+  it("keep a character's 배역 in its order with names trimmed, refuse one unnamed or named twice, and drop it emptied", async () => {
+    const { store } = await server.account();
+    const made = await store.create('character', bare('루나'));
+    if (!made.ok) throw new Error('fixture');
+    const luna = made.data.id;
+    const voice = { connection: 'c', id: 'v', name: 'Ari' };
+    await setVoices(store, luna, { voice });
+    expect(await setRoles(store, luna, [{ name: '  민서 ', voice }, { name: '준호', voice }])).toMatchObject({ ok: true });
+    expect(store.get('character', luna)!.value.voices).toEqual({ voice, roles: [{ name: '민서', voice }, { name: '준호', voice }] });
+    expect(speechSwitches(store, luna)).toMatchObject({ voice, roles: [{ name: '민서' }, { name: '준호' }] });
+
+    expect(await setRoles(store, luna, [{ name: ' ', voice }])).toEqual({ ok: false, error: 'unnamed' });
+    expect(await setRoles(store, luna, [{ name: '민서', voice }, { name: '민서 ', voice }])).toEqual({ ok: false, error: 'named-twice' });
+    expect(await setRoles(store, luna, Array.from({ length: 255 }, (_, at) => ({ name: `${at}`, voice })))).toEqual({ ok: false, error: 'too-many' });
+    expect(store.get('character', luna)!.value.voices?.roles).toHaveLength(2);
+
+    await setRoles(store, luna, []);
+    expect(store.get('character', luna)!.value.voices).toEqual({ voice });
   });
 });
