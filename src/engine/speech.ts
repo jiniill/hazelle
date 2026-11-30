@@ -53,44 +53,64 @@ function partsOf(line: string): { part: SpeechPart; text: string }[] {
   return [...runs, { part: 'narration', text: line.slice(told) }];
 }
 
-// only: the parts read, each stretch of one a line (dialogue alone is Risu's ttsReadOnlyQuoted); null, the whole text.
-export function speechText(shown: string, only: readonly SpeechPart[] | null): string {
-  const plain = entities(shown.replace(DROPPED, '').replace(BREAKS, '\n').replace(/<[^>]*>/g, ''));
-  const lines = plain.split('\n').map((line) => unmarked(line).replace(/\s+/g, ' ').trim());
-  if (!only) return lines.filter((line) => line !== '' && !/^[-*_=]{3,}$/.test(line)).join('\n');
-  return lines
+const linesOf = (shown: string) =>
+  entities(shown.replace(DROPPED, '').replace(BREAKS, '\n').replace(/<[^>]*>/g, ''))
+    .split('\n')
+    .map((line) => unmarked(line).replace(/\s+/g, ' ').trim());
+
+export type SpeechRun = { part: SpeechPart; text: string };
+
+// Each stretch of a part read, without its marks, in turn: what a voice of its own may read.
+export const speechRuns = (shown: string, only: readonly SpeechPart[]): SpeechRun[] =>
+  linesOf(shown)
     .flatMap(partsOf)
     .filter(({ part, text }) => only.includes(part) && SAID.test(text))
-    .map(({ text }) => text.trim())
-    .join('\n');
+    .map(({ part, text }) => ({ part, text: text.trim() }));
+
+// only: the parts read, each run of one a line (dialogue alone is Risu's ttsReadOnlyQuoted); null, the whole text.
+export function speechText(shown: string, only: readonly SpeechPart[] | null): string {
+  if (only) return speechRuns(shown, only).map(({ text }) => text).join('\n');
+  return linesOf(shown).filter((line) => line !== '' && !/^[-*_=]{3,}$/.test(line)).join('\n');
 }
 
 // The first stretch is small so the reading starts soon; each after it may be twice the one before, up to most, the
 // provider's limit. A stretch ends between paragraphs; a paragraph longer than the stretch it starts is cut between
-// sentences, else between words, else at the size.
+// sentences, else between words, else at the size. A turn's paragraphs are its text's lines; a stretch holds turns of
+// at most speakers voices, so one of a provider that reads in one voice a request also ends where the voice changes.
+// Paragraphs of one voice next to each other are one turn.
 const FIRST = 120;
 
-export function speechParts(text: string, most: number): string[] {
-  const parts: string[] = [];
-  let part = '';
+export function speechParts<T extends { voice: string; text: string }>(turns: readonly T[], most: number, speakers: number): T[][] {
+  const parts: T[][] = [];
+  let part: T[] = [];
+  let length = 0;
   let size = Math.min(FIRST, most);
   const close = () => {
     parts.push(part);
-    part = '';
+    part = [];
+    length = 0;
     size = Math.min(size * 2, most);
   };
-  for (const paragraph of text.split('\n')) {
-    if (part && part.length + 1 + paragraph.length > size) close();
-    let rest = paragraph;
-    while (rest.length > size) {
-      const at = cutAt(rest, size);
-      part = rest.slice(0, at).trim();
-      rest = rest.slice(at).trim();
-      close();
+  const add = (turn: T, text: string) => {
+    const last = part.at(-1);
+    if (last?.voice === turn.voice) last.text = `${last.text}\n${text}`;
+    else part.push({ ...turn, text });
+    length += (length ? 1 : 0) + text.length;
+  };
+  for (const turn of turns) {
+    for (const paragraph of turn.text.split('\n')) {
+      if (part.length && (length + 1 + paragraph.length > size || new Set(part.map(({ voice }) => voice)).add(turn.voice).size > speakers)) close();
+      let rest = paragraph;
+      while (rest.length > size) {
+        const at = cutAt(rest, size);
+        add(turn, rest.slice(0, at).trim());
+        rest = rest.slice(at).trim();
+        close();
+      }
+      if (rest) add(turn, rest);
     }
-    if (rest) part = part ? `${part}\n${rest}` : rest;
   }
-  if (part) parts.push(part);
+  if (part.length) parts.push(part);
   return parts;
 }
 

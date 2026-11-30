@@ -168,6 +168,7 @@ const status: Check = (value) =>
   shape({ ...named, writer: (writer) => writer === 'after' || writer === 'with', fields: statusFields, groups: listOf(shape({ ...named, fields: statusFields, members: listOf(shape(named)) })), logs: listOf(shape({ ...named, fields: statusFields })), views: (views) => views === undefined || listOf(shape({ ...named, frame: str, mood: str, blocks: listOf(shape({ kind: str })) }))(views) })(value);
 const prompt = shape({ name: str, blocks: listOf(shape({ id: str, kind: str })), toggles: listOf(toggleLine) });
 const optStr: Check = (value) => value === undefined || str(value);
+const voicePick: Check = (value) => value === undefined || shape(all(str, 'connection', 'id', 'name'))(value);
 const conversation = shape({ task: (value) => value === undefined, authorNote: str, models: isRecord, folder: optStr, variables: (value) => value === undefined || listOf(Array.isArray)(value), status });
 const task = shape({ task: (value) => value === 'translate' || value === 'memory' || value === 'illustrate' || value === 'mascot' || value === 'preread' || value === 'agent' || value === 'status', model: (value) => value === undefined || isRecord(value) });
 
@@ -192,6 +193,7 @@ const SHAPES = {
     }),
     folder: orNull(str),
     loreFolders: listOf(shape({ id: str, name: str })),
+    voices: (value) => value === undefined || shape({ voice: voicePick, narrator: voicePick })(value),
   }),
   module: shape({ name: str, description: str, namespace: orNull(str), folder: optStr, regex: listOf(shape({ id: str })), triggers: listOf(shape({ id: str, kind: str, name: str })), toggles: listOf(toggleLine), status, loreFolders: listOf(shape({ id: str, name: str })) }),
   tool: shape({ manifest: shape({ api: (value) => value === 1, ...all(str, 'name', 'author', 'displayName', 'version', 'description'), uses: listOf((value) => typeof value === 'string' && Object.hasOwn(TOOL_USES, value)), page: orNull(shape({ label: str })), menu: listOf(shape({ id: str, label: str })), settings: listOf(shape({ key: str, type: str, label: str })) }), file: shape({ id: str, key: str }), size: num, settings: isRecord, source: (value) => value === undefined || shape({ share: str, key: str, version: num, file: str })(value) }),

@@ -28,6 +28,7 @@ import { EntryList } from '../common/EntryList';
 import { LoreEditor } from '../common/LoreEditor';
 import { howMany, scriptHolds } from '../common/pack';
 import { featureHolds, FeatureSwitches } from '../common/FeatureSwitches';
+import { CharacterVoices } from '../common/SpeechRows';
 import { AgentSwitches } from '../common/AgentSwitches';
 import { ModuleSwitches } from '../common/ModuleSwitches';
 import { useLab } from '../common/labs';
@@ -363,6 +364,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
     features: (
       <>
         <FeatureSwitches owner={{ kind: 'character' }} own={character.features} onChange={(feature, value) => setFeatureAt(store, { kind: 'character', id }, feature, value)} />
+        <CharacterVoices id={id} card={card} />
         <AgentSwitches owner={{ kind: 'character' }} own={character.agents ?? []} onChange={(agent, on) => setAgentAt(store, { kind: 'character', id }, agent, on)} />
       </>
     ),

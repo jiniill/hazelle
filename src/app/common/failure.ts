@@ -35,7 +35,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_AS, SPEECH_PART_NAMES, VOICE, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, DISCOUNT, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_AS, SPEECH_PART_NAMES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -552,6 +552,8 @@ export function describeSpeechFailure(failure: SpeechFailure, at: keyof typeof S
       return `선택한 ${SPEECH_MODEL}을 찾을 수 없어요. ${place.picks}에서 다시 선택해 주세요.`;
     case 'no-voice':
       return `선택한 ${VOICE}가 없어요. ${place.picks}에서 먼저 선택해 주세요.`;
+    case 'voice-elsewhere':
+      return `${withParticle(VOICE_NAMES[failure.which], '이/가')} ${SPEECH_MODEL}과 다른 연결의 것이에요. ${place.picks}에서 다시 선택해 주세요.`;
     case 'empty':
       return failure.parts ? `읽을 ${withParticle(failure.parts.map((part) => SPEECH_PART_NAMES[part]).join('·'), '이/가')} 없는 메시지예요.` : place.empty;
     case 'untranslated':

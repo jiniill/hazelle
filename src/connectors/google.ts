@@ -2,7 +2,7 @@ import { bareModel, inputUsage } from './chat-completions';
 import { decisionsOf } from './decide';
 import { streamError } from './errors';
 import { gemini, googleSearch } from './gemini';
-import type { BatchAnswer, Batches, ConnectionType, DecideQuestion, Decides, Model, Speaks, Spoken, Voice } from './types';
+import type { BatchAnswer, Batches, ConnectionType, DecideQuestion, Decides, Model, Speaks, SpeechTurn, Spoken, Voice } from './types';
 import { count, jsonObject, list } from './values';
 import { fromBase64 } from '../base64';
 import { isRecord } from '../record';
@@ -89,17 +89,31 @@ function spokenIn(body: Uint8Array<ArrayBuffer>): Spoken | null {
   return bytes.byteLength ? { bytes, type: typeof audio.mime_type === 'string' ? audio.mime_type : 'audio/wav' } : null;
 }
 
+// Two voices are two speakers, each turn's text marked with its speaker, as a live call took them on 2026-11-30; one
+// voice is the single voice's form. One voice's turns next to each other are one, so one turn is one voice.
+function spoken(turns: SpeechTurn[]) {
+  if (turns.length === 1) return { content: [{ type: 'text', text: turns[0]!.text }], config: [{ voice: turns[0]!.voice }] };
+  return {
+    content: turns.map(({ role, text }) => ({ type: 'text', text, annotations: [{ type: 'speech_metadata', speaker: role }] })),
+    config: { speakers: [...new Map(turns.map(({ role, voice }) => [role, voice]))].map(([speaker, voice]) => ({ speaker, voice })) },
+  };
+}
+
 const speaks: Speaks = {
   models: SPEECH_MODELS,
   // 8,192 input tokens; a Korean character can take more than one.
   most: () => 4_000,
   voices: VOICES,
-  request: ({ model, voice, text }) => ({
-    url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: model.id, input: [{ type: 'user_input', content: [{ type: 'text', text }] }], response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice }] } }),
-  }),
+  speakers: 2,
+  request: ({ model, turns }) => {
+    const { content, config } = spoken(turns);
+    return {
+      url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ model: model.id, input: [{ type: 'user_input', content }], response_format: { type: 'audio' }, generation_config: { speech_config: config } }),
+    };
+  },
   authHeaders: gemini.authHeaders,
   parse: spokenIn,
 };

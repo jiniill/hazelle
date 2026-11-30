@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { speechParts, speechText } from './speech';
+import { speechParts, speechRuns, speechText } from './speech';
 
 describe('speechText', () => {
   it("reads the shown text without its markup, a styled box's rules or a picture", () => {
@@ -32,10 +32,27 @@ describe('speechText', () => {
   });
 });
 
+describe('speechRuns', () => {
+  it('gives each run of a part read with its part, without its marks, a line at a time', () => {
+    const shown = '그가 말했다. "가자." \'늦겠는데.\'\n---\n“여기야” 하고 손짓했다.';
+    expect(speechRuns(shown, ['narration', 'dialogue', 'thought'])).toEqual([
+      { part: 'narration', text: '그가 말했다.' },
+      { part: 'dialogue', text: '가자.' },
+      { part: 'thought', text: '늦겠는데.' },
+      { part: 'dialogue', text: '여기야' },
+      { part: 'narration', text: '하고 손짓했다.' },
+    ]);
+    expect(speechRuns(shown, ['narration'])).toEqual([{ part: 'narration', text: '그가 말했다.' }, { part: 'narration', text: '하고 손짓했다.' }]);
+  });
+});
+
+// One voice's text, as the stretches it is read in.
+const stretches = (text: string, most: number) => speechParts([{ voice: 'v', text }], most, 1).map((turns) => turns.map(({ text }) => text).join());
+
 describe('speechParts', () => {
   it('starts small and lets each stretch grow, ending between paragraphs', () => {
     const paragraph = 'ㄱ'.repeat(100);
-    const parts = speechParts(Array(7).fill(paragraph).join('\n'), 5000);
+    const parts = stretches(Array(7).fill(paragraph).join('\n'), 5000);
     expect(parts.map((part) => part.split('\n').length)).toEqual([1, 2, 4]);
     expect(parts.join('\n')).toBe(Array(7).fill(paragraph).join('\n'));
   });
@@ -43,9 +60,24 @@ describe('speechParts', () => {
   it('cuts a paragraph longer than its stretch between sentences, else between words, else at the size', () => {
     const sentence = `${'가'.repeat(50)}다."`;
     const paragraph = Array(6).fill(sentence).join(' ');
-    const parts = speechParts(`${paragraph}\n끝.`, 5000);
+    const parts = stretches(`${paragraph}\n끝.`, 5000);
     expect(parts).toEqual([[sentence, sentence].join(' '), [sentence, sentence, sentence, sentence].join(' ') + '\n끝.']);
-    expect(speechParts('가나 다라 마바사', 5)).toEqual(['가나 다라', '마바사']);
-    expect(speechParts('ㄱ'.repeat(25), 10)).toEqual(['ㄱ'.repeat(10), 'ㄱ'.repeat(10), 'ㄱ'.repeat(5)]);
+    expect(stretches('가나 다라 마바사', 5)).toEqual(['가나 다라', '마바사']);
+    expect(stretches('ㄱ'.repeat(25), 10)).toEqual(['ㄱ'.repeat(10), 'ㄱ'.repeat(10), 'ㄱ'.repeat(5)]);
+  });
+
+  it('ends a stretch where the voice changes for a provider of one voice a request, and holds both in one for a provider of two', () => {
+    const turns = [
+      { voice: 'narrator', text: '그가 웃었다.' },
+      { voice: 'character', text: '가자.' },
+      { voice: 'character', text: '늦겠어.' },
+      { voice: 'narrator', text: '문이 열렸다.' },
+    ];
+    expect(speechParts(turns, 5000, 1)).toEqual([
+      [{ voice: 'narrator', text: '그가 웃었다.' }],
+      [{ voice: 'character', text: '가자.\n늦겠어.' }],
+      [{ voice: 'narrator', text: '문이 열렸다.' }],
+    ]);
+    expect(speechParts(turns, 5000, 2)).toEqual([[{ voice: 'narrator', text: '그가 웃었다.' }, { voice: 'character', text: '가자.\n늦겠어.' }, { voice: 'narrator', text: '문이 열렸다.' }]]);
   });
 });

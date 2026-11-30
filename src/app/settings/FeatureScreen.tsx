@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 import type { Feature } from '../../model/features';
 import type { PromptSort } from '../../model/prompt';
 import type { PrereadParts } from '../../model/settings';
-import { illustrateSwitches, setIllustrate, setSpeech, setTranslate, setTranslatorNote, speechSwitches, translateSwitches } from '../../runtime/library/characters';
+import { illustrateSwitches, setIllustrate, setSpeech, setTranslate, setTranslatorNote, setVoices, speechSwitches, translateSwitches } from '../../runtime/library/characters';
 import { SHARED_CHAT, availableFeatures, setFeatureAt, sharedFeatures } from '../../runtime/tasks/features';
 import { setAgentAt } from '../../runtime/tasks/agents';
 import { briefsWithChatModel, briefWriterOf, PREREAD_STARTS, prereadSetup, setPreread } from '../../runtime/tasks/preread';
@@ -139,7 +139,15 @@ function SpeechDefaults() {
   // speechSwitches reads these.
   useSettings();
   useConnections();
-  return <SpeechRows speech={speechSwitches(store, null)} card={null} opens="down" onChange={(change) => toast.settled(setSpeech(store, null, change))} />;
+  return (
+    <SpeechRows
+      speech={speechSwitches(store, null)}
+      card={null}
+      opens="down"
+      onChange={(change) => toast.settled(setSpeech(store, null, change))}
+      onVoices={(change) => toast.settled(setVoices(store, null, change))}
+    />
+  );
 }
 
 // Where a picture stands is 디스플레이's, on this device; the 삽화 page only leads there.
