@@ -1,6 +1,6 @@
 import type { StatusBlock, StatusDefinition, StatusField, StatusWriter } from '../../model/status';
 import type { DraftProblem, FieldDraft, FieldKind } from './statusDraft';
-import { FIELD_ERRORS } from './words';
+import { FIELD_ERRORS, NAME } from './words';
 
 // The words of the 상태 definition editor (design §6.1 part 1), all placeholders until the copy batch.
 export const STATUS_KIND: Record<FieldKind, { label: string; description: string }> = {
@@ -37,7 +37,7 @@ export const STATUS_WORDS = {
   log: '기록',
   preview: '미리 보기',
   basics: '기본',
-  name: '이름',
+  name: NAME,
   writer: '쓰는 방식',
   types: '유형',
   blank: '빈 상태',

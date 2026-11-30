@@ -383,13 +383,16 @@ export function setVoices(store: ObjectStore, character: string | null, change: 
   return store.update('character', character, (current) => ({ ...current, voices: { ...current.voices, ...change } }));
 }
 
-// A character's 배역, whole and in its order, names trimmed. Refused: a name left empty, two alike, or more than one
-// choice of the 판단 모델 holds beside its "anyone else" (runtime/tasks/speech).
+// As many as the 판단 모델's choices hold beside its "anyone else" (runtime/tasks/speech).
+export const ROLES_MOST = DECIDE_LIMITS.options.most - 1;
+export type RolesRefusal = 'unnamed' | 'named-twice' | 'too-many';
+
+// A character's 배역, whole and in its order, names trimmed. Refused: a name left empty, two alike, or more than ROLES_MOST.
 export async function setRoles(store: ObjectStore, character: string, roles: readonly SpeechRole[]) {
   const named = roles.map((role) => ({ ...role, name: role.name.trim() }));
   if (named.some(({ name }) => name === '')) return { ok: false, error: 'unnamed' } as const;
   if (new Set(named.map(({ name }) => name)).size < named.length) return { ok: false, error: 'named-twice' } as const;
-  if (named.length >= DECIDE_LIMITS.options.most) return { ok: false, error: 'too-many' } as const;
+  if (named.length > ROLES_MOST) return { ok: false, error: 'too-many' } as const;
   return store.update('character', character, (current) => ({ ...current, voices: named.length ? { ...current.voices, roles: named } : without(current.voices ?? {}, 'roles') }));
 }
 

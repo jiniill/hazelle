@@ -18,7 +18,7 @@ import type { Frame } from '../common/frame';
 import { useAutosave } from '../common/useAutosave';
 import { byPromptName } from '../common/promptCopies';
 import { useSearch } from '../common/useSearch';
-import { opens, copyOf, DEFAULT_VARIABLES, FEATURES_TITLE, PAGES, promptName, STAGE_NAMES, STATUS, THINGS, SEARCH_RESULTS, searchOf } from '../common/words';
+import { opens, copyOf, DEFAULT_VARIABLES, FEATURES_TITLE, NAME, PAGES, promptName, STAGE_NAMES, STATUS, THINGS, SEARCH_RESULTS, searchOf } from '../common/words';
 import { useConnections, useModules, usePrompts, useSettings, useStore } from '../session';
 import type { PromptPane } from '../shell/routes';
 import { typing, useShortcut } from '../shortcuts';
@@ -314,7 +314,7 @@ export function PromptEditor({ stored, layout, at: { pane, block: named }, onAt,
         <Text variant="note">{`블록 ${hits.length}개 · ${hits.reduce((sum, { hit }) => sum + hit.count, 0)}곳`}</Text>
         <List label={SEARCH_RESULTS}>
           {hits.map(({ block: each, hit }) => (
-            <FoundRow key={each.id} face={<Icon icon={blockIcon(each)} />} path={[hit.name]} snippet={hit.snippet} note={hit.count ? `${hit.count}곳` : '이름'} onClick={() => openFound(each)} />
+            <FoundRow key={each.id} face={<Icon icon={blockIcon(each)} />} path={[hit.name]} snippet={hit.snippet} note={hit.count ? `${hit.count}곳` : NAME} onClick={() => openFound(each)} />
           ))}
         </List>
       </>

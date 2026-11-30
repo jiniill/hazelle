@@ -5,6 +5,7 @@ import type { Reading } from '../../runtime/tasks/speech';
 import { ACTS } from '../common/acts';
 import { FEATURE_ICONS } from '../common/featureIcons';
 import { rateLabel, SPEECH_RATES } from '../common/reading';
+import { CastRow } from '../common/SpeechCast';
 import { SpeechRows } from '../common/SpeechRows';
 import { PerCharacter } from '../common/TaskPrompt';
 import { minutes } from '../common/time';
@@ -36,6 +37,8 @@ type Props = {
   onChange: SpeechActions['setSpeech'];
   onOwnChange: SpeechActions['setOwnSpeech'];
   onVoicesChange: SpeechActions['setVoices'];
+  // Opens the character's editor at its 기능, where its 배역 are edited.
+  onCast: (() => void) | undefined;
   player: SpeechPlayer | null;
 };
 
@@ -101,10 +104,11 @@ function ChatSpeechPlayer({ player, ...props }: Props & { player: SpeechPlayer }
   return <PlayerCapsule {...shared} state={reading.paused ? 'paused' : 'playing'} time={minutes(Math.floor(player.heard()))} toggle={toggle} />;
 }
 
-function SpeechForm({ speech, card, onChange, onOwnChange, onVoicesChange }: Omit<Props, 'player'>) {
+function SpeechForm({ speech, card, onChange, onOwnChange, onVoicesChange, onCast }: Omit<Props, 'player'>) {
   return (
     <Section level={3} title={NAME} tag={scopeTag(card && speech.own ? 'character' : 'default')}>
       <SpeechRows speech={speech} card={card} opens="up" onChange={onChange} onVoices={onVoicesChange}>
+        {onCast && speech.roles?.length ? <CastRow roles={speech.roles} onOpen={onCast} /> : null}
         <PerCharacter card={card} own={speech.own} onChange={onOwnChange} />
       </SpeechRows>
     </Section>

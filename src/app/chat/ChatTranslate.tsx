@@ -2,7 +2,7 @@ import { FEATURE_ICONS } from '../common/featureIcons';
 import { sendsNotes, type translatorOf } from '../../runtime/tasks/translate';
 import { PerCharacter, type PromptDoor } from '../common/TaskPrompt';
 import { TRANSLATE_SWITCHES, TranslateRows } from '../common/TranslateRows';
-import { inFeature, NOTE_UNSENT, opens, scopeTag, TRANSLATOR_NOTE } from '../common/words';
+import { CHARACTER_EDIT, inFeature, NOTE_UNSENT, opens, scopeTag, TRANSLATOR_NOTE } from '../common/words';
 import { useSettings } from '../session';
 import { navigate } from '../shell/router';
 import { Button, Menu, Section, SettingRow, Stack, ToolButton } from '../ui';
@@ -83,7 +83,7 @@ function NoteRow({ note, translation, onEdit }: { note: string | undefined; tran
       control={
         onEdit && (
           <Button variant="ghost" size="sm" onClick={onEdit}>
-            캐릭터 편집
+            {CHARACTER_EDIT}
           </Button>
         )
       }

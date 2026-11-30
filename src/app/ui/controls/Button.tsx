@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { ChevronRight, type LucideIcon } from 'lucide-react';
 import { createContext, useContext, type ReactNode, type Ref } from 'react';
 import { Icon } from '../foundation/Icon';
 import styles from './Button.module.css';
@@ -15,6 +15,8 @@ type Props = {
   size?: Size;
   type?: 'button' | 'submit';
   icon?: LucideIcon;
+  // A press opens a place (a page or a side panel): a › after the words.
+  place?: boolean;
   // The name read out, when the text leans on the row around it; it must start with the text shown.
   label?: string;
   busy?: boolean;
@@ -26,7 +28,7 @@ type Props = {
   children: ReactNode;
 };
 
-export function Button({ variant = 'primary', size = 'lg', type = 'button', icon, label, busy = false, disabled = false, popup, expanded, ref, onClick, children }: Props) {
+export function Button({ variant = 'primary', size = 'lg', type = 'button', icon, place = false, label, busy = false, disabled = false, popup, expanded, ref, onClick, children }: Props) {
   const slot = useContext(ButtonSlot);
   const classes = classNames(styles.button, styles[variant], styles[slot ?? size], busy && styles.busy);
   return (
@@ -43,6 +45,7 @@ export function Button({ variant = 'primary', size = 'lg', type = 'button', icon
     >
       {icon && <Icon icon={icon} />}
       <span>{children}</span>
+      {place && <Icon icon={ChevronRight} size="sm" />}
       {busy && <span className={styles.spinner} aria-hidden />}
     </button>
   );

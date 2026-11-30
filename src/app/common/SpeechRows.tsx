@@ -12,8 +12,9 @@ import { DetailFold } from './DetailFold';
 import { LanguageChoices } from './IntoLanguage';
 import { languageLabel } from './languages';
 import { appliesTo } from './TaskPrompt';
-import { Voices } from './VoiceMenu';
-import { AUTO_SPEECH, FEATURE_NAMES, follows, NO_SPEECH_MODEL, NOT_PICKED, SAME_AS_DIALOGUE, SCOPE, SPEECH_AS, SPEECH_AS_WORDS, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_PARTS, TASK_MODELS, VOICE, VOICE_NAMES } from './words';
+import { SpeechCast } from './SpeechCast';
+import { VoiceChoice } from './VoiceMenu';
+import { AUTO_SPEECH, FEATURE_NAMES, follows, NO_SPEECH_MODEL, NOT_PICKED, SAME_AS_DIALOGUE, SCOPE, SPEECH_AS, SPEECH_AS_WORDS, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_PARTS, TASK_MODELS, VOICE, VOICE_ELSEWHERE, VOICE_NAMES } from './words';
 
 type Card = { name: string };
 type Opens = 'up' | 'down';
@@ -68,11 +69,14 @@ export function CharacterVoices({ id, card }: { id: string; card: Card }) {
   const route = speechRoute(store, speech.model);
   if ('kind' in route) return null;
   return (
-    <Section title={FEATURE_NAMES.speech}>
-      <SettingGroup label={FEATURE_NAMES.speech}>
-        <VoiceRows route={route} speech={speech} card={card} opens="down" onChange={(change) => toast.settled(setVoices(store, id, change))} />
-      </SettingGroup>
-    </Section>
+    <>
+      <Section title={FEATURE_NAMES.speech}>
+        <SettingGroup label={FEATURE_NAMES.speech}>
+          <VoiceRows route={route} speech={speech} card={card} opens="down" onChange={(change) => toast.settled(setVoices(store, id, change))} />
+        </SettingGroup>
+      </Section>
+      <SpeechCast id={id} route={route} roles={speech.roles ?? []} />
+    </>
   );
 }
 
@@ -182,22 +186,24 @@ type VoiceProps = {
 
 function VoiceRow({ role, route, heading, opens, picked, reads, first, onPick }: VoiceProps) {
   const label = VOICE_NAMES[role];
-  const error = reads && !voiceOn(route, reads) ? `${SPEECH_MODEL}의 연결에 없는 ${VOICE}예요.` : !reads && role === 'voice' ? '목소리를 선택해 주세요.' : undefined;
+  const error = reads && !voiceOn(route, reads) ? VOICE_ELSEWHERE : !reads && role === 'voice' ? '목소리를 선택해 주세요.' : undefined;
   return (
     <SettingRow
       label={label}
       help={VOICE_HELP[role]}
       error={error}
       control={
-        <Menu
-          place={opens === 'up' ? 'above-end' : 'below-end'}
+        <VoiceChoice
           label={label}
-          trigger={(opener) => <ChipButton variant="field" opens={opens} label={reads?.name ?? UNSET[role]} title={label} tone={error ? 'warn' : 'plain'} {...opener} />}
-        >
-          <MenuHeading>{heading}</MenuHeading>
-          {first && <MenuItem label={first.label} description={first.description} checked={!picked} onClick={() => onPick(undefined)} />}
-          <Voices route={route} current={voiceOn(route, picked)?.id ?? null} onPick={({ id, name }) => onPick({ connection: route.connection.id, id, name })} />
-        </Menu>
+          route={route}
+          heading={heading}
+          opens={opens}
+          shown={reads?.name ?? UNSET[role]}
+          warn={error !== undefined}
+          picked={picked}
+          first={first && <MenuItem label={first.label} description={first.description} checked={!picked} onClick={() => onPick(undefined)} />}
+          onPick={onPick}
+        />
       }
     />
   );

@@ -13,7 +13,7 @@ import { budgetCut } from './infoReply';
 import { navigate } from '../shell/router';
 import { recordScene, recordTitle } from './memory';
 import { tokens } from '../common/receipt';
-import { CHAPTER, COMMAND, inSettings, LORE_BUDGET_LABEL, loreName, opens, SECONDARY_KEYS } from '../common/words';
+import { CHAPTER, CHARACTER_EDIT, COMMAND, inSettings, LORE_BUDGET_LABEL, LOREBOOK, loreName, opens, SECONDARY_KEYS } from '../common/words';
 
 type Lore = NonNullable<Assembled['lore']>[number];
 
@@ -298,7 +298,7 @@ export function SentLore({ entry, character, onEdit }: { entry: LogEntry | null;
   const went = lore.filter((entry) => entry.fate.kind !== 'dropped').length;
   const cut = budgetCut(lore);
   const editor = loreBudgetEditor(character);
-  const door = editor ? { label: opens('캐릭터 편집 › 로어북'), onClick: () => onEdit(editor) } : { label: opens(inSettings('chat')), onClick: () => navigate({ kind: 'chat-settings' }) };
+  const door = editor ? { label: opens(`${CHARACTER_EDIT} › ${LOREBOOK}`), onClick: () => onEdit(editor) } : { label: opens(inSettings('chat')), onClick: () => navigate({ kind: 'chat-settings' }) };
   return (
     <>
       {cut > 0 && <Callout tone="warn" action={door}>{`${LORE_BUDGET_LABEL}(${tokens(prompt.loreBudget)} 토큰)을 넘어 ${cut}개가 빠졌어요.`}</Callout>}

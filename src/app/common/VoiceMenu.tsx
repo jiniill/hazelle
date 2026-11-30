@@ -1,20 +1,35 @@
 import { Square } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Voice } from '../../connectors/types';
-import { voicesOf, type SpeechFailure, type SpeechRoute } from '../../runtime/tasks/speech';
+import type { VoicePick } from '../../model/speech';
+import { voiceOn, voicesOf, type SpeechFailure, type SpeechRoute } from '../../runtime/tasks/speech';
 import { useSession } from '../session';
 import { useToast } from '../toast';
-import { Empty, IconButton, MenuItem, useMenuClose } from '../ui';
+import { ChipButton, Empty, IconButton, Menu, MenuHeading, MenuItem, useMenuClose } from '../ui';
 import { ACTS } from './acts';
 import { describeSpeechFailure } from './failure';
 import { useSearch } from './useSearch';
 import { voiceTags } from './voiceLabels';
 import { searchOf, STOP, VOICE } from './words';
 
+// A field that opens the route's voices, wherever one is picked. shown: the pick's name, or what stands for none; heading:
+// what the pick is for; first: a choice above the voices, such as following another layer's.
+type ChoiceProps = { label: string; route: SpeechRoute; heading: string; opens: 'up' | 'down'; shown: string; warn: boolean; picked: VoicePick | undefined; first?: ReactNode; onPick: (voice: VoicePick) => void };
+
+export function VoiceChoice({ label, route, heading, opens, shown, warn, picked, first, onPick }: ChoiceProps) {
+  return (
+    <Menu place={opens === 'up' ? 'above-end' : 'below-end'} label={label} trigger={(opener) => <ChipButton variant="field" opens={opens} label={shown} title={label} tone={warn ? 'warn' : 'plain'} {...opener} />}>
+      <MenuHeading>{heading}</MenuHeading>
+      {first}
+      <Voices route={route} current={voiceOn(route, picked)?.id ?? null} onPick={({ id, name }) => onPick({ connection: route.connection.id, id, name })} />
+    </Menu>
+  );
+}
+
 type Props = { route: SpeechRoute; current: string | null; onPick: (voice: Voice) => void };
 
 // Mounted only while the menu is open, so each opening reads the account's voices again.
-export function Voices({ route, current, onPick }: Props) {
+function Voices({ route, current, onPick }: Props) {
   const { credentials } = useSession();
   const [voices, setVoices] = useState<Voice[] | SpeechFailure | null>(null);
   useEffect(() => {

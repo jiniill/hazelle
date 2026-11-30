@@ -5,7 +5,7 @@ import { addOf } from './acts';
 import { draftField, draftProblems, fieldDraft, newDraft, type DraftProblem, type FieldDraft, type FieldKind } from './statusDraft';
 import { STATUS_KIND, STATUS_PROBLEM, STATUS_TONE, STATUS_WORDS } from './statusWords';
 import { Button, ChoiceGroup, Dialog, NumberInput, PhraseField, SettingGroup, SettingRow, Switch, TextField } from '../ui';
-import { statusEdit, statusTaken } from './words';
+import { SAVE, statusEdit, statusTaken } from './words';
 
 type Props = {
   kind: FieldKind;
@@ -45,7 +45,7 @@ export function StatusFieldDialog({ kind, field, among, row, onSave, onClose }: 
         else setTried(true);
       }}
       actionsLayout="full"
-      actions={<Button type="submit">저장</Button>}
+      actions={<Button type="submit">{SAVE}</Button>}
     >
       <TextField label={STATUS_WORDS.name} value={draft.name} onChange={(name) => set({ name })} error={taken ? statusTaken(draft.name.trim()) : said('name')} />
       <SettingGroup label={STATUS_KIND[kind].label}>

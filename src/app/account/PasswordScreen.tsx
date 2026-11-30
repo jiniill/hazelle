@@ -2,6 +2,7 @@ import { ChevronLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ACTS } from '../common/acts';
 import { useAttempt } from '../common/useAttempt';
+import { SAVE } from '../common/words';
 import { Brand, Button, Callout, IconButton, Intro, Screen, Stack, Steps, TextField } from '../ui';
 
 const MIN_LENGTH = 8;
@@ -62,7 +63,7 @@ export function PasswordScreen({ mode, username: initialUsername, password: type
       actions={
         <>
           <Button type="submit" busy={busy}>
-            {signup ? '다음' : '저장'}
+            {signup ? '다음' : SAVE}
           </Button>
           {onSignIn && (
             <Button variant="ghost" onClick={onSignIn}>
