@@ -12,7 +12,7 @@ import type { Session } from '../session';
 import { answerable, pluginChat, saying, stubRelay, testServer, type PluginRun } from '../testing';
 import { inProcessTools } from '../testing/tool-transport';
 import { ToolHost } from './host';
-import { importTool, setToolSettings, toolChatData } from './store';
+import { importTool, setToolSettings, toolChatData, toolData } from './store';
 
 const server = testServer();
 // An official plugin (plugins/official) as its file is, with its model calls allowed.
@@ -58,6 +58,7 @@ class Node extends EventTarget {
   className = '';
   value = '';
   hidden = false;
+  checked = false;
   title = '';
   scrollTop = 0;
   readonly scrollHeight = 0;
@@ -78,10 +79,14 @@ class Node extends EventTarget {
   find(by: (node: Node) => boolean): Node | undefined { return this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.find(by)])).find((child) => child && by(child)); }
 }
 
-it('answers a question beside the chat from the card, its lorebook and the talk, shows the reply as marked and keeps each session with the chat, which gains no message', async () => {
+it('answers a question beside the chat from the card, its lorebook and the talk, shows the reply as marked, keeps each session with the chat, which gains no message, and leaves out what the user unchecks for the bot', async () => {
   const body = new Node('body');
+  // The page's clock and its one pending timer, so that a save held back is run here.
+  let ahead = 0;
+  let pending = () => {};
+  class Clock extends Date { static override now() { return Date.now() + ahead; } }
   const transport = inProcessTools((api, code) => {
-    runInNewContext(code, { hazelle: api, document: { head: new Node('head'), body: api.page ? body : new Node('body'), createElement: (tag: string) => new Node(tag) }, navigator: {}, AbortController }, { timeout: 1000 });
+    runInNewContext(code, { hazelle: api, document: { head: new Node('head'), body: api.page ? body : new Node('body'), createElement: (tag: string) => new Node(tag) }, navigator: {}, AbortController, Date: Clock, setTimeout: (run: () => void) => { pending = run; return 1; }, clearTimeout: () => {} }, { timeout: 1000 });
   });
   await server.withSession(async (session) => {
     await answerable(session);
@@ -151,6 +156,31 @@ it('answers a question beside the chat from the card, its lorebook and the talk,
       await vi.waitFor(() => expect(sessions()).toMatchObject([{ id: second.id }, { id: first.id }]));
       expect(toolChatData(session.store, module, chat, `session:${second.id}`)).toEqual([{ q: '로어북은요?', a: '**미라**는 북해의 선원이에요.', note: '카드 · 로어북 1 · 대화 2' }]);
       expect(rows()).toHaveLength(2);
+
+      press(body, '읽는 내용');
+      const shelves = await vi.waitFor(() => { const list = thread.find(({ className }) => className === 'list'); expect(list?.find(({ className }) => className === 'shelf')).toBeDefined(); return list!.children.slice(1) as Node[]; });
+      expect(shelves.map((shelf) => shelf.find(({ tag }) => tag === 'summary')!.textContent)).toEqual([expect.stringMatching(/^카드2개 · 약 [\d,]+ 토큰$/), expect.stringMatching(/^캐릭터 로어북1개 · 약 [\d,]+ 토큰$/)]);
+      expect(shelves[0]!.find(({ className }) => className === 'pieces')!.children.map((piece) => (piece as Node).find(({ className }) => className === 'title')!.textContent)).toEqual(['설명', '토글']);
+      const uncheck = (box: Node) => { box.checked = false; box.dispatchEvent(new Event('change')); };
+      uncheck(shelves[1]!.find(({ tag }) => tag === 'input')!);
+      await vi.waitFor(() => expect(meter.title).toBe('카드 · 로어북 0/1 · 대화 2'));
+      expect(shelves[1]!.find(({ tag }) => tag === 'summary')!.textContent).toBe('캐릭터 로어북0/1개 · 약 0 토큰');
+      const off = () => toolData(session, module, `off:${character.data.id}`);
+      // The host saves a tool's writes a second after they come.
+      await vi.waitFor(async () => expect(await off()).toEqual({ ok: true, data: [`lore:${character.data.id}:Port`] }), { timeout: 3000 });
+      uncheck(shelves[0]!.find(({ className }) => className === 'pieces')!.children.map((piece) => (piece as Node).find(({ tag }) => tag === 'input')!)[1]!);
+      await vi.waitFor(() => expect(meter.title).toBe('카드 1/2 · 로어북 0/1 · 대화 2'));
+      // A second change inside the page's own interval between saves waits for it.
+      ahead = 2000;
+      pending();
+      await vi.waitFor(async () => expect(await off()).toEqual({ ok: true, data: [`lore:${character.data.id}:Port`, 'part:toggles'] }), { timeout: 3000 });
+      body.find(({ tag }) => tag === 'textarea')!.value = '항구는요?';
+      body.find(({ className }) => className === 'send')!.dispatchEvent(new Event('click'));
+      await vi.waitFor(() => expect(log).toHaveLength(3));
+      const pared = (JSON.parse(log[2]!.sent.body!) as { messages: { content: string }[] }).messages[0]!.content;
+      expect(pared).toContain('A sailor of the north sea.');
+      for (const text of ['The port never freezes.', '- Storms (storm): on']) expect(pared).not.toContain(text);
+      await vi.waitFor(() => expect(thread.textContent).toContain('카드 1/2 · 로어북 0/1 · 대화 2복사'));
       expect(fold(session.store.children('entry', chat))).toHaveLength(2);
     } finally { close(); }
   }, (session, services) => new ToolHost(session, services, transport.open));
