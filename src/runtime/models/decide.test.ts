@@ -21,7 +21,7 @@ it('asks once in the chat’s bot calls, and keeps a receipt and a log entry hol
   const fetch = upstream(answered);
   vi.stubGlobal('fetch', fetch);
   const log = testLog();
-  const { answer, receipt } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, chat, live);
+  const { answer, receipt } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat, purpose: 'script' }, live);
   expect(answer).toEqual({ ok: true, model: 'gemini-decision-1', answers: { present: { type: 'noul', noul: 0.99 } } });
   expect(receipt).toMatchObject({ connection: 'c', account: 'a', model: 'gemini-decision-1', state: 'done', error: null, usage: { inputTokens: 100, outputTokens: 0 }, cost: null });
   const [url, init] = fetch.mock.calls[0]!;
@@ -31,14 +31,24 @@ it('asks once in the chat’s bot calls, and keeps a receipt and a log entry hol
   expect(log.of(chat).entries).toEqual([expect.objectContaining({ purpose: 'script', receipt, request: { url: 'https://generativelanguage.googleapis.com/v1beta/decisions', body: expect.stringContaining('비 오는 밤.') }, response: JSON.stringify(answered) })]);
 });
 
+it("counts 배역's call among no bot calls, and logs it as 음성's", async () => {
+  const fetch = upstream(answered);
+  vi.stubGlobal('fetch', fetch);
+  const log = testLog();
+  const { answer } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat, purpose: 'speech' }, live);
+  expect(answer.ok).toBe(true);
+  expect((fetch.mock.calls[0]![1].headers as Record<string, string>)['x-hazelle-bot']).toBeUndefined();
+  expect(log.of(chat).entries).toEqual([expect.objectContaining({ purpose: 'speech' })]);
+});
+
 it('answers flood with no receipt, and fails with a failed receipt on a refusal or an answer short of a question', async () => {
   const deps = () => ({ credentials: new Credentials(), log: testLog() });
   vi.stubGlobal('fetch', upstream({ error: 'too-many-bot-calls' }, 429, null));
-  expect(await decide(deps(), route, 'x', questions, chat, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
+  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
   vi.stubGlobal('fetch', upstream({ error: { message: 'bad', code: 'invalid_request' } }, 400));
-  expect(await decide(deps(), route, 'x', questions, chat, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'provider', status: 400 } } });
+  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'provider', status: 400 } } });
   vi.stubGlobal('fetch', upstream({ answers: {} }));
-  expect(await decide(deps(), route, 'x', questions, chat, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'bad-event' } } });
+  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'bad-event' } } });
 });
 
 it('takes 판단 모델 from 공용 alone, and counts one whose connection serves no decisions as gone, before any network call', async () => {
@@ -51,6 +61,6 @@ it('takes 판단 모델 from 공용 alone, and counts one whose connection serve
   expect(decideModel(store({ connection: 'v', model: model.id }))).toEqual({ kind: 'model-gone' });
   const fetch = upstream({});
   vi.stubGlobal('fetch', fetch);
-  expect(await decide({ credentials: new Credentials(), log: testLog() }, { connection: vertex, model }, 'x', questions, chat, live)).toEqual({ answer: { ok: false, reason: 'failed' }, receipt: null });
+  expect(await decide({ credentials: new Credentials(), log: testLog() }, { connection: vertex, model }, 'x', questions, { chat, purpose: 'script' }, live)).toEqual({ answer: { ok: false, reason: 'failed' }, receipt: null });
   expect(fetch).not.toHaveBeenCalled();
 });

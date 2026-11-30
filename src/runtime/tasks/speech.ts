@@ -1,13 +1,17 @@
 import { refOf, sameModelRef, type ModelRef } from '../../connectors/assignment';
 import { joinAudio } from '../../connectors/audio';
 import { resolveConnection } from '../../connectors/registry';
-import type { Model, Speaks, SpeechTurn, Spoken, Voice } from '../../connectors/types';
+import { DECIDE_LIMITS } from '../../connectors/decide';
+import type { DecideQuestion, Decision, Model, Speaks, SpeechTurn, Spoken, Voice } from '../../connectors/types';
 import { readingOf } from '../../engine/display';
-import { speechParts, speechRuns, speechText } from '../../engine/speech';
-import { shown, type Chat } from '../../model/chat';
+import { markedSpeech, speechParts, speechRuns, speechText } from '../../engine/speech';
+import { shown, type Chat, type ReceiptError } from '../../model/chat';
 import { byName, type Stored } from '../../model/kinds';
-import { SPEECH_PART_ORDER, type Speech, type SpeechAs, type SpeechPart, type SpeechPick, type SpeechSwitches, type SpeechVoices, type VoicePick } from '../../model/speech';
+import { SPEECH_PART_ORDER, type CharacterVoices, type Speech, type SpeechAs, type SpeechPart, type SpeechPick, type SpeechRole, type SpeechSwitches, type SpeechVoices, type VoicePick } from '../../model/speech';
 import type { ApiFailure } from '../api';
+import { keepCall } from '../chat/chat-log';
+import { decideModel, type Route, type RouteFailure } from '../models/assignment';
+import { decide } from '../models/decide';
 import type { ReplyError } from '../models/generate';
 import { relayBytes, relayJson, type RelayFailure } from '../models/relay';
 import { noteStep } from '../diagnostics/auto-diagnosis';
@@ -40,17 +44,20 @@ export function speechRoute(store: Pick<ObjectStore, 'list'>, ref: ModelRef | un
 // A voice is a connection's: null for one picked on another connection than the 음성 모델's.
 export const voiceOn = (route: SpeechRoute, voice: VoicePick | undefined) => (voice?.connection === route.connection.id ? voice : null);
 
-// What a reading goes out with: its route, its 목소리 and the 서술 목소리 where that is another voice. A voice not on
-// the route's connection stops it: no other reads in its place.
+// What a reading goes out with: its route, its 목소리, the 서술 목소리 where that is another voice, and the 배역. A voice
+// not on the route's connection stops it: no other reads in its place.
 export function speechWith(
   store: Pick<ObjectStore, 'list'>,
-  pick: Pick<SpeechSwitches, 'model'> & SpeechVoices,
-): { route: SpeechRoute; voice: VoicePick; narrator: VoicePick | null } | Extract<SpeechFailure, { kind: 'no-speech-model' | 'speech-model-gone' | 'no-voice' | 'voice-elsewhere' }> {
+  pick: Pick<SpeechSwitches, 'model'> & CharacterVoices,
+): { route: SpeechRoute; voice: VoicePick; narrator: VoicePick | null; roles: SpeechRole[] } | Extract<SpeechFailure, { kind: 'no-speech-model' | 'speech-model-gone' | 'no-voice' | 'voice-elsewhere' }> {
   const route = speechRoute(store, pick.model);
   if ('kind' in route) return route;
   if (!pick.voice) return { kind: 'no-voice' };
   for (const which of ['voice', 'narrator'] as const) if (pick[which] && !voiceOn(route, pick[which])) return { kind: 'voice-elsewhere', which };
-  return { route, voice: pick.voice, narrator: pick.narrator && pick.narrator.id !== pick.voice.id ? pick.narrator : null };
+  const roles = pick.roles ?? [];
+  const stray = roles.find(({ voice }) => !voiceOn(route, voice));
+  if (stray) return { kind: 'voice-elsewhere', which: 'role', name: stray.name };
+  return { route, voice: pick.voice, narrator: pick.narrator && pick.narrator.id !== pick.voice.id ? pick.narrator : null, roles };
 }
 
 export const toolSpeech = (store: Pick<ObjectStore, 'get'>): SpeechPick => accountSettings(store).toolSpeech ?? {};
@@ -61,8 +68,13 @@ export type SpeechFailure =
   | { kind: 'no-speech-model' }
   | { kind: 'speech-model-gone' }
   | { kind: 'no-voice' }
-  // which: the one picked on another connection than the 음성 모델's.
+  // which: the one picked on another connection than the 음성 모델's; a 배역's by its name.
   | { kind: 'voice-elsewhere'; which: keyof SpeechVoices }
+  | { kind: 'voice-elsewhere'; which: 'role'; name: string }
+  // 배역 asks the 판단 모델 who says each 대사 and 속마음, and there is none to ask.
+  | { kind: 'no-decide-model'; failure: RouteFailure }
+  // The 판단 모델 did not answer who says them; nothing was read. error: its call's, where one was sent.
+  | { kind: 'undecided'; error: ReceiptError | null }
   // parts: the ones a reading was kept to, none of which the text holds; null where it read everything.
   | { kind: 'empty'; parts: readonly SpeechPart[] | null }
   // 읽는 언어's translation did not come; nothing was read.
@@ -90,7 +102,7 @@ export type Played = 'ended' | 'stopped' | 'blocked' | 'unplayable';
 // waits for resume. heard: the media seconds it has sounded over every stretch, so a pause or a rate does not skew it.
 export type Player = { play(sound: Spoken, signal: AbortSignal): Promise<Played>; unlock(): void; pause(): void; resume(): void; rate(rate: number): void; heard(): number };
 
-type Deps = Pick<Session, 'store' | 'read' | 'credentials' | 'files' | 'log' | 'tokens'> & { player: Player };
+type Deps = Pick<Session, 'store' | 'read' | 'credentials' | 'files' | 'log' | 'tokens' | 'costs'> & { player: Player };
 
 // What a reading of a version takes, which is also what its file is kept by: its translation where one is shown
 // (translated) and the original is not asked for, by the message (original) or by 읽는 언어, else its text; into, the
@@ -217,6 +229,12 @@ export function pagePlayer(): Player {
     heard: () => past + (loaded && audio ? audio.currentTime : 0),
   };
 }
+
+// The speakers of a reading (SpeechTurn), a role's being also its option in 배역's choice, beside anyone else's.
+const NARRATOR = 'narrator';
+const CHARACTER = 'character';
+const ANYONE = 'other';
+const roleSpeaker = (at: number) => `c${at + 1}`;
 
 export type Stopped = { kind: 'stopped' };
 const STOPPED: Stopped = { kind: 'stopped' };
@@ -400,9 +418,7 @@ export class Speaker {
     const source = speechSource(switches.as, !!shownVersion.translation, original);
     const held = store.children('speech', chat).find(({ value }) => value.version === version && sameSource(value, source));
     if (held && !remake) return this.playKept(held.value, signal, on);
-    const parts = switches.parts ?? null;
-    const { into } = source;
-    const made = await this.whole(switches, readingOf(view.display, index, source.of === 'text').text, parts, signal, on, into ? (text) => this.put(view.chat, text, into, signal) : null);
+    const made = await this.whole(switches, readingOf(view.display, index, source.of === 'text').text, switches.parts ?? null, signal, on, { id: chat, chat: view.chat, into: source.into });
     if ('kind' in made) return made;
     const { spoken } = made;
     const saved = await this.deps.files.save([spoken.bytes], { signal });
@@ -415,24 +431,51 @@ export class Speaker {
     return made.heard;
   }
 
-  // shown: the text as shown; parts: the ones read; put: the text into 읽는 언어, once a voice is there to read it. The
-  // reading as one file, once every stretch is read. One the listener did not hear to its end is none: its later stretches were never read.
-  private async whole(pick: SpeechPick & SpeechVoices, shown: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, put: ((text: string) => Promise<string | SpeechFailure | Stopped>) | null): Promise<SpeechFailure | Stopped | Whole> {
+  // shown: the text as shown; parts: the ones read; from: the chat read in, whose translator puts the text into 읽는 언어
+  // (into) once a voice is there to read it, and whose 배역 are asked for; null for a text of no chat. The reading as one
+  // file, once every stretch is read. One the listener did not hear to its end is none: its later stretches were never read.
+  private async whole(pick: SpeechPick & CharacterVoices, shown: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, from: { id: string; chat: Chat; into: string | undefined } | null): Promise<SpeechFailure | Stopped | Whole> {
     const picked = speechWith(this.deps.store, pick);
     if ('kind' in picked) return picked;
-    const { route, voice, narrator } = picked;
-    // With a 서술 목소리 the text keeps its marks until it is read, translated or not, so its parts are told apart then.
-    const text = speechText(shown, narrator ? null : parts);
-    const turnsOf = (read: string): SpeechTurn[] =>
-      narrator
-        ? speechRuns(read, parts ?? SPEECH_PART_ORDER).map(({ part, text }) => (part === 'narration' ? { role: 'narrator', voice: narrator.id, text } : { role: 'character', voice: voice.id, text }))
-        : read ? [{ role: 'character', voice: voice.id, text: read }] : [];
+    const { route, voice, narrator, roles } = picked;
+    // With a 서술 목소리 or 배역 the text keeps its marks until it is read, translated or not, so its parts are told apart then.
+    const apart = narrator !== null || roles.length > 0;
+    const text = speechText(shown, apart ? null : parts);
+    const runsOf = (read: string) => speechRuns(read, parts ?? SPEECH_PART_ORDER);
+    const said = (read: string) => runsOf(read).filter(({ part }) => part !== 'narration').length;
+    const bySpeaker = new Map(roles.map((role, at) => [roleSpeaker(at), role]));
+    // whose: for each 대사 and 속마음 in turn, the speaker the 판단 모델 gave it (roleSpeaker), or ANYONE.
+    const turnsOf = (read: string, whose: readonly string[] = []): SpeechTurn[] => {
+      // One speaker a voice, named by whoever reads in it first, so a stretch holds no more speakers than voices.
+      const speakers = new Map<string, string>();
+      const turn = (speaker: string, { id }: VoicePick, text: string): SpeechTurn => ({ speaker: speakers.get(id) ?? (speakers.set(id, speaker), speaker), voice: id, text });
+      if (!apart) return read ? [turn(CHARACTER, voice, read)] : [];
+      let line = 0;
+      return runsOf(read).map(({ part, text }) => {
+        if (part === 'narration') return narrator ? turn(NARRATOR, narrator, text) : turn(CHARACTER, voice, text);
+        const speaker = whose[line++] ?? ANYONE;
+        const role = bySpeaker.get(speaker);
+        return role ? turn(speaker, role.voice, text) : turn(CHARACTER, voice, text);
+      });
+    };
+    // The 판단 모델 a text's 대사 and 속마음 are asked of; null where it has none or there is no 배역 to give them.
+    const judgeOf = (read: string): Route | SpeechFailure | null => {
+      if (!roles.length || !said(read)) return null;
+      const judge = decideModel(this.deps.store);
+      return 'kind' in judge ? { kind: 'no-decide-model', failure: judge } : judge;
+    };
     if (!turnsOf(text).length) return { kind: 'empty', parts };
+    const unjudged = judgeOf(text);
+    if (unjudged && 'kind' in unjudged) return unjudged;
     noteStep('speech:text', text.length);
     if (parts) noteStep('speech:parts', parts.length);
-    const read = put ? await put(text) : text;
+    const read = from?.into ? await this.put(from.chat, text, from.into, signal) : text;
     if (typeof read !== 'string') return read;
-    const turns = turnsOf(read);
+    const judge = judgeOf(read);
+    if (judge && 'kind' in judge) return judge;
+    const whose = judge && from ? await this.cast(from.id, judge, markedSpeech(read, parts ?? SPEECH_PART_ORDER), said(read), roles, signal) : [];
+    if (!Array.isArray(whose)) return whose;
+    const turns = turnsOf(read, whose);
     if (!turns.length) return { kind: 'empty', parts };
     if (narrator) noteStep('speech:narrator', turns.length);
     const made = await this.speak(route, speechParts(turns, route.speaks.most(route.model), route.speaks.speakers), signal, on);
@@ -440,6 +483,27 @@ export class Speaker {
     const heard = made.playing.then(after);
     const spoken = made.whole ? joinAudio(made.parts) : null;
     return spoken ? { spoken, heard } : ((await heard) ?? { kind: 'unjoined' });
+  }
+
+  // 배역: who says each of a text's lines of 대사 and 속마음 (marked [1] to [lines] in input), a choice of the 판단 모델 each
+  // among the roles and anyone else, the likeliest taken as it is. As few calls as DECIDE_LIMITS lets, each kept in the
+  // chat. Nothing is read where one fails: no voice is guessed.
+  private async cast(chat: string, judge: Route, input: string, lines: number, roles: readonly SpeechRole[], signal: AbortSignal): Promise<string[] | SpeechFailure | Stopped> {
+    const criteria = { ...Object.fromEntries(roles.map(({ name }, at) => [roleSpeaker(at), `The character ${name}.`])), [ANYONE]: 'Someone else, or the text does not tell.' };
+    noteStep('speech:roles', lines);
+    const whose: string[] = [];
+    for (let first = 1; first <= lines; first += DECIDE_LIMITS.questions) {
+      const asked = Array.from({ length: Math.min(DECIDE_LIMITS.questions, lines - first + 1) }, (_, at) => first + at);
+      const questions = Object.fromEntries(asked.map((line): [string, DecideQuestion] => [`l${line}`, { type: 'choice', instructions: `Who says or thinks the line marked [${line}]?`, criteria }]));
+      const { answer, receipt } = await decide(this.deps, judge, input, questions, { chat, purpose: 'speech' }, signal);
+      if (receipt) await keepCall(this.deps, chat, 'speech', receipt);
+      noteStep(`speech-roles:${answer.ok ? 'done' : answer.reason}`, receipt?.totalMs ?? null);
+      if (signal.aborted) return STOPPED;
+      if (!answer.ok) return { kind: 'undecided', error: receipt?.error ?? null };
+      // decisionsOf answers each question in its own type.
+      whose.push(...asked.map((line) => (answer.answers[`l${line}`] as Extract<Decision, { type: 'choice' }>).choice));
+    }
+    return whose;
   }
 
   // The chat's translator, its prompt, 번역 모델 and notes, as it translates a text of no message.

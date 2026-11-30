@@ -14,6 +14,11 @@ export type SpeechSwitches = { auto?: boolean; parts?: SpeechPart[]; as?: Speech
 // whether or not it keeps its own switches (Character.voices); the shared ones are for a character that picked none.
 // narrator reads the narration where it is set, and the dialogue and 속마음 stay voice's; absent, voice reads it all.
 export type SpeechVoices = { voice?: VoicePick; narrator?: VoicePick };
+// 배역: the people a character plays, each read in a voice of its own where the 판단 모델 says a 대사 or 속마음 is theirs,
+// in the order the user put them. A name is as typed, trimmed, never empty, and no two are alike
+// (runtime/library/characters setRoles). Only a character has them; absent or empty, a reading has none.
+export type CharacterVoices = SpeechVoices & { roles?: SpeechRole[] };
+export type SpeechRole = { name: string; voice: VoicePick };
 export type SharedSpeech = SpeechSwitches & SpeechVoices;
 // original: the text, over a translation shown. language: what would be read, put into that language first by the
 // chat's translator, a call each reading; language is a translation's (app/common/languages name).

@@ -461,8 +461,8 @@ export function appendScripted(store: ObjectStore, chat: string, { edits, remove
   return store.batch(entries.map(([id, value]) => ({ type: 'create', kind: 'entry', id, parent: chat, value })));
 }
 
-// A call no reply holds (a script's, retrieval's): on the last message shown, so usage and cost count it.
-export async function keepCall({ store, read, costs }: Pick<Session, 'store' | 'read' | 'costs'>, chat: string, purpose: 'script' | 'embedding', receipt: Receipt) {
+// A call no reply holds (a script's, retrieval's, 배역's): on the last message shown, so usage and cost count it.
+export async function keepCall({ store, read, costs }: Pick<Session, 'store' | 'read' | 'costs'>, chat: string, purpose: 'script' | 'embedding' | 'speech', receipt: Receipt) {
   const last = read.chat(chat).snapshot()?.messages.at(-1);
   if (!last) return;
   const at = Date.now();

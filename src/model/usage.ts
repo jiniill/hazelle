@@ -15,8 +15,9 @@ export type UsageCall = { at: number; call: Pick<Receipt, 'id' | 'connection' | 
 
 // A call no stream marker keeps, which only the page that made it reads (runtime/models/streams pageCall).
 export type PageClass = 'script' | 'illustration' | 'likeness' | 'mascot' | 'preread' | 'agent' | 'status';
-// What a call was for: as its stream marker or pageCall names it; an embedding is made by neither.
-export type CallPurpose = Stream['for']['kind'] | PageClass | 'embedding';
+// What a call was for: as its stream marker or pageCall names it; an embedding and 배역's decision (speech) are made by
+// neither.
+export type CallPurpose = Stream['for']['kind'] | PageClass | 'embedding' | 'speech';
 
 // The groups 쓰임 shows: a reply, the feature a call served, a bot's or a plugin's own call, an embedding.
 export type Use = 'reply' | Feature | 'script' | 'embedding';
@@ -34,6 +35,7 @@ const USES: Record<CallPurpose, Use> = {
   agent: 'agents',
   status: 'status',
   embedding: 'embedding',
+  speech: 'speech',
 };
 export const isPurpose = (value: unknown): value is CallPurpose => typeof value === 'string' && Object.hasOwn(USES, value);
 

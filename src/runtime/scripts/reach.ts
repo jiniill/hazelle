@@ -247,6 +247,6 @@ export class ScriptReach {
   private async decide(chat: string, input: string, questions: Record<string, DecideQuestion>, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<DecideResult> {
     const route = await this.accountModel(chat, 'decide', from, deadline, signal);
     if (typeof route === 'string') return { ok: false, reason: route };
-    return this.spent(chat, 'decide', await decide(this.session, route, input, questions, chat, signal ? AbortSignal.any([this.closing, signal]) : this.closing), from);
+    return this.spent(chat, 'decide', await decide(this.session, route, input, questions, { chat, purpose: 'script' }, signal ? AbortSignal.any([this.closing, signal]) : this.closing), from);
   }
 }
