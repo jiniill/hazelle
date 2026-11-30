@@ -3,10 +3,10 @@
 //@author jiniill
 //@version 1.0.0
 //@display-name 잠깐 질문
-//@description 대화에 남기지 않고 이 봇과 지금 이야기에 대해 물어봐요
+//@description 대화에 남기지 않고 봇과 지금까지의 이야기에 대해 물어봐요
 //@model ask 질문 모델
 //@setting {"key":"talk","label":"대화 내용도 함께 읽기","type":"switch","default":true}
-//@setting {"key":"spoilers","label":"숨겨진 설정까지 답하기","type":"switch","default":false}
+//@setting {"key":"spoilers","label":"스포일러까지 답하기","type":"switch","default":false}
 //@composer 질문
 //@page 잠깐 질문
 
@@ -27,12 +27,13 @@ const SECRETS = {
 };
 /** @type {Record<string, string>} */
 const REFUSED = {
-  'not-allowed': '모델 호출이 꺼져 있어요. 플러그인 페이지에서 허용해 주세요.',
-  'no-model': '질문 모델이 없어요. 플러그인 페이지에서 고르거나 보조 모델을 정해 주세요.',
-  flood: '호출이 너무 잦아요. 잠시 뒤에 다시 물어봐 주세요.',
+  'not-allowed': '모델 호출이 꺼져 있어요. 플러그인 페이지에서 켜 주세요.',
+  'no-model': '질문 모델이 정해지지 않았어요. 플러그인 페이지에서 고르거나 보조 모델을 설정해 주세요.',
+  flood: '짧은 시간에 너무 많이 물어봤어요. 잠시 뒤에 다시 시도해 주세요.',
   failed: '모델이 답하지 못했어요.',
 };
-const TOO_BIG = '봇 자료가 질문 모델의 한도보다 커요. 한도가 더 큰 모델을 골라 주세요.';
+const ASK = '질문하기';
+const TOO_BIG = '봇 내용이 질문 모델의 한도를 넘어요. 한도가 더 큰 모델을 골라 주세요.';
 const KEPT = 30;       // 채팅에 남겨 두는 문답 수
 const RECALLED = 6;    // 다음 질문에 함께 보내는 지난 문답 수
 const SCRIPT = 4000;   // 스크립트 하나에서 읽는 글자 수
@@ -238,8 +239,8 @@ async function opened(page) {
 
   const thread = el('div', { className: 'thread' });
   const input = el('textarea', { rows: 1, placeholder: (chat.character?.name ?? '이 채팅') + '에 대해 물어보세요' });
-  input.setAttribute('aria-label', '질문');
-  const send = el('button', { className: 'send', type: 'button', textContent: '묻기' });
+  input.setAttribute('aria-label', '질문 입력');
+  const send = el('button', { className: 'send', type: 'button', textContent: ASK });
   const meter = el('span', { className: 'meter' });
   const clear = el('button', { className: 'link', type: 'button', textContent: '기록 지우기' });
   /** @param {string} key @param {string} label */
@@ -248,7 +249,7 @@ async function opened(page) {
     button.addEventListener('click', async () => { await hazelle.setSetting(key, button.getAttribute('aria-pressed') !== 'true'); await read(); });
     return button;
   };
-  const picks = { talk: pick('talk', '대화 읽기'), spoilers: pick('spoilers', '스포일러') };
+  const picks = { talk: pick('talk', '대화 읽기'), spoilers: pick('spoilers', '스포일러 허용') };
   document.body.append(thread, el('div', { className: 'bar' }, el('div', { className: 'reads' }, picks.talk, picks.spoilers, clear, meter), el('div', { className: 'box' }, input, send)));
 
   /** @type {Turn[]} */
@@ -280,7 +281,7 @@ async function opened(page) {
       thread.scrollTop = thread.scrollHeight;
       return;
     }
-    const asks = ['어떤 봇이에요?', '어떻게 시작하면 좋아요?', ...(chat.length > 1 ? ['지금까지 줄거리를 정리해 줘요'] : ['토글과 설정은 어떻게 쓰나요?'])];
+    const asks = ['어떤 봇이에요?', '어떻게 시작하면 좋아요?', ...(chat.length > 1 ? ['지금까지 줄거리를 정리해 주세요'] : ['토글과 설정은 어떻게 써요?'])];
     thread.replaceChildren(el('div', { className: 'empty' },
       el('p', { textContent: '여기서 묻고 답한 건 대화에 남지 않아요.' }),
       el('div', { className: 'chips' }, ...asks.map((text) => { const chip = el('button', { className: 'chip', type: 'button', textContent: text }); chip.addEventListener('click', () => void ask(text)); return chip; }))));
@@ -292,7 +293,7 @@ async function opened(page) {
     const stop = asking = new AbortController();
     send.textContent = '멈추기';
     if (!turns.length) thread.replaceChildren();
-    const answer = el('div', { className: 'a wait', textContent: '읽는 중' });
+    const answer = el('div', { className: 'a wait', textContent: '답을 준비하고 있어요' });
     const shown = el('div', {}, answer);
     thread.append(el('div', { className: 'q', textContent: question }), shown);
     shown.scrollIntoView({ block: 'end' });
@@ -325,7 +326,7 @@ async function opened(page) {
       // 답을 한 글자도 받지 못했으면 기다리던 자리를 비워요.
       if (answer.className !== 'a') answer.remove();
       asking = null;
-      send.textContent = '묻기';
+      send.textContent = ASK;
       void read();
     }
   };
