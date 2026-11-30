@@ -213,7 +213,8 @@ const STYLE = String.raw`
   .a th, .a td { padding: 4px 8px; border: 1px solid var(--hazelle-line); text-align: start; }
   .a blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--hazelle-line); color: var(--hazelle-muted); }
   .a.wait { color: var(--hazelle-muted); }
-  .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; color: var(--hazelle-muted); font-size: 0.75rem; }
+  .foot, .failed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--hazelle-muted); }
+  .foot { margin-top: 6px; font-size: 0.75rem; }
   .link { padding: 0; border: 0; background: none; color: var(--hazelle-muted); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .link:hover { background: none; color: var(--hazelle-text); }
   .bar { display: grid; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--hazelle-line); }
@@ -279,7 +280,7 @@ async function opened(page) {
     }
     const asks = ['어떤 봇이에요?', '어떻게 시작하면 좋아요?', ...(chat.length > 1 ? ['지금까지 줄거리를 정리해 줘요'] : ['토글과 설정은 어떻게 쓰나요?'])];
     thread.replaceChildren(el('div', { className: 'empty' },
-      el('p', { textContent: '여기서 묻고 답한 것은 대화에 남지 않고, 캐릭터도 알지 못해요.' }),
+      el('p', { textContent: '여기서 묻고 답한 건 대화에 남지 않아요.' }),
       el('div', { className: 'chips' }, ...asks.map((text) => { const chip = el('button', { className: 'chip', type: 'button', textContent: text }); chip.addEventListener('click', () => void ask(text)); return chip; }))));
   };
 
@@ -297,7 +298,8 @@ async function opened(page) {
     const failed = (why) => {
       const again = el('button', { className: 'link', type: 'button', textContent: '다시 시도' });
       again.addEventListener('click', () => { shown.previousSibling?.remove(); shown.remove(); void ask(question); });
-      shown.append(el('div', { className: 'foot' }, why, again));
+      shown.append(el('div', { className: 'failed' }, why, again));
+      shown.scrollIntoView({ block: 'end' });
     };
     try {
       const { messages, note } = await request(chat, question, turns);
