@@ -95,6 +95,11 @@
   color: var(--color-text);
 }
 
+.act {
+  top: auto;
+  bottom: var(--space-4);
+}
+
 .open {
   display: block;
   width: 100%;

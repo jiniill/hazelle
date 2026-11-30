@@ -5,7 +5,7 @@ export { CardItem, CardList } from './CardList';
 export { DayMap, type DayCell } from './DayMap';
 export { CardGrid, FaceCard, FolderCard, IconCard, Portrait, SelectionBar } from './CardGrid';
 export { PathBar } from './PathBar';
-export { PluginCard, PluginShelf } from './PluginCard';
+export { PLUGIN_FACE_SHAPE, PluginCard, PluginShelf } from './PluginCard';
 export { PostCard, PostFeed, PostStat } from './PostCard';
 export { Ranking, type Ranked } from './Ranking';
 export { ShareRows, type ShareRow } from './ShareRows';

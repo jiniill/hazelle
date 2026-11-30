@@ -13,7 +13,7 @@ const SENT_AREA = 1_150_000;
 const SENT_BYTES = 3_750_000;
 const SENT_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-type Picture = { bytes: Uint8Array<ArrayBuffer>; type: string };
+export type Picture = { bytes: Uint8Array<ArrayBuffer>; type: string };
 const decoded = ({ bytes, type }: Picture) => createImageBitmap(new Blob([bytes], { type }));
 
 // Safari cannot write WebP and hands back PNG, which is far larger, so it gets JPEG instead.
@@ -45,13 +45,27 @@ export async function sentPicture(picture: Picture): Promise<Picture> {
   return { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type };
 }
 
+const POSTED_SIDE = 2400;
+const posted = async (blob: Blob): Promise<Picture | null> => (blob.size > MAX_PICTURE_BYTES ? null : { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type });
+
 // A phone's screenshot stays its own size. Always drawn again, so only its look leaves the device, never a photo's
 // location or anything else in the file. null: not a picture, or too large even so.
-const POSTED_SIDE = 2400;
 export async function postedPicture(file: File): Promise<Picture | null> {
   try {
-    const blob = await shrink({ bytes: new Uint8Array(await file.arrayBuffer()), type: file.type }, POSTED_SIDE);
-    return blob.size > MAX_PICTURE_BYTES ? null : { bytes: new Uint8Array(await blob.arrayBuffer()), type: blob.type };
+    return await posted(await shrink({ bytes: new Uint8Array(await file.arrayBuffer()), type: file.type }, POSTED_SIDE));
+  } catch {
+    return null;
+  }
+}
+
+// The part of a picture a cut keeps (fractions of its width and height), drawn as a posted one is. null as there.
+export async function croppedPicture(picture: Blob, part: { x: number; y: number; w: number; h: number }): Promise<Picture | null> {
+  try {
+    const whole = await createImageBitmap(picture);
+    const [w, h] = [Math.max(1, Math.round(part.w * whole.width)), Math.max(1, Math.round(part.h * whole.height))];
+    const kept = await createImageBitmap(whole, Math.round(part.x * whole.width), Math.round(part.y * whole.height), w, h);
+    whole.close();
+    return await posted(await drawn(kept, Math.min(1, POSTED_SIDE / Math.max(w, h))));
   } catch {
     return null;
   }

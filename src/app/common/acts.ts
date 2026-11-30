@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, CircleArrowUp, CopyPlus, Copy, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleArrowUp, CopyPlus, Copy, Crop, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
 import { EXPORT, SHARE } from './words';
 
 // Keep action icons synchronized across screens (lint-enforced). Retry, regenerate and restore are distinct acts.
@@ -20,6 +20,8 @@ export const ACTS = {
   restore: { label: '복원', icon: RotateCcw },
   newChat: { label: '새 채팅', icon: MessageSquarePlus },
   report: { label: '신고', icon: Flag },
+  // A picture cut down to a part of it (CropDialog).
+  crop: { label: '자르기', icon: Crop },
   // One step in a list whose order its owner keeps.
   moveUp: { label: '위로 옮기기', icon: ArrowUp },
   moveDown: { label: '아래로 옮기기', icon: ArrowDown },
