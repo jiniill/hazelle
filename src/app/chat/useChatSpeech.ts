@@ -4,7 +4,7 @@ import type { Stored } from '../../model/kinds';
 import type { Speech, SpeechSwitches } from '../../model/speech';
 import { setOwnSpeech, setSpeech } from '../../runtime/library/characters';
 import { chatSpeech } from '../../runtime/tasks/features';
-import type { SpeechFailure } from '../../runtime/tasks/speech';
+import { sameSource, speechSource, type SpeechFailure } from '../../runtime/tasks/speech';
 import { describeSpeechFailure } from '../common/failure';
 import { useCaptured, useChildren, useReadings, useSession } from '../session';
 import { useToast } from '../toast';
@@ -12,11 +12,9 @@ import { useToldFailures } from './useToldFailures';
 
 const told = new WeakSet<SpeechFailure>();
 
-const NO_SPEECH: Speech['of'][] = [];
-
-function keptByVersion(speeches: Stored<'speech'>[]): ReadonlyMap<string, Speech['of'][]> {
-  const versions = new Map<string, Speech['of'][]>();
-  for (const { value } of speeches) versions.set(value.version, [...(versions.get(value.version) ?? []), value.of]);
+function keptByVersion(speeches: Stored<'speech'>[]): ReadonlyMap<string, Speech[]> {
+  const versions = new Map<string, Speech[]>();
+  for (const { value } of speeches) versions.set(value.version, [...(versions.get(value.version) ?? []), value]);
   return versions;
 }
 
@@ -55,7 +53,9 @@ export function useChatSpeech(chatId: string, id: string | null, chat: Chat) {
   return {
     speech,
     readings,
-    keptOf: (version: string) => kept.get(version) ?? NO_SPEECH,
+    // Whether what 듣기 would read of the version now is kept read: translated, it has a translation; original, it shows
+    // its original over it.
+    keptOf: (version: string, translated: boolean, original: boolean) => kept.get(version)?.some((held) => sameSource(held, speechSource(speech.as, translated, original))) ?? false,
     actions: {
       setSpeech: (change: Partial<SpeechSwitches>) => toast.settled(setSpeech(store, character, change)),
       setOwnSpeech: (own: boolean) => toast.settled(setOwnSpeech(store, character!, own)),

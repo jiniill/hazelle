@@ -124,6 +124,16 @@ describe('upgradeValue', () => {
     expect(upgradeValue('settings', { models: {}, calls: 'proxy' })).toBeNull();
   });
 
+  it("names what 음성 reads by its parts, 대사만 읽기 as the dialogue alone, on the shared switches and a character's own", () => {
+    const voice = { connection: 'c', id: 'v', name: 'Ari' };
+    expect(upgradeValue('settings', { models: {}, speech: { auto: true, quotes: true, voice } })).toEqual({ models: {}, speech: { auto: true, voice, parts: ['dialogue'] } });
+    expect(upgradeValue('settings', { models: {}, speech: { quotes: false } })).toEqual({ models: {}, speech: {} });
+    expect(upgradeValue('settings', { models: {}, speech: { parts: ['dialogue', 'thought'] } })).toBeNull();
+    const card = { regex: [], triggers: [], additionalText: '' };
+    expect(upgradeValue('character', { card, ownSpeech: { quotes: true } })).toEqual({ card, ownSpeech: { parts: ['dialogue'] } });
+    expect(upgradeValue('character', { card, ownSpeech: { voice } })).toBeNull();
+  });
+
   it('leaves a current character or module alone, so the write-back touches only old ones', () => {
     expect(upgradeValue('character', { folder: null, card: { regex: [], triggers: [], additionalText: '' } })).toBeNull();
     expect(upgradeValue('character', { card: { regex: [{ id: 'x' }], triggers: [{ id: 'y' }], additionalText: '' }, statusScripts: ['x'] })).toBeNull();

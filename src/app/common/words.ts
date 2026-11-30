@@ -4,6 +4,7 @@ import type { Role } from '../../connectors/assignment';
 import type { RegexScript } from '../../engine/import/types';
 import type { Feature } from '../../model/features';
 import type { PrereadParts } from '../../model/settings';
+import type { SpeechPart } from '../../model/speech';
 import type { AgentStage } from '../../model/prompt';
 import type { Use } from '../../model/usage';
 import { KEEP_DAYS, type Removable } from '../../model/library';
@@ -418,7 +419,11 @@ export const SPEECH_MODEL = '음성 모델';
 export const NO_SPEECH_MODEL = `연결된 ${SPEECH_MODEL}이 없어요.`;
 export const VOICE = '목소리';
 export const AUTO_SPEECH = '자동 읽기';
-export const QUOTES_ONLY = '대사만 읽기';
+export const SPEECH_PARTS = '읽을 부분';
+export const SPEECH_AS = '읽는 언어';
+// 읽는 언어's choices that are no language.
+export const SPEECH_AS_WORDS = { shown: '보이는 대로', original: '원문' };
+export const SPEECH_PART_NAMES: Record<SpeechPart, string> = { narration: '서술', dialogue: '대사', thought: '속마음' };
 // 음성 만들기's field.
 export const READ_TEXT = '읽을 텍스트';
 export const KEY_VIEW = '키 보기·변경';

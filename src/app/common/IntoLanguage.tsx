@@ -23,8 +23,8 @@ export function LanguageMenu({ label, value, opens, onPick }: { label: string; v
   );
 }
 
-// Mounted only while the menu is open, so a language typed and left starts empty again.
-function LanguageChoices({ value, onPick }: { value: string; onPick: (name: string) => void }) {
+// Mounted only while the menu is open, so a language typed and left starts empty again. value: null with none picked.
+export function LanguageChoices({ value, onPick }: { value: string | null; onPick: (name: string) => void }) {
   const close = useMenuClose();
   const [typed, setTyped] = useState('');
   const pick = (name: string) => {

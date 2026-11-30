@@ -82,6 +82,54 @@ describe('Speaker', () => {
       expect(sent.map(({ sent }) => JSON.parse(sent.body!).text)).toEqual(['Go jin']);
     }));
 
+  it('reads the original over a translation shown where 읽는 언어 asks for it, kept apart from the translation\'s reading', () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, as: { kind: 'original' } });
+      await appendTranslation(session.store, chat, version, { text: 'Go {{user}}', receipt: null, at: 1, of: 'source' }, crypto.randomUUID());
+      const speaker = new Speaker({ ...session, player: listener().player });
+      const sent = stubRelay(inTurn([audio(1), audio(2)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat).map(({ value }) => value.of)).toEqual(['text']));
+      expect(sent.map(({ sent }) => JSON.parse(sent.body!).text)).toEqual(['ㄱ'.repeat(100), 'ㄴ'.repeat(200)]);
+    }));
+
+  it("puts what it reads into 읽는 언어 first by the chat's translator, keeps that reading by its language, and reads nothing when the translation fails", () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, as: { kind: 'language', language: 'Japanese' } });
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const sent = stubRelay(inTurn([saying('行こう。'), audio(7)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat).map(({ value }) => [value.of, value.into])).toEqual([['text', 'Japanese']]));
+      expect(JSON.parse(sent[1]!.sent.body!).text).toBe('行こう。');
+
+      await setSpeech(session.store, null, { as: undefined });
+      const plain = stubRelay(inTurn([audio(1), audio(2)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(session.store.children('speech', chat)).toHaveLength(2));
+      expect(plain).toHaveLength(2);
+
+      await setSpeech(session.store, null, { as: { kind: 'language', language: 'English' } });
+      const failed = stubRelay(inTurn([upstream(400, { error: { message: 'no' } })]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(speaker.snapshot().get(message)?.failure).toMatchObject({ kind: 'untranslated', failure: { kind: 'failed' } }));
+      expect(failed).toHaveLength(1);
+      expect(heard).toHaveLength(3);
+    }));
+
+  it('reads only the parts 읽을 부분 keeps, and says which the message has none of', () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' }, parts: ['dialogue', 'thought'] });
+      const speaker = new Speaker({ ...session, player: listener().player });
+      const sent = stubRelay(inTurn([]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(speaker.snapshot().get(message)?.failure).toEqual({ kind: 'empty', parts: ['dialogue', 'thought'] }));
+      expect(sent).toEqual([]);
+    }));
+
   it('reads nothing with no voice picked on the 음성 모델\'s connection, and says so', () =>
     server.withSession(async (session) => {
       const { chat, message, version } = await replied(session);
@@ -143,7 +191,7 @@ describe('음성 만들기', () => {
       await setToolSpeech(session.store, { model: { connection, model: 'gone' } });
       expect(await failure()).toEqual({ kind: 'speech-model-gone' });
       await setToolSpeech(session.store, { model: undefined, voice: { connection, id: 'voice-1', name: 'Ari' } });
-      expect(await failure('```\n상태창\n```')).toEqual({ kind: 'empty', quotes: false });
+      expect(await failure('```\n상태창\n```')).toEqual({ kind: 'empty', parts: null });
       expect(sent).toEqual([]);
     }));
 
