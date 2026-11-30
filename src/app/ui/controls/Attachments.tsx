@@ -1,4 +1,4 @@
-import { FileText, TriangleAlert, X } from 'lucide-react';
+import { FileText, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Icon } from '../foundation/Icon';
 import { PictureView } from '../overlays/PictureView';
@@ -7,8 +7,9 @@ import styles from './Attachments.module.css';
 // Saving/failed pictures cannot send; text attachments are ready immediately. label names both remove action and alt text.
 export type Attached = { key: string; label: string; state: 'saving' | 'saved' | 'failed' } & ({ kind: 'picture'; url: string } | { kind: 'file'; detail: string });
 
-// opens: a picture pressed shows large. No onRemove: what is attached stays.
-export function Attachments({ items, onRemove, opens = false }: { items: readonly Attached[]; onRemove?: (key: string) => void; opens?: boolean }) {
+// opens: a picture pressed shows large. No onRemove: what is attached stays. act: one more thing done to a saved picture,
+// at its foot.
+export function Attachments({ items, onRemove, opens = false, act }: { items: readonly Attached[]; onRemove?: (key: string) => void; opens?: boolean; act?: { label: string; icon: LucideIcon; onPress: (key: string) => void } }) {
   const [open, setOpen] = useState<{ url: string; label: string } | null>(null);
   if (!items.length) return null;
   return (
@@ -47,6 +48,11 @@ export function Attachments({ items, onRemove, opens = false }: { items: readonl
             <span className={`${styles.cover} ${styles.mark}`} role="status" aria-label="올리지 못했어요">
               <Icon icon={TriangleAlert} size="sm" />
             </span>
+          )}
+          {act && item.kind === 'picture' && item.state === 'saved' && (
+            <button type="button" className={`${styles.remove} ${styles.act}`} aria-label={`${item.label} ${act.label}`} title={act.label} onClick={() => act.onPress(item.key)}>
+              <Icon icon={act.icon} size="sm" />
+            </button>
           )}
           {onRemove && (
             <button type="button" className={styles.remove} aria-label={`${item.label} 빼기`} title="빼기" onClick={() => onRemove(item.key)}>

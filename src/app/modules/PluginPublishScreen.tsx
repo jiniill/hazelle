@@ -2,10 +2,11 @@ import { ImagePlus } from 'lucide-react';
 import { useState } from 'react';
 import { LISTING_LENGTH, LISTING_PICTURES, PLUGIN_PLACES, type PluginPlace } from '../../contracts/plugins';
 import { CHANGE_LENGTH, publishTool, readPublished, type Opened } from '../../runtime/export/share';
-import { unlistPlugin } from '../../runtime/tools/market';
+import { readSharedPicture, unlistPlugin } from '../../runtime/tools/market';
 import type { Stored } from '../../model/kinds';
 import type { Tool } from '../../model/tool';
 import { ACTS } from '../common/acts';
+import { CropDialog } from '../common/CropDialog';
 import { describeFailure } from '../common/failure';
 import { Missing } from '../common/Missing';
 import { ShareConsentDialog } from '../common/ShareConsent';
@@ -13,17 +14,18 @@ import { ShareLinkFacts, useShareLink } from '../common/ShareLink';
 import { counted } from '../common/TextDialog';
 import { identityFacts, usesFact } from '../common/toolFacts';
 import { useAttempt } from '../common/useAttempt';
-import { useDraftPictures } from '../common/useDraftPictures';
+import { isDraft, useDraftPictures } from '../common/useDraftPictures';
 import { useLoaded } from '../common/useLoaded';
 import { useSharedPictures } from '../common/useSharedPictures';
-import { accountOnly, MARKET, moduleName, PLUGIN_PLACE_WORDS, RISU_PLUGIN, SHARE, TOOL, TOOL_FACTS, USE_TAGS } from '../common/words';
+import { accountOnly, CROP, MARKET, moduleName, PLUGIN_PLACE_WORDS, RISU_PLUGIN, SHARE, TOOL, TOOL_FACTS, USE_TAGS } from '../common/words';
 import { useAccount, useFiles, useSession, useTool } from '../session';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
-import { Attachments, Beside, Button, Callout, Empty, Facts, FileButton, NavBar, PlaceTiles, PluginCard, PluginShelf, Row, Screen, Section, SettingGroup, SettingRow, Stack, Switch, Tag, Text, TextField, type Attached } from '../ui';
+import { Attachments, Beside, Button, Callout, Empty, Facts, FileButton, NavBar, PLUGIN_FACE_SHAPE, PlaceTiles, PluginCard, PluginShelf, Row, Screen, Section, SettingGroup, SettingRow, Stack, Switch, Tag, Text, TextField, type Attached } from '../ui';
 
 const PLACE_OPTIONS = PLUGIN_PLACES.map((value) => ({ value, label: PLUGIN_PLACE_WORDS[value] }));
+const SHOT_SHAPES = [{ label: MARKET.shotShape, aspect: PLUGIN_FACE_SHAPE }, { label: CROP.free, aspect: null }];
 
 // 게시: a Hazelle plugin's share link, its file as it is installed now, and whether the link stands on the shelf
 // (둘러보기). A link lives on the server, which holds nothing of a guest's (design §6.14).
@@ -87,9 +89,12 @@ function PublishForm({ module, tool: { manifest }, shared, last, onPublished }: 
   const [place, setPlace] = useState<PluginPlace | null>(shelved?.place ?? null);
   const [line, setLine] = useState(shelved?.line ?? manifest.description.slice(0, LISTING_LENGTH.line));
   const [intro, setIntro] = useState(shelved?.intro ?? '');
-  const [kept, setKept] = useState(shelved?.pictures ?? []);
-  const drafts = useDraftPictures(LISTING_PICTURES - kept.length);
-  const keptShown = useSharedPictures(link ? kept.map((ref) => ({ source: { id: link.id, operator: false }, ref })) : []);
+  const pictures = useDraftPictures(LISTING_PICTURES, (shelved?.pictures ?? []).map((ref) => ({ key: ref.id, ref })));
+  // Where a picture kept from the last 게시 is read from.
+  const source = link && { id: link.id, operator: false };
+  const keptShown = useSharedPictures(source ? pictures.items.flatMap((item) => (isDraft(item) ? [] : [{ source, ref: item.ref }])) : []);
+  // The pictures still to stand in the cutting frame, the first one in it now.
+  const [cutting, setCutting] = useState<{ key: string; picture: Blob }[]>([]);
   const [agreed, setAgreed] = useState(false);
   const [asking, setAsking] = useState(false);
   const { busy, failure, run } = useAttempt();
@@ -99,17 +104,29 @@ function PublishForm({ module, tool: { manifest }, shared, last, onPublished }: 
   const lineLength = counted(line, LISTING_LENGTH.line);
   const introLength = counted(intro, LISTING_LENGTH.intro);
   const missing = !listing ? null : place === null ? MARKET.needsPlace : !line.trim() ? MARKET.needsLine : null;
-  const shots: Attached[] = [
-    ...kept.flatMap(({ id }): Attached[] => (keptShown.urls.has(id) ? [{ key: id, url: keptShown.urls.get(id)!, label: '', kind: 'picture', state: 'saved' }] : [])),
-    ...drafts.items.map(({ key, url }): Attached => ({ key, url, label: '', kind: 'picture', state: 'saved' })),
-  ].map((shot, index) => ({ ...shot, label: `${MARKET.shots} ${index + 1}` }));
+  const shots = pictures.items.flatMap((item, index): Attached[] => {
+    const url = isDraft(item) ? item.url : keptShown.urls.get(item.key);
+    return url ? [{ key: item.key, url, label: `${MARKET.shots} ${index + 1}`, kind: 'picture', state: 'saved' }] : [];
+  });
+  const pick = async (picked: File[]) => {
+    const added = await pictures.add(picked);
+    setCutting(added.map(({ key, bytes, type }) => ({ key, picture: new Blob([bytes], { type }) })));
+  };
+  const recut = async (key: string) => {
+    const item = pictures.items.find((held) => held.key === key)!;
+    if (isDraft(item)) return setCutting([{ key, picture: new Blob([item.bytes], { type: item.type }) }]);
+    const read = await readSharedPicture(source!, item.ref);
+    if (!read.ok) return toast.error(describeFailure(read));
+    if (!read.data) return toast.error(MARKET.shotsFailed);
+    setCutting([{ key, picture: read.data }]);
+  };
 
   const publish = () => {
     setPressed('publish');
     void run(async (signal) => {
       const stale = await shared.stale();
       if (stale && !stale.ok) return describeFailure(stale);
-      const onShelf = listing && place !== null ? { place, line, intro, pictures: [...kept, ...drafts.items.map(({ bytes }) => bytes)] } : null;
+      const onShelf = listing && place !== null ? { place, line, intro, pictures: pictures.items.map((item) => (isDraft(item) ? item.bytes : item.ref)) } : null;
       const published = await publishTool(store, files, module, { change, shelved: onShelf }, username, signal);
       if (!published.ok) return describeFailure(published);
       toast.show(link ? '새 버전을 게시했어요.' : '게시했어요.');
@@ -157,13 +174,13 @@ function PublishForm({ module, tool: { manifest }, shared, last, onPublished }: 
           <TextField label={MARKET.intro} lines={6} value={intro} onChange={setIntro} hint={introLength.hint} error={introLength.error} />
           <Section title={MARKET.shots} level={3} note={MARKET.shotsHint}>
             <Stack gap="related">
-              <Attachments opens items={shots} onRemove={(key) => (kept.some(({ id }) => id === key) ? setKept(kept.filter(({ id }) => id !== key)) : drafts.remove(key))} />
+              <Attachments opens items={shots} onRemove={pictures.remove} act={{ ...ACTS.crop, onPress: (key) => void recut(key) }} />
               <Row kind="toolbar">
-                <FileButton accept="image/*" multiple size="sm" icon={ImagePlus} disabled={kept.length + drafts.items.length >= LISTING_PICTURES} onFiles={(picked) => void drafts.add(picked)}>
+                <FileButton accept="image/*" multiple size="sm" icon={ImagePlus} disabled={pictures.items.length >= LISTING_PICTURES} onFiles={(picked) => void pick(picked)}>
                   {MARKET.addShot}
                 </FileButton>
               </Row>
-              {drafts.failure && <Callout tone="warn">{drafts.failure}</Callout>}
+              {pictures.failure && <Callout tone="warn">{pictures.failure}</Callout>}
               {keptShown.failed && <Callout tone="warn">{MARKET.shotsFailed}</Callout>}
             </Stack>
           </Section>
@@ -234,6 +251,19 @@ function PublishForm({ module, tool: { manifest }, shared, last, onPublished }: 
         <Callout tone="warn" alert>
           {failure}
         </Callout>
+      )}
+      {cutting[0] && (
+        <CropDialog
+          key={cutting[0].key}
+          picture={cutting[0].picture}
+          label={shots.find(({ key }) => key === cutting[0]!.key)!.label}
+          shapes={SHOT_SHAPES}
+          onCut={(cut) => {
+            pictures.replace(cutting[0]!.key, cut);
+            setCutting(cutting.slice(1));
+          }}
+          onClose={() => setCutting(cutting.slice(1))}
+        />
       )}
       {asking && (
         <ShareConsentDialog

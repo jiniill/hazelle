@@ -160,6 +160,7 @@ export const MARKET = {
   addShot: '스크린샷 추가',
   shotsHint: '첫 번째 스크린샷이 카드에 보여요.',
   shotsFailed: '스크린샷을 불러오지 못했어요.',
+  shotShape: '카드 비율',
   card: '카드 미리보기',
   needsPlace: '나타나는 곳을 선택해 주세요.',
   needsLine: '한 줄 소개를 적어 주세요.',
@@ -221,6 +222,8 @@ export const PRESET_GONE = '선택한 프리셋이 삭제됐어요. 다른 프�
 export const PRESET_GONE_CHIP = '삭제된 프리셋';
 export const UNREADABLE_IMAGE = '이 이미지는 열 수 없어요.';
 export const BAD_PICTURE = '이 사진은 올릴 수 없어요.';
+// CropDialog. free: a frame of any shape, beside the shapes its caller names.
+export const CROP = { keep: '그대로 쓰기', free: '자유', failed: '사진을 자르지 못했어요.' };
 export const UNREADABLE_FILE = '파일을 읽지 못했어요.';
 export const WRONG_PASSWORD = '비밀번호가 맞지 않아요.';
 export const RECOVERY_KEY = '복구 키';

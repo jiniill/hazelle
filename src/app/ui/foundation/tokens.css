@@ -155,6 +155,8 @@
   --color-rank-down: var(--palette-sky-400);
   --color-rank-new: var(--palette-mint-400);
   --color-scrim: var(--palette-scrim);
+  /* Over a picture, whatever the theme. */
+  --color-crop-line: rgb(255 255 255 / 92%);
   --color-you-bg: var(--palette-mint-800);
   --color-you-text: var(--palette-mint-100);
   /* A heat chart's empty slot (DayMap, HourMap), the foot of its ramp to the accent. */
@@ -663,6 +665,12 @@
   --plugin-tile-min: 160px;
   --plugin-place-min: 120px;
   --plugin-rank: 20px;
+  /* The frame a picture is cut with (Cropper): the tallest its picture stands, a grip's dot and the room a finger
+     takes it by, and how far its shadow dims what is left out. */
+  --crop-height: min(420px, 50vh);
+  --crop-grip: 12px;
+  --crop-grip-reach: 32px;
+  --crop-shade: 100vmax;
   --lineage-unit: 4px;
   --lineage-line-min: 48px;
   --lineage-line-max: 360px;

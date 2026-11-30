@@ -7,6 +7,9 @@ import styles from './PluginCard.module.css';
 // list: the whole list on one surface, a row each, what it is and does read before its picture. rows: a ranked few,
 // numbered. tiles: a few newest, each a large face over its words.
 type Kind = 'list' | 'rows' | 'tiles';
+// A face's width over its height, as PluginCard.module.css and Gallery.module.css draw one: what a picture is cut to
+// so that all of it shows there.
+export const PLUGIN_FACE_SHAPE = 3 / 2;
 const Shelf = createContext<Kind>('list');
 
 export function PluginShelf({ label, kind = 'list', children }: { label: string; kind?: Kind; children: ReactNode }) {

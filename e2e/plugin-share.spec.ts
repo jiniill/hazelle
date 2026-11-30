@@ -185,7 +185,15 @@ test('a plugin published by one account is taken by another, updated, taken back
     const chooser = maker.waitForEvent('filechooser');
     await maker.getByRole('button', { name: '스크린샷 추가', exact: true }).click();
     await (await chooser).setFiles({ name: 'shot.png', mimeType: 'image/png', buffer: await maker.screenshot() });
-    await expect(maker.getByRole('img', { name: '스크린샷 1', exact: true })).toBeVisible();
+    const frame = maker.getByRole('dialog', { name: '자르기', exact: true });
+    const shape = (img: unknown) => (img as { naturalWidth: number }).naturalWidth / (img as { naturalHeight: number }).naturalHeight;
+    const whole = await maker.getByRole('img', { name: '스크린샷 1', exact: true }).first().evaluate(shape);
+    await frame.getByRole('button', { name: '자르기', exact: true }).click();
+    await expect(frame).toBeHidden();
+    const shot = maker.getByRole('img', { name: '스크린샷 1', exact: true });
+    await expect(shot).toBeVisible();
+    expect(whole).not.toBeCloseTo(1.5, 1);
+    await expect.poll(() => shot.evaluate(shape)).toBeCloseTo(1.5, 1);
     await snap(maker, '12-listing');
     await maker.getByRole('button', { name: '게시', exact: true }).click();
     await expect(maker.getByText('게시했어요.', { exact: true })).toBeVisible();

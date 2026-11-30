@@ -27,7 +27,7 @@ function AddPicture({ count, busy, onFiles }: { count: number; busy: boolean; on
   );
 }
 
-export function DraftPictures({ pictures }: { pictures: ReturnType<typeof useDraftPictures> }) {
+export function DraftPictures({ pictures }: { pictures: ReturnType<typeof useDraftPictures<never>> }) {
   return (
     <Stack gap="related">
       <Attachments opens items={pictures.items.map(({ key, url }, index) => shown(key, url, index))} onRemove={pictures.remove} />
