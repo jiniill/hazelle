@@ -69,6 +69,12 @@ describe('tool header', () => {
     expect(read(`${header}//@uses memroy`)).toMatchObject({ ok: false, failure: { detail: 'tool-uses', line: '//@uses memroy' } });
   });
 
+  it('reads a text setting\'s lines, and refuses them on another type or outside 2 to 12', () => {
+    const setting = (rest: string) => read(`${header}//@setting {"key":"x","label":"X",${rest}}`);
+    expect(setting('"type":"text","lines":4')).toMatchObject({ ok: true, tool: { manifest: { settings: [{ key: 'x', type: 'text', lines: 4 }] } } });
+    for (const rest of ['"type":"switch","lines":4', '"type":"text","lines":1', '"type":"text","lines":13', '"type":"text","lines":2.5', '"type":"text","lines":"4"']) expect(setting(rest).ok).toBe(false);
+  });
+
   it('refuses duplicate settings and menus and files over the byte cap', () => {
     const field = '//@setting {"key":"x","type":"text","label":"X"}\n';
     expect(read(header + field + field).ok).toBe(false);

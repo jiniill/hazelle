@@ -12,7 +12,7 @@ import type { Session } from '../session';
 import { answerable, pluginChat, saying, stubRelay, testServer, type PluginRun } from '../testing';
 import { inProcessTools } from '../testing/tool-transport';
 import { ToolHost } from './host';
-import { importTool, toolChatData } from './store';
+import { importTool, setToolSettings, toolChatData } from './store';
 
 const server = testServer();
 // An official plugin (plugins/official) as its file is, with its model calls allowed.
@@ -93,6 +93,7 @@ it('answers a question beside the chat from the card, its lorebook and the talk,
     const module = saved.data.id;
     await setModuleAlways(session.store, module, true);
     await setModels(session.store, { kind: 'module', id: module }, true);
+    await setToolSettings(session, module, { wish: '반말로 답해 줘.' });
     const character = await session.store.create('character', { card: { ...blankCard('Mira'), description: 'A sailor of the north sea.', toggles: [{ key: 'storm', label: 'Storms', kind: 'check', default: '1' }] }, folder: null, loreFolders: [] });
     if (!character.ok) throw new Error(character.error);
     const entry = { keys: ['port'], secondaryKeys: [], enabled: true, constant: false, selective: false, useRegex: false, caseSensitive: false, insertionOrder: 0, priority: null, position: null, folder: null };
@@ -119,6 +120,7 @@ it('answers a question beside the chat from the card, its lorebook and the talk,
       const sent = JSON.parse(log[0]!.sent.body!) as { messages: { role: string; content: string }[] };
       expect(sent.messages.map(({ role }) => role)).toEqual(['system', 'system', 'user']);
       for (const text of ['You are a guide beside a roleplay chat', 'Do not give away secrets', '# Character card: Mira', 'A sailor of the north sea.', '- Storms (storm): on', '### Lorebook entry: Port [sent when the talk says: port]\nThe port never freezes.']) expect(sent.messages[0]!.content).toContain(text);
+      expect(sent.messages[0]!.content).toMatch(/Do not give away secrets[^\n]*\n\nThe user's standing request[^\n]*\n반말로 답해 줘\.\n\n# Character card: Mira/);
       expect(sent.messages[0]!.content).not.toContain('A closed entry.');
       expect(sent.messages[1]!.content).toContain('Mira: The tide turns.');
       expect(sent.messages[2]!.content).toBe('어떤 봇이에요?');
