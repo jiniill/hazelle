@@ -48,7 +48,9 @@ const toggleLine = (toggle) => '- ' + toggle.label + ' (' + toggle.key + '): ' +
 // 카드에서 늘 읽는 부분이에요. 한도가 모자라도 줄이지 않아요.
 /** @param {Hazelle.Chat} chat @param {Hazelle.Card | null} card @param {Hazelle.Setup} setup */
 function core(chat, card, setup) {
-  const modules = setup.modules.map((module) => '- ' + module.name + (module.toggles.length ? '\n' + module.toggles.map((toggle) => '  ' + toggleLine(toggle)).join('\n') : ''));
+  // 프롬프트에 무언가 보태는 모듈만 적어요. 플러그인은 토글도 스크립트도 없어서 빠져요.
+  const modules = setup.modules.filter((module) => module.toggles.length || module.lua.length || module.regex.length)
+    .map((module) => '- ' + module.name + (module.toggles.length ? '\n' + module.toggles.map((toggle) => '  ' + toggleLine(toggle)).join('\n') : ''));
   return [
     card && '# Character card: ' + card.name + [card.nickname && ' (' + card.nickname + ')', card.creator && ', by ' + card.creator, card.version && ', version ' + card.version].filter(Boolean).join(''),
     card && card.tags.length > 0 && 'Tags: ' + card.tags.join(', '),
@@ -194,31 +196,31 @@ function marked(text) {
 
 const STYLE = String.raw`
   html, body { height: 100%; }
-  body { display: flex; flex-direction: column; padding: 0; font-size: 0.9375rem; line-height: 1.6; }
+  body { display: flex; flex-direction: column; padding: 0; line-height: 1.6; }
   .thread { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; padding: 16px; }
   .lone { margin: auto; padding: 24px; color: var(--hazelle-muted); text-align: center; }
   .empty { margin-block: auto; display: grid; gap: 12px; }
   .empty p { margin: 0; color: var(--hazelle-muted); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip { padding: 6px 12px; border-radius: 999px; font-size: 0.875rem; text-align: start; }
+  .chip { padding: 6px 12px; border-radius: 999px; font-size: 0.9375em; text-align: start; }
   .q { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: var(--hazelle-surface); white-space: pre-wrap; }
   .a > :first-child { margin-top: 0; }
   .a > :last-child { margin-bottom: 0; }
   .a p, .a ul, .a ol, .a pre, .a table, .a blockquote { margin-block: 0 10px; }
   .a h3, .a h4 { margin-block: 14px 6px; font-size: 1em; }
   .a ul, .a ol { padding-inline-start: 20px; }
-  .a pre { overflow-x: auto; padding: 8px 12px; border-radius: 8px; background: var(--hazelle-surface); font-size: 0.8125rem; }
+  .a pre { overflow-x: auto; padding: 8px 12px; border-radius: 8px; background: var(--hazelle-surface); font-size: 0.875em; }
   .a :not(pre) > code { padding: 1px 5px; border-radius: 4px; background: var(--hazelle-surface); font-size: 0.875em; }
-  .a table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.875rem; }
+  .a table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 0.9375em; }
   .a th, .a td { padding: 4px 8px; border: 1px solid var(--hazelle-line); text-align: start; }
   .a blockquote { margin-inline: 0; padding-inline-start: 12px; border-inline-start: 2px solid var(--hazelle-line); color: var(--hazelle-muted); }
   .a.wait { color: var(--hazelle-muted); }
   .foot, .failed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--hazelle-muted); }
-  .foot { margin-top: 6px; font-size: 0.75rem; }
+  .foot { margin-top: 6px; font-size: 0.8125em; }
   .link { padding: 0; border: 0; background: none; color: var(--hazelle-muted); font-size: inherit; text-decoration: underline; text-underline-offset: 2px; }
   .link:hover { background: none; color: var(--hazelle-text); }
-  .bar { display: grid; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--hazelle-line); }
-  .reads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--hazelle-muted); font-size: 0.75rem; }
+  .bar { display: grid; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--hazelle-line); }
+  .reads { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--hazelle-muted); font-size: 0.8125em; }
   .reads .meter { margin-inline-start: auto; }
   .pick { padding: 3px 10px; border-radius: 999px; background: none; color: var(--hazelle-muted); font-size: inherit; }
   .pick[aria-pressed='true'] { border-color: var(--hazelle-accent); color: var(--hazelle-text); }
