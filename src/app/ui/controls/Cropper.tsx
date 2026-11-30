@@ -54,7 +54,7 @@ export function Cropper({ src, label, value, shapes = [], onChange }: { src: str
   return (
     <div className={styles.cropper}>
       <div className={styles.stage}>
-        <div ref={fit} className={styles.fit} style={own === null ? undefined : ({ '--shape': own } as CSSProperties)}>
+        <div ref={fit} className={styles.fit} style={own === null ? undefined : ({ '--shape': own, '--x': value.x, '--y': value.y, '--w': value.w, '--h': value.h } as CSSProperties)}>
           <img
             className={styles.picture}
             src={src}
@@ -67,12 +67,16 @@ export function Cropper({ src, label, value, shapes = [], onChange }: { src: str
             }}
           />
           {own !== null && (
+            <span className={styles.shade}>
+              <span className={styles.part} />
+            </span>
+          )}
+          {own !== null && (
             <div
-              className={styles.frame}
+              className={`${styles.part} ${styles.frame}`}
               role="group"
               tabIndex={0}
               aria-label="자를 부분"
-              style={{ '--x': value.x, '--y': value.y, '--w': value.w, '--h': value.h } as CSSProperties}
               onPointerDown={grab(MOVE)}
               onPointerMove={drag}
               onPointerUp={drop}

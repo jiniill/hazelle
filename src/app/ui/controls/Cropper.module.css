@@ -5,10 +5,12 @@
   gap: var(--space-12);
 }
 
+/* Room around the picture for a grip that stands on its edge. */
 .stage {
   display: grid;
   place-items: center;
   width: 100%;
+  padding: var(--space-8);
 }
 
 /* The picture's own shape, as wide as the room and never taller than the stage, so the frame's fractions are the
@@ -17,8 +19,6 @@
   position: relative;
   width: min(100%, calc(var(--crop-height) * var(--shape, 1.5)));
   aspect-ratio: var(--shape, 1.5);
-  border-radius: var(--radius-sm);
-  overflow: hidden;
   touch-action: none;
   user-select: none;
 }
@@ -29,15 +29,29 @@
   height: 100%;
 }
 
-/* What lies outside the frame is dimmed by its shadow, cut off at the picture's edge. */
-.frame {
+.part {
   position: absolute;
   top: calc(var(--y) * 100%);
   left: calc(var(--x) * 100%);
   width: calc(var(--w) * 100%);
   height: calc(var(--h) * 100%);
-  border: var(--border-medium) solid var(--color-crop-line);
+}
+
+/* What the frame leaves out is dimmed by a shadow cut off at the picture's edge; the frame itself is not cut off, so a
+   grip on that edge stays whole and in reach. */
+.shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.shade .part {
   box-shadow: 0 0 0 var(--crop-shade) var(--color-scrim);
+}
+
+.frame {
+  border: var(--border-medium) solid var(--color-crop-line);
   cursor: move;
 }
 
