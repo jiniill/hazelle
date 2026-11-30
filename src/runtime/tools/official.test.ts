@@ -78,7 +78,7 @@ class Node extends EventTarget {
   find(by: (node: Node) => boolean): Node | undefined { return this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.find(by)])).find((child) => child && by(child)); }
 }
 
-it('answers a question beside the chat from the card, its lorebook and the talk, shows the reply as marked and keeps the thread with the chat, which gains no message', async () => {
+it('answers a question beside the chat from the card, its lorebook and the talk, shows the reply as marked and keeps each session with the chat, which gains no message', async () => {
   const body = new Node('body');
   const transport = inProcessTools((api, code) => {
     runInNewContext(code, { hazelle: api, document: { head: new Node('head'), body: api.page ? body : new Node('body'), createElement: (tag: string) => new Node(tag) }, navigator: {}, AbortController }, { timeout: 1000 });
@@ -124,7 +124,28 @@ it('answers a question beside the chat from the card, its lorebook and the talk,
       expect(sent.messages[0]!.content).not.toContain('A closed entry.');
       expect(sent.messages[1]!.content).toContain('Mira: The tide turns.');
       expect(sent.messages[2]!.content).toBe('어떤 봇이에요?');
-      await vi.waitFor(() => expect(toolChatData(session.store, module, chat, 'turns')).toEqual([{ q: '어떤 봇이에요?', a: '**미라**는 북해의 선원이에요.', note: '카드 · 로어북 1 · 대화 2' }]));
+      const sessions = () => toolChatData(session.store, module, chat, 'sessions') as { id: string }[] | undefined;
+      const press = (within: Node, text: string) => within.find((node) => node.tag === 'button' && node.textContent === text)!.dispatchEvent(new Event('click'));
+      const first = await vi.waitFor(() => { expect(sessions()).toMatchObject([{ title: '어떤 봇이에요?', count: 1 }]); return sessions()![0]!; });
+      expect(toolChatData(session.store, module, chat, `session:${first.id}`)).toEqual([{ q: '어떤 봇이에요?', a: '**미라**는 북해의 선원이에요.', note: '카드 · 로어북 1 · 대화 2' }]);
+
+      press(body, '새 질문');
+      await vi.waitFor(() => expect(thread.find(({ className }) => className === 'empty')).toBeDefined());
+      body.find(({ tag }) => tag === 'textarea')!.value = '로어북은요?';
+      body.find(({ className }) => className === 'send')!.dispatchEvent(new Event('click'));
+      const second = await vi.waitFor(() => { expect(sessions()).toMatchObject([{ title: '로어북은요?', count: 1 }, { title: '어떤 봇이에요?', count: 1 }]); return sessions()![0]!; });
+      expect((JSON.parse(log[1]!.sent.body!) as { messages: { role: string }[] }).messages.map(({ role }) => role)).toEqual(['system', 'system', 'user']);
+
+      press(body, '지난 질문');
+      const rows = () => thread.find(({ className }) => className === 'list')!.children as Node[];
+      expect(rows().map((row) => row.find(({ className }) => className === 'title')!.textContent)).toEqual(['로어북은요?', '어떤 봇이에요?']);
+      rows()[1]!.find(({ className }) => className === 'open')!.dispatchEvent(new Event('click'));
+      await vi.waitFor(() => expect(thread.textContent).toContain('어떤 봇이에요?미라는 북해의 선원이에요.'));
+      press(body, '지난 질문');
+      press(rows()[0]!, '지우기');
+      await vi.waitFor(() => expect(sessions()).toMatchObject([{ id: first.id }]));
+      expect(toolChatData(session.store, module, chat, `session:${second.id}`)).toBeUndefined();
+      expect(rows()).toHaveLength(1);
       expect(fold(session.store.children('entry', chat))).toHaveLength(2);
     } finally { close(); }
   }, (session, services) => new ToolHost(session, services, transport.open));
