@@ -216,8 +216,9 @@ export async function relayJson(request: HttpRequest, signal?: AbortSignal, bot?
 
 export type BytesAnswer = { ok: true; bytes: Uint8Array<ArrayBuffer>; type: string | null } | { ok: false; failure: RelayFailure };
 
-// A body that is not text, such as a picture, with its content type. bot: as relay takes it.
-export async function relayBytes(request: HttpRequest, signal: AbortSignal, pulse: PulseLabel, type?: ConnectionType | null, bot?: string): Promise<BytesAnswer> {
+// A body that is not text, such as a picture, with its content type. pulse: absent for a site's file, which is no
+// provider call. bot: as relay takes it.
+export async function relayBytes(request: HttpRequest, signal: AbortSignal, pulse?: PulseLabel, type?: ConnectionType | null, bot?: string): Promise<BytesAnswer> {
   const response = await relay(request, signal, bot, pulse, type);
   if (!(response instanceof Response)) return { ok: false, failure: response };
   try {

@@ -282,3 +282,53 @@ describe('음성 만들기', () => {
       expect(await again).toEqual({ kind: 'stopped' });
     }));
 });
+
+describe('미리 듣기', () => {
+  const SAMPLE = 'https://storage.googleapis.com/voice/sample.mp3';
+  const page = () => new AbortController().signal;
+
+  it("reads a voice's sample through the relay as a site's file, with no key, and sounds it by the player", () =>
+    server.withSession(async (session) => {
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const sent = stubRelay(inTurn([audio(4, 5)]));
+      const sounding = vi.fn();
+      expect(await speaker.preview(SAMPLE, page(), sounding)).toBeNull();
+      expect(sent.map(({ sent }) => sent)).toEqual([{ method: 'GET', url: SAMPLE, headers: {}, body: null }]);
+      expect(sounding).toHaveBeenCalledOnce();
+      expect(heard.map(({ bytes, type }) => [[...bytes], type])).toEqual([[[4, 5], 'audio/mpeg']]);
+    }));
+
+  it('is one reading among the others: it stops a chat reading, and the next reading stops it', () =>
+    server.withSession(async (session) => {
+      const { chat, connection, message, version } = await replied(session);
+      await setSpeech(session.store, null, { voice: { connection, id: 'voice-1', name: 'Ari' } });
+      const { ends, player } = held();
+      const speaker = new Speaker({ ...session, player });
+      const sent = stubRelay(inTurn([audio(1), audio(2), audio(9)]));
+      speaker.play(chat, message, version);
+      await vi.waitFor(() => expect(sent).toHaveLength(2));
+      expect(ends).toHaveLength(1);
+      const sounding = vi.fn();
+      const previewed = speaker.preview(SAMPLE, page(), sounding);
+      await vi.waitFor(() => expect(sounding).toHaveBeenCalledOnce());
+      expect(speaker.snapshot()).toBeNull();
+      const left = new AbortController();
+      const replayed = speaker.replay({ bytes: new Uint8Array([1]), type: 'audio/mpeg' }, left.signal);
+      expect(await previewed).toEqual({ kind: 'stopped' });
+      left.abort();
+      expect(await replayed).toEqual({ kind: 'stopped' });
+    }));
+
+  it('says why a sample did not sound: the site refused it, or it was not audio', () =>
+    server.withSession(async (session) => {
+      const { heard, player } = listener();
+      const speaker = new Speaker({ ...session, player });
+      const sounding = vi.fn();
+      stubRelay(inTurn([upstream(403, { error: 'denied' }), new Response('{}', { headers: { 'x-relay': 'upstream', 'content-type': 'application/json' } })]));
+      expect(await speaker.preview(SAMPLE, page(), sounding)).toMatchObject({ kind: 'unsampled', error: { kind: 'provider', status: 403 } });
+      expect(await speaker.preview(SAMPLE, page(), sounding)).toEqual({ kind: 'not-audio' });
+      expect(sounding).not.toHaveBeenCalled();
+      expect(heard).toEqual([]);
+    }));
+});

@@ -1,20 +1,18 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { refOf, sameModelRef } from '../../connectors/assignment';
-import type { Voice } from '../../connectors/types';
 import type { SpeechAs, SpeechPart, SpeechPick, SpeechSwitches } from '../../model/speech';
 import type { SpeechSetup } from '../../runtime/library/characters';
-import { speakingModels, speechRoute, voiceOn, voicesOf, type SpeechFailure, type SpeechRoute } from '../../runtime/tasks/speech';
-import { useConnections, useSession, useStore } from '../session';
+import { speakingModels, speechRoute, voiceOn, type SpeechRoute } from '../../runtime/tasks/speech';
+import { useConnections, useStore } from '../session';
 import { navigate } from '../shell/router';
-import { Button, ChipButton, ChoiceSet, Divider, Empty, Menu, MenuHeading, MenuItem, SettingGroup, SettingRow, Switch, useMenuClose } from '../ui';
+import { Button, ChipButton, ChoiceSet, Divider, Menu, MenuHeading, MenuItem, SettingGroup, SettingRow, Switch } from '../ui';
 import { newOf } from './acts';
 import { DetailFold } from './DetailFold';
-import { describeSpeechFailure } from './failure';
 import { LanguageChoices } from './IntoLanguage';
 import { languageLabel } from './languages';
 import { appliesTo } from './TaskPrompt';
-import { useSearch } from './useSearch';
-import { AUTO_SPEECH, FEATURE_NAMES, follows, NO_SPEECH_MODEL, NOT_PICKED, searchOf, SPEECH_AS, SPEECH_AS_WORDS, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_PARTS, TASK_MODELS, VOICE } from './words';
+import { Voices } from './VoiceMenu';
+import { AUTO_SPEECH, FEATURE_NAMES, follows, NO_SPEECH_MODEL, NOT_PICKED, SPEECH_AS, SPEECH_AS_WORDS, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_PARTS, TASK_MODELS, VOICE } from './words';
 
 type Props = {
   speech: SpeechSetup;
@@ -133,41 +131,5 @@ function VoiceRow({ route, pick, heading, opens, onChange }: PickProps & { route
         </Menu>
       }
     />
-  );
-}
-
-// Mounted only while the menu is open, so each opening reads the account's voices again.
-function Voices({ route, current, onPick }: { route: SpeechRoute; current: string | null; onPick: (voice: Voice) => void }) {
-  const { credentials } = useSession();
-  const [voices, setVoices] = useState<Voice[] | SpeechFailure | null>(null);
-  useEffect(() => {
-    const abort = new AbortController();
-    void voicesOf(credentials, route.connection, abort.signal).then((read) => {
-      if (!abort.signal.aborted) setVoices(read.ok ? read.voices : read.failure);
-    });
-    return () => abort.abort();
-  }, [credentials, route.connection]);
-  if (voices === null) return <Empty variant="menu">목소리를 불러오는 중…</Empty>;
-  if (!Array.isArray(voices)) return <Empty variant="menu">{describeSpeechFailure(voices)}</Empty>;
-  if (!voices.length) return <Empty variant="menu">이 연결에 목소리가 없어요.</Empty>;
-  return <VoiceChoices voices={voices} current={current} onPick={onPick} />;
-}
-
-function VoiceChoices({ voices, current, onPick }: { voices: Voice[]; current: string | null; onPick: (voice: Voice) => void }) {
-  const close = useMenuClose();
-  const search = useSearch(voices, searchOf(VOICE), ({ name, about }) => [name, about ?? ''], {
-    onEnter: (voice) => {
-      close();
-      onPick(voice);
-    },
-  });
-  return (
-    <>
-      {search.field}
-      {search.none && <Empty variant="menu">{search.none}</Empty>}
-      {search.found.map((voice) => (
-        <MenuItem key={voice.id} label={voice.name} description={voice.about ?? undefined} checked={voice.id === current} onClick={() => onPick(voice)} />
-      ))}
-    </>
   );
 }

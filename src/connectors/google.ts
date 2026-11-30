@@ -73,7 +73,7 @@ const SPEECH_MODELS: Model[] = [
 const VOICES: Voice[] = [
   'Zephyr', 'Puck', 'Charon', 'Kore', 'Fenrir', 'Leda', 'Orus', 'Aoede', 'Callirrhoe', 'Autonoe', 'Enceladus', 'Iapetus', 'Umbriel', 'Algieba', 'Despina',
   'Erinome', 'Algenib', 'Rasalgethi', 'Laomedeia', 'Achernar', 'Alnilam', 'Schedar', 'Gacrux', 'Pulcherrima', 'Achird', 'Zubenelgenubi', 'Vindemiatrix', 'Sadachbia', 'Sadaltager', 'Sulafat',
-].map((name) => ({ id: name, name, about: null }));
+].map((name) => ({ id: name, name, labels: {}, preview: null }));
 
 // The Interactions API's answer (same page): the last audio item of the model's output, base64, a WAV file unless asked
 // otherwise.

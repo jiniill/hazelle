@@ -9,7 +9,7 @@ import { byName, type Stored } from '../../model/kinds';
 import type { Speech, SpeechAs, SpeechPart, SpeechPick, VoicePick } from '../../model/speech';
 import type { ApiFailure } from '../api';
 import type { ReplyError } from '../models/generate';
-import { relayBytes, relayJson } from '../models/relay';
+import { relayBytes, relayJson, type RelayFailure } from '../models/relay';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import { callLabel } from '../service/pulse';
 import { accountSettings, changeSettings } from '../account-settings';
@@ -61,6 +61,8 @@ export type SpeechFailure =
   // 읽는 언어's translation did not come; nothing was read.
   | { kind: 'untranslated'; failure: TranslatorFailure }
   | { kind: 'unspoken'; error: Exclude<ReplyError, { kind: 'stopped' }> }
+  // 미리 듣기's sample did not come.
+  | { kind: 'unsampled'; error: Exclude<RelayFailure, { kind: 'stopped' }> }
   | { kind: 'not-audio' }
   // Stretches the app cannot join into one file; heard, not kept.
   | { kind: 'unjoined' }
@@ -272,7 +274,7 @@ export class Speaker {
   // one file once every stretch is read, kept nowhere.
   async readLoose(text: string, signal: AbortSignal): Promise<LooseReading> {
     const began = performance.now();
-    const reading = this.loose(signal);
+    const reading = this.loose(signal, 'speech-tool');
     const made = await this.whole(toolSpeech(this.deps.store), speechText(text, null), null, reading.signal, () => {}, null);
     if ('kind' in made) {
       reading.over(made);
@@ -285,10 +287,20 @@ export class Speaker {
 
   // That file sounded again, with no call.
   replay(spoken: Spoken, signal: AbortSignal): Promise<Unheard> {
-    const reading = this.loose(signal);
+    const reading = this.loose(signal, 'speech-tool');
     const heard = this.deps.player.play(spoken, reading.signal).then(after);
     void heard.then(reading.over);
     return heard;
+  }
+
+  // 미리 듣기: a voice's sample, a site's file read through the relay and sounded as a reading is, kept nowhere.
+  // sounding: its file came and plays.
+  async preview(url: string, signal: AbortSignal, sounding: () => void): Promise<Unheard> {
+    noteStep('speech-preview:start');
+    const reading = this.loose(signal, 'speech-preview');
+    const unheard = await this.sample(url, reading.signal, sounding);
+    reading.over(unheard);
+    return unheard;
   }
 
   stop() {
@@ -349,16 +361,25 @@ export class Speaker {
 
   // A reading of no chat, begun by a press, takes the one player as a message's does: its page (signal) stops it, as
   // the next reading does. over: its sound has ended, and how.
-  private loose(signal: AbortSignal) {
+  private loose(signal: AbortSignal, step: 'speech-tool' | 'speech-preview') {
     this.deps.player.unlock();
     const abort = this.begin();
     return {
       signal: AbortSignal.any([signal, abort.signal]),
       over: (unheard: Unheard) => {
         this.ended(abort);
-        noteStep(`speech-tool:${unheard?.kind ?? 'heard'}`);
+        noteStep(`${step}:${unheard?.kind ?? 'heard'}`);
       },
     };
+  }
+
+  private async sample(url: string, signal: AbortSignal, sounding: () => void): Promise<Unheard> {
+    const answer = await relayBytes({ method: 'GET', url, headers: {}, body: null }, signal);
+    if (!answer.ok) return answer.failure.kind === 'stopped' ? STOPPED : { kind: 'unsampled', error: answer.failure };
+    if (!answer.type?.startsWith('audio/')) return { kind: 'not-audio' };
+    if (signal.aborted) return STOPPED;
+    sounding();
+    return after(await this.deps.player.play({ bytes: answer.bytes, type: answer.type }, signal));
   }
 
   private async run(chat: string, message: string, version: string, original: boolean, remake: boolean, signal: AbortSignal, on: (change: Hearing) => void): Promise<SpeechFailure | Stopped | null> {

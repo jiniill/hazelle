@@ -8,7 +8,7 @@
 }
 
 /* The row's button gives way to the control: its own width (Item, 100%) would push the control past the edge. */
-.beside > :first-child {
+.beside > :not(.control) {
   flex: 1 1 0;
   min-width: 0;
 }
