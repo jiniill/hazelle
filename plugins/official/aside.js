@@ -7,6 +7,7 @@
 //@model ask 질문 모델
 //@setting {"key":"talk","label":"대화 내용도 함께 읽기","type":"switch","default":true}
 //@setting {"key":"spoilers","label":"스포일러까지 답하기","type":"switch","default":false}
+//@setting {"key":"wish","label":"원하는 답변 방식","type":"text","lines":4,"default":""}
 //@composer 질문
 //@page 잠깐 질문
 
@@ -25,6 +26,7 @@ const SECRETS = {
   kept: 'The user may not have played far yet. Do not give away secrets, twists or facts the material hides from the user\'s character; say that there is more to find, and tell them only when the user plainly asks for spoilers.',
   told: 'The user wants everything: tell hidden facts and twists plainly.',
 };
+const WISH = 'The user\'s standing request for how you answer. Follow it wherever it does not conflict with the rules above:';
 /** @type {Record<string, string>} */
 const REFUSED = {
   'not-allowed': '모델 호출이 꺼져 있어요. 플러그인 페이지에서 켜 주세요.',
@@ -100,7 +102,8 @@ function fitting(items, size, room) {
 /** @param {Hazelle.Chat} chat @param {string} question @param {Turn[]} turns @returns {Promise<Asked>} */
 async function request(chat, question, turns) {
   const [card, lore, setup, settings, messages] = await Promise.all([chat.card(), chat.lorebook(), chat.setup(), hazelle.settings(), chat.messages()]);
-  const base = INSTRUCTIONS + '\n' + (settings.spoilers ? SECRETS.told : SECRETS.kept) + '\n\n' + core(chat, card, setup);
+  const wish = String(settings.wish).trim();
+  const base = INSTRUCTIONS + '\n' + (settings.spoilers ? SECRETS.told : SECRETS.kept) + (wish && '\n\n' + WISH + '\n' + wish) + '\n\n' + core(chat, card, setup);
   const { context, reply } = setup.models.ask;
   // 토큰은 한 번만 세고, 나머지는 글자 수에 그 비율을 곱해 어림해요.
   const rate = (await chat.tokens(base)) / base.length;

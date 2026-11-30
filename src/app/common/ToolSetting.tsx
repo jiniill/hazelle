@@ -32,7 +32,7 @@ export function ToolSetting({ module, field, value: stored }: SettingProps) {
     }} />, invalid ? FIELD_ERRORS.number : undefined);
   }
   const error = changedType ? TOOL_FIELD_CHANGED : undefined;
-  if (field.type === 'text') return row(<TextField label={field.label} showLabel={false} value={value === undefined ? '' : String(value)} onChange={(value) => save.change({ value })} />, error, true);
+  if (field.type === 'text') return row(<TextField label={field.label} showLabel={false} lines={field.lines} value={value === undefined ? '' : String(value)} onChange={(value) => save.change({ value })} />, error, true);
   if (field.type === 'switch') return row(<Switch label={field.label} checked={value === true} onChange={(value) => void save.save({ value })} />, error);
   return row(<ChoiceGroup layout="fit" label={field.label} options={(field.options ?? []).map((option) => ({ value: option, label: option }))} value={typeof value === 'string' ? value : null} onChange={(value) => void save.save({ value })} />, error);
 }

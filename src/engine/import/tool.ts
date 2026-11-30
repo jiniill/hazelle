@@ -45,7 +45,8 @@ function fieldOf(value: unknown): ToolField | null {
   if (value.type !== 'text' && value.type !== 'number' && value.type !== 'switch' && value.type !== 'choice') return null;
   if (value.type === 'choice' && (!Array.isArray(value.options) || value.options.length === 0 || !value.options.every((option) => typeof option === 'string'))) return null;
   if (value.composer !== undefined && value.composer !== true) return null;
-  const field: ToolField = { key: value.key, label: value.label, type: value.type, ...(value.type === 'choice' && { options: value.options as string[] }), ...(value.composer === true && { composer: true }) };
+  if (value.lines !== undefined && !(value.type === 'text' && typeof value.lines === 'number' && Number.isInteger(value.lines) && value.lines >= 2 && value.lines <= 12)) return null;
+  const field: ToolField = { key: value.key, label: value.label, type: value.type, ...(value.type === 'choice' && { options: value.options as string[] }), ...(value.composer === true && { composer: true }), ...(typeof value.lines === 'number' && { lines: value.lines }) };
   if (value.default !== undefined) {
     if (!fieldValue(field, value.default)) return null;
     field.default = value.default;

@@ -21,8 +21,8 @@ export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'memory', 'illustr
 export type ToolUse = (typeof TOOL_USES)[number];
 // The uses that spend on a model, which the user answers as one.
 export const callsModels = (uses: readonly ToolUse[]) => uses.some((use) => use === 'model' || use === 'embed' || use === 'decide' || use === 'draw');
-// composer: the field is shown in the tool's composer popover too.
-export type ToolField = { key: string; type: 'text' | 'number' | 'switch' | 'choice'; label: string; options?: string[]; default?: string | number | boolean; composer?: true };
+// composer: the field is shown in the tool's composer popover too. lines: a text field drawn as a box that many lines tall.
+export type ToolField = { key: string; type: 'text' | 'number' | 'switch' | 'choice'; label: string; options?: string[]; default?: string | number | boolean; composer?: true; lines?: number };
 // Risu import scan: missing lists refused/unmapped methods; hosts lists literal hosts.
 // unread means API aliasing prevented an exhaustive scan.
 export type RisuScan = { verdict: 'all' | 'partial' | 'unread'; missing: string[]; hosts: string[] };
