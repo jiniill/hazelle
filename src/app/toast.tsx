@@ -31,8 +31,9 @@ export type Toasts = {
   settled: (write: Promise<{ ok: true } | ApiFailure>, prefix?: string) => void;
   // Delete immediately with undo, never confirmation. Return undo failures to the toast instead of chaining them silently.
   undoable: (message: string, undo: () => void | Promise<{ ok: true } | ApiFailure>, detail?: string) => () => void;
-  // Long ones are cut until pressed, and once opened stay until closed.
-  said: (from: From, text: string, tone: Notice['tone'], rank?: Rank) => void;
+  // Long ones are cut until pressed, and once opened stay until closed. undo: the speaker's own 되돌리기, shown as the
+  // app's. Returns what withdraws the notice.
+  said: (from: From, text: string, tone: Notice['tone'], rank?: Rank, undo?: () => void) => () => void;
 };
 
 // Those whose time runs at once, the newest drawn and the rest behind it. Past them a plain notice is let go, but a
@@ -144,7 +145,7 @@ export function ToastProvider({ standing, onReport, children }: { standing: Stan
       failed,
       settled,
       undoable: (message, undo, detail) => add(message, 'plain', { detail, action: { label: UNDO, onClick: () => { const undone = undo(); if (undone) settled(undone, UNDO_FAILED); } } }, true),
-      said: (from, text, tone, rank) => void add(text, tone, { from, rank }),
+      said: (from, text, tone, rank, undo) => add(text, tone, { from, rank, ...(undo && { action: { label: UNDO, onClick: undo } }) }, undo !== undefined),
     };
   }, []);
 

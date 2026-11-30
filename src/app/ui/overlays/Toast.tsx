@@ -41,6 +41,11 @@ export function Toast({ message, detail, tone, must = false, action, times = 1, 
     </span>
   );
   const again = times > 1 && <span className={styles.times}>×{times}</span>;
+  const act = action && (
+    <Button variant="ghost" size="sm" label={action.keys && `${action.label} · ${formatKeys(action.keys)}`} onClick={action.onClick}>
+      {action.label}
+    </Button>
+  );
   return (
     <div
       className={classNames(styles.toast, paused && styles.paused, open && styles.kept, must && styles.must)}
@@ -55,12 +60,13 @@ export function Toast({ message, detail, tone, must = false, action, times = 1, 
               <span className={styles.name}>{from.name}</span>
               {mark}
               {again}
+              {act}
               {close}
             </div>
             <div className={styles.whole}>{message}</div>
           </>
         ) : from ? (
-          <Said from={from} message={message} lead={[mark, again]} onOpen={() => (setOpen(true), onKeep?.())} />
+          <Said from={from} message={message} lead={[mark, again]} action={act} onOpen={() => (setOpen(true), onKeep?.())} />
         ) : (
           <div className={styles.row}>
             {mark}
@@ -69,13 +75,7 @@ export function Toast({ message, detail, tone, must = false, action, times = 1, 
               {again}
               {detail && <div className={styles.detail}>{detail}</div>}
             </div>
-            {action && (
-              <span className={styles.action}>
-                <Button variant="ghost" size="sm" label={action.keys && `${action.label} · ${formatKeys(action.keys)}`} onClick={action.onClick}>
-                  {action.label}
-                </Button>
-              </span>
-            )}
+            {act && <span className={styles.action}>{act}</span>}
           </div>
         )}
         {action && life > 0 && <div className={styles.time} />}
@@ -86,7 +86,7 @@ export function Toast({ message, detail, tone, must = false, action, times = 1, 
 }
 
 // Someone's words on one line, cut where they run past it: 보기 opens the whole.
-function Said({ from, message, lead, onOpen }: { from: { name: string; face: string | null }; message: string; lead: ReactNode; onOpen: () => void }) {
+function Said({ from, message, lead, action, onOpen }: { from: { name: string; face: string | null }; message: string; lead: ReactNode; action: ReactNode; onOpen: () => void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [long, setLong] = useState(false);
   // Measured once, as the notice first is: its words never change under it.
@@ -101,11 +101,14 @@ function Said({ from, message, lead, onOpen }: { from: { name: string; face: str
           {message}
         </span>
       </span>
-      {long && (
+      {(long || action) && (
         <span className={styles.action}>
-          <Button variant="ghost" size="sm" expanded={false} onClick={onOpen}>
-            보기
-          </Button>
+          {long && (
+            <Button variant="ghost" size="sm" expanded={false} onClick={onOpen}>
+              보기
+            </Button>
+          )}
+          {action}
         </span>
       )}
     </div>

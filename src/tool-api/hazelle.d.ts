@@ -237,6 +237,12 @@ declare namespace Hazelle {
     // or in the error tone, it shows as a toast; said of itself with a reply, it is filed in 알림 with no toast. A
     // tool's notices, its failures among them, are taken at most 3 a minute in a chat; the rest are dropped.
     say(text: string, tone?: 'normal' | 'error'): void;
+    // A notice with 되돌리기, for what the user has just removed on this tool's page or frame: the app's own notice,
+    // as it follows a delete of the app's. Pressed, undo runs here. The notice goes when the page closes or the tool
+    // stops, since nothing could then run it. Only on the chat a page or a frame holds: an event has ended before a
+    // press could reach it, so there it throws. At most 20 a minute in a chat: past them it rejects with flood, and
+    // nothing is offered.
+    undoable(text: string, undo: () => void | Promise<void>): Promise<void>;
     // What this tool is doing now, shown beside its name while a turn waits on it (sending, prompt, requesting,
     // replying): cut to 40 characters, and the last one stands until the event ends. From any other event it shows
     // nowhere.

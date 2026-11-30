@@ -3,7 +3,7 @@ import { ChangeSignal } from '../../change-signal';
 import type { Role } from '../../connectors/assignment';
 import type { Costs } from '../../connectors/types';
 import { Runaway } from '../../engine/cbs/evaluate';
-import type { Outcome, Question } from '../../engine/script-api';
+import type { Outcome, Question, Undo } from '../../engine/script-api';
 import { live, type PackOwner } from '../../model/library';
 import { toolId } from '../../model/tool';
 import type { ApiFailure, ApiResult } from '../api';
@@ -13,14 +13,15 @@ import { setCardWrites } from '../library/characters';
 import { answerGrants, answersOf, GRANTS, grantsOf, setModels, type Grant } from '../library/pack';
 import { ToolLate, ToolStopped, ToolStuck, until } from './binding';
 import type { ObjectStore } from '../store/store';
-import { toolsOf, ToolRate, TOOL_NOTICES_PER_MINUTE } from '../tools/store';
+import { toolsOf, ToolRate, TOOL_NOTICES_PER_MINUTE, TOOL_UNDOS_PER_MINUTE } from '../tools/store';
 
 // said is script-authored text; other variants are app notices. late/stuck/held describe tool gates.
 // answer-unsaved must ask consent again. input-stop is told once per chat so a deliberately absent reply
 // is not mistaken for a broken bot (design §6.8).
 type Note =
   // pressed: said in answer to the user's own press (script-api pressed), not of itself.
-  | { kind: 'said'; tone: 'normal' | 'error'; text: string; pressed: boolean }
+  // undo: a plugin's 되돌리기 for what its page just removed (Hazelle.Chat undoable).
+  | { kind: 'said'; tone: 'normal' | 'error'; text: string; pressed: boolean; undo?: Undo }
   | { kind: 'failed'; message: string }
   | { kind: 'missing'; names: string[] }
   | { kind: 'stuck'; disabled?: true }
@@ -56,6 +57,7 @@ export class ScriptInteractions {
   // The chat on screen, as claims last named it.
   private shown: string | null = null;
   private readonly notices = new ToolRate(TOOL_NOTICES_PER_MINUTE);
+  private readonly undos = new ToolRate(TOOL_UNDOS_PER_MINUTE);
 
   constructor(private readonly store: ObjectStore, private readonly closing: AbortSignal) {}
 
@@ -214,6 +216,14 @@ export class ScriptInteractions {
     if (told.has(key)) return;
     told.add(key);
     this.note(chat, note, from);
+  }
+
+  // A plugin's words with 되돌리기, counted apart from its other notices: each answers a press on its own page, and
+  // one dropped would leave what was removed with no way back. false: past the cap, and nothing was offered.
+  offer(chat: string, text: string, from: PackOwner, undo: Undo): boolean {
+    if (!this.undos.take(`${chat}:${from.id}`)) return false;
+    this.set({ ...this.state, notes: [...this.state.notes, { id: ++this.ids, chat, from, kind: 'said', tone: 'normal', text, pressed: true, undo }] });
+    return true;
   }
 
   note(chat: string, note: Note, from: PackOwner | null = null) {

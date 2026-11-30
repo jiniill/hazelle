@@ -53,6 +53,7 @@ export class ScriptReach {
     return {
       ...this.reads(chat, scope, () => this.interactions.tell(chat, 'runaway', { kind: 'runaway' })),
       say: (tone, text, from) => { if (!signal?.aborted) this.interactions.note(chat, { kind: 'said', tone, text, pressed }, from); },
+      undoable: (text, from, undo) => !signal?.aborted && this.interactions.offer(chat, text, from, undo),
       ask: (question, from, callSignal) => this.interactions.ask(chat, question, from, either(callSignal)),
       model: (role, messages, from, callSignal, onText) => this.model(chat, role, messages, from, deadline, either(callSignal), onText),
       embed: (texts, as, from, callSignal) => this.embed(chat, texts, as, from, deadline, either(callSignal)),

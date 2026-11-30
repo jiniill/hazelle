@@ -142,10 +142,15 @@ it('answers a question beside the chat from the card, its lorebook and the talk,
       rows()[1]!.find(({ className }) => className === 'open')!.dispatchEvent(new Event('click'));
       await vi.waitFor(() => expect(thread.textContent).toContain('어떤 봇이에요?미라는 북해의 선원이에요.'));
       press(body, '지난 질문');
-      press(rows()[0]!, '지우기');
+      press(rows()[0]!, '삭제');
       await vi.waitFor(() => expect(sessions()).toMatchObject([{ id: first.id }]));
       expect(toolChatData(session.store, module, chat, `session:${second.id}`)).toBeUndefined();
       expect(rows()).toHaveLength(1);
+      const offered = await vi.waitFor(() => { const note = session.scriptInteractions.snapshot().notes.find((each) => each.kind === 'said' && each.undo); expect(note).toMatchObject({ text: '지난 질문을 삭제했어요.', from: { kind: 'module', id: module } }); return note as { undo: { run(): void } }; });
+      offered.undo.run();
+      await vi.waitFor(() => expect(sessions()).toMatchObject([{ id: second.id }, { id: first.id }]));
+      expect(toolChatData(session.store, module, chat, `session:${second.id}`)).toEqual([{ q: '로어북은요?', a: '**미라**는 북해의 선원이에요.', note: '카드 · 로어북 1 · 대화 2' }]);
+      expect(rows()).toHaveLength(2);
       expect(fold(session.store.children('entry', chat))).toHaveLength(2);
     } finally { close(); }
   }, (session, services) => new ToolHost(session, services, transport.open));

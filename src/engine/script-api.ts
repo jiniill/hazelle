@@ -31,7 +31,12 @@ export type Host = {
   background(html: string, from: PackOwner, signal?: AbortSignal): Promise<boolean>;
 };
 // A tool reaches the network too, which Lua never does, and says what it is doing to whoever waits on its run.
+// A notice's 되돌리기 as its sayer holds it. gone: aborted once nothing could run it, which withdraws the notice.
+export type Undo = { run(): void; gone: AbortSignal };
+
 export type ToolReach = Omit<Host, 'model'> & {
+  // false: past the cap on them, and nothing was offered.
+  undoable(text: string, from: PackOwner, undo: Undo): boolean;
   // role: one of its own models too (//@model), by id. onText: told the reply so far, whole, each time it changes.
   model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
   progress(text: string): void;

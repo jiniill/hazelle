@@ -54,6 +54,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
   const landed = () => !pageFlush && !pageSent && empty(pageWrites) ? Promise.resolve() : new Promise<void>((resolve) => landing.push(resolve));
   const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; part?: (from: number, text: string) => void }>();
   const handlers = new Map<EventName, ((...args: never[]) => unknown)[]>();
+  const undos = new Map<number, () => void | Promise<void>>();
   const storageListeners = new Set<(keys: string[]) => void>();
   let layered: ((on: boolean, theme: 'dark' | 'light') => void) | null = null;
   const send = (message: Up) => { if (!closed) port.postMessage(message); };
@@ -169,6 +170,13 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       setup: () => call('chat.setup', [], event),
       ask: (question) => call('ask', [question], event),
       say: (text, tone = 'normal') => fire('say', [tone, text], event),
+      undoable: async (text, undo) => {
+        if (event !== undefined) throw new Error('An event ends before a press could reach it: offer 되돌리기 from a page or a frame');
+        const key = ++calls;
+        undos.set(key, undo);
+        try { await call('undoable', [text, key]); }
+        catch (error) { undos.delete(key); throw error; }
+      },
       progress: (text) => fire('progress', [text], event),
     };
   };
@@ -264,6 +272,12 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
     }
     if (data.kind === 'message') { void dispatch('message', [data.data]).catch((error: unknown) => failed(0, error)); return; }
     if (data.kind === 'settings') { void dispatch('settings', [data.values]).catch((error: unknown) => failed(0, error)); return; }
+    if (data.kind === 'undo') {
+      const undo = undos.get(data.key);
+      undos.delete(data.key);
+      if (undo) void Promise.resolve().then(undo).catch((error: unknown) => failed(0, error));
+      return;
+    }
     if (data.kind === 'layer') { layered?.(data.on, data.theme); return; }
     if (data.kind === 'open') { void dispatch('open', []).catch((error: unknown) => failed(0, error)); return; }
     if (data.kind === 'event') {
@@ -288,5 +302,6 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
     waiting.clear();
     storageListeners.clear();
     handlers.clear();
+    undos.clear();
   };
 }

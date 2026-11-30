@@ -78,6 +78,25 @@ it('offers 오류 제보 on a failure, still counting one said again as one noti
   }
 });
 
+it('shows a speaker\'s own 되돌리기 as the app\'s, runs it once pressed, and takes the notice away when withdrawn', async () => {
+  const { toasts, start, end } = provider();
+  const undo = vi.fn();
+  try {
+    await start();
+    const bot = { name: '잠깐 질문', face: null };
+    let withdraw!: () => void;
+    await act(() => { withdraw = toasts().said(bot, '삭제했어요.', 'plain', undefined, undo); toasts().said(bot, '삭제했어요.', 'plain', undefined, undo); });
+    expect(props()).toEqual([expect.objectContaining({ message: '삭제했어요.', times: 1 }), expect.objectContaining({ message: '삭제했어요.', times: 1 })]);
+    await act(() => (props()[0] as Shown & { action: { label: string; keys: unknown } }).action.onClick());
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect((props()[0] as Shown & { action: { label: string; keys: unknown } }).action).toMatchObject({ label: '되돌리기', keys: expect.anything() });
+    await act(() => withdraw());
+    expect(props()).toEqual([]);
+  } finally {
+    await end();
+  }
+});
+
 it('counts a notice said again while it is up, a speaker\'s words too, but shows every 되돌리기', async () => {
   const { toasts, start, end } = provider();
   try {

@@ -23,7 +23,8 @@ export function BotNotes() {
           // Its chat or speaker was deleted while the script ran, and its words go with it.
           if (!live(store.get('chat', note.chat)) || !from) break;
           // Its own failure is never filed unseen, whatever raised it.
-          toast.said(from, note.text, note.tone === 'error' ? 'warn' : 'plain', note.pressed || note.tone === 'error' ? undefined : 'quiet');
+          const withdraw = toast.said(from, note.text, note.tone === 'error' ? 'warn' : 'plain', note.pressed || note.tone === 'error' ? undefined : 'quiet', note.undo?.run);
+          note.undo?.gone.addEventListener('abort', withdraw, { once: true });
           break;
         }
         case 'failed':

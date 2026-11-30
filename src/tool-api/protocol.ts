@@ -11,10 +11,10 @@ export type ToolOutcome = {
   variables: [string, string | undefined][];
 };
 export type Method =
-  | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'embed' | 'decide' | 'draw' | 'fetch' | 'ask' | 'say' | 'progress' | 'tokens' | 'lore'
+  | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'embed' | 'decide' | 'draw' | 'fetch' | 'ask' | 'say' | 'undoable' | 'progress' | 'tokens' | 'lore'
   | 'storage.get' | 'storage.set' | 'storage.delete' | 'storage.keys' | 'assets.save' | 'assets.read' | 'settings' | 'settings.set' | 'account' | 'post' | 'page.close' | 'frame.chat' | 'frame.show' | 'frame.hide' | 'frame.menu' | 'frame.actions' | 'frame.missing' | 'frame.layer' | 'frame.missed' | 'frame.rendered';
 // A method as a plugin's code names it (hazelle.d.ts), for a test run's record of its calls; the arguments stay as sent.
-const ON_CHAT = new Set<string>(['model', 'embed', 'decide', 'draw', 'fetch', 'ask', 'say', 'progress', 'tokens', 'lore'] satisfies Method[]);
+const ON_CHAT = new Set<string>(['model', 'embed', 'decide', 'draw', 'fetch', 'ask', 'say', 'undoable', 'progress', 'tokens', 'lore'] satisfies Method[]);
 const RENAMED: Partial<Record<string, string>> = { 'chat.card.edit': 'chat.editCard', 'chat.portraits.edit': 'chat.editPortraits', 'settings.set': 'hazelle.setSetting' } satisfies Partial<Record<Method, string>>;
 export const called = (method: string) => RENAMED[method] ?? (method.startsWith('chat.') ? method : ON_CHAT.has(method) ? `chat.${method}` : `hazelle.${method}`);
 export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
@@ -26,6 +26,8 @@ export type Down =
   | { kind: 'answer'; call: number; ok: boolean; value: unknown }
   // More of a model call's reply, ahead of its answer: the reply so far is its first from characters, then text.
   | { kind: 'part'; call: number; from: number; text: string }
+  // The 되돌리기 of the notice a chat.undoable call offered under that key was pressed.
+  | { kind: 'undo'; key: number }
   | { kind: 'storage'; keys: string[] }
   | { kind: 'message'; data: Json }
   | { kind: 'settings'; values: Settings }
