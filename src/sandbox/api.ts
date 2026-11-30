@@ -52,12 +52,12 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
   const landing: (() => void)[] = [];
   // The page's writes all sent and answered.
   const landed = () => !pageFlush && !pageSent && empty(pageWrites) ? Promise.resolve() : new Promise<void>((resolve) => landing.push(resolve));
-  const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
+  const waiting = new Map<number, { resolve(value: unknown): void; reject(error: Error): void; part?: (from: number, text: string) => void }>();
   const handlers = new Map<EventName, ((...args: never[]) => unknown)[]>();
   const storageListeners = new Set<(keys: string[]) => void>();
   let layered: ((on: boolean, theme: 'dark' | 'light') => void) | null = null;
   const send = (message: Up) => { if (!closed) port.postMessage(message); };
-  const call = <T>(method: Method, args: unknown[], event?: number, signal?: AbortSignal): Promise<T> => {
+  const call = <T>(method: Method, args: unknown[], event?: number, signal?: AbortSignal, part?: (from: number, text: string) => void): Promise<T> => {
     if (closed) return Promise.reject(new Error('closed'));
     if (signal?.aborted) return Promise.reject(signal.reason);
     const id = ++calls;
@@ -65,7 +65,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       const abort = () => { waiting.delete(id); send({ kind: 'cancel', call: id }); reject(signal!.reason); };
       const settled = () => signal?.removeEventListener('abort', abort);
       signal?.addEventListener('abort', abort, { once: true });
-      waiting.set(id, { resolve: (value) => { settled(); resolve(value as T); }, reject: (error) => { settled(); reject(error); } });
+      waiting.set(id, { resolve: (value) => { settled(); resolve(value as T); }, reject: (error) => { settled(); reject(error); }, part });
       send({ kind: 'call', call: id, method, args, ...(event === undefined ? {} : { event }) });
     });
   };
@@ -145,7 +145,10 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       add: (role, text) => { story(); pending().added.push({ role, text }); changed(); },
       remove: (index) => { story(); pending().removed.add(index); changed(); },
       writeLore: ({ name, keys, text, always, on }) => { pending().lore.set(name, { name, keys: [...keys], text, always, on }); changed(); },
-      model: (role, messages) => call('model', [role, messages], event),
+      model: (role, messages, { onText, signal } = {}) => {
+        let text = '';
+        return call('model', onText ? [role, messages, true] : [role, messages], event, signal, onText && ((from, more) => { text = text.slice(0, from) + more; onText(text); }));
+      },
       embed: (texts, as) => call('embed', [texts, as ?? null], event),
       decide: (input, questions) => call('decide', [input, questions], event),
       draw: (picture) => call('draw', [picture], event),
@@ -195,6 +198,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       else waiter.reject(new Error(String(data.value)));
       return;
     }
+    if (data.kind === 'part') { waiting.get(data.call)?.part?.(data.from, data.text); return; }
     if (data.kind === 'load') {
       if (load) return;
       load = data;

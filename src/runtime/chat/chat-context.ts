@@ -16,7 +16,7 @@ import { without } from '../../model/fields';
 import { offerAnswered, OFFERS, type OfferId, type Seen, type Settings } from '../../model/settings';
 import { chatStatus, statusAfter, type StatusDefinition } from '../../model/status';
 import { chatToggles, toggleValue, type ToggleNow } from '../../model/toggles';
-import { chatModel, type Route } from '../models/assignment';
+import { chatModel, type Route, type RouteFailure } from '../models/assignment';
 import { chatTranslate, featuresOf } from '../tasks/features';
 import { greetingOf } from './greetings';
 import { chatPersona } from '../library/personas';
@@ -252,13 +252,15 @@ export function budgetOf(model: Starred, settings: ModelSettings | null): number
   return context === null ? null : context - (replyOf(model, settings) ?? 0);
 }
 
-// The chat's 대화 모델's context and reply lengths as a turn holds them, each null where unknown or no model is set.
-export function limitsOf(store: Reader['store'], chat: Chat): { context: number | null; reply: number | null } {
-  const route = chatModel(store, chat, 'main');
+// A model's context and reply lengths as a call on it holds them, each null where unknown or there is no model.
+export function routeLimits(store: Reader['store'], route: Route | RouteFailure): Hazelle.Limits {
   if ('kind' in route) return { context: null, reply: null };
   const settings = sentSettings(store, route);
   return { context: contextOf(route.model, settings), reply: replyOf(route.model, settings) };
 }
+
+// The chat's 대화 모델's, as a turn holds them.
+export const limitsOf = (store: Reader['store'], chat: Chat) => routeLimits(store, chatModel(store, chat, 'main'));
 
 // null when the chat has no 대화 모델 or the context is unknown.
 export function promptBudget(store: Reader['store'], chat: Chat): number | null {

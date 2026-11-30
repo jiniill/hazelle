@@ -346,6 +346,34 @@ it('refuses undeclared spending and forged event contexts, and isolates module s
   } finally { host.close(); }
 }));
 
+it('tells a model call\'s reply as far as it is written, sent a part at a time, and stops the call its signal aborts', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const heard: string[] = [];
+  const stop = new AbortController();
+  let stopped: unknown;
+  const transport = inProcessTools((api) => api.on('prompt', async (chat) => {
+    await chat.model('aux', [{ role: 'user', content: 'hi' }], { onText: (text) => heard.push(text) });
+    stopped = await chat.model('aux', [{ role: 'user', content: 'again' }], { signal: stop.signal }).catch((error: unknown) => error);
+    return null;
+  }));
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    let call: AbortSignal | undefined;
+    const model = vi.fn<ToolReach['model']>(async (_role, messages, _from, signal, onText) => {
+      if (messages[0]!.content === 'again') { call = signal; stop.abort(new Error('enough')); return new Promise<never>(() => {}); }
+      for (const text of ['The ti', 'The tide', 'The']) onText!(text);
+      return { success: true, result: 'The' };
+    });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model });
+    expect(heard).toEqual(['The ti', 'The tide', 'The']);
+    expect(transport.frames[0]!.host.sent.filter((message) => (message as Down).kind === 'part')).toMatchObject([{ from: 0, text: 'The ti' }, { from: 6, text: 'de' }, { from: 3, text: '' }]);
+    expect(stopped).toEqual(new Error('enough'));
+    expect(model.mock.calls[1]![4]).toBeUndefined();
+    await vi.waitFor(() => expect(call!.aborted).toBe(true));
+  } finally { host.close(); }
+}));
+
 it('passes a model call its cache points and nothing else of a message', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const transport = inProcessTools((api) => api.on('prompt', async (chat) => {
@@ -1071,12 +1099,16 @@ it('writes a tool\'s own settings field and refuses a value the field cannot hol
   } finally { host.close(); }
 }));
 
-it('reads the chat\'s lorebook by owner, how the chat is set up with its modules\' scripts that are on, and the account\'s personas and characters', () => withTools(async (session, connect) => {
-  const f = await fixture(session, undefined, 'Hello.');
+it('reads the chat\'s lorebook by owner, how the chat is set up with the limits of each model it calls and what its modules bring that is on, and the account\'s personas and characters', () => withTools(async (session, connect) => {
+  const f = await fixture(session, '//@model ask Ask\n', 'Hello.');
   const character = session.store.get('chat', f.chat)!.value.character!;
   await upsertChatLore(session.store, f.chat, { name: 'Gate', keys: ['gate'], secondaryKeys: [], content: 'The gate is shut.', enabled: true, constant: false, selective: false, useRegex: false, caseSensitive: false, insertionOrder: 0, priority: null, position: null });
   const bold = { name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null } as const;
-  await session.store.update('module', f.module, (module) => ({ ...module, regex: [{ id: 'r1', ...bold }, { id: 'r2', ...bold, name: 'off', off: true }] }));
+  const tick = { name: 'tick', on: 'start', conditions: [], effects: [], kind: 'lua', code: 'print(1)' } as const;
+  await session.store.update('module', f.module, (module) => ({
+    ...module, regex: [{ id: 'r1', ...bold }, { id: 'r2', ...bold, name: 'off', off: true }], triggers: [{ id: 't1', ...tick }, { id: 't2', ...tick, off: true }, { id: 't3', ...tick, kind: 'blocks' }],
+    toggles: [{ kind: 'divider', label: 'Tone' }, { key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], default: '1' }],
+  }));
   const transport = inProcessTools(() => {});
   const host = connect(transport.open);
   const close = host.page(f.module, page(f.chat));
@@ -1087,7 +1119,7 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with its modules
     const account = await api.account();
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
-    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, modules: [{ id: f.module, name: 'test', regex: [bold] }] });
+    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
   } finally { close(); host.close(); }
 }));
 
@@ -1142,11 +1174,11 @@ it('rewrites the chat\'s character\'s card under the character\'s one answer, th
   } finally { close(); host.close(); }
 }));
 
-it('reads the card\'s later greetings, scripts that are on and own assets, and adds lore and the tool\'s saved assets to the character', () => withTools(async (session, connect) => {
+it('reads the card\'s later greetings, its other texts, variables and toggles, scripts that are on and own assets, and adds lore and the tool\'s saved assets to the character', () => withTools(async (session, connect) => {
   const f = await fixture(session, undefined, 'Hello.');
   const character = session.store.get('chat', f.chat)!.value.character!;
   const wave = { name: 'wave', find: '~', replace: '!', stage: 'display', flags: null } as const;
-  await session.store.update('character', character, (current) => ({ ...current, card: { ...current.card, nickname: 'Mi', greetings: ['Hello.', 'Hi again.'], regex: [{ id: 'r1', ...wave }, { id: 'r2', ...wave, name: 'off', off: true }] } }));
+  await session.store.update('character', character, (current) => ({ ...current, card: { ...current.card, nickname: 'Mi', greetings: ['Hello.', 'Hi again.'], exampleDialogue: 'Mira: Aye.', creator: 'Ren', variables: [['hp', '10']], toggles: [{ key: 'nsfw', label: 'Mature', kind: 'check', default: '0' }], regex: [{ id: 'r1', ...wave }, { id: 'r2', ...wave, name: 'off', off: true }] } }));
   const smile = new Uint8Array([137, 80, 78, 71, 1]);
   const held = await session.files.save([smile, new Uint8Array([137, 80, 78, 71, 2])]);
   if (!held.ok) throw new Error(held.error);
@@ -1162,7 +1194,7 @@ it('reads the card\'s later greetings, scripts that are on and own assets, and a
     const api = transport.frames[0]!.api!;
     const chat = api.page!.chat!;
     const card = (await chat.card())!;
-    expect(card).toMatchObject({ nickname: 'Mi', greeting: 'Hello.', alternates: ['Hi again.'], scripts: [wave], assets: [{ name: 'smile', type: 'image/png', saved: null }] });
+    expect(card).toMatchObject({ nickname: 'Mi', greeting: 'Hello.', alternates: ['Hi again.'], exampleDialogue: 'Mira: Aye.', systemPrompt: '', creator: 'Ren', variables: [['hp', '10']], scripts: [wave], lua: [], toggles: [{ key: 'nsfw', label: 'Mature', kind: 'check', value: '0' }], assets: [{ name: 'smile', type: 'image/png', saved: null }] });
     expect(await chat.asset(card.assets[0]!.id)).toEqual({ type: 'image/png', bytes: smile });
     expect(await chat.asset('none')).toBeNull();
     const saved = await api.assets.save(Uint8Array.from(atob(PICTURE), (char) => char.charCodeAt(0)));

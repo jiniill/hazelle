@@ -175,7 +175,7 @@ export class ScriptPreview {
         const heard = unheard();
         const called: (Cost | null)[] = [];
         const quiet = this.quiet(chat, at, heard, signal);
-        const host: ToolReach = calling ? { ...quiet, model: async (_role, messages) => { const { result, cost } = await this.reach.tried(calling.model, messages, signal); called.push(cost); return result; } } : quiet;
+        const host: ToolReach = calling ? { ...quiet, model: async (_role, messages, _from, _signal, onText) => { const { result, cost } = await this.reach.tried(calling.model, messages, signal, onText); called.push(cost); return result; } } : quiet;
         const began = Date.now();
         try {
           const ran = await run(at, event, host);

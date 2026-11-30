@@ -42,7 +42,8 @@ const ownLore = (lorebook: Hazelle.LoreEntry[], kind: Hazelle.LoreEntry['owner']
 
 const character = (card: Hazelle.Card, lorebook: Hazelle.LoreEntry[]) => ({
   chaId: card.id, type: 'character', name: card.name, ...(card.nickname !== null && { nickname: card.nickname }), desc: card.description, personality: card.personality,
-  scenario: card.scenario, firstMessage: card.greeting ?? '', alternateGreetings: card.alternates, creatorNotes: card.creatorNotes, tags: card.tags,
+  scenario: card.scenario, firstMessage: card.greeting ?? '', alternateGreetings: card.alternates, exampleMessage: card.exampleDialogue, systemPrompt: card.systemPrompt,
+  replaceGlobalNote: card.postHistoryInstructions, additionalText: card.additionalText, additionalData: { creator: card.creator, character_version: card.version }, creatorNotes: card.creatorNotes, tags: card.tags,
   globalLore: ownLore(lorebook, 'character').map(loreEntry), customscript: card.scripts.map(risuRegex), additionalAssets: card.assets.map(assetOf),
 });
 

@@ -27,8 +27,8 @@ function fakeApi({ open = true } = {}) {
     { index: 1, id: 'm1', version: 'v1', role: 'char', text: 'hi there', raw: '<b>hi there</b>', time: 2, translation: { text: '반가워', sent: false } },
   ];
   const card: Hazelle.Card = {
-    id: 'character-1', name: 'Mira', nickname: 'Mi', description: 'A sailor', personality: 'calm', scenario: 'harbor', greeting: null, alternates: ['Ahoy again.'], creatorNotes: '', tags: ['sea'],
-    scripts: [{ name: 'wave', find: '~', replace: '🌊', stage: 'display', flags: null }],
+    id: 'character-1', name: 'Mira', nickname: 'Mi', description: 'A sailor', personality: 'calm', scenario: 'harbor', greeting: null, alternates: ['Ahoy again.'], exampleDialogue: 'Mira: Aye.', additionalText: '', systemPrompt: '', postHistoryInstructions: '',
+    creatorNotes: '', creator: 'Ren', version: '2', tags: ['sea'], variables: [], scripts: [{ name: 'wave', find: '~', replace: '🌊', stage: 'display', flags: null }], lua: [], toggles: [],
     assets: [{ id: 'asset-1', name: 'smile', type: 'image/webp', saved: null }, { id: 'asset-2', name: 'made.png', type: 'image/png', saved: 'b'.repeat(64) }],
   };
   const lorebook: Hazelle.LoreEntry[] = [
@@ -40,7 +40,7 @@ function fakeApi({ open = true } = {}) {
     personas: [{ id: 'p0', name: 'Jin', description: 'A reader', picture: null, current: true }, { id: 'p1', name: 'Rook', description: 'A sailor too', picture: 'data:image/webp;base64,UklG', current: false }],
     characters: [{ id: 'character-1', name: 'Mira' }],
   };
-  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }] }] };
+  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }] };
   const settings: Hazelle.Settings = { image_base: 'none' };
   const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made' }));
   const send = vi.fn<Hazelle.Chat['send']>(async () => ({ ok: true }));
@@ -105,7 +105,7 @@ describe('the Risu adapter', () => {
     await Risuai.setChatToIndex!(characterIndex as never, chatIndex as never, { message: [{ role: 'user', data: 'edited' }, { role: 'char', data: '<b>hi there</b>' }, { role: 'user', data: 'more' }] } as never);
     expect(fake.edits).toEqual([[0, 'edited']]);
     expect(fake.added).toEqual([['user', 'more']]);
-    expect(await Risuai.getCharacter!()).toMatchObject({ chaId: 'character-1', name: 'Mira', desc: 'A sailor', firstMessage: '', type: 'character', globalLore: [{ key: 'port, dock', content: 'The port.' }] });
+    expect(await Risuai.getCharacter!()).toMatchObject({ chaId: 'character-1', name: 'Mira', desc: 'A sailor', firstMessage: '', exampleMessage: 'Mira: Aye.', additionalData: { creator: 'Ren', character_version: '2' }, type: 'character', globalLore: [{ key: 'port, dock', content: 'The port.' }] });
 
     const closed = install(fakeApi({ open: false })).Risuai;
     expect(await closed.getCurrentChatIndex!()).toBe(-1);

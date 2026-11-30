@@ -2,6 +2,7 @@ import { resolveRole, type Assignment, type ModelRef, type Role } from '../../co
 import { servesRole } from '../../connectors/registry';
 import { entryOf, type Model, type Starred } from '../../connectors/types';
 import type { Chat } from '../../model/chat';
+import type { PackOwner } from '../../model/library';
 import type { Stored } from '../../model/kinds';
 import type { Settings } from '../../model/settings';
 import type { ApiResult } from '../api';
@@ -61,6 +62,16 @@ export function sharedModel(store: Pick<ObjectStore, 'get'>, role: Role, own: Mo
 // prompt); without one, the chat's 보조 모델, then its 대화 모델.
 export function taskModel(store: Pick<ObjectStore, 'get'>, chat: Chat, own: ModelRef | undefined): Route | RouteFailure {
   return own ? writes(routeOf(store, own)) : chatModel(store, chat, 'aux');
+}
+
+// The model a script's call for a role runs on. A module's own model serves its 보조 calls alone: a call for the 대화
+// 모델 is one for the chat's. One of its plugin's own models (//@model) is a 보조 call on the model picked for it. own:
+// the module's pick runs it, not the chat's.
+export function scriptModel(store: Pick<ObjectStore, 'get'>, chat: Chat, role: string, from: PackOwner): { runs: Route | RouteFailure; own: boolean } {
+  const asked = role === 'main' ? 'main' : 'aux';
+  const module = asked === 'aux' && from.kind === 'module' ? store.get('module', from.id)?.value : undefined;
+  const own = module?.models?.[role] ?? module?.model;
+  return { runs: own ? taskModel(store, chat, own) : chatModel(store, chat, asked), own: own !== undefined };
 }
 
 // 공용's alone, as these tasks' prompts are (runtime/library/prompts memoryPrompt).

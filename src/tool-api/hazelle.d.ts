@@ -78,12 +78,23 @@ declare namespace Hazelle {
   type Question = { kind: 'input'; text: string; filled?: string } | { kind: 'confirm'; text: string } | { kind: 'select'; text?: string; options: string[] };
   type Settings = Record<string, string | number | boolean>;
   // The chat's character card. id: the character's, the same in every chat with it. greeting: the card's first
-  // message, null when it has none; alternates: its greetings after the first, at their places. scripts: its regex
-  // scripts that are on, in its order. assets: the character's own pictures and videos, its backgrounds left out.
-  interface Card {
+  // message, null when it has none; alternates: its greetings after the first, at their places. exampleDialogue,
+  // systemPrompt and postHistoryInstructions: as its author wrote them, '' where it has none. additionalText: its
+  // further description, of which a request takes the paragraphs near the talk. creator, version: who made the card
+  // and the version it gives itself. variables: the names its chats start with, each with its value. scripts: its
+  // regex scripts that are on, in its order. lua, toggles: as Pack holds them. assets: the character's own pictures
+  // and videos, its backgrounds left out.
+  interface Card extends Pack {
     readonly id: string; name: string; nickname: string | null; description: string; personality: string; scenario: string; greeting: string | null;
-    alternates: string[]; creatorNotes: string; tags: string[]; scripts: Script[]; assets: CardAsset[];
+    alternates: string[]; exampleDialogue: string; additionalText: string; systemPrompt: string; postHistoryInstructions: string;
+    creatorNotes: string; creator: string; version: string; tags: string[]; variables: [name: string, value: string][]; scripts: Script[]; assets: CardAsset[];
   }
+  // What a card or a module brings a chat besides its regex scripts. lua: its Lua scripts that are on, in its order;
+  // its block triggers are not given. toggles: the switches it declares, in its order.
+  interface Pack { lua: { name: string; code: string }[]; toggles: Toggle[] }
+  // A switch of a chat. value: what it holds in this chat, as CBS reads it: a check '0' or '1', a choice its option's
+  // place from 0, a text as typed; null for one the chat does not read, a 등장인물's.
+  type Toggle = { key: string; label: string; value: string | null } & ({ kind: 'check' } | { kind: 'choice'; options: string[] } | { kind: 'text' });
   // id: what Chat.asset reads it by. saved: the name of the asset this tool saved (Assets) that holds the same file,
   // null when it saved none such.
   interface CardAsset { id: string; name: string; type: string; saved: string | null }
@@ -118,12 +129,14 @@ declare namespace Hazelle {
   // translation: over a message's translation.
   interface Script { name: string; find: string; replace: string; stage: 'input' | 'output' | 'process' | 'display' | 'translation'; flags: string | null }
   // persona: the id of the persona this chat speaks as, null when it is gone. limits: the chat model's context and reply
-  // lengths in tokens, null where unknown or no model is set. modules: those on in the chat, in pack order, a
+  // lengths in tokens, null where unknown or no model is set. models: the same of the model chat.model calls under
+  // each other role, aux and every //@model id of the plugin. modules: those on in the chat, in pack order, a
   // conversation prompt's own included, each with its regex scripts that are on, in its order. illustrate: the chat's
   // 삽화 as the user set it. auto: the app draws a picture after each reply by itself (자동 삽화), so a plugin that
   // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. characters: the
   // most figures the chat's image model places in one picture (DrawRequest characters), null where it has no such model.
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; characters: number | null }; persona: string | null; limits: { context: number | null; reply: number | null }; modules: { id: string; name: string; regex: Script[] }[] }
+  type Limits = { context: number | null; reply: number | null };
+  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -172,8 +185,10 @@ declare namespace Hazelle {
     // needs //@uses model. main: the chat's 대화 모델. aux: its 보조 모델, or the one the user picked for this plugin.
     // Any other role is the id of a //@model line: the model the user picked for it on the plugin's page, and while
     // none is picked, the same as aux. Throws on an id no line declares.
+    // onText: told the reply as far as it is written, the whole of it each time, since a model may take words back.
+    // signal: aborted, it stops the call, which rejects with the signal's reason, as fetch does.
     // Throws on messages that are no AskedMessage list.
-    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[]): Promise<ModelAnswer>;
+    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal }): Promise<ModelAnswer>;
     // needs //@uses embed. as: what the texts are for, which retrieval-tuned models embed differently.
     embed(texts: string[], as?: 'query' | 'document'): Promise<EmbedAnswer>;
     // needs //@uses decide. The account's 판단 모델 reads input once and answers every question in one call, far sooner

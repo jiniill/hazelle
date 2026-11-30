@@ -10,6 +10,7 @@ import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
 import { unsetValue } from '../../engine/cbs/tags';
 import { live } from '../../model/library';
+import { isToggle } from '../../model/prompt';
 import { accountSettings } from '../account-settings';
 import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
@@ -19,7 +20,8 @@ import { MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TO
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
-import { limitsOf, packsOf } from '../chat/chat-context';
+import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
+import { scriptModel } from '../models/assignment';
 import type { Talk } from '../chat/talk';
 import type { ToolState } from '../evaluation/evaluation-core';
 import type { Lane } from '../evaluation/evaluation';
@@ -137,6 +139,17 @@ function isOutcome(value: unknown, event: ToolEvent['kind'] | undefined): value 
     && Array.isArray(value.lore) && value.lore.every(isLore)
     && Array.isArray(value.variables) && value.variables.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && !pair[0].startsWith(TOOL_VARIABLES) && (pair[1] === undefined || typeof pair[1] === 'string'));
 }
+type Part = (from: number, text: string) => void;
+// A reply so far as a part carries it: how much of what was last told still stands, and what follows it.
+function parted(part: Part) {
+  let told = '';
+  return (text: string) => {
+    let from = 0;
+    while (from < told.length && from < text.length && told[from] === text[from]) from++;
+    part(from, text.slice(from));
+    told = text;
+  };
+}
 const TRIAL_CALLS = 100;
 // A value as a test run's record of its calls keeps it: bytes by their length.
 function shown(value: unknown): string {
@@ -198,7 +211,17 @@ function trialCall(entry: Entry, trial: EntryTrial, method: string, first: unkno
 const scriptsOf = ({ regex }: Pack): Hazelle.Script[] => regex.flatMap(({ name, find, replace, stage, flags, off }) => off ? [] : [{ name, find, replace, stage, flags }]);
 // saved: a file a module holds is one its tool saved only under the id a save gives that name (toolAssetId); another
 // asset of the module is the user's.
-async function cardOf(store: Session['store'], module: string, character: string, card: NonNullable<ChatScope['card']>): Promise<Hazelle.Card> {
+// A toggle the chat does not read holds null.
+const packOf = ({ triggers, toggles }: Pack, values: ChatScope['toggles']): Hazelle.Pack => ({
+  lua: triggers.flatMap((trigger) => (trigger.kind === 'lua' && !trigger.off ? [{ name: trigger.name, code: trigger.code }] : [])),
+  toggles: toggles.flatMap((line): Hazelle.Toggle[] => {
+    if (!isToggle(line)) return [];
+    const { key, label } = line;
+    const value = values.get(key) ?? null;
+    return [line.kind === 'choice' ? { key, label, value, kind: line.kind, options: line.options } : { key, label, value, kind: line.kind }];
+  }),
+});
+async function cardOf(store: Session['store'], module: string, character: string, card: NonNullable<ChatScope['card']>, toggles: ChatScope['toggles']): Promise<Hazelle.Card> {
   const held = store.children('asset', module);
   const assets = await Promise.all(cardAssets(store, character).map(async ({ id, value }) => {
     const same = held.find((asset) => asset.value.file.id === value.file.id);
@@ -206,7 +229,9 @@ async function cardOf(store: Session['store'], module: string, character: string
   }));
   return {
     id: character, name: card.name, nickname: card.nickname, description: card.description, personality: card.personality, scenario: card.scenario,
-    greeting: card.greetings[0] ?? null, alternates: card.greetings.slice(1), creatorNotes: card.creatorNotes, tags: card.tags, scripts: scriptsOf(card), assets,
+    greeting: card.greetings[0] ?? null, alternates: card.greetings.slice(1), exampleDialogue: card.exampleDialogue, additionalText: card.additionalText, systemPrompt: card.systemPrompt,
+    postHistoryInstructions: card.postHistoryInstructions, creatorNotes: card.creatorNotes, creator: card.creator, version: card.version, tags: card.tags, variables: card.variables,
+    scripts: scriptsOf(card), ...packOf(card, toggles), assets,
   };
 }
 // scope.lore holds only the character's, the cast's, the chat's own and the on modules' entries.
@@ -263,12 +288,13 @@ export class ToolApi {
   }
 
   // A test run's calls are recorded as they are made, each with its answer once it has one.
-  async call(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal): Promise<unknown> {
+  // part: sends more of the call's answer ahead of it (protocol Down part).
+  async call(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal, part: Part): Promise<unknown> {
     const { trial } = frame.entry;
-    if (!trial) return this.answer(frame, method, args, event, cancel);
+    if (!trial) return this.answer(frame, method, args, event, cancel, part);
     const made = recorded(trial, called(method), args);
     try {
-      const value = await this.answer(frame, method, args, event, cancel);
+      const value = await this.answer(frame, method, args, event, cancel, part);
       if (made) made.gave = shown(value);
       return value;
     } catch (error) {
@@ -277,7 +303,7 @@ export class ToolApi {
     }
   }
 
-  private async answer(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal): Promise<unknown> {
+  private async answer(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal, part: Part): Promise<unknown> {
     const entry = frame.entry;
     if (!entry.trial && !live(this.session.store.get('module', entry.module))) throw new ToolStopped();
     const [first, second] = args;
@@ -440,9 +466,9 @@ export class ToolApi {
         }
         if (method === 'chat.card') {
           const character = live(this.session.store.get('chat', context.chat))?.value.character ?? null;
-          return character === null || !context.scope.card ? null : cardOf(this.session.store, entry.module, character, context.scope.card);
+          return character === null || !context.scope.card ? null : cardOf(this.session.store, entry.module, character, context.scope.card, context.scope.toggles);
         }
-        if (method === 'chat.cast') return Promise.all(context.scope.cast.map(({ id, card }) => cardOf(this.session.store, entry.module, id, card)));
+        if (method === 'chat.cast') return Promise.all(context.scope.cast.map(({ id, card }) => cardOf(this.session.store, entry.module, id, card, context.scope.toggles)));
         if (method === 'chat.portraits') {
           const { store } = this.session;
           const chat = live(store.get('chat', context.chat))!.value;
@@ -477,7 +503,8 @@ export class ToolApi {
             illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
             persona: persona.kind === 'persona' ? persona.persona.id : null,
             limits: limitsOf(store, chat),
-            modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack) }] : []),
+            models: Object.fromEntries(['aux', ...(entry.tool.manifest.models ?? []).map(({ id }) => id)].map((role) => [role, routeLimits(store, scriptModel(store, chat, role, { kind: 'module', id: holder(entry) }).runs)])),
+            modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack), ...packOf(pack, context.scope.toggles) }] : []),
           } satisfies Hazelle.Setup;
         }
         if (method === 'chat.greeting') return context.scope.greeting === null ? null : (await this.state(frame, context)).texts[0]!;
@@ -504,7 +531,7 @@ export class ToolApi {
           if (!isAsked(second)) throw new Error('Invalid messages: see AskedMessage in hazelle.d.ts');
           if (first !== 'main' && first !== 'aux' && !entry.tool.manifest.models?.some(({ id }) => id === first)) throw new Error(`No model named ${first}: declare it with //@model`);
           if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
-          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, context.signal);
+          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined);
           return result.success ? { ok: true, text: result.result } : { ok: false, reason: result.reason };
         }
         if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
