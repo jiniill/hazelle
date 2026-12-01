@@ -32,7 +32,8 @@ import { LORE_BUDGET_LABEL, CHAT_SHOW_FAILED } from '../common/words';
 import { useAssetUrl, useCaptured, useChatDisplay, useChatMemory, useChatTools, useChildren, useSession, useToolFrames, useReplying } from '../session';
 import { useToast } from '../toast';
 import { useChatEdits } from './ChatEdits';
-import { useMenuHandle, useTimePin, useVeil, useViewport, type BotButton, type Reading } from '../ui';
+import { storyPlace, useMenuHandle, useTimePin, useVeil, useViewport, type BotButton, type Reading } from '../ui';
+import { markedSelector } from '../../tool-api/layer-node';
 import { useSendNotes } from './useSendNotes';
 import { displayedRows } from './exportLog';
 import { useDraft } from './useDraft';
@@ -328,9 +329,14 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     if (index < 0 || (at !== null && shown(messages[index]!).id !== at.version)) return null;
     return toolRows(index);
   }
-  const toolScreen = useRef({ send: sendForTool, rendered: renderedForTool });
-  toolScreen.current = { send: sendForTool, rendered: renderedForTool };
-  useEffect(() => id === null ? undefined : session.scriptPages.screen(id, { send: (text) => toolScreen.current.send(id, text), rendered: (at) => toolScreen.current.rendered(at) }), [id]);
+  function placeForTool(row?: string | null, node?: Hazelle.LayerNode): Hazelle.LayerBox | null {
+    const scroller = scroll.scrollRef.current;
+    const message = row === null ? (greetingOf(messages) ? messages[0]!.id : null) : row;
+    return scroller && message !== null ? storyPlace(scroller, message, node && { selector: markedSelector(node), nth: node.nth, of: node.of }) : null;
+  }
+  const toolScreen = useRef({ send: sendForTool, rendered: renderedForTool, place: placeForTool });
+  toolScreen.current = { send: sendForTool, rendered: renderedForTool, place: placeForTool };
+  useEffect(() => id === null ? undefined : session.scriptPages.screen(id, { send: (text) => toolScreen.current.send(id, text), rendered: (at) => toolScreen.current.rendered(at), place: (row, node) => toolScreen.current.place(row, node) }), [id]);
   useEffect(() => { if (id !== null) session.scriptPages.redrawn(id); }, [id, toolRows, messages]);
 
   // A send's text went back to the draft, or was kept when its message was saved; either way the composer sends again.

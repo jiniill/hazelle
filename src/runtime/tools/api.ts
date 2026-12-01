@@ -20,6 +20,7 @@ import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_C
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
+import { isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
 import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
 import { scriptModel } from '../models/assignment';
@@ -255,7 +256,7 @@ const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', '
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
-export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
+export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'place' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
 
 type FrameRuntime = {
   allowed(chat: string, module: string): boolean;
@@ -401,6 +402,12 @@ export class ToolApi {
       case 'frame.look':
         if (!own) break;
         return this.runtime.look(entry);
+      case 'frame.place': {
+        const node = args[2];
+        if (!own || typeof first !== 'string' || (second !== undefined && second !== null && typeof second !== 'string') || (node !== undefined && !isLayerNode(node))) break;
+        if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
+        return this.services.pages.place(first, second, node);
+      }
       case 'frame.rendered': {
         const ats = Array.isArray(second) ? second.map(screenAt) : [undefined];
         if (!own || typeof first !== 'string' || !ats.every((at) => at !== undefined)) break;

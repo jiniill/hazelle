@@ -290,6 +290,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           missed: (what) => fire('frame.missed', [what]),
           layered: (listener) => { layered = listener; },
           rendered: (chat, at) => call('frame.rendered', [chat, at]),
+          place: (chat, row, node) => call('frame.place', [chat, row, node]),
           redrawn: (listener) => { redrawn = listener; },
           look: () => call('frame.look', []),
         } : null,

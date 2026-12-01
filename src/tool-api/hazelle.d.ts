@@ -445,6 +445,9 @@ declare namespace Hazelle {
   // A pointer on nothing of a layer's own: a touch that landed there (down) and ended (up), a mouse that moved there
   // (over).
   type LayerMiss = 'down' | 'up' | 'over';
+  // A node of a message that its bot's HTML marked with data- attributes: its tag, each such attribute with its value,
+  // and which it is, the nth from 0 of the of nodes of that message with them all.
+  interface LayerNode { tag: string; data: [string, string][]; nth: number; of: number }
   // A frame tool's one document, which holds its listeners and its screen together (a RisuAI plugin's, through the
   // adapter). It is shown on the tool's page only while it asks to be; closing the page hides it.
   interface Frame {
@@ -469,6 +472,11 @@ declare namespace Hazelle {
     // no longer be what is shown; the next answer is told of again.
     rendered(chat: string, at: (At | null)[]): Promise<{ css: string; rows: (Omit<Rendered, 'css'> | null)[] }>;
     redrawn(listener: () => void): void;
+    // Where a chat's screen is drawn now, in the layer's own coordinates, which are the window's: the screen itself
+    // (row left out), a message's row by its id or the greeting's (null), or inside that row a node its bot's HTML
+    // marked. null: the row is not drawn now (a long chat draws the ones near the view), or the row holds another
+    // number of such nodes than the node says, so which is meant cannot be told.
+    place(chat: string, row?: string | null, node?: LayerNode): Promise<LayerBox | null>;
     // The mode and colours where it is shown now, its page or its layer; null while neither is up.
     look(): Promise<Look | null>;
   }

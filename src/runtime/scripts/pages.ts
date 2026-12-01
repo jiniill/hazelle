@@ -17,9 +17,13 @@ import { scopeFor, unitFor } from './selection';
 import type { ObjectStore } from '../store/store';
 
 // send: the screen's own send, null once sent or why not. rendered: a message version as the screen's display gives it
-// now (at null: the greeting).
+// now (at null: the greeting). place: where the screen is drawn in the window (Hazelle.Frame place).
 export type ScreenAt = { id: string; version: string } | null;
-export type ChatScreen = { send(text: string): Promise<'busy' | 'failed' | null>; rendered(at: ScreenAt): Hazelle.Rendered | null };
+export type ChatScreen = {
+  send(text: string): Promise<'busy' | 'failed' | null>;
+  rendered(at: ScreenAt): Hazelle.Rendered | null;
+  place(row?: string | null, node?: Hazelle.LayerNode): Hazelle.LayerBox | null;
+};
 
 export class ScriptPages {
   // The open chat screens, by chat (useChat).
@@ -72,6 +76,10 @@ export class ScriptPages {
 
   rendered(chat: string, at: ScreenAt): Hazelle.Rendered | null {
     return this.screens.get(chat)?.rendered(at) ?? null;
+  }
+
+  place(chat: string, row?: string | null, node?: Hazelle.LayerNode): Hazelle.LayerBox | null {
+    return this.screens.get(chat)?.place(row, node) ?? null;
   }
 
   // A tool's message as the user's (Hazelle.Chat.send): through the screen's send, never a turn of its own, so
