@@ -6,6 +6,7 @@ import { Runaway } from '../../engine/cbs/evaluate';
 import type { Outcome, Question, Undo } from '../../engine/script-api';
 import { live, type PackOwner } from '../../model/library';
 import { toolId } from '../../model/tool';
+import type { SpeechFailure } from '../tasks/speech';
 import type { ApiFailure, ApiResult } from '../api';
 import { EvaluationStuck } from '../evaluation/evaluation';
 import { LuaStuck } from './lua/client';
@@ -29,6 +30,8 @@ type Note =
   | { kind: 'no-model'; role: Role | 'image'; own?: true }
   // A plugin's picture left undrawn: not known to cost nothing, where the chat's 삽화 draws such a one only when asked.
   | { kind: 'unpaid'; why: Costs }
+  // A plugin's reading (Chat.speak) that was not made.
+  | { kind: 'unspoken'; failure: SpeechFailure }
   | { kind: 'late' }
   | { kind: 'memory-held'; by: string }
   | { kind: 'illustrate-held'; by: string }

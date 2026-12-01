@@ -11,6 +11,7 @@ export type ModelResult = { success: true; result: string; sources?: Source[] } 
 export type EmbedResult = Hazelle.EmbedAnswer;
 export type DecideResult = Hazelle.DecideAnswer;
 export type DrawResult = Hazelle.DrawAnswer;
+export type SpeakResult = Hazelle.SpeakAnswer;
 
 export type Question = Hazelle.Question;
 export type ModelMessage = Hazelle.ModelMessage;
@@ -48,6 +49,8 @@ export type ToolReach = Omit<Host, 'model'> & {
   decide(input: string, questions: Record<string, Hazelle.DecideQuestion>, spender: PackOwner, signal?: AbortSignal): Promise<DecideResult>;
   // With the chat's image model, under the same answer as model.
   draw(picture: Hazelle.DrawRequest, spender: PackOwner, signal?: AbortSignal): Promise<DrawResult>;
+  // With the chat's 음성 모델 and voices, under the same answer as model.
+  speak(text: string, spender: PackOwner, signal?: AbortSignal): Promise<SpeakResult>;
   // Through the relay, under module's one answer for the network; the upstream's answer whatever its status.
   fetch(request: HttpRequest, module: string, signal?: AbortSignal): Promise<FetchResult>;
 };

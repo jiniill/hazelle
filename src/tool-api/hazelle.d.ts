@@ -70,6 +70,10 @@ declare namespace Hazelle {
   // code: with failed, why the app or the model's connection refused the request (too-many-characters,
   // unknown-sampler, …); absent where the provider failed it.
   type DrawAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'costs'; code?: string };
+  // A text read aloud (Chat.speak) as one audio file, type its MIME type. no-model: the chat has no 음성 모델 that can
+  // read. no-voice: no 목소리 is picked, or one is picked on another connection than that model's. code: with these
+  // and failed, the cause as the app names it (no-voice, voice-elsewhere, undecided, unspoken, not-audio, …).
+  type SpeakAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'no-voice'; code?: string };
   // refused: the relay or the app refused the call, code naming why (not-https, not-public, upstream-redirect,
   // upstream-not-api, relay-host-limit, relay-traffic-limit, …). A body is text, or bytes sent as they are, with POST
   // only; a redirect is not followed.
@@ -228,6 +232,12 @@ declare namespace Hazelle {
     // for 삽화 unless the request gives its own. Nothing is saved: chat.picture puts it under a message. Throws on a
     // request that is no DrawRequest.
     draw(picture: DrawRequest): Promise<DrawAnswer>;
+    // needs //@uses speak. text read aloud as the chat's 음성 reads a message: by its 음성 모델, in its 목소리, with its
+    // 서술 목소리 and 배역 where the user set them (narration and each speaker's lines told apart as the app tells
+    // them), whole and in the language it is written in. Answered as one file, sounded nowhere and kept nowhere: a
+    // page plays it, or assets.save keeps it. Speech spends the user's credit with the voice's provider. Throws on an
+    // empty text.
+    speak(text: string, options?: { signal?: AbortSignal }): Promise<SpeakAnswer>;
     // needs //@uses network, which the user allows once per module; through the app's relay. An aborted signal rejects
     // with its reason, as fetch does.
     fetch(url: string, init?: FetchInit): Promise<FetchAnswer>;

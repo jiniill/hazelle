@@ -523,6 +523,10 @@ export class ToolApi {
           if (!entry.tool.manifest.uses.includes('draw')) return { ok: false, reason: 'not-declared' };
           return context.host.draw(first, owner, context.signal);
         }
+        if (method === 'speak' && typeof first === 'string' && first.trim() !== '') {
+          if (!entry.tool.manifest.uses.includes('speak')) return { ok: false, reason: 'not-declared' };
+          return context.host.speak(first, owner, AbortSignal.any([context.signal, cancel]));
+        }
         if (method === 'model' && typeof first === 'string') {
           if (!isAsked(second)) throw new Error('Invalid messages: see AskedMessage in hazelle.d.ts');
           if (first !== 'main' && first !== 'aux' && !entry.tool.manifest.models?.some(({ id }) => id === first)) throw new Error(`No model named ${first}: declare it with //@model`);

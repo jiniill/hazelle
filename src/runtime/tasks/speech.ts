@@ -310,6 +310,17 @@ export class Speaker {
     return { ok: true, ...made };
   }
 
+  // A plugin's text (Chat.speak), read as the chat reads a message, in its 음성 모델 and voices, whole whatever 읽을
+  // 부분 says and in the language it is written in, and handed back as one file: sounded nowhere, kept nowhere, its
+  // calls counted among the chat's bot calls.
+  async make(chat: string, text: string, signal: AbortSignal): Promise<Spoken | SpeechFailure | Stopped> {
+    const stored = this.deps.store.get('chat', chat)?.value;
+    if (this.closed || !stored) return { kind: 'gone' };
+    const made = await this.whole(chatSpeech(this.deps.store, stored), text, null, signal, () => {}, { id: chat, chat: stored, into: undefined }, chat);
+    noteStep(`speech-plugin:${'kind' in made ? made.kind : 'made'}`);
+    return 'kind' in made ? made : made.spoken;
+  }
+
   // That file sounded again, with no call.
   replay(spoken: Spoken, signal: AbortSignal): Promise<Unheard> {
     const reading = this.loose(signal, 'speech-tool');
@@ -434,7 +445,8 @@ export class Speaker {
   // shown: the text as shown; parts: the ones read; from: the chat read in, whose translator puts the text into 읽는 언어
   // (into) once a voice is there to read it, and whose 배역 are asked for; null for a text of no chat. The reading as one
   // file, once every stretch is read. One the listener did not hear to its end is none: its later stretches were never read.
-  private async whole(pick: SpeechPick & CharacterVoices, shown: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, from: { id: string; chat: Chat; into: string | undefined } | null): Promise<SpeechFailure | Stopped | Whole> {
+  // silent: a plugin's reading, which sounds nothing; the chat among whose bot calls its stretches count.
+  private async whole(pick: SpeechPick & CharacterVoices, shown: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, from: { id: string; chat: Chat; into: string | undefined } | null, silent?: string): Promise<SpeechFailure | Stopped | Whole> {
     const picked = speechWith(this.deps.store, pick);
     if ('kind' in picked) return picked;
     const { route, voice, narrator, roles } = picked;
@@ -478,7 +490,7 @@ export class Speaker {
     const turns = turnsOf(read, whose);
     if (!turns.length) return { kind: 'empty', parts };
     if (narrator) noteStep('speech:narrator', turns.length);
-    const made = await this.speak(route, speechParts(turns, route.speaks.most(route.model), route.speaks.speakers), signal, on);
+    const made = await this.speak(route, speechParts(turns, route.speaks.most(route.model), route.speaks.speakers), signal, on, silent);
     if ('kind' in made) return made;
     const heard = made.playing.then(after);
     const spoken = made.whole ? joinAudio(made.parts) : null;
@@ -524,7 +536,7 @@ export class Speaker {
 
   // Each stretch is read from the provider in turn and sounds as soon as the one before it has ended.
   // whole: every stretch was read; a play that did not end (blocked, unplayable) stops the reading of the rest.
-  private async speak({ connection, model, speaks }: SpeechRoute, stretches: SpeechTurn[][], signal: AbortSignal, on: (change: Hearing) => void): Promise<SpeechFailure | Stopped | { parts: Spoken[]; whole: boolean; playing: Promise<Played> }> {
+  private async speak({ connection, model, speaks }: SpeechRoute, stretches: SpeechTurn[][], signal: AbortSignal, on: (change: Hearing) => void, silent?: string): Promise<SpeechFailure | Stopped | { parts: Spoken[]; whole: boolean; playing: Promise<Played> }> {
     const held = await this.deps.credentials.use(connection.value, signal);
     if (!held.ok) return held.failure.kind === 'stopped' ? STOPPED : { kind: 'unspoken', error: held.failure };
     const parts: Spoken[] = [];
@@ -533,7 +545,7 @@ export class Speaker {
     for (const turns of stretches) {
       if (halted) break;
       const request = speaks.request({ model, turns });
-      const answer = await relayBytes({ ...request, headers: { ...request.headers, ...speaks.authHeaders(held.credential) } }, signal, callLabel('speech', connection.value, model.id), held.resolved.type);
+      const answer = await relayBytes({ ...request, headers: { ...request.headers, ...speaks.authHeaders(held.credential) } }, signal, callLabel('speech', connection.value, model.id), held.resolved.type, silent);
       if (!answer.ok) {
         if (answer.failure.kind === 'stopped') return STOPPED;
         noteStep(`speech-call:${answer.failure.kind}`, answer.failure.kind === 'provider' ? answer.failure.status : null);
@@ -543,7 +555,7 @@ export class Speaker {
       const part = speaks.parse(answer.bytes, answer.type);
       if (!part) return { kind: 'not-audio' };
       parts.push(part);
-      heard = heard.then(async (before) => {
+      if (silent === undefined) heard = heard.then(async (before) => {
         if (before !== 'ended') return before;
         on({ playing: true });
         const played = await this.deps.player.play(part, signal);

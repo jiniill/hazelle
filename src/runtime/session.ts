@@ -175,10 +175,10 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const unfound = new UnfoundAssets();
   const read = new ReadModels(store);
   const finder = new ChatFinder(store);
-  const scriptReach = new ScriptReach({ tokens, store, read, credentials, log, costs, catalogs }, scriptInteractions, scriptClosing.signal);
+  const speaker = new Speaker({ store, read, credentials, files, log, tokens, costs, player: pagePlayer() });
+  const scriptReach = new ScriptReach({ tokens, store, read, credentials, log, costs, catalogs, speaker }, scriptInteractions, scriptClosing.signal);
   const likenesses = new Likenesses({ tokens, store, credentials, log, files, catalogs });
   const illustrator = new Illustrator({ tokens, store, credentials, log, files, likenesses }, (...handed) => scriptCommands.illustrate(...handed), (...told) => scriptCommands.illustrating(...told));
-  const speaker = new Speaker({ store, read, credentials, files, log, tokens, costs, player: pagePlayer() });
   const commentator = new Commentator({ tokens, store, credentials, log });
   const statusWriter = new StatusWriter({ tokens, store, credentials, log, costs });
   const polisher = new Polisher({ tokens, store, credentials, log });
