@@ -110,13 +110,13 @@ it('names why a chat did not open by its own words, any other server code as oth
 
 it("tells a plugin's missing Risu call by its closed word, its method's where the rest may be a bot's own, once a page for each plugin", () => {
   holdDiagnosis(true);
-  pluginMissed('createMutationObserver', 'first');
-  pluginMissed('createMutationObserver', 'first');
+  pluginMissed('getColorScheme', 'first');
+  pluginMissed('getColorScheme', 'first');
   pluginMissed('setDatabase:modules', 'first');
   pluginMissed('setChatToIndex:scriptstate.$secret', 'second');
   pluginMissed('saveFile', 'second');
   const bodies = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as Record<string, unknown>);
-  expect(bodies.map(({ event, detail }) => [event, detail])).toEqual([['plugin-missing', 'createMutationObserver'], ['plugin-missing', 'setDatabase:modules'], ['plugin-missing', 'setChatToIndex'], ['plugin-missing', 'other']]);
+  expect(bodies.map(({ event, detail }) => [event, detail])).toEqual([['plugin-missing', 'getColorScheme'], ['plugin-missing', 'setDatabase:modules'], ['plugin-missing', 'setChatToIndex'], ['plugin-missing', 'other']]);
   expect(JSON.stringify(bodies)).not.toMatch(/first|second|secret|saveFile/);
 });
 

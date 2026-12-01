@@ -128,36 +128,13 @@ const once = <T>(read: () => Promise<T>) => {
   return () => held ??= read();
 };
 
-// Expose only rendered chat rows/bodies and bot sheets, including hidden rows; greeting index is -1.
-// Round-trip CSS.escape for digit-leading ids in selectors.
-const ROW = String.raw`(?:\.risu-chat)?(?:\[data-chat-index\])?\[data-chat-(id|index)="((?:[^"\\]|\\.)+)"\]`;
-const BODY = new RegExp(`^(?:\\.default-chat-screen\\s+)?${ROW}\\s+\\.chattext(?::not\\(\\.hidden\\))?$`);
-const ONE_ROW = new RegExp(`^(?:\\.default-chat-screen\\s+)?${ROW}$`);
-const ROWS = /^(?:\.default-chat-screen\s+)?(?:\.risu-chat)?\[data-chat-index\]$/;
-const SCREEN = '.default-chat-screen';
-const STYLES = /^style$/;
-const LINKS = /^link\[rel~?="?stylesheet"?\]$/;
-const SHEETS = /^style\s*,\s*link\[rel~?="?stylesheet"?\]$/;
 // Risu's SafeClassArray (Risuai.d.ts): at and length answer asynchronously, and unwarpSafeArray hands out the items.
 const ITEMS = Symbol('items');
 const safeArray = <T>(items: T[]) => ({ [ITEMS]: items, at: async (index: number) => items.at(index), length: async () => items.length, push: async (item: T) => { items.push(item); } });
-type Row = { index: number; id: string; drawn: Hazelle.Rendered };
-const escapeAttribute = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
-const bodyHtml = ({ html }: Hazelle.Rendered) => `<div class="chattext">${html}</div>`;
-const rowHtml = ({ index, id, drawn }: Row) => `<div class="risu-chat" data-chat-index="${index}" data-chat-id="${escapeAttribute(id)}">${bodyHtml(drawn)}</div>`;
-const bodyOf = (drawn: Hazelle.Rendered) => ({ getOuterHTML: async () => bodyHtml(drawn), getInnerHTML: async () => drawn.html, innerText: async () => drawn.text });
-const rowOf = (row: Row) => ({
-  getOuterHTML: async () => rowHtml(row),
-  getInnerHTML: async () => bodyHtml(row.drawn),
-  innerText: async () => row.drawn.text,
-  getAttribute: async (name: string) => (name === 'data-chat-index' ? String(row.index) : name === 'data-chat-id' ? row.id : null),
-  // Every message is answered whether the screen shows it or not, so there is nothing to bring into view; a plugin that
-  // scrolls Risu's chat to load older rows (Novelistic) finds them all already there.
-  scrollIntoView: async () => {},
-});
-const unescapeCss = (text: string) => text.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_, hex?: string, char?: string) => (hex ? String.fromCodePoint(parseInt(hex, 16)) : char!));
 
 const API_VERSION = '3.0';
+// How long a watched chat screen waits to be shown anew, so a run of redraws is one.
+const REDRAWN_EVERY = 100;
 
 // Run as an async function body for top-level await and private declarations (Risu apiV3/factory.ts).
 // Keep the trailing newline so a closing line comment cannot swallow the brace.
@@ -171,7 +148,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // The plugin's own layer over the chat (design §6.10), made when the app first lays it or the plugin first reaches
   // for its page.
   let layer: ReturnType<typeof pageLayer> | null = null;
-  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed);
+  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, paged);
   frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's
   // extra call reads to fall back (Asset Maid's saveFile).
@@ -230,31 +207,31 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const handlers: Record<Mode, Set<Handler>> = { display: new Set(), output: new Set(), input: new Set(), process: new Set() };
   const listeners = new Set<Listener>();
   const unloads: Callback[] = [];
-  // The bot's sheet of the last message getRootDocument found, which is the whole chat's.
-  let sheet: string | null = null;
-  const kept = (row: Row) => { sheet = row.drawn.css; return row; };
-  // The open chat's messages as Risu's rows, the greeting first; null with no chat open.
-  const rows = async (): Promise<Row[] | null> => {
+  // The chat's screen in the root document (layer.ts): the open chat's messages as Risu's rows, the greeting first,
+  // shown anew at the next look into it once the app says the rows read last were drawn anew, and at once for a plugin
+  // that watches.
+  let redraws = 0;
+  let shown = -1;
+  let showing: Promise<void> | null = null;
+  let watching = false;
+  let due: ReturnType<typeof setTimeout> | null = null;
+  const show = async () => {
+    const at = redraws;
     const chat = await current();
-    if (!chat) return null;
-    const messages = await chat.messages();
-    const { css, rows: [greeting, ...drawn] } = await frame.rendered(chat.id, [null, ...messages.map(({ index, id, version }) => ({ index, id, version }))]);
-    const all = [...(greeting ? [{ index: -1, id: '', drawn: { ...greeting, css } }] : []), ...messages.flatMap(({ index, id }, at) => (drawn[at] ? [{ index, id, drawn: { ...drawn[at], css } }] : []))];
-    all.forEach(kept);
-    return all;
+    const messages = chat ? await chat.messages() : [];
+    const { css, rows: [greeting, ...drawn] } = chat ? await frame.rendered(chat.id, [null, ...messages.map(({ index, id, version }) => ({ index, id, version }))]) : { css: '', rows: [null] };
+    layered().screen.show([...(greeting ? [{ index: -1, id: '', ...greeting }] : []), ...messages.flatMap(({ index, id }, each) => (drawn[each] ? [{ index, id, ...drawn[each] }] : []))], css);
+    // With no chat open nothing was read that the app would tell of, so the next look asks again.
+    shown = chat ? at : -1;
   };
-  const rowAt = async (by: 'id' | 'index', key: string): Promise<Row | null> => {
-    const chat = await current();
-    if (!chat) return null;
-    if (by === 'index' && key === '-1') {
-      const greeting = await chat.rendered(null);
-      return greeting && kept({ index: -1, id: '', drawn: greeting });
-    }
-    const messages = await chat.messages();
-    const message = by === 'id' ? messages.find(({ id }) => id === key) : messages[Number(key)];
-    const drawn = message && await chat.rendered({ index: message.index, id: message.id, version: message.version });
-    return drawn ? kept({ index: message.index, id: message.id, drawn }) : null;
+  const screen = async () => {
+    if (shown !== redraws) await (showing ??= show().finally(() => { showing = null; }));
+    return layered().screen;
   };
+  frame.redrawn(() => {
+    redraws += 1;
+    if (watching) due ??= setTimeout(() => { due = null; void screen().catch((error: unknown) => console.error(error)); }, REDRAWN_EVERY);
+  });
   // A member of Risu's SafeDocument or SafeElement that these answers lack reaches into the app's page: it reads
   // undefined, as a declined method does, told to 점검, so a plugin that stops there is not silent.
   const paged = <T extends object>(found: T): T => new Proxy(found, {
@@ -507,34 +484,21 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     setArgument,
     setArg: setArgument,
     unwarpSafeArray: async (array: ReturnType<typeof safeArray>) => array[ITEMS],
-    // The plugin's own layer, which is what it finds as the page and where a box of its own goes, with the chat screen
-    // and its messages read into it, never written. The rest of the app's page is found nowhere (design §6.10).
-    getRootDocument: async () => paged({
-      ...layered().document,
-      querySelector: async (selector: string) => {
-        const wanted = selector.trim();
-        if (wanted === SCREEN) {
-          const all = await rows();
-          return all && paged({ getInnerHTML: async () => all.map(rowHtml).join(''), getOuterHTML: async () => `<div class="default-chat-screen">${all.map(rowHtml).join('')}</div>` });
-        }
-        if (ROWS.test(wanted)) {
-          const first = (await rows())?.[0];
-          return first ? paged(rowOf(first)) : null;
-        }
-        const body = BODY.exec(wanted);
-        const one = body ?? ONE_ROW.exec(wanted);
-        if (!one) return layered().document.querySelector(wanted);
-        const row = await rowAt(one[1] as 'id' | 'index', unescapeCss(one[2]!));
-        return row && paged(body ? bodyOf(row.drawn) : rowOf(row));
-      },
-      querySelectorAll: async (selector: string) => {
-        const wanted = selector.trim();
-        if (ROWS.test(wanted)) return safeArray((await rows())?.map((row) => paged(rowOf(row))) ?? []);
-        if (LINKS.test(wanted)) return safeArray([]);
-        if (!STYLES.test(wanted) && !SHEETS.test(wanted)) return layered().document.querySelectorAll(wanted);
-        return safeArray(sheet === null ? [] : [paged({ getOuterHTML: async () => `<style>${sheet}</style>`, textContent: async () => sheet })]);
-      },
-    }),
+    // The plugin's own layer, which is what it finds as the page and where a box of its own goes, with the chat's screen
+    // in it as a copy. The rest of the app's page is found nowhere (design §6.10). Its layer is looked into first: a
+    // look that ends there asks the app for nothing.
+    getRootDocument: async () => {
+      const own = layered().document;
+      const one = async (selector: string) => await own.querySelector(selector) ?? (await screen()).querySelector(selector);
+      const every = async (selector: string) => safeArray([...(await screen()).querySelectorAll(selector), ...(await own.querySelectorAll(selector) as ReturnType<typeof safeArray>)[ITEMS]]);
+      return paged({ ...own, querySelector: one, querySelectorAll: every, getElementById: (id: string) => one(`#${CSS.escape(id)}`), getElementsByClassName: (name: string) => every(`.${CSS.escape(name)}`) });
+    },
+    // A watcher keeps the chat's screen shown as the app draws it, so what it watches there changes when the chat does.
+    createMutationObserver: async (callback: (records: unknown) => void) => {
+      watching = true;
+      void screen().catch((error: unknown) => console.error(error));
+      return layered().observer(callback);
+    },
     getDatabase: async (keys: string[] | 'all' = 'all') => {
       for (const key of keys === 'all' ? [] : keys) if (!Object.hasOwn(DATABASE, key)) tell(`getDatabase:${key}`);
       const built = await database(keys === 'all' ? Object.keys(DATABASE) : keys);
@@ -763,6 +727,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   scope.alert = say('normal');
   return () => {
     for (const unload of unloads) press(unload);
+    if (due !== null) clearTimeout(due);
     layer?.close();
   };
 }

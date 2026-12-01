@@ -459,7 +459,10 @@ declare namespace Hazelle {
     missed(what: LayerMiss): void;
     layered(listener: (on: boolean, theme: 'dark' | 'light') => void): void;
     // Chat.rendered of a chat's rows in one call, in their order, each null as there; css is the sheet they share.
+    // redrawn: told once after such an answer when that chat's screen draws its rows anew or leaves, so the answer may
+    // no longer be what is shown; the next answer is told of again.
     rendered(chat: string, at: (At | null)[]): Promise<{ css: string; rows: (Omit<Rendered, 'css'> | null)[] }>;
+    redrawn(listener: () => void): void;
   }
   interface Api {
     // Unreleased until tools are published (design §6.10, phase 3): version 1 changes in place until then.

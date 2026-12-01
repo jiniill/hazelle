@@ -24,6 +24,8 @@ export type ChatScreen = { send(text: string): Promise<'busy' | 'failed' | null>
 export class ScriptPages {
   // The open chat screens, by chat (useChat).
   private readonly screens = new Map<string, ChatScreen>();
+  // Who is told that a chat's screen drew its rows anew, or left (the tool host, for the frames that read them).
+  private readonly watching = new Set<(chat: string) => void>();
 
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
@@ -43,7 +45,19 @@ export class ScriptPages {
 
   screen(chat: string, screen: ChatScreen): () => void {
     this.screens.set(chat, screen);
-    return () => { if (this.screens.get(chat) === screen) this.screens.delete(chat); };
+    return () => {
+      if (this.screens.get(chat) !== screen) return;
+      this.screens.delete(chat);
+      this.redrawn(chat);
+    };
+  }
+
+  redrawn(chat: string) {
+    for (const tell of this.watching) tell(chat);
+  }
+
+  onRedrawn(tell: (chat: string) => void) {
+    this.watching.add(tell);
   }
 
   rendered(chat: string, at: ScreenAt): Hazelle.Rendered | null {

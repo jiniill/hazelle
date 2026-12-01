@@ -877,7 +877,7 @@ it('notifies a running tool after pulling a data change written on another devic
   await startChat(account.store, chat, { title: null, character: null, models: {} }, null);
   const changes = vi.fn();
   const transport = inProcessTools((api) => { api.storage.onChange(changes); });
-  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
+  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
   try {
     await host.warm(chat);
     const peer = await account.open();
@@ -1150,6 +1150,24 @@ it('answers a frame tool the chat screen\'s rows in one call, each as the screen
     expect(await frame.rendered(chat, [{ index: 0, id: 'm', version: 'v' }, null])).toEqual({ css: welcome.css, rows: [null, { html: welcome.html, text: welcome.text }] });
     await expect(frame.rendered(chat, [{ index: 0 } as Hazelle.At])).rejects.toThrow('Invalid tool call');
     leave();
+  } finally { host.close(); }
+}));
+
+it('tells a frame tool once that the chat screen whose rows it read drew them anew, and that it left', () => withTools(async (session, connect) => {
+  const { chat, host, frame } = await idleFrame(session, connect);
+  try {
+    const told = vi.fn();
+    frame.redrawn(told);
+    const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: () => null });
+    session.scriptPages.redrawn(chat);
+    await frame.rendered(chat, [null]);
+    session.scriptPages.redrawn(chat);
+    session.scriptPages.redrawn(chat);
+    await frame.rendered(chat, [null]);
+    expect(told).toHaveBeenCalledTimes(1);
+    leave();
+    await frame.chat();
+    expect(told).toHaveBeenCalledTimes(2);
   } finally { host.close(); }
 }));
 
