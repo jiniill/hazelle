@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import type { ChatScope } from '../../engine/render';
+import { shown } from '../../model/chat';
 import { appendUserMessage, startChat } from '../chat/chat-log';
 import type { Session } from '../session';
 import { answerable, inTurn, saying, stubRelay, testServer } from '../testing';
@@ -32,6 +33,25 @@ it("sends a plugin's pictures with its message to a model that reads them, and i
     const log = stubRelay(inTurn([saying('a red coat')]));
     expect(await ask([{ role: 'system', content: 'Tag the outfit.', cache: true }, { role: 'user', content: 'This one.', pictures: [PNG] }])).toEqual({ success: true, result: 'a red coat' });
     expect(log[0]!.sent.body).toContain('data:image/png;base64,');
+  }));
+
+it("translates a plugin's text with the chat's 번역, into the language its replies are put into unless another is asked, and keeps the call in the chat", () =>
+  server.withSession(async (session) => {
+    await answerable(session);
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: 'Go on' });
+    const module = await session.store.create('module', { name: 'Looker', description: '', namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], botModels: true });
+    if (!module.ok) throw new Error('fixture');
+    const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
+    const log = stubRelay(inTurn([saying('안녕'), saying('こんにちは')]));
+    const heard: string[] = [];
+    expect(await host.translate('Hello', null, { kind: 'module', id: module.data.id }, undefined, (text) => heard.push(text))).toEqual({ success: true, result: '안녕' });
+    expect(heard.at(-1)).toBe('안녕');
+    expect(await host.translate('Hello', 'Japanese', { kind: 'module', id: module.data.id })).toEqual({ success: true, result: 'こんにちは' });
+    expect(log.map(({ sent }) => /Korean|Japanese/.exec(sent.body!)?.[0])).toEqual(['Korean', 'Japanese']);
+    expect(shown(session.read.chat(chat).snapshot()!.messages.at(-1)!).calls).toHaveLength(2);
   }));
 
 it('answers no-search before anything is sent where search is asked of a model that searches no web', () =>

@@ -530,6 +530,11 @@ export class ToolApi {
           const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, args[3] === true);
           return result.success ? { ok: true, text: result.result, ...(result.sources && { sources: result.sources }) } : { ok: false, reason: result.reason };
         }
+        if (method === 'translate' && typeof first === 'string' && (second === null || typeof second === 'string')) {
+          if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
+          const result = await context.host.translate(first, second, owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined);
+          return result.success ? { ok: true, text: result.result } : { ok: false, reason: result.reason };
+        }
         if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
           if (!entry.tool.manifest.uses.includes('network')) return { ok: false, reason: 'not-declared' } satisfies Hazelle.FetchAnswer;
           return this.fetch(entry, context, relayed(first, second), cancel);

@@ -51,7 +51,8 @@ export type TranslateFailure =
   | ProtectInvalid
   | RanAway;
 
-export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream['for'], { kind: 'translation' | 'input' }> };
+// bot: the chat among whose bot calls it counts (contracts/http), a plugin's own translation (translateForBot).
+export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream['for'], { kind: 'translation' | 'input' }>; bot?: string };
 
 type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens };
 
@@ -67,11 +68,23 @@ export function translateOnTool(session: Deps, text: string, language: string, s
   return translateLoose(session, SHARED_CHAT, text, language, undefined, (input, target) => translateWith(session, tool.with, input, target, signal, onText));
 }
 
+// A plugin's text (Chat.translate), translated as the chat translates a text of no message, whether or not its 번역 is
+// on, and counted among the chat's bot calls. Its receipt is the caller's to keep.
+export function translateForBot(session: Deps, id: string, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void) {
+  const { input, target } = looseAsk(session, chat, text, language, madeOf(translateSwitches(session.store, chat.character)));
+  return translate(session, input, { ...target, bot: id }, signal, onText).finally(() => endCall(session.store, target.id));
+}
+
 // Non-story text must not receive a card/persona as its own translation context.
-// No marker is kept: end the call even after abort, which only stops reading.
-function translateLoose(session: Deps, chat: Chat, text: string, language: string, of: Translation['of'], run: (input: TranslateInput, target: TranslationTarget) => ReturnType<typeof translate>) {
+function looseAsk(session: Deps, chat: Chat, text: string, language: string, of: Translation['of']) {
   const input: TranslateInput = { chat, scope: { ...scopeOf(session, null, chat, []), persona: null, card: null }, of, take: new Set(), translations: [], request: { kind: 'input', text }, language, lane: null };
   const target: TranslationTarget = { id: crypto.randomUUID(), chat: null, result: crypto.randomUUID(), for: { kind: 'input', typed: text, language } };
+  return { input, target };
+}
+
+// No marker is kept: end the call even after abort, which only stops reading.
+function translateLoose(session: Deps, chat: Chat, text: string, language: string, of: Translation['of'], run: (input: TranslateInput, target: TranslationTarget) => ReturnType<typeof translate>) {
+  const { input, target } = looseAsk(session, chat, text, language, of);
   return run(input, target).then(async (made) => {
     if (!made.ok) return made;
     const translation = loose(made.translation);
@@ -113,7 +126,7 @@ async function translateWith(
     log,
     ...routeFields(store, route, writer.settings),
     messages: assembled.messages,
-    call: await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } }),
+    call: { ...(await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } })), ...(target.bot !== undefined && { bot: target.bot }) },
     signal,
     onText: text,
   });

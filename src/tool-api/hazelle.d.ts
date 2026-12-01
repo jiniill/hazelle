@@ -212,6 +212,11 @@ declare namespace Hazelle {
     // sends its turns; a provider may charge for each search.
     // Throws on messages that are no AskedMessage list.
     model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal; search?: boolean }): Promise<ModelAnswer>;
+    // needs //@uses model, under the same answer. text put into language by the chat's 번역, as it translates a text of
+    // no message: with its 번역 프롬프트, its 번역 모델 (the chat's 보조 모델 where none is picked) and the 번역가의 노트,
+    // whether or not the chat's 번역 is on. language: its English name (Korean, Japanese); when absent, the one the
+    // chat's replies are translated into. onText and signal: as model's.
+    translate(text: string, options?: { language?: string; onText?: (text: string) => void; signal?: AbortSignal }): Promise<ModelAnswer>;
     // needs //@uses embed. as: what the texts are for, which retrieval-tuned models embed differently.
     embed(texts: string[], as?: 'query' | 'document'): Promise<EmbedAnswer>;
     // needs //@uses decide. The account's 판단 모델 reads input once and answers every question in one call, far sooner

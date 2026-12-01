@@ -42,6 +42,8 @@ export type ToolReach = Omit<Host, 'model'> & {
   // search: the call goes with the provider's own web search, as a chat's 웹 검색 sends its turns.
   model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean): Promise<ModelResult>;
   progress(text: string): void;
+  // By the chat's 번역, under the same answer as model. language: null for the one its replies are translated into.
+  translate(text: string, language: string | null, spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
   // With the account's 판단 모델, under the same answer as model.
   decide(input: string, questions: Record<string, Hazelle.DecideQuestion>, spender: PackOwner, signal?: AbortSignal): Promise<DecideResult>;
   // With the chat's image model, under the same answer as model.

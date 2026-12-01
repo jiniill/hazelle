@@ -83,6 +83,12 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
     });
   };
 
+  // A reply told as far as it is written, from the parts its call sends ahead of its answer.
+  const written = (onText?: (text: string) => void) => {
+    let text = '';
+    return onText && ((from: number, more: string) => { text = text.slice(0, from) + more; onText(text); });
+  };
+
   const chatOf = (header: ChatHeader, event?: number, writes = buffer(), locked = false, quiet = false): Hazelle.Chat => {
     const current = () => (event === undefined ? pageWrites : writes);
     const pending = () => { if (quiet) throw new Error('Nothing is saved in this event'); return current(); };
@@ -146,10 +152,8 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       add: (role, text) => { story(); pending().added.push({ role, text }); changed(); },
       remove: (index) => { story(); pending().removed.add(index); changed(); },
       writeLore: ({ name, keys, text, always, on }) => { pending().lore.set(name, { name, keys: [...keys], text, always, on }); changed(); },
-      model: (role, messages, { onText, signal, search } = {}) => {
-        let text = '';
-        return call('model', search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, onText && ((from, more) => { text = text.slice(0, from) + more; onText(text); }));
-      },
+      model: (role, messages, { onText, signal, search } = {}) => call('model', search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, written(onText)),
+      translate: (text, { language, onText, signal } = {}) => call('translate', [text, language ?? null, onText !== undefined], event, signal, written(onText)),
       embed: (texts, as) => call('embed', [texts, as ?? null], event),
       decide: (input, questions) => call('decide', [input, questions], event),
       draw: (picture) => call('draw', [picture], event),

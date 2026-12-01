@@ -16,6 +16,8 @@ import { setBackground } from '../library/pack';
 import { illustrationPrompt } from '../library/prompts';
 import { chatIllustrate } from '../tasks/features';
 import { drawPicture, imageRoute } from '../tasks/illustrate';
+import { translateForBot } from '../tasks/translate';
+import { translateSwitches } from '../library/characters';
 import { keepCall } from '../chat/chat-log';
 import type { Costs } from '../models/cost';
 import type { Credentials } from '../models/credential';
@@ -62,6 +64,7 @@ export class ScriptReach {
       background: (html, from, callSignal) => this.background(chat, html, from, deadline, either(callSignal)),
       fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
+      translate: (text, language, from, callSignal, onText) => this.translate(chat, text, language, from, deadline, either(callSignal), onText),
     };
   }
 
@@ -111,6 +114,34 @@ export class ScriptReach {
     // Kept in the chat, whose Costs settles a pending cost.
     await keepCall(this.session, chat, 'script', receiptOf(callOf(writer.route), answer));
     return answer.state === 'failed' ? refused('failed', answer.error?.kind ?? 'failed') : { success: true, result: text.value(), ...(answer.webSearch && { sources: answer.webSearch.sources }) };
+  }
+
+  // A text put into a language by the chat's 번역: its prompt, its model and the 번역가의 노트. Kept in the chat as a
+  // script's call.
+  private async translate(chat: string, text: string, language: string | null, from: PackOwner, deadline: boolean, signal?: AbortSignal, onText: (text: string) => void = () => {}): Promise<ModelResult> {
+    const { store } = this.session;
+    const refused = (reason: ModelRefusal, why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
+    const unadmitted = await this.unadmitted(chat, from, deadline, signal);
+    if (unadmitted) return refused(unadmitted, unadmitted);
+    const stored = store.get('chat', chat)!.value;
+    const made = await translateForBot(this.session, chat, stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText);
+    if (made.ok) {
+      await keepCall(this.session, chat, 'script', made.translation.receipt!);
+      return { success: true, result: made.translation.text };
+    }
+    const { failure } = made;
+    noteStep(`script-translate:${failure.kind}`);
+    if (failure.kind === 'no-model' || failure.kind === 'model-gone' || failure.kind === 'image-only') {
+      this.interactions.tell(chat, 'no-model:translate', { kind: 'no-model', role: 'aux', ...(failure.kind !== 'no-model' && { own: true }) }, from);
+      return refused('no-model', 'no model is set');
+    }
+    if (failure.kind !== 'failed') return refused('failed', failure.kind);
+    if (failure.receipt.error?.kind === 'app' && failure.receipt.error.code === 'too-many-bot-calls') {
+      this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
+      return refused('flood', 'too many model calls in a minute');
+    }
+    await keepCall(this.session, chat, 'script', failure.receipt);
+    return refused('failed', failure.receipt.error?.kind ?? 'failed');
   }
 
   // A studio test's model call, on the model its 테스트 picked (else the 보조 모델) whichever role the plugin asked for.

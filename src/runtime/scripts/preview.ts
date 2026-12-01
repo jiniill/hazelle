@@ -201,6 +201,7 @@ export class ScriptPreview {
       progress: () => {},
       ask: async (question) => { if (!signal.aborted) heard.asked.push(question); return null; },
       model: async () => { heard.calls.model++; return { success: false, reason: 'failed', result: NOT_REHEARSED }; },
+      translate: async () => { heard.calls.model++; return { success: false, reason: 'failed', result: NOT_REHEARSED }; },
       embed: async () => { heard.calls.embed++; return { ok: false, reason: 'failed' }; },
       decide: async () => { heard.calls.decide++; return { ok: false, reason: 'failed' }; },
       draw: async () => { heard.calls.draw++; return { ok: false, reason: 'failed' }; },
