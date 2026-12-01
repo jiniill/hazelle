@@ -275,7 +275,9 @@ const loreMessage = ({ entry }: Laid, { id, role, body }: Lore): ChatMessage => 
 const loreFrom = (laid: Laid, { id }: Lore, slot: 'lorebook' | 'postEverything') => ({ kind: 'lore', id, name: laid.named(id), slot }) as const;
 const depthFrom = (laid: Laid, { id, depth }: Lore & { depth: number }) => ({ kind: 'depth', id, name: laid.named(id), depth }) as const;
 const throughSlot = (laid: Laid, entries: Lore[], slot: 'lorebook' | 'postEverything') => entries.map((entry): Sent => ({ message: loreMessage(laid, entry), from: loreFrom(laid, entry, slot) }));
-const filled = (parts: Sent[]) => parts.filter(({ message }) => message.content !== '');
+// A message with neither text nor a picture is no message, and never reaches a request: Anthropic refuses one.
+export const holds = ({ content, inlays }: ChatMessage) => content !== '' || inlays !== undefined;
+const filled = (parts: Sent[]) => parts.filter(({ message }) => holds(message));
 
 // A prompt's blocks in order, with its chat slots left open and every other block rendered once. memory: whether a
 // 장기 기억 slot reaches the request, its 감싸는 텍스트 keeping {{slot}} once rendered, whether or not memory holds anything.
@@ -454,8 +456,8 @@ function conversation({ scope, seed, countTokens, budget, fit, continuing, answe
       // no memo.
       return at === 0 && scope.greeting !== null ? { message } : { message, origin: scope.messages[at]!.message };
     })
-    .filter(({ message }) => message.content !== '' || message.inlays);
-  const atDepth: { depth: number; sent: Sent }[] = laid.depths.map((entry) => ({ depth: entry.depth, sent: { message: loreMessage(laid, entry), from: depthFrom(laid, entry) } satisfies Sent })).filter(({ sent }) => sent.message.content !== '');
+    .filter(({ message }) => holds(message));
+  const atDepth: { depth: number; sent: Sent }[] = laid.depths.map((entry) => ({ depth: entry.depth, sent: { message: loreMessage(laid, entry), from: depthFrom(laid, entry) } satisfies Sent })).filter(({ sent }) => holds(sent.message));
   const problems = problemsOf(laid, blocks);
   const lastUser = messages.findLastIndex(({ message }) => message.role === 'user');
   const retrieved = found && lastUser !== -1 ? found : null;
