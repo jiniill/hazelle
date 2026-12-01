@@ -26,6 +26,8 @@ const EVENTS: Record<AutoEvent, string> = {
   'plugin-take-failed': `${TOOL} 받기 실패`,
   'plugin-update-failed': `${TOOL} 업데이트 실패`,
   'plugin-removed': `운영자가 내린 ${TOOL}`,
+  'plugin-missing': `${TOOL}이 쓴 지원하지 않는 기능`,
+  'plugin-unread': `${TOOL} 파일 읽기 실패`,
 };
 const HELP = '문제별로 그날 겪은 사람 수와 횟수를 보여 줘요. 사람은 날마다 새로 세요.';
 

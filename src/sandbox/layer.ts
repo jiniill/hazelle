@@ -1,10 +1,12 @@
 // A Risu plugin's root document as a layer of its own, inside its frame (design §6.10). The app lays the frame over
-// the chat and takes nothing from it but where its boxes are and that a pointer missed them.
+// the chat and takes nothing from it but where its boxes are and that a pointer missed them. The chat's screen is in
+// that document too, as a copy of its rows that is read and watched, never written.
 
 type Box = Hazelle.LayerBox;
 type Listed<T> = (items: T[]) => unknown;
 type Trimmed = Record<string, string | number | boolean>;
 const NODE = Symbol('node');
+export type ScreenRow = { index: number; id: string; html: string; text: string };
 type Safe = { [NODE]: Element; querySelector(selector: string): Promise<unknown>; querySelectorAll(selector: string): Promise<unknown> } & Record<string, (...args: never[]) => Promise<unknown>>;
 
 const REFUSED = new Set(['script', 'iframe', 'frame', 'object', 'embed', 'link', 'meta', 'base']);
@@ -51,7 +53,8 @@ export function misses(say: (what: Hazelle.LayerMiss) => void) {
   };
 }
 
-export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void) {
+// apart: what a node of the chat's screen is handed out as, so a member it lacks is told (risu.ts).
+export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, apart: <T extends object>(found: T) => T) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
   const root = host.attachShadow({ mode: 'closed' });
@@ -72,7 +75,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   const safe = (node: Element | null | undefined): Safe | null => {
     if (!node) return null;
     let wrapped = wraps.get(node);
-    if (!wrapped) wraps.set(node, wrapped = wrap(node as HTMLElement));
+    if (!wrapped) wraps.set(node, wrapped = node.ownerDocument === mirror ? seen(node as HTMLElement) : wrap(node as HTMLElement));
     return wrapped;
   };
   const all = (nodes: Iterable<Element>) => list([...nodes].map(safe));
@@ -131,6 +134,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     querySelector: async (selector: string) => safe(find(scope, selector)),
     getElementById: async (id: string) => safe(scope.querySelector(`#${CSS.escape(id)}`)),
     getElementsByClassName: async (name: string) => all(scope.querySelectorAll(`.${CSS.escape(name)}`)),
+    matches: async (selector: string) => element.matches(selector),
     getClientRects: async () => [...element.getClientRects()].map((rect) => rect.toJSON() as DOMRect),
     getBoundingClientRect: async () => element.getBoundingClientRect().toJSON() as DOMRect,
     setInnerHTML: async (value: string) => { element.innerHTML = value; },
@@ -139,6 +143,36 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     addEventListener: async (type: string, listener: (event: Trimmed) => void, options?: boolean | AddEventListenerOptions) => listen(scope === root ? root : element, type, listener, options),
     removeEventListener: async (_type: string, id: string) => { unlisten(id); },
   } as Safe);
+
+  // The chat's screen as a plugin finds it in its root document: Risu's rows, the greeting at -1, in a document of
+  // their own that draws nothing, loads nothing and runs nothing. A node of it is read, marked with x- attributes and
+  // watched. It is not written, placed or listened to: those members are absent, as nothing of the app's page has them.
+  const mirror = document.implementation.createHTMLDocument();
+  const screen = mirror.body.appendChild(mirror.createElement('div'));
+  screen.className = 'default-chat-screen';
+  const sheet = mirror.createElement('style');
+  const rows = new Map<string, { row: HTMLElement; body: HTMLElement; html: string | null }>();
+  // The text of a row as the app reads it, which a document that draws nothing cannot tell.
+  const texts = new WeakMap<Element, string>();
+  const seenNodes = new WeakMap<object, Element>();
+  const SEEN = ['textContent', 'setAttribute', 'getClassName', 'hasClass', 'getChildren', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'querySelectorAll', 'querySelector', 'getElementById', 'getElementsByClassName', 'matches'];
+  const seen = (element: HTMLElement): Safe => {
+    const whole = wrap(element);
+    const found = apart({
+      ...Object.fromEntries(SEEN.map((name) => [name, whole[name]])),
+      innerText: async () => texts.get(element) ?? element.textContent,
+      // Risu answers x- names alone; a row's place is read by plugins that cannot measure it here (Inlay Nexus).
+      getAttribute: async (name: string) => { if (!name.startsWith('data-chat-')) own(name); return element.getAttribute(name); },
+      // A copy is the plugin's own, in its layer's document.
+      cloneNode: async (deep = false) => safe(document.importNode(element, deep)),
+      // Every message is there whether the screen shows it or not, so there is nothing to bring into view; a plugin
+      // that scrolls Risu's chat to load older rows (Novelistic) finds them all already there.
+      scrollIntoView: async () => {},
+    });
+    seenNodes.set(found, element);
+    return found as unknown as Safe;
+  };
+  const watchers = new Set<MutationObserver>();
 
   // Where the layer is: the boxes that take pointer input, and the ones that only show (a status panel a plugin made
   // pointer-events:none, which the app must still draw and still be pressed through). A box that takes input and
@@ -202,6 +236,59 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
         return safe(anchor);
       },
     },
+    screen: {
+      // The chat's rows as the app draws them now, css the sheet they share. A row that reads as before stays the
+      // node it was, with the marks a plugin left on it and whoever watches it.
+      show(drawn: ScreenRow[], css: string) {
+        const next = drawn.map(({ index, id, html, text }) => {
+          let held = rows.get(id);
+          if (!held) {
+            const row = mirror.createElement('div');
+            row.className = 'risu-chat';
+            row.setAttribute('data-chat-id', id);
+            const body = row.appendChild(mirror.createElement('div'));
+            body.className = 'chattext';
+            rows.set(id, held = { row, body, html: null });
+          }
+          if (held.row.getAttribute('data-chat-index') !== String(index)) held.row.setAttribute('data-chat-index', String(index));
+          if (held.html !== html) held.body.innerHTML = held.html = html;
+          texts.set(held.row, text);
+          texts.set(held.body, text);
+          return held.row;
+        });
+        let at = screen.firstElementChild;
+        for (const row of next) {
+          if (row === at) at = at.nextElementSibling;
+          else screen.insertBefore(row, at);
+        }
+        while (at) {
+          const gone = at;
+          at = at.nextElementSibling;
+          rows.delete(gone.getAttribute('data-chat-id')!);
+          gone.remove();
+        }
+        if (sheet.textContent !== css) sheet.textContent = css;
+        if (!css) sheet.remove();
+        else if (!sheet.parentNode) mirror.head.append(sheet);
+      },
+      querySelector: (selector: string) => safe(mirror.querySelector(selector)),
+      querySelectorAll: (selector: string) => [...mirror.querySelectorAll(selector)].map(safe),
+    },
+    // Risu's SafeMutationObserver over this document's nodes, the chat's rows among them, its records as Risu's.
+    observer(callback: (records: unknown) => void) {
+      const elements = (nodes: NodeList) => all([...nodes].filter((node) => node instanceof HTMLElement));
+      const watcher = new MutationObserver((records) => callback(list(records.map(({ type, target, addedNodes, removedNodes }) => ({
+        getType: async () => type,
+        getTarget: async () => safe(target instanceof Element ? target : target.parentElement),
+        getAddedNodes: async () => elements(addedNodes),
+        getRemovedNodes: async () => elements(removedNodes),
+      })))));
+      watchers.add(watcher);
+      return {
+        observe: async (target: Safe, options: MutationObserverInit) => { watcher.observe(seenNodes.get(target) ?? target[NODE], options); },
+        disconnect: async () => { watcher.disconnect(); },
+      };
+    },
     // Whether the layer is what the frame shows, in place of the plugin's own page, and in which mode: a frame whose
     // scheme is not the app's is given an opaque backdrop.
     lay(shown: boolean, theme: 'dark' | 'light') {
@@ -221,6 +308,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     },
     close() {
       watching.disconnect();
+      for (const watcher of watchers) watcher.disconnect();
       sized.disconnect();
       for (const id of [...listeners.keys()]) unlisten(id);
       for (const [type, listener] of heard) document.removeEventListener(type, listener, { capture: true });

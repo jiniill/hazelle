@@ -20,6 +20,7 @@ import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_C
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
+import { pluginMissed } from '../diagnostics/auto-diagnosis';
 import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
 import { scriptModel } from '../models/assignment';
 import type { Talk } from '../chat/talk';
@@ -254,7 +255,7 @@ const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
-export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'pageWrite' | 'send' | 'rendered' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
+export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'pageWrite' | 'send' | 'rendered' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
 
 type FrameRuntime = {
   allowed(chat: string, module: string): boolean;
@@ -270,9 +271,16 @@ type FrameRuntime = {
 export class ToolApi {
   private readonly storage: ToolStorage;
   private called: ToolHosts = new Map();
+  // The frames that read a chat's rows as its screen drew them (frame.rendered), each told once when it draws anew.
+  private readonly readers = new Map<string, Set<Frame>>();
 
   constructor(private readonly session: Pick<Session, 'store' | 'files'>, private readonly services: ToolServices, private readonly runtime: FrameRuntime, private readonly notify: () => void) {
     this.storage = new ToolStorage(session);
+    services.pages.onRedrawn((chat) => {
+      const frames = this.readers.get(chat);
+      this.readers.delete(chat);
+      for (const frame of frames ?? []) this.runtime.send(frame, { kind: 'redrawn' });
+    });
   }
 
   readonly hosts = () => this.called;
@@ -374,6 +382,7 @@ export class ToolApi {
         // A declined name is told when read, which a plugin's typeof guard does too: 점검 lists it, no toast, since a
         // guard is not a failure and a call to it fails as an error anyway.
         this.services.journal.report(entry.chat ?? '', { errors: [], missing: RISU_DECLINED.has(first) ? [] : [first], trace: { entries: [log], omitted: 0 } }, from);
+        pluginMissed(first, entry.module);
         return;
       }
       case 'frame.rendered': {
@@ -381,6 +390,7 @@ export class ToolApi {
         if (!own || typeof first !== 'string' || !ats.every((at) => at !== undefined)) break;
         if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
         const drawn = ats.map((at) => this.services.pages.rendered(first, at));
+        this.readers.set(first, (this.readers.get(first) ?? new Set()).add(frame));
         return { css: drawn.find((row) => row !== null)?.css ?? '', rows: drawn.map((row) => row && { html: row.html, text: row.text }) };
       }
       case 'storage.get': if (typeof first === 'string') return this.storage.read(holder(entry), first); break;

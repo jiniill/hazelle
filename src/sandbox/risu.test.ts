@@ -69,18 +69,24 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; } },
   } as unknown as Hazelle.Api;
-  // The plugin's layer with no page under it: body alone is in it, and what is made there is another stand-in.
+  // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
+  // there is another stand-in.
   const layer = {
-    word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' },
-    of: (() => ({
-      document: {
-        querySelector: async (selector: string) => (selector === 'body' ? layer.body : null), querySelectorAll: async () => [], createElement: async () => standIn(),
-        addEventListener: async () => 'listener', removeEventListener: async () => {},
-      },
-      lay: layer.lay, close: layer.close,
-    })) as unknown as typeof pageLayer,
+    word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
+    show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher), apart: null as (<T extends object>(found: T) => T) | null,
+    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, apart: <T extends object>(found: T) => T) => {
+      layer.apart = apart;
+      return {
+        document: {
+          querySelector: async (selector: string) => (selector === 'body' ? layer.body : null), querySelectorAll: async () => list([layer.body]), createElement: async () => standIn(),
+          addEventListener: async () => 'listener', removeEventListener: async () => {},
+        },
+        screen: { show: layer.show, querySelector: () => layer.row, querySelectorAll: () => [layer.row] },
+        observer: layer.observer, lay: layer.lay, close: layer.close,
+      };
+    }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
   return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, settings, fire };
@@ -396,54 +402,58 @@ describe('the Risu adapter', () => {
     expect(await Risuai.runLLMModel!({ messages: [], mode: 'model', staticModel: 'gemini-2.5-pro' } as never)).toEqual({ type: 'fail', result: 'staticModel names a RisuAI model; Hazelle sends to the chat\'s own models only' });
   });
 
-  it('finds in getRootDocument the chat screen\'s rows, greeting at -1, a body by chatId as CSS.escape writes it or by index, and the bot\'s sheet, and the rest in its own layer', async () => {
-    type Found = { getOuterHTML(): Promise<string>; getInnerHTML(): Promise<string>; innerText(): Promise<string>; getAttribute(name: string): Promise<string | null>; scrollIntoView(): Promise<void> };
-    type Safe<T> = { at(index: number): Promise<T | undefined>; length(): Promise<number> };
+  it('looks into its own layer first, then the chat\'s screen, shown with the open chat\'s rows as drawn and the greeting at -1', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
-    const root = await Risuai.getRootDocument!() as { querySelector(selector: string): Promise<Found | null>; querySelectorAll(selector: string): Promise<Safe<Found>> };
-    expect(await (await root.querySelectorAll('style')).length()).toBe(0);
-    const body = (await root.querySelector('.risu-chat[data-chat-id="\\6d 1"] .chattext:not(.hidden)'))!;
-    expect(await body.getOuterHTML()).toBe('<div class="chattext"><b>hi there</b></div>');
-    expect(await body.innerText()).toBe('hi there');
-    expect(await (await root.querySelector('[data-chat-index="1"] .chattext'))!.innerText()).toBe('hi there');
-    expect(await (await root.querySelector('[data-chat-index="-1"] .chattext'))!.innerText()).toBe('welcome');
-    const row = (await root.querySelector('.risu-chat[data-chat-index][data-chat-index="1"]'))!;
-    expect(await row.getAttribute('data-chat-id')).toBe('m1');
-    await expect(row.scrollIntoView()).resolves.toBeUndefined();
-    const rows = await root.querySelectorAll('.default-chat-screen .risu-chat[data-chat-index]');
-    expect(await rows.length()).toBe(2);
-    expect(await (await rows.at(0))!.getAttribute('data-chat-index')).toBe('-1');
-    expect(await (await root.querySelector('.default-chat-screen'))!.getInnerHTML()).toBe('<div class="risu-chat" data-chat-index="-1" data-chat-id=""><div class="chattext"><i>welcome</i></div></div><div class="risu-chat" data-chat-index="1" data-chat-id="m1"><div class="chattext"><b>hi there</b></div></div>');
-    expect(await Promise.all((await Risuai.unwarpSafeArray!(await root.querySelectorAll('style') as never) as Found[]).map((sheet) => sheet.getOuterHTML()))).toEqual(['<style>.b { color: red; }</style>']);
-    expect(await (await root.querySelectorAll('link[rel~="stylesheet"]')).length()).toBe(0);
-    expect(await root.querySelector('[data-chat-index="0"] .chattext')).toBeNull();
+    const root = await Risuai.getRootDocument!() as unknown as { querySelector(selector: string): Promise<unknown>; querySelectorAll(selector: string): Promise<never> };
     expect(await root.querySelector('body')).toBe(fake.layer.body);
-    expect(await root.querySelector('.text-input-area')).toBeNull();
-    expect(await (await root.querySelectorAll('.text-input-area button') as unknown as unknown[]).length).toBe(0);
+    expect(fake.screen).not.toHaveBeenCalled();
+    expect(await root.querySelector('.risu-chat')).toBe(fake.layer.row);
+    expect(fake.screen.mock.calls).toEqual([['chat-1', [null, { index: 0, id: 'm0', version: 'v0' }, { index: 1, id: 'm1', version: 'v1' }]]]);
+    expect(fake.layer.show.mock.calls).toEqual([[[{ index: -1, id: '', html: '<i>welcome</i>', text: 'welcome' }, { index: 1, id: 'm1', html: '<b>hi there</b>', text: 'hi there' }], '.b { color: red; }']]);
+    expect(await Risuai.unwarpSafeArray!(await root.querySelectorAll('div'))).toEqual([fake.layer.row, fake.layer.body]);
+    expect(fake.screen).toHaveBeenCalledTimes(1);
     expect(fake.missing).toEqual([]);
   });
 
-  it('asks the host for the chat screen\'s rows in one call, and for one row alone', async () => {
-    const fake = fakeApi();
-    const { Risuai } = install(fake);
-    const root = await Risuai.getRootDocument!() as { querySelector(selector: string): Promise<unknown>; querySelectorAll(selector: string): Promise<unknown> };
-    await root.querySelectorAll('.risu-chat[data-chat-index]');
-    await root.querySelector('.default-chat-screen');
-    expect([fake.screen.mock.calls, fake.rendered.mock.calls.length]).toEqual([[['chat-1', [null, { index: 0, id: 'm0', version: 'v0' }, { index: 1, id: 'm1', version: 'v1' }]], ['chat-1', [null, { index: 0, id: 'm0', version: 'v0' }, { index: 1, id: 'm1', version: 'v1' }]]], 0]);
-    await root.querySelector('[data-chat-index="1"]');
-    expect([fake.screen.mock.calls.length, fake.rendered.mock.calls.length]).toEqual([2, 1]);
+  it('shows the chat\'s screen anew at the next look once the app says it drew, at once for a plugin that watches, and asks again while no chat is open', async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = fakeApi();
+      const { Risuai } = install(fake);
+      const root = await Risuai.getRootDocument!() as unknown as { querySelector(selector: string): Promise<unknown> };
+      await root.querySelector('.risu-chat');
+      fake.layer.redrawn();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fake.screen).toHaveBeenCalledTimes(1);
+      await root.querySelector('.risu-chat');
+      await root.querySelector('.risu-chat');
+      expect(fake.screen).toHaveBeenCalledTimes(2);
+      const seen = vi.fn();
+      expect(await Risuai.createMutationObserver!(seen as never)).toBe(fake.layer.watcher);
+      expect(fake.layer.observer).toHaveBeenCalledWith(seen);
+      fake.layer.redrawn();
+      fake.layer.redrawn();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fake.screen).toHaveBeenCalledTimes(3);
+      const closed = fakeApi({ open: false });
+      const none = await install(closed).Risuai.getRootDocument!() as unknown as { querySelector(selector: string): Promise<unknown> };
+      await none.querySelector('.risu-chat');
+      await none.querySelector('.risu-chat');
+      expect([closed.layer.show.mock.calls, closed.screen.mock.calls]).toEqual([[[[], ''], [[], '']], []]);
+    } finally { vi.useRealTimers(); }
   });
 
-  it('tells 점검 of a member a chat row does not answer, which reads undefined: a row is read and its own layer written', async () => {
+  it('tells 점검 of a member a node of the chat\'s screen does not answer, which reads undefined: the screen is read and its own layer written', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
-    const root = await Risuai.getRootDocument!() as unknown as { addEventListener?: unknown; querySelector(selector: string): Promise<{ setStyle?: unknown; innerText(): Promise<string> }> };
-    const row = await root.querySelector('[data-chat-index="1"]');
+    const root = await Risuai.getRootDocument!() as unknown as { addEventListener?: unknown; body?: unknown };
+    const row = fake.layer.apart!({ innerText: async () => 'hi there' }) as { setStyle?: unknown; innerText(): Promise<string> };
     expect(await row.innerText()).toBe('hi there');
     expect(root.addEventListener).toBeDefined();
     expect(fake.missing).toEqual([]);
     expect(row.setStyle).toBeUndefined();
+    expect(root.body).toBeUndefined();
     expect(fake.missing).toEqual(['getRootDocument:page']);
   });
 

@@ -331,6 +331,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const toolScreen = useRef({ send: sendForTool, rendered: renderedForTool });
   toolScreen.current = { send: sendForTool, rendered: renderedForTool };
   useEffect(() => id === null ? undefined : session.scriptPages.screen(id, { send: (text) => toolScreen.current.send(id, text), rendered: (at) => toolScreen.current.rendered(at) }), [id]);
+  useEffect(() => { if (id !== null) session.scriptPages.redrawn(id); }, [id, toolRows, messages]);
 
   // A send's text went back to the draft, or was kept when its message was saved; either way the composer sends again.
   const sendSkipping = ({ target, skip }: { target: Target; skip: Skip }) => (target.kind === 'send' ? void send(skip) : ask(target, skip));

@@ -1,4 +1,4 @@
-import { AUTO_BROWSER_MESSAGES, AUTO_ERROR_NAMES, AUTO_OPEN_FAILURES, AUTO_SHARE_FAILURES, closedWord, readAutoReport, type AutoChat, type AutoDetail, type AutoErrorCause, type AutoErrorName, type AutoEvent, type AutoFrame, type AutoJob, type AutoReport, type AutoScript } from '../../contracts/auto-diagnosis';
+import { AUTO_BROWSER_MESSAGES, AUTO_ERROR_NAMES, AUTO_OPEN_FAILURES, AUTO_PLUGIN_GAPS, AUTO_SHARE_FAILURES, AUTO_TOOL_FAILURES, closedWord, readAutoReport, type AutoChat, type AutoDetail, type AutoErrorCause, type AutoErrorName, type AutoEvent, type AutoFrame, type AutoJob, type AutoReport, type AutoScript } from '../../contracts/auto-diagnosis';
 import { stalls } from './frames';
 import type { Place } from './diagnostic-state';
 import { without } from '../../model/fields';
@@ -136,6 +136,18 @@ export const openFailure = (error: string): AutoDetail => known(AUTO_OPEN_FAILUR
 // (module), whose id is not sent. One the user stopped is no failure.
 export function shareFailed(event: Extract<AutoEvent, `plugin-${string}`>, error: string, module: string) {
   if (error !== 'stopped') autoDiagnose({ event, detail: known(AUTO_SHARE_FAILURES, error), id: module });
+}
+
+// A Risu call a plugin made that Hazelle does not answer, by its own word where the list has it and its method's
+// otherwise, once a page for each plugin (module), whose id is not sent.
+export function pluginMissed(name: string, module: string) {
+  autoDiagnose({ event: 'plugin-missing', detail: [name, name.split(':')[0]!].map((word) => known(AUTO_PLUGIN_GAPS, word)).find((word) => word !== 'other') ?? 'other', id: module });
+}
+
+// A plugin's file that was not read, told by its failure's code alone; another kind of file's failure is none of these.
+export function toolUnread(error: string) {
+  const detail = known(AUTO_TOOL_FAILURES, error);
+  if (detail !== 'other') autoDiagnose({ event: 'plugin-unread', detail });
 }
 
 export type AutoOrigin = NonNullable<AutoReport['origin']>;

@@ -5,6 +5,7 @@ import type { BackupResult, Imported, ImportedModule, ImportResult, RisuCharacte
 import { ImportReadError, ImportStuck, type AssetRead, type ChatsRead, type Down, type Method, type ModuleData, type Replies, type Request, type Up } from './protocol';
 import type { OriginalFile } from './originals';
 import { PendingRequests } from '../pending-requests';
+import { toolUnread } from '../diagnostics/auto-diagnosis';
 import { Heartbeat, moduleWorker } from '../worker';
 import workerUrl from './worker?worker&url';
 
@@ -26,6 +27,7 @@ export class ImportWorker {
 
   async card(file: File, asModule: boolean, password?: string): Promise<ImportResult | ChatsRead | { ok: true; tool: ImportedTool } | { ok: true; preset: PresetRead }> {
     const result = await this.ask({ kind: 'card', file, asModule, password });
+    if (!result.ok && result.failure.detail) toolUnread(result.failure.detail);
     if (!result.ok || 'tool' in result || 'preset' in result || 'chat' in result || 'risuChats' in result) return result;
     if ('module' in result) return { ok: true, module: this.module(result.module) };
     if ('persona' in result) {

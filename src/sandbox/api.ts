@@ -57,6 +57,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
   const undos = new Map<number, () => void | Promise<void>>();
   const storageListeners = new Set<(keys: string[]) => void>();
   let layered: ((on: boolean, theme: 'dark' | 'light') => void) | null = null;
+  let redrawn: (() => void) | null = null;
   const send = (message: Up) => { if (!closed) port.postMessage(message); };
   const call = <T>(method: Method, args: unknown[], event?: number, signal?: AbortSignal, part?: (from: number, text: string) => void): Promise<T> => {
     if (closed) return Promise.reject(new Error('closed'));
@@ -267,6 +268,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           missed: (what) => fire('frame.missed', [what]),
           layered: (listener) => { layered = listener; },
           rendered: (chat, at) => call('frame.rendered', [chat, at]),
+          redrawn: (listener) => { redrawn = listener; },
         } : null,
       };
       void Promise.resolve().then(() => execute(data.code, api)).then(() => {
@@ -289,6 +291,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       return;
     }
     if (data.kind === 'layer') { layered?.(data.on, data.theme); return; }
+    if (data.kind === 'redrawn') { redrawn?.(); return; }
     if (data.kind === 'open') { void dispatch('open', []).catch((error: unknown) => failed(0, error)); return; }
     if (data.kind === 'event') {
       const pending = buffer();

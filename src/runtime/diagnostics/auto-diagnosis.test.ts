@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EMPTY_SETTINGS } from '../../model/settings';
 import { holdAccount } from '../api';
-import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, shareFailed, sharesDiagnosis } from './auto-diagnosis';
+import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, pluginMissed, shareFailed, sharesDiagnosis, toolUnread } from './auto-diagnosis';
+import { AUTO_PLUGIN_GAPS } from '../../contracts/auto-diagnosis';
+import { RISU_DECLINED, RISU_MAPPED, RISU_NAMES } from '../../tool-api/risu-methods';
 import { markSelfHost } from '../installation';
 import { stubBrowser } from '../testing';
 
@@ -104,6 +106,29 @@ it('names why a chat did not open by its own words, any other server code as oth
   expect(JSON.parse(sent.mock.calls[0]![1].body as string).detail).toBe('bot-stuck');
   expect(openFailure('offline')).toBe('offline');
   expect(openFailure('account-locked: abc')).toBe('other');
+});
+
+it("tells a plugin's missing Risu call by its closed word, its method's where the rest may be a bot's own, once a page for each plugin", () => {
+  holdDiagnosis(true);
+  pluginMissed('getColorScheme', 'first');
+  pluginMissed('getColorScheme', 'first');
+  pluginMissed('setDatabase:modules', 'first');
+  pluginMissed('setChatToIndex:scriptstate.$secret', 'second');
+  pluginMissed('saveFile', 'second');
+  const bodies = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as Record<string, unknown>);
+  expect(bodies.map(({ event, detail }) => [event, detail])).toEqual([['plugin-missing', 'getColorScheme'], ['plugin-missing', 'setDatabase:modules'], ['plugin-missing', 'setChatToIndex'], ['plugin-missing', 'other']]);
+  expect(JSON.stringify(bodies)).not.toMatch(/first|second|secret|saveFile/);
+});
+
+it('lists every Risu name the adapter does not answer among the words a missing call is told by', () => {
+  for (const name of [...RISU_NAMES.filter((each) => !RISU_MAPPED.has(each)), ...RISU_DECLINED]) expect(AUTO_PLUGIN_GAPS).toContain(name);
+});
+
+it("tells a plugin file that was not read by its code, and nothing for another file's failure", () => {
+  holdDiagnosis(true);
+  toolUnread('risu-old');
+  toolUnread('not-risu-chat');
+  expect(sent.mock.calls.map(([, init]) => { const { event, detail } = JSON.parse(init.body as string) as Record<string, unknown>; return [event, detail]; })).toEqual([['plugin-unread', 'risu-old']]);
 });
 
 it("tells a plugin's failed share link by its code alone, once a page for each plugin, and nothing for one stopped", () => {
