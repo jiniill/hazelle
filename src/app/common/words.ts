@@ -78,8 +78,8 @@ const ILLUSTRATE_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채
 const MEMORY_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서는 기본 장기 기억이 일시 중지돼요. 기존 기록은 삭제되지 않아요.';
 export const CHATS_READ = '다른 채팅 읽기';
 const CHATS_READ_HELP = '채팅 목록과 내용을 읽기만 하고 바꾸지는 못해요.';
-export const MODULES_MADE = '모듈 만들기';
-const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보이고, 이 플러그인이 만든 모듈만 고칠 수 있어요.';
+export const MODULES_MADE = '모듈 만들고 켜기';
+const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보여요. 이 플러그인이 만든 모듈만 고치거나 모든 채팅에 켤 수 있어요.';
 export const NETWORK = '외부 연결';
 const NETWORK_HELP = '켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. 외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.';
 // A plugin's one card (design §6.10). The ruling is that it says plainly what it allows, so its line names each grant,
@@ -89,8 +89,8 @@ const GRANT_CLAUSES = {
   model: ['모델을 추가로 호출하고', '모델을 추가로 호출할 수 있어요'],
   memory: ['장기 기억을 대신 맡고', '기본 장기 기억 대신 기억을 관리할 수 있어요'],
   illustrate: ['삽화를 대신 맡고', '기본 삽화 대신 삽화를 만들 수 있어요'],
-  chats: ['다른 채팅을 읽고', '지금 연 채팅 밖의 채팅도 읽을 수 있어요'],
-  modules: ['모듈을 만들고', '모듈을 만들어 모든 채팅에 켤 수 있어요'],
+  chats: ['다른 채팅을 읽고', '열려 있는 채팅 말고 다른 채팅도 읽을 수 있어요'],
+  modules: ['모듈을 만들어 모든 채팅에 켜고', '모듈을 만들어 모든 채팅에 켤 수 있어요'],
 } as const;
 const GRANT_HELP = {
   network: '외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.',

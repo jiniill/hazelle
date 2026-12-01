@@ -142,10 +142,10 @@ const DISPLAY_READ = `${PAGES.display} 설정 읽기`;
 const DISPLAY_CHANGE = `${PAGES.display} 설정 바꾸기`;
 export const NEVER_WORDS: Record<string, string> = {
   'getRootDocument:write': '채팅 화면 직접 바꾸기',
-  'getRootDocument:place': '채팅 화면에서 위치 재기',
-  'getRootDocument:listen': '채팅 화면에서 입력 듣기',
-  'character.chats': '허용하지 않은 채팅 목록 읽기',
-  'character.chats:whole': '채팅 목록에서 다른 채팅의 내용 읽기',
+  'getRootDocument:place': '채팅 화면에서 표시 위치 확인하기',
+  'getRootDocument:listen': '채팅 화면에서 클릭과 키 입력 감지하기',
+  'character.chats': '권한 없이 채팅 목록 읽기',
+  'character.chats:whole': '채팅 목록에서 다른 채팅 내용 바로 읽기',
   addProvider: '모델 제공자 추가하기',
   registerBodyIntercepter: '모델 요청 내용 바꾸기',
   unregisterBodyIntercepter: '모델 요청 내용 바꾸기',
