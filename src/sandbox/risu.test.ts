@@ -82,12 +82,12 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), place, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), place, pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
   const layer = {
-    word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
+    word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
     show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher), apart: null as (<T extends object>(found: T) => T) | null,
     placed: null as Parameters<typeof pageLayer>[4] | null, refuse: null as Parameters<typeof pageLayer>[5] | null,
     of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, apart: <T extends object>(found: T) => T, placed: Parameters<typeof pageLayer>[4], refuse: Parameters<typeof pageLayer>[5]) => {
@@ -98,7 +98,7 @@ function fakeApi({ open = true } = {}) {
           addEventListener: async () => 'listener', removeEventListener: async () => {},
         },
         screen: { show: layer.show, querySelector: () => layer.row, querySelectorAll: () => [layer.row] },
-        observer: layer.observer, lay: layer.lay, close: layer.close,
+        observer: layer.observer, lay: layer.lay, pressed: layer.pressed, close: layer.close,
       };
     }) as unknown as typeof pageLayer,
   };
@@ -330,13 +330,16 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual(['character.chats']);
   });
 
-  it('asks the app where the open chat\'s screen is drawn, and refuses a write of it by a member a node of it has, told to 점검', async () => {
+  it('asks the app where the open chat\'s screen is drawn, hands its layer a press on that screen, and refuses a write of it by a member a node of it has, told to 점검', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
     await Risuai.getRootDocument!();
     const chip = { tag: 'span', data: [['data-kind', 'voice']] as [string, string][], nth: 0, of: 1 };
     expect([await fake.layer.placed!(), await fake.layer.placed!('m1', chip)]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4]]);
     expect(fake.place.mock.calls).toEqual([['chat-1', undefined, undefined], ['chat-1', 'm1', chip]]);
+    const press = { type: 'click' as const, clientX: 10, clientY: 20, button: 0, buttons: 0, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
+    fake.layer.press(press);
+    expect(fake.layer.pressed.mock.calls).toEqual([[press]]);
     expect(() => fake.layer.refuse!('appendChild')).toThrow("Risu API 'appendChild' cannot write the chat's screen in Hazelle");
     expect(fake.missing).toEqual(['getRootDocument:write']);
   });

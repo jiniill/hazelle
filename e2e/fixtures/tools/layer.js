@@ -46,6 +46,14 @@ await where.addEventListener('click', async () => {
   void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown])}`);
 });
 await panel.appendChild(where);
+// A press on the chat's messages is heard on the document, and placed on the node the bot marked.
+await root.addEventListener('click', async ({ clientX, clientY }) => {
+  const marks = await Risuai.unwarpSafeArray(await root.querySelectorAll('.risu-chat [data-probe]'));
+  for (const [at, mark] of marks.entries()) {
+    const { left, top, right, bottom } = await mark.getBoundingClientRect();
+    if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) void Risuai.alert(`layer tapped ${at}`);
+  }
+});
 // A box that only shows, over the composer.
 await box('position:fixed;left:0;right:0;bottom:0;height:140px;background:rgba(230,57,70,0.25);pointer-events:none');
 await Risuai.registerButton({ name: '레이어 시험 열기' }, async () => {

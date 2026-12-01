@@ -1290,7 +1290,13 @@ it('lays a frame tool\'s layer: its boxes are drawn without telling it, its word
     expect(told).toHaveBeenCalledTimes(1);
     laid.taken();
     await vi.waitFor(() => expect(told.mock.calls).toEqual([[true, 'light'], [true, 'light']]));
+    const pressed = vi.fn();
+    frame.pressed(pressed);
+    const press = { type: 'click' as const, clientX: 10, clientY: 20, button: 0, buttons: 0, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
+    laid.pressed(press);
+    await vi.waitFor(() => expect(pressed.mock.calls).toEqual([[press]]));
     laid.close();
+    laid.pressed(press);
     await vi.waitFor(() => expect(told).toHaveBeenLastCalledWith(false, 'dark'));
     expect(screen.draw).toHaveBeenLastCalledWith(null, { takes: [], shows: [] });
   } finally { host.close(); }

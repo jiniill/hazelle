@@ -33,6 +33,7 @@ export type Down =
   | { kind: 'settings'; values: Settings }
   | { kind: 'open' }
   | { kind: 'layer'; on: boolean; theme: 'dark' | 'light' }
+  | { kind: 'press'; press: Hazelle.LayerPress }
   // The screen of a chat whose rows the frame read (frame.rendered) drew them anew, or left.
   | { kind: 'redrawn' }
   | { kind: 'ping' };

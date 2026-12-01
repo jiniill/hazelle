@@ -74,7 +74,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   document.documentElement.append(host);
   let on = false;
 
-  const listeners = new Map<string, { target: EventTarget; type: string; run: EventListener; options?: boolean | AddEventListenerOptions }>();
+  const listeners = new Map<string, { target: EventTarget; type: string; listener: (event: Trimmed) => void; run: EventListener; options?: boolean | AddEventListenerOptions }>();
   const wraps = new WeakMap<Element, Safe>();
   const safe = (node: Element | null | undefined): Safe | null => {
     if (!node) return null;
@@ -87,7 +87,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   const listen = (target: EventTarget, type: string, listener: (event: Trimmed) => void, options?: boolean | AddEventListenerOptions) => {
     const id = crypto.randomUUID();
     const run: EventListener = (event) => listener(trimmed(event));
-    listeners.set(id, { target, type, run, options });
+    listeners.set(id, { target, type, listener, run, options });
     target.addEventListener(type, run, options);
     return id;
   };
@@ -347,6 +347,11 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
         requestAnimationFrame(() => requestAnimationFrame(() => { page.style.opacity = ''; }));
       }
       tell();
+    },
+    // A press on the chat's messages, which the app tells of: heard by whoever listens on the document, as one on the
+    // layer's own boxes is.
+    pressed(press: Hazelle.LayerPress) {
+      if (on) for (const held of [...listeners.values()]) if (held.target === root && held.type === press.type) held.listener({ ...press });
     },
     close() {
       watching.disconnect();

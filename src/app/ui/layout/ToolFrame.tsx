@@ -63,7 +63,10 @@ type Box = [number, number, number, number];
 type Region = { takes: Box[]; shows: Box[] };
 type Miss = 'down' | 'up' | 'over';
 type Layer = { draw(frame: HTMLIFrameElement | null, region: Region): void; missed(what: Miss): void; colors(): Colors };
-type Laid = { taken(): void; close(): void };
+// A press on the messages under the layer, as the frame is told of it: where and with what.
+type Press = { type: 'click' | 'pointerdown' | 'pointerup'; clientX: number; clientY: number; button: number; buttons: number; altKey: boolean; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean };
+const PRESSES: ReadonlySet<string> = new Set<Press['type']>(['click', 'pointerdown', 'pointerup']);
+type Laid = { taken(): void; pressed(press: Press): void; close(): void };
 // How long after a touch that was not the frame's the frame stays let go: a tap's click is aimed anew when the touch
 // ends, and must not land on the frame.
 const HOLD_MS = 350;
@@ -111,6 +114,7 @@ const HEARD: Record<string, Exclude<Heard['on'], 'missed'>> = { pointermove: 'mo
 // - A box that only shows is pressed through. The frame takes pointer input wherever it shows, says when a pointer is
 //   on nothing of its own, and is let go (styles.released) until that touch has ended and its click has been aimed,
 //   or until the mouse is over no such box; it is told when it has its input back (holdAfter).
+// - A press on the chat's messages is the app's, and the frame is told where it was (pressed).
 // - The frame stands in the body, over a LayerWindow too: it is not laid while one holds the page.
 export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLElement | null>; onMount: (layer: Layer) => Laid }) {
   const held = useContext(Held);
@@ -139,6 +143,9 @@ export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLEl
     const pointed = (event: Event) => {
       const pointer = event as PointerEvent;
       hear({ on: HEARD[event.type]!, mouse: pointer.pointerType === 'mouse', takes: within(region.takes, pointer), shows: within(region.shows, pointer) });
+      if (!PRESSES.has(event.type) || !scrollRef.current?.contains(event.target as Node)) return;
+      const { clientX, clientY, button, buttons, altKey, ctrlKey, shiftKey, metaKey } = pointer;
+      handle.pressed({ type: event.type as Press['type'], clientX, clientY, button, buttons, altKey, ctrlKey, shiftKey, metaKey });
     };
     for (const type of Object.keys(HEARD)) window.addEventListener(type, pointed, { capture: true, passive: true });
     const middle = (holder: HTMLElement) => (holder.scrollHeight - holder.clientHeight) / 2;

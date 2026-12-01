@@ -445,6 +445,7 @@ declare namespace Hazelle {
   // A pointer on nothing of a layer's own: a touch that landed there (down) and ended (up), a mouse that moved there
   // (over).
   type LayerMiss = 'down' | 'up' | 'over';
+  interface LayerPress { type: 'click' | 'pointerdown' | 'pointerup'; clientX: number; clientY: number; button: number; buttons: number; altKey: boolean; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }
   // A node of a message that its bot's HTML marked with data- attributes: its tag, each such attribute with its value,
   // and which it is, the nth from 0 of the of nodes of that message with them all.
   interface LayerNode { tag: string; data: [string, string][]; nth: number; of: number }
@@ -477,6 +478,10 @@ declare namespace Hazelle {
     // marked. null: the row is not drawn now (a long chat draws the ones near the view), or the row holds another
     // number of such nodes than the node says, so which is meant cannot be told.
     place(chat: string, row?: string | null, node?: LayerNode): Promise<LayerBox | null>;
+    // pressed: told of a press on the chat's screen under the layer, where and with what, never on what: a pointer
+    // down, up or a click on the messages, which is the app's and stays the app's. With place it tells a plugin
+    // whether a node its bot marked was pressed.
+    pressed(listener: (press: LayerPress) => void): void;
     // The mode and colours where it is shown now, its page or its layer; null while neither is up.
     look(): Promise<Look | null>;
   }
