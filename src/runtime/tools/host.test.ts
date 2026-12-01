@@ -6,11 +6,12 @@ import { readToolFile } from '../../engine/import/risu-plugin';
 import { readTool } from '../../engine/import/tool';
 import type { Host, ToolEvent, ToolReach } from '../../engine/script-api';
 import { toolId } from '../../model/tool';
+import { memoryId } from '../../model/memory';
 import type { Down, Up } from '../../tool-api/protocol';
-import { shown } from '../../model/chat';
+import { type Receipt, shown } from '../../model/chat';
 import { SIGNATURE } from '../../engine/assets';
 import { keepAttachments } from '../files/attachments';
-import { appendScripted, appendTranslation, appendUserMessage, editMessage, startChat } from '../chat/chat-log';
+import { appendReply, appendScripted, appendTranslation, appendUserMessage, editMessage, startChat } from '../chat/chat-log';
 import { setModuleAlways, setModuleDeleted } from '../library/modules';
 import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
@@ -237,6 +238,44 @@ it('reads a version\'s translation with its message', () => withTools(async (ses
   } finally { host.close(); }
 }));
 
+it('asks for its page from the background, shown as asking until the page comes up, and not again while it is open', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const transport = inProcessTools((api) => { api.on('menu', (chat) => chat.openPage()); });
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    const press = () => host.run(f.chat, f.tool(), context.scope, { kind: 'menu', item: 'now' }, context.host);
+    await press();
+    await vi.waitFor(() => expect(host.frames().get(f.module)).toEqual({ menu: [], actions: [], chat: f.chat, asking: true, page: true }));
+    const close = host.page(f.module, page(f.chat));
+    expect(host.frames().has(f.module)).toBe(false);
+    await press();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(host.frames().has(f.module)).toBe(false);
+    close();
+  } finally { host.close(); }
+}));
+
+it('reads the calls that wrote a reply with its message, a continued reply\'s in order', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const call = (over: Partial<Receipt>): Receipt => ({ id: crypto.randomUUID(), connection: 'c1', source: 'OpenRouter', model: 'm1', modelName: 'Model One', state: 'done', cut: null, error: null, finishReason: 'stop', usage: null, cost: null, replyId: null, firstTextMs: 100, totalMs: 900, cache: null, ...over });
+  const first = call({ state: 'cut', cut: 'length', usage: { inputTokens: 120, cachedInputTokens: 100, cacheWriteInputTokens: null, outputTokens: 40, reasoningTokens: null }, cost: { unit: 'usd', amount: 0.002, source: 'price-list' } });
+  const id = crypto.randomUUID();
+  expect((await appendReply(session.store, f.chat, { id, message: null, replaces: null, at: 2, text: 'Hi. And more.', receipt: call({ cost: 'pending', totalMs: 300, continues: first }), seed: id })).ok).toBe(true);
+  await session.store.projections.evaluate(f.chat);
+  let read: Hazelle.Message[] = [];
+  const transport = inProcessTools((api) => { api.on('prompt', async (chat) => { read = await chat.messages(); return null; }); });
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    expect(read.map(({ calls }) => calls)).toEqual([[], [
+      { model: 'm1', name: 'Model One', input: 120, cached: 100, output: 40, cost: { unit: 'usd', amount: 0.002, estimated: true }, ms: 900 },
+      { model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 300 },
+    ]]);
+  } finally { host.close(); }
+}));
+
 it('keeps a draft\'s chat open for its run, so it reads the chat\'s log after the studio\'s read of it let go', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const chat = crypto.randomUUID();
@@ -371,6 +410,29 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
     expect(stopped).toEqual(new Error('enough'));
     expect(model.mock.calls[1]![4]).toBeUndefined();
     await vi.waitFor(() => expect(call!.aborted).toBe(true));
+  } finally { host.close(); }
+}));
+
+it("asks a model call to search the web, answers the pages it cites, and reads the app's own memory of the chat", () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const record = { id: 'r1', sources: [{ message: 'm1', version: 'v1' }], print: 'p', when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', receipt: null, at: 1, pinned: true as const };
+  await session.store.create('memory', { records: [{ ...record, state: [], opens: [], closes: [] }], chapters: [{ ...record, id: 'c1', records: [{ id: 'r1', at: 1 }] }], state: [{ about: 'Mira', field: 'mood', value: 'calm', record: 'r1' }], threads: [{ id: 't', text: 'the letter', opened: 'r1' }] }, { id: memoryId(f.chat), parent: f.chat });
+  let answered: unknown;
+  let memory: unknown;
+  const transport = inProcessTools((api) => api.on('prompt', async (chat) => {
+    answered = await chat.model('aux', [{ role: 'user', content: 'news' }], { search: true });
+    memory = await chat.memory();
+    return null;
+  }));
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] }));
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model });
+    expect(model.mock.calls[0]![5]).toBe(true);
+    expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] });
+    const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false };
+    expect(memory).toEqual({ records: [{ id: 'r1', ...shown }], chapters: [{ id: 'c1', ...shown, records: ['r1'] }], facts: [{ about: 'Mira', field: 'mood', value: 'calm' }], threads: ['the letter'] });
   } finally { host.close(); }
 }));
 
@@ -1144,11 +1206,11 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
   try {
     await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
     const api = transport.frames[0]!.api!;
-    expect(await api.page!.chat!.lorebook()).toEqual([{ name: 'Gate', keys: ['gate'], text: 'The gate is shut.', always: false, on: true, owner: { kind: 'chat', id: f.chat } }]);
+    expect(await api.page!.chat!.lorebook()).toEqual([{ name: 'Gate', keys: ['gate'], text: 'The gate is shut.', always: false, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 0, priority: null, position: null, folder: null, owner: { kind: 'chat', id: f.chat } }]);
     const account = await api.account();
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
-    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
+    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
   } finally { close(); host.close(); }
 }));
 
@@ -1237,7 +1299,11 @@ it('reads the card\'s later greetings, its other texts, variables and toggles, s
     expect(lore.map(({ name, content }) => [name, content]).sort()).toEqual([['', 'one'], ['', 'two'], ['Data', '{"version":2}'], ['Keep', 'new']]);
     expect(lore.find(({ name }) => name === 'Keep')).toEqual({ ...written, name: 'Keep', keys: ['k2'], content: 'new', constant: true });
     expect((await chat.card())!.assets).toEqual([expect.objectContaining({ name: 'smile', saved: null }), { id: expect.any(String) as string, name: 'made.png', type: 'image/png', saved }]);
-    expect((await chat.lorebook()).find(({ name }) => name === 'Data')).toEqual({ ...entry, text: '{"version":2}', owner: { kind: 'character', id: character } });
+    expect((await chat.lorebook()).find(({ name }) => name === 'Data')).toEqual({ ...entry, text: '{"version":2}', secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner: { kind: 'character', id: character } });
+    await session.store.update('character', character, (current) => ({ ...current, loreFolders: [{ id: 'f1', name: 'Saves' }] }));
+    await session.store.update('lore', session.store.children('lore', character).find(({ value }) => value.name === 'Data')!.id, (current) => ({ ...current, folder: 'f1', caseSensitive: true }));
+    expect(await chat.editCard({ lore: [{ ...entry, secondaryKeys: ['x'], selective: true, order: 7, position: 'after_char' }] })).toEqual({ ok: true });
+    expect((await chat.lorebook()).find(({ name }) => name === 'Data')).toMatchObject({ text: '{"version":1}', secondaryKeys: ['x'], selective: true, regex: false, caseSensitive: true, order: 7, position: 'after_char', folder: 'Saves' });
     await expect(chat.editCard({ lore: [{ ...entry, name: '' }] })).rejects.toThrow('More than one lore entry is named ');
     await expect(chat.editCard({ lore: [entry, entry] })).rejects.toThrow('More than one lore entry is named Data');
     await expect(chat.editCard({ assets: [{ name: 'x', saved: 'none' }] })).rejects.toThrow('This tool saved no asset named none');

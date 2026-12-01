@@ -7,14 +7,14 @@ export type Message = Hazelle.Message;
 // lore replaces chat-owned entries by name; variables writes shared bot variables, not tool state, undefined unsetting one.
 export type ToolOutcome = {
   value?: Hazelle.PromptAnswer | Hazelle.RequestMessage[] | string[]; writes: [string, Json | undefined][]; edits: { index: number; text: string }[]; removed: number[]; added: { role: 'user' | 'char'; text: string }[];
-  data: [string, Json | undefined][]; badges: { index: number; text: string | null }[]; lore: Omit<Hazelle.LoreEntry, 'owner'>[];
+  data: [string, Json | undefined][]; badges: { index: number; text: string | null }[]; lore: Hazelle.LoreWrite[];
   variables: [string, string | undefined][];
 };
 export type Method =
-  | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'embed' | 'decide' | 'draw' | 'fetch' | 'ask' | 'say' | 'undoable' | 'progress' | 'tokens' | 'lore'
+  | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.memory' | 'chat.open' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'translate' | 'embed' | 'decide' | 'draw' | 'speak' | 'fetch' | 'ask' | 'say' | 'undoable' | 'progress' | 'tokens' | 'lore'
   | 'storage.get' | 'storage.set' | 'storage.delete' | 'storage.keys' | 'assets.save' | 'assets.read' | 'settings' | 'settings.set' | 'account' | 'post' | 'page.close' | 'frame.chat' | 'frame.show' | 'frame.hide' | 'frame.menu' | 'frame.actions' | 'frame.missing' | 'frame.layer' | 'frame.missed' | 'frame.rendered';
 // A method as a plugin's code names it (hazelle.d.ts), for a test run's record of its calls; the arguments stay as sent.
-const ON_CHAT = new Set<string>(['model', 'embed', 'decide', 'draw', 'fetch', 'ask', 'say', 'undoable', 'progress', 'tokens', 'lore'] satisfies Method[]);
+const ON_CHAT = new Set<string>(['model', 'translate', 'embed', 'decide', 'draw', 'speak', 'fetch', 'ask', 'say', 'undoable', 'progress', 'tokens', 'lore'] satisfies Method[]);
 const RENAMED: Partial<Record<string, string>> = { 'chat.card.edit': 'chat.editCard', 'chat.portraits.edit': 'chat.editPortraits', 'settings.set': 'hazelle.setSetting' } satisfies Partial<Record<Method, string>>;
 export const called = (method: string) => RENAMED[method] ?? (method.startsWith('chat.') ? method : ON_CHAT.has(method) ? `chat.${method}` : `hazelle.${method}`);
 export const LOG_LEVELS = ['log', 'info', 'warn', 'error', 'debug'] as const;
@@ -22,7 +22,7 @@ export type Role = 'background' | 'page' | 'frame';
 export type Down =
   // console: a test run, whose console output is sent up as log.
   | { kind: 'load'; api: 1; role: Role; code: string; manifest: ToolManifest; settings: Settings; chat: ChatHeader | null; theme: 'dark' | 'light'; colors?: Hazelle.Colors; console?: true }
-  | { kind: 'event'; id: number; event: EventName; chat: ChatHeader | null; reply?: Hazelle.At; turn?: Hazelle.Turn; change?: Hazelle.Change; from?: Hazelle.Branched; item?: string; message?: Hazelle.At; ask?: Hazelle.Illustrate | Hazelle.Illustrating; text?: string; messages?: Hazelle.RequestMessage[]; role?: 'main' | 'aux'; shown?: Hazelle.Shown[]; name?: string; args?: { [key: string]: Hazelle.Json } }
+  | { kind: 'event'; id: number; event: EventName; chat: ChatHeader | null; reply?: Hazelle.At; writing?: Hazelle.Writing; turn?: Hazelle.Turn; change?: Hazelle.Change; from?: Hazelle.Branched; item?: string; message?: Hazelle.At; ask?: Hazelle.Illustrate | Hazelle.Illustrating; text?: string; messages?: Hazelle.RequestMessage[]; role?: 'main' | 'aux'; shown?: Hazelle.Shown[]; name?: string; args?: { [key: string]: Hazelle.Json } }
   | { kind: 'answer'; call: number; ok: boolean; value: unknown }
   // More of a model call's reply, ahead of its answer: the reply so far is its first from characters, then text.
   | { kind: 'part'; call: number; from: number; text: string }

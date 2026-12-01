@@ -14,7 +14,7 @@ import { KEPT_TAGS } from './cbs';
 import { LUA_EVENTS } from './luaApi';
 import { SAMPLE, SAMPLE_LANGUAGE, SAMPLE_NOTE } from './sample';
 import { chatVariable, writerName, type ChatVariables, type Defaults, type Variables } from './variables';
-import { COUNTING, DECIDE_CALLS, PLUGIN_DRAWS, TRIAL } from '../words';
+import { COUNTING, DECIDE_CALLS, PLUGIN_DRAWS, PLUGIN_SPEAKS, TRIAL } from '../words';
 
 const LABEL = TRIAL.name;
 // The lane name the sample runs on, which no chat id takes.
@@ -239,6 +239,7 @@ export function trialFacts({ outcome, said, asked, calls }: Trial, own: { label:
     ...count('생략된 임베딩 생성', calls.embed, '번'),
     ...count(`생략된 ${DECIDE_CALLS}`, calls.decide, '번'),
     ...count(`생략된 ${PLUGIN_DRAWS}`, calls.draw, '번'),
+    ...count(`생략된 ${PLUGIN_SPEAKS}`, calls.speak, '번'),
     ...count('생략된 배경 변경', calls.background, '번'),
     ...count('생략된 네트워크 요청', calls.fetch, '번'),
   ];

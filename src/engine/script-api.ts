@@ -1,15 +1,17 @@
-import type { EmbedPurpose } from '../connectors/types';
+import type { EmbedPurpose, Source } from '../connectors/types';
 import type { HttpRequest } from '../contracts/http';
 import type { Lore, PackOwner } from '../model/library';
 import type { Trigger } from './import/types';
 
 export type ScriptUnit = Trigger & { owner: PackOwner };
 export type ModelRefusal = Hazelle.ModelRefusal;
-export type ModelResult = { success: true; result: string } | { success: false; result: string; reason: ModelRefusal | 'no-vision' };
+// sources: the pages a reply that searched the web cites.
+export type ModelResult = { success: true; result: string; sources?: Source[] } | { success: false; result: string; reason: ModelRefusal | 'no-vision' | 'no-search' };
 
 export type EmbedResult = Hazelle.EmbedAnswer;
 export type DecideResult = Hazelle.DecideAnswer;
 export type DrawResult = Hazelle.DrawAnswer;
+export type SpeakResult = Hazelle.SpeakAnswer;
 
 export type Question = Hazelle.Question;
 export type ModelMessage = Hazelle.ModelMessage;
@@ -38,12 +40,17 @@ export type ToolReach = Omit<Host, 'model'> & {
   // false: past the cap on them, and nothing was offered.
   undoable(text: string, from: PackOwner, undo: Undo): boolean;
   // role: one of its own models too (//@model), by id. onText: told the reply so far, whole, each time it changes.
-  model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
+  // search: the call goes with the provider's own web search, as a chat's 웹 검색 sends its turns.
+  model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean): Promise<ModelResult>;
   progress(text: string): void;
+  // By the chat's 번역, under the same answer as model. language: null for the one its replies are translated into.
+  translate(text: string, language: string | null, spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
   // With the account's 판단 모델, under the same answer as model.
   decide(input: string, questions: Record<string, Hazelle.DecideQuestion>, spender: PackOwner, signal?: AbortSignal): Promise<DecideResult>;
   // With the chat's image model, under the same answer as model.
   draw(picture: Hazelle.DrawRequest, spender: PackOwner, signal?: AbortSignal): Promise<DrawResult>;
+  // With the chat's 음성 모델 and voices, under the same answer as model.
+  speak(text: string, spender: PackOwner, signal?: AbortSignal): Promise<SpeakResult>;
   // Through the relay, under module's one answer for the network; the upstream's answer whatever its status.
   fetch(request: HttpRequest, module: string, signal?: AbortSignal): Promise<FetchResult>;
 };
@@ -52,6 +59,8 @@ export type FetchResult = { ok: true; response: Response } | { ok: false; reason
 export type EditStage = 'editInput' | 'editOutput' | 'editRequest';
 export type ToolEvent =
   | { kind: 'reply'; reply: Hazelle.At }
+  | { kind: 'opened' }
+  | { kind: 'writing'; writing: Hazelle.Writing }
   | { kind: 'replying' | 'sending'; text: string }
   | { kind: 'requesting'; messages: Hazelle.RequestMessage[] }
   | { kind: 'calling'; role: 'main' | 'aux'; messages: ModelMessage[] }

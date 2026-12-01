@@ -32,7 +32,7 @@ export const RISU_DECLINED: ReadonlySet<string> = new Set([
 ]);
 // Names Hazelle will never have, each with why, said by the error a call throws (src/sandbox/risu.ts).
 export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
-  'Hazelle has no text-to-speech': ['addTTSPreprocessor', 'addTTSPostprocessor'],
+  'Hazelle\'s 음성 gives a plugin no step in a reading': ['addTTSPreprocessor', 'addTTSPostprocessor'],
   'Hazelle registers no tools for the chat model at run time': ['registerMCP', 'unregisterMCP'],
   'Hazelle shows no plugin the app\'s own requests': ['getFetchLogs'],
   'Hazelle has no write-only secret store': ['saveSecretHeader'],

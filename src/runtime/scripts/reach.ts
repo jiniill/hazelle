@@ -8,7 +8,7 @@ import type { Catalogs } from '../models/catalog';
 import type { HttpRequest } from '../../contracts/http';
 import type { ChatScope } from '../../engine/render';
 import { plainPicture } from '../../engine/illustrate';
-import type { DecideResult, DrawResult, EmbedResult, FetchResult, Host, ModelMessage, ModelRefusal, ModelResult, ToolReach } from '../../engine/script-api';
+import type { DecideResult, DrawResult, EmbedResult, FetchResult, Host, ModelMessage, ModelRefusal, ModelResult, SpeakResult, ToolReach } from '../../engine/script-api';
 import type { Receipt } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
 import { decideModel, embedModel, scriptModel, sharedModel, type Route } from '../models/assignment';
@@ -16,6 +16,9 @@ import { setBackground } from '../library/pack';
 import { illustrationPrompt } from '../library/prompts';
 import { chatIllustrate } from '../tasks/features';
 import { drawPicture, imageRoute } from '../tasks/illustrate';
+import { translateForBot } from '../tasks/translate';
+import type { Speaker } from '../tasks/speech';
+import { translateSwitches } from '../library/characters';
 import { keepCall } from '../chat/chat-log';
 import type { Costs } from '../models/cost';
 import type { Credentials } from '../models/credential';
@@ -39,7 +42,7 @@ export type Paid = { spend: boolean; unpaid(why: DrawCosts): void };
 
 export class ScriptReach {
   constructor(
-    private readonly session: { store: ObjectStore; read: ReadModels; credentials: Credentials; log: RequestLog; costs: Costs; tokens: Tokens; catalogs: Catalogs },
+    private readonly session: { store: ObjectStore; read: ReadModels; credentials: Credentials; log: RequestLog; costs: Costs; tokens: Tokens; catalogs: Catalogs; speaker: Pick<Speaker, 'make'> },
     private readonly interactions: ScriptInteractions,
     private readonly closing: AbortSignal,
   ) {}
@@ -55,13 +58,15 @@ export class ScriptReach {
       say: (tone, text, from) => { if (!signal?.aborted) this.interactions.note(chat, { kind: 'said', tone, text, pressed }, from); },
       undoable: (text, from, undo) => !signal?.aborted && this.interactions.offer(chat, text, from, undo),
       ask: (question, from, callSignal) => this.interactions.ask(chat, question, from, either(callSignal)),
-      model: (role, messages, from, callSignal, onText) => this.model(chat, role, messages, from, deadline, either(callSignal), onText),
+      model: (role, messages, from, callSignal, onText, search) => this.model(chat, role, messages, from, deadline, either(callSignal), onText, search),
       embed: (texts, as, from, callSignal) => this.embed(chat, texts, as, from, deadline, either(callSignal)),
       decide: (input, questions, from, callSignal) => this.decide(chat, input, questions, from, deadline, either(callSignal)),
       draw: (picture, from, callSignal) => this.draw(chat, picture, from, deadline, either(callSignal), paid),
       background: (html, from, callSignal) => this.background(chat, html, from, deadline, either(callSignal)),
       fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
+      speak: (text, from, callSignal) => this.speak(chat, text, from, deadline, either(callSignal)),
+      translate: (text, language, from, callSignal, onText) => this.translate(chat, text, language, from, deadline, either(callSignal), onText),
     };
   }
 
@@ -82,9 +87,9 @@ export class ScriptReach {
 
   // Only consented spenders may call the chat's role model. Keep receipts on the last shown message for usage.
   // Keep failure reasons structured for tools; Lua formats them at its binding.
-  private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult> {
+  private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean): Promise<ModelResult> {
     const { store } = this.session;
-    const refused = (reason: ModelRefusal | 'no-vision', why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
+    const refused = (reason: ModelRefusal | 'no-vision' | 'no-search', why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
     if (signal?.aborted || this.closing.aborted) return refused('failed', 'stopped');
     const stored = live(store.get('chat', chat));
     if (!stored || !live(store.get(from.kind, from.id))) return refused('failed', 'the chat or spender is gone');
@@ -101,14 +106,44 @@ export class ScriptReach {
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
     const text = gather(onText);
-    const answer = await generateOnce(this.session, writer, { messages: sent, ...(await this.called(writer, chat, signal)), onText: text });
+    const answer = await generateOnce(this.session, writer, { messages: sent, ...(search && { webSearch: true as const }), ...(await this.called(writer, chat, signal)), onText: text });
     if (answer.error?.kind === 'app' && answer.error.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return refused('flood', 'too many model calls in a minute');
     }
+    // Refused before anything was sent: no call to keep.
+    if (answer.error?.kind === 'refused' && answer.error.code === 'web-search-unsupported') return refused('no-search', 'the model searches no web');
     // Kept in the chat, whose Costs settles a pending cost.
     await keepCall(this.session, chat, 'script', receiptOf(callOf(writer.route), answer));
-    return answer.state === 'failed' ? refused('failed', answer.error?.kind ?? 'failed') : { success: true, result: text.value() };
+    return answer.state === 'failed' ? refused('failed', answer.error?.kind ?? 'failed') : { success: true, result: text.value(), ...(answer.webSearch && { sources: answer.webSearch.sources }) };
+  }
+
+  // A text put into a language by the chat's 번역: its prompt, its model and the 번역가의 노트. Kept in the chat as a
+  // script's call.
+  private async translate(chat: string, text: string, language: string | null, from: PackOwner, deadline: boolean, signal?: AbortSignal, onText: (text: string) => void = () => {}): Promise<ModelResult> {
+    const { store } = this.session;
+    const refused = (reason: ModelRefusal, why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
+    const unadmitted = await this.unadmitted(chat, from, deadline, signal);
+    if (unadmitted) return refused(unadmitted, unadmitted);
+    const stored = store.get('chat', chat)!.value;
+    const made = await translateForBot(this.session, chat, stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText);
+    if (made.ok) {
+      await keepCall(this.session, chat, 'script', made.translation.receipt!);
+      return { success: true, result: made.translation.text };
+    }
+    const { failure } = made;
+    noteStep(`script-translate:${failure.kind}`);
+    if (failure.kind === 'no-model' || failure.kind === 'model-gone' || failure.kind === 'image-only') {
+      this.interactions.tell(chat, 'no-model:translate', { kind: 'no-model', role: 'aux', ...(failure.kind !== 'no-model' && { own: true }) }, from);
+      return refused('no-model', 'no model is set');
+    }
+    if (failure.kind !== 'failed') return refused('failed', failure.kind);
+    if (failure.receipt.error?.kind === 'app' && failure.receipt.error.code === 'too-many-bot-calls') {
+      this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
+      return refused('flood', 'too many model calls in a minute');
+    }
+    await keepCall(this.session, chat, 'script', failure.receipt);
+    return refused('failed', failure.receipt.error?.kind ?? 'failed');
   }
 
   // A studio test's model call, on the model its 테스트 picked (else the 보조 모델) whichever role the plugin asked for.
@@ -243,6 +278,23 @@ export class ScriptReach {
       return ended({ ok: false, reason: 'flood' });
     }
     return ended({ ok: false, reason: 'failed', ...(drawn.kind === 'undrawn' && drawn.error.kind === 'refused' && { code: drawn.error.code }) });
+  }
+
+  // A text read aloud as the chat reads a message, answered as one file. A reading not made is told to the user as
+  // the 음성 words it, once for each cause. Speech calls report no cost, so it leaves no receipt.
+  private async speak(chat: string, text: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<SpeakResult> {
+    const refused = await this.unadmitted(chat, from, deadline, signal);
+    if (refused) return { ok: false, reason: refused };
+    const made = await this.session.speaker.make(chat, text, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
+    if (!('kind' in made)) return { ok: true, type: made.type, bytes: made.bytes };
+    noteStep(`script-speak:${made.kind}`);
+    if (made.kind === 'stopped') return { ok: false, reason: 'failed', code: 'stopped' };
+    if (made.kind === 'unspoken' && made.error.kind === 'app' && made.error.code === 'too-many-bot-calls') {
+      this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
+      return { ok: false, reason: 'flood' };
+    }
+    this.interactions.tell(chat, `unspoken:${made.kind}`, { kind: 'unspoken', failure: made }, from);
+    return { ok: false, reason: made.kind === 'no-speech-model' || made.kind === 'speech-model-gone' ? 'no-model' : made.kind === 'no-voice' || made.kind === 'voice-elsewhere' ? 'no-voice' : 'failed', code: made.kind };
   }
 
   private async decide(chat: string, input: string, questions: Record<string, DecideQuestion>, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<DecideResult> {

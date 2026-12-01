@@ -14,10 +14,10 @@ const outcome = (pending: Buffer, value?: ToolOutcome['value']): ToolOutcome => 
   data: [...pending.data], badges: [...pending.badges].map(([index, text]) => ({ index, text })), lore: [...pending.lore.values()], variables: [...pending.variables],
 });
 // An event about the user's own change must not rewrite the story under them, nor one inside a turn or a showing.
-const STORY_LOCKED = new Set<EventName>(['change', 'branch', 'replying', 'sending', 'requesting', 'calling', 'showing', 'tool', 'illustrating']);
-// Nothing a showing answers is saved, so a write there would be lost; an illustrating's reply is not saved yet, so a
-// write there would have no version to stay with.
-const QUIET = new Set<EventName>(['showing', 'calling', 'illustrating']);
+const STORY_LOCKED = new Set<EventName>(['change', 'branch', 'replying', 'sending', 'requesting', 'calling', 'showing', 'tool', 'illustrating', 'writing']);
+// Nothing a showing answers is saved, so a write there would be lost; an illustrating's or a writing's reply is not
+// saved yet, so a write there would have no version to stay with.
+const QUIET = new Set<EventName>(['showing', 'calling', 'illustrating', 'writing']);
 const ANSWERS = new Set<EventName>(['replying', 'sending', 'requesting', 'calling', 'showing', 'input', 'tool']);
 // What the host would refuse of the whole event's data once it ends (runtime/tools/store saveToolChat), told where it is
 // set, while the tool can still act on it.
@@ -83,6 +83,12 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
     });
   };
 
+  // A reply told as far as it is written, from the parts its call sends ahead of its answer.
+  const written = (onText?: (text: string) => void) => {
+    let text = '';
+    return onText && ((from: number, more: string) => { text = text.slice(0, from) + more; onText(text); });
+  };
+
   const chatOf = (header: ChatHeader, event?: number, writes = buffer(), locked = false, quiet = false): Hazelle.Chat => {
     const current = () => (event === undefined ? pageWrites : writes);
     const pending = () => { if (quiet) throw new Error('Nothing is saved in this event'); return current(); };
@@ -145,14 +151,16 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       edit: (index, text) => { story(); pending().edits.set(index, text); changed(); },
       add: (role, text) => { story(); pending().added.push({ role, text }); changed(); },
       remove: (index) => { story(); pending().removed.add(index); changed(); },
-      writeLore: ({ name, keys, text, always, on }) => { pending().lore.set(name, { name, keys: [...keys], text, always, on }); changed(); },
-      model: (role, messages, { onText, signal } = {}) => {
-        let text = '';
-        return call('model', onText ? [role, messages, true] : [role, messages], event, signal, onText && ((from, more) => { text = text.slice(0, from) + more; onText(text); }));
+      writeLore: ({ name, keys, text, always, on, secondaryKeys, selective, regex, caseSensitive, order, priority, position }) => {
+        pending().lore.set(name, { name, keys: [...keys], text, always, on, ...(secondaryKeys && { secondaryKeys: [...secondaryKeys] }), selective, regex, caseSensitive, order, priority, position });
+        changed();
       },
+      model: (role, messages, { onText, signal, search } = {}) => call('model', search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, written(onText)),
+      translate: (text, { language, onText, signal } = {}) => call('translate', [text, language ?? null, onText !== undefined], event, signal, written(onText)),
       embed: (texts, as) => call('embed', [texts, as ?? null], event),
       decide: (input, questions) => call('decide', [input, questions], event),
       draw: (picture) => call('draw', [picture], event),
+      speak: (text, { signal } = {}) => call('speak', [text], event, signal),
       fetch: (url, { method = 'GET', headers = {}, body, signal } = {}) => call('fetch', [url, { method, headers, body: body ?? null }], event, signal),
       badge: (index, text) => { pending().badges.set(index, text); changed(); },
       // Bound to the chat, not the event: a picture often lands after its event has ended.
@@ -161,6 +169,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       cbs: (text) => call('chat.cbs', [text], event),
       lore: (reserve) => call('lore', [reserve ?? null], event),
       lorebook: () => call('chat.lorebook', [], event),
+      memory: () => call('chat.memory', [], event),
       inlay: (name) => call('chat.inlay', [name], event),
       asset: (id) => call('chat.asset', [id], event),
       send: async (text) => { await landed(); return call('chat.send', [header.id, text]); },
@@ -178,6 +187,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         catch (error) { undos.delete(key); throw error; }
       },
       progress: (text) => fire('progress', [text], event),
+      openPage: () => fire('chat.open', [], event),
     };
   };
 
@@ -284,7 +294,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       const pending = buffer();
       const chat = data.chat && chatOf(data.chat, data.id, pending, STORY_LOCKED.has(data.event), QUIET.has(data.event));
       const args = {
-        reply: [chat, data.reply], replying: [chat, data.text], sending: [chat, data.text], requesting: [chat, data.messages], calling: [chat, data.messages, data.role], showing: [chat, data.shown], prompt: [chat, data.turn],
+        reply: [chat, data.reply], writing: [chat, data.writing], replying: [chat, data.text], sending: [chat, data.text], requesting: [chat, data.messages], calling: [chat, data.messages, data.role], showing: [chat, data.shown], prompt: [chat, data.turn],
         change: [chat, data.change], branch: [chat, data.from], menu: [chat, data.item], action: [chat, data.item, data.message], illustrate: [chat, data.ask], illustrating: [chat, data.ask], input: [chat, data.item, data.text], tool: [chat, data.name, data.args],
       }[data.event as string] ?? [chat];
       const answer = (value: unknown) => data.event === 'prompt' ? (value as Hazelle.PromptAnswer | undefined) ?? null : ANSWERS.has(data.event) && value !== null ? value as ToolOutcome['value'] : undefined;

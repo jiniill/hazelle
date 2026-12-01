@@ -19,7 +19,7 @@ function ChatToolLayer({ module, chat, scrollRef }: { module: string; chat: stri
 // shows could be drawn over that card, and a press on it would still be the card's.
 export function layered(frames: ToolFrames, questions: ScriptQuestion[], chat: string): string[] {
   if (questions.some((asked) => asked.chat === chat && isConsent(asked.question))) return [];
-  return [...frames].filter(([, frame]) => frame.chat === chat).map(([module]) => module);
+  return [...frames].filter(([, frame]) => frame.chat === chat && !frame.page).map(([module]) => module);
 }
 
 export function ChatToolLayers({ chat, scrollRef }: { chat: string; scrollRef: Scroll }) {

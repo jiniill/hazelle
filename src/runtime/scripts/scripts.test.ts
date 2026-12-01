@@ -26,7 +26,7 @@ import { EvaluationFailed, EvaluationStuck } from '../evaluation/evaluation';
 import { projectGreetings } from '../chat/greetings';
 
 import { openSession, type Session } from '../session';
-import { answerable, inTurn, saying, stubPage, stubRelay, testServer, upstream } from '../testing';
+import { answerable, inTurn, saying, speaking, stubPage, stubRelay, testServer, upstream } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
 import { blankCard } from '../../engine/import/card';
 import { chatNow, evaluateChat } from '../chat/chat-context';
@@ -830,6 +830,31 @@ describe('tool events through Scripts', () => {
     }, binding);
   });
 
+  it('tells a tool the chat was opened, and of the reply being written as it grows, with where it will stand', async () => {
+    const heard: ToolEvent[] = [];
+    const binding: Binding<ToolUnit> = { run: async (_chat, _units, _scope, event) => {
+      if (event.kind === 'opened' || event.kind === 'writing') heard.push(event);
+      return noOutcome();
+    }, close: () => {} };
+    await server.withSession(async (session) => {
+      const f = await toolChat(session);
+      session.scriptCommands.opened(f.chat);
+      await expect.poll(() => heard).toEqual([{ kind: 'opened' }]);
+      const stream = speaking();
+      stubRelay(inTurn([stream.response]));
+      const turn = takeTurn(session, f.chat, { kind: 'send', text: 'hello' });
+      stream.say('She opened');
+      await expect.poll(() => heard).toHaveLength(2);
+      const writing = session.talk.snapshot(f.chat)!.reply.id;
+      expect(heard[1]).toEqual({ kind: 'writing', writing: { message: { index: 1, id: writing, version: writing }, text: 'She opened' } });
+      stream.say(' the door.');
+      await expect.poll(() => heard).toHaveLength(3);
+      expect(heard[2]).toMatchObject({ writing: { text: 'She opened the door.' } });
+      stream.end();
+      expect(await turn).toBeNull();
+    }, binding);
+  });
+
   it('runs a change after the pending reply on the tool lane, keeps its data and badges, and never holds a send behind an action', async () => {
     const heard: string[] = [];
     let finishReply!: (outcome: ScriptOutcome) => void;
@@ -851,7 +876,7 @@ describe('tool events through Scripts', () => {
       expect(heard.filter((kind) => kind.startsWith('change'))).toEqual([]);
       finishReply(noOutcome());
       await expect.poll(() => toolChatData(session.store, f.module, f.chat, 'index')).toEqual({ stale: said.id });
-      expect(heard).toEqual(['sending', 'prompt', 'requesting', 'replying', 'reply', 'change:edit:0']);
+      expect(heard.filter((kind) => kind !== 'writing')).toEqual(['sending', 'prompt', 'requesting', 'replying', 'reply', 'change:edit:0']);
       expect(toolBadges(session.store, f.module, f.chat)).toEqual({ [said.id]: { version: shown(f.messages()[0]!).id, text: '고침' } });
 
       void session.scriptCommands.action(f.chat, f.module, 'redo', said.id);
@@ -1433,7 +1458,7 @@ describe('a rehearsal of the pre-send scripts', () => {
       const sending = (await wouldSend(session, chat, { kind: 'send', text: '안녕' }, undefined, 'view'))!;
       const rehearsal = (await session.scriptPreview.rehearse(chat, sending, new AbortController().signal))!;
       expect(log).toHaveLength(0);
-      expect(rehearsal.calls).toEqual({ model: 1, embed: 0, decide: 0, draw: 0, background: 0, fetch: 0 });
+      expect(rehearsal.calls).toEqual({ model: 1, embed: 0, decide: 0, draw: 0, speak: 0, background: 0, fetch: 0 });
       expect(rehearsal.scope.pending).toEqual([['answer', NOT_REHEARSED]]);
     }));
 

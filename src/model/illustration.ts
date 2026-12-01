@@ -24,7 +24,7 @@ export type Drawn = Placed & {
   scene: Scene;
   receipt: Receipt | null;
   model: ModelRef;
-  sent: Omit<PictureRequest, 'model' | Tuning> & Partial<Pick<PictureRequest, Tuning>>;
+  sent: Omit<PictureRequest, 'model' | Tuning | 'unplaced' | 'options'> & Partial<Pick<PictureRequest, Tuning>>;
 };
 // Tool pictures have no scene and must never be redrawn. Keep the tool name after module deletion.
 // slot: which of its tool's pictures on the version it is, absent for the one a tool puts without naming a slot.

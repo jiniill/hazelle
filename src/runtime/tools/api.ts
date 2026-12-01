@@ -16,7 +16,7 @@ import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
 import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
-import { MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
+import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
@@ -30,10 +30,13 @@ import { changedTail } from '../evaluation/history-delta';
 import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
+import { chatMemory } from '../tasks/memory-read';
+import { calls, type Version } from '../../model/chat';
+import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { cardAssets } from '../library/characters';
-import { toolLore } from '../library/lore';
+import { loreFoldersOf, toolLore } from '../library/lore';
 import { chatPersona } from '../library/personas';
 import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
@@ -50,22 +53,6 @@ const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying',
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
 const screenAt = (value: unknown): ScreenAt | undefined => value === null ? null : isRecord(value) && typeof value.id === 'string' && typeof value.version === 'string' ? { id: value.id, version: value.version } : undefined;
-
-function isJson(value: unknown): value is Json {
-  try { JSON.stringify(value); } catch { return false; }
-  const pending = [value];
-  const seen = new Set<object>();
-  while (pending.length) {
-    const next = pending.pop();
-    if (next === null || typeof next === 'string' || typeof next === 'boolean') continue;
-    if (typeof next === 'number' && Number.isFinite(next)) continue;
-    if (typeof next !== 'object' || !next || (!Array.isArray(next) && Object.getPrototypeOf(next) !== Object.prototype && Object.getPrototypeOf(next) !== null)) return false;
-    if (seen.has(next)) continue;
-    seen.add(next);
-    for (const value of Object.values(next)) pending.push(value);
-  }
-  return true;
-}
 
 function isQuestion(value: unknown): value is Question {
   if (!isRecord(value)) return false;
@@ -102,7 +89,11 @@ function isAnswer(value: unknown): value is Hazelle.PromptAnswer | undefined {
 }
 const CARD_TEXTS = new Set(['name', 'description', 'personality', 'scenario', 'creatorNotes', 'greeting']);
 const isLore = (entry: unknown): entry is ToolOutcome['lore'][number] => isRecord(entry) && typeof entry.name === 'string' && Array.isArray(entry.keys) && entry.keys.every((key) => typeof key === 'string')
-  && typeof entry.text === 'string' && typeof entry.always === 'boolean' && typeof entry.on === 'boolean';
+  && typeof entry.text === 'string' && typeof entry.always === 'boolean' && typeof entry.on === 'boolean'
+  && (entry.secondaryKeys === undefined || Array.isArray(entry.secondaryKeys) && entry.secondaryKeys.every((key) => typeof key === 'string'))
+  && (['selective', 'regex', 'caseSensitive'] as const).every((flag) => entry[flag] === undefined || typeof entry[flag] === 'boolean')
+  && (entry.order === undefined || Number.isFinite(entry.order)) && (entry.priority === undefined || entry.priority === null || Number.isFinite(entry.priority))
+  && (entry.position === undefined || entry.position === null || entry.position === 'before_char' || entry.position === 'after_char');
 const isCardEdit = (value: unknown): value is Hazelle.CardEdit => isRecord(value) && Object.entries(value).every(([key, field]) =>
   CARD_TEXTS.has(key) ? typeof field === 'string'
     : key === 'tags' ? Array.isArray(field) && field.every((tag) => typeof tag === 'string')
@@ -235,11 +226,31 @@ async function cardOf(store: Session['store'], module: string, character: string
   };
 }
 // scope.lore holds only the character's, the cast's, the chat's own and the on modules' entries.
-function lorebookOf(chat: string, character: string | null, scope: ChatScope): Hazelle.LoreEntry[] {
+function lorebookOf(store: Pick<Session['store'], 'get'>, chat: string, character: string | null, scope: ChatScope): Hazelle.LoreEntry[] {
   const cast = new Set(scope.cast.map(({ id }) => id));
   const kind = (parent: string) => parent === character ? 'character' : parent === chat ? 'chat' : cast.has(parent) ? 'cast' : 'module';
-  return scope.lore.map(({ parent, value }) => ({ name: value.name, keys: value.keys, text: value.content, always: value.constant, on: value.enabled, owner: { kind: kind(parent!), id: parent! } }));
+  return scope.lore.map(({ id, parent, value }) => ({
+    name: value.name, keys: value.keys, text: value.content, always: value.constant, on: value.enabled,
+    secondaryKeys: value.secondaryKeys, selective: value.selective, regex: value.useRegex, caseSensitive: value.caseSensitive, order: value.insertionOrder, priority: value.priority, position: value.position,
+    folder: loreFoldersOf(store, parent!).find((folder) => folder.id === store.get('lore', id)?.value.folder)?.name ?? null, owner: { kind: kind(parent!), id: parent! },
+  }));
 }
+// A version's translation and the calls that wrote it (Hazelle.Message); a cost still awaited is not known yet.
+const writtenBy = (version: Version | undefined): Pick<Message, 'translation' | 'calls'> => ({
+  translation: version?.translation ? { text: version.translation.text, sent: version.translation.sentIn !== undefined } : null,
+  calls: (version?.receipt ? calls(version.receipt) : []).map(({ model, modelName, usage, cost, totalMs }) => ({
+    model, name: modelName, input: usage?.inputTokens ?? null, cached: usage?.cachedInputTokens ?? null, output: usage?.outputTokens ?? null,
+    cost: cost === null || cost === 'pending' ? null : { unit: cost.unit, amount: cost.amount, estimated: cost.source === 'price-list' }, ms: totalMs,
+  })),
+});
+// A record or a chapter as 장기 기억 shows it.
+const writtenOf = ({ id, sources, when, where, who, what, lines, outcome, pinned, forgotten }: Written) => ({ id, messages: sources.map(({ message }) => message), when, where, who, what, lines: lines.map(({ speaker, text }) => ({ speaker, text })), outcome, pinned: pinned === true, forgotten: forgotten === true });
+const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory => ({
+  records: records.map(writtenOf),
+  chapters: chapters.map((chapter) => ({ ...writtenOf(chapter), records: chapter.records.map(({ id }) => id) })),
+  facts: state.map(({ about, field, value }) => ({ about, field, value })),
+  threads: threads.map(({ text }) => text),
+});
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
@@ -455,12 +466,12 @@ export class ToolApi {
         if (method === 'chat.messages') {
           const state = await this.state(frame, context);
           const greeting = context.scope.greeting === null ? 0 : 1;
-          const translations = new Map(this.session.store.foldedChat(context.chat).messages.flatMap(({ versions }) => versions.flatMap(({ id, translation }) => (translation ? [[id, { text: translation.text, sent: translation.sentIn !== undefined }] as const] : []))));
+          const versions = new Map(this.session.store.foldedChat(context.chat).messages.flatMap(({ versions }) => versions.map((version) => [version.id, version] as const)));
           const messages: Message[] = context.scope.messages.slice(greeting).map((message, index) => ({
-            index, id: message.message, version: message.id, role: message.role === 'user' ? 'user' : 'char', text: state.texts[index + greeting]!, raw: message.text, time: message.time ?? 0, translation: translations.get(message.id) ?? null,
+            index, id: message.message, version: message.id, role: message.role === 'user' ? 'user' : 'char', text: state.texts[index + greeting]!, raw: message.text, time: message.time ?? 0, ...writtenBy(versions.get(message.id)),
           }));
           const tail = changedTail(frame.messages, messages, (a, b) => a.id === b.id && a.version === b.version && a.role === b.role && a.text === b.text && a.raw === b.raw && a.time === b.time
-            && a.translation?.text === b.translation?.text && a.translation?.sent === b.translation?.sent);
+            && a.translation?.text === b.translation?.text && a.translation?.sent === b.translation?.sent && a.calls.length === b.calls.length && a.calls.at(-1)?.cost?.amount === b.calls.at(-1)?.cost?.amount);
           frame.messages = messages;
           return tail;
         }
@@ -484,7 +495,8 @@ export class ToolApi {
           if (!read.ok) throw new Error(read.error);
           return { type: asset.value.type, bytes: read.data };
         }
-        if (method === 'chat.lorebook') return lorebookOf(context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
+        if (method === 'chat.memory') return memoryOf(chatMemory(this.session.store, context.chat));
+        if (method === 'chat.lorebook') return lorebookOf(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
           const inlay = context.scope.inlays.find(({ name, type }) => name === first && type !== SIGNATURE);
@@ -499,8 +511,9 @@ export class ToolApi {
           const persona = chatPersona(store, chat);
           const { auto, pov, comic, model } = chatIllustrate(store, chat);
           const image = imageRoute(store, model);
+          const draws = 'kind' in image ? null : { type: image.connection.value.type, id: image.model.id, name: image.model.name, samplers: image.draws.samplers.map(({ id, label }) => ({ id, label })) };
           return {
-            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
+            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, model: draws, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
             persona: persona.kind === 'persona' ? persona.persona.id : null,
             limits: limitsOf(store, chat),
             models: Object.fromEntries(['aux', ...(entry.tool.manifest.models ?? []).map(({ id }) => id)].map((role) => [role, routeLimits(store, scriptModel(store, chat, role, { kind: 'module', id: holder(entry) }).runs)])),
@@ -527,11 +540,20 @@ export class ToolApi {
           if (!entry.tool.manifest.uses.includes('draw')) return { ok: false, reason: 'not-declared' };
           return context.host.draw(first, owner, context.signal);
         }
+        if (method === 'speak' && typeof first === 'string' && first.trim() !== '') {
+          if (!entry.tool.manifest.uses.includes('speak')) return { ok: false, reason: 'not-declared' };
+          return context.host.speak(first, owner, AbortSignal.any([context.signal, cancel]));
+        }
         if (method === 'model' && typeof first === 'string') {
           if (!isAsked(second)) throw new Error('Invalid messages: see AskedMessage in hazelle.d.ts');
           if (first !== 'main' && first !== 'aux' && !entry.tool.manifest.models?.some(({ id }) => id === first)) throw new Error(`No model named ${first}: declare it with //@model`);
           if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
-          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined);
+          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, args[3] === true);
+          return result.success ? { ok: true, text: result.result, ...(result.sources && { sources: result.sources }) } : { ok: false, reason: result.reason };
+        }
+        if (method === 'translate' && typeof first === 'string' && (second === null || typeof second === 'string')) {
+          if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
+          const result = await context.host.translate(first, second, owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined);
           return result.success ? { ok: true, text: result.result } : { ok: false, reason: result.reason };
         }
         if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
@@ -544,6 +566,13 @@ export class ToolApi {
         if (method === 'say' && (first === 'normal' || first === 'error') && typeof second === 'string') return context.host.say(first, second, owner);
         if (method === 'undoable' && event === undefined && typeof first === 'string' && typeof second === 'number') {
           if (!context.host.undoable(first, owner, { run: () => this.runtime.send(frame, { kind: 'undo', key: second }), gone: frame.closing.signal })) throw new Error('flood');
+          return;
+        }
+        if (method === 'chat.open') {
+          if (frame.page || isFrameTool(entry.tool) || !entry.tool.manifest.page) break;
+          if ([...entry.pages].some(({ page }) => page?.chat === context.chat)) return;
+          entry.asks = context.chat;
+          this.runtime.publish();
           return;
         }
         if (method === 'progress' && typeof first === 'string') return context.host.progress(first.trim().slice(0, TOOL_PROGRESS_CHARS));

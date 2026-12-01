@@ -1,5 +1,6 @@
 import type { Model, PictureRequest } from '../connectors/types';
 import { isRecord } from '../record';
+import { isJson } from '../tool-api/manifest';
 import type { Figure, Scene, Shape } from '../model/illustration';
 import type { Outfit, Portrait } from '../model/likeness';
 import { nameKey, namesOf } from './likeness';
@@ -265,17 +266,21 @@ export const isDrawRequest = (value: unknown): value is Hazelle.DrawRequest =>
   && (value.size === undefined || typeof value.size === 'string' && Object.hasOwn(SIZES, value.size))
   && (value.width === undefined ? value.height === undefined : isPixels(value.width) && isPixels(value.height))
   && (value.sampler === undefined || typeof value.sampler === 'string' && value.sampler !== '')
+  && (value.options === undefined || isRecord(value.options) && isJson(value.options))
   && (Object.keys(PICTURE_NUMBERS) as PictureNumber[]).every((field) => value[field] === undefined || isPictureNumber(field, value[field]));
 
 // A picture asked for in its own words (Chat.draw): sized and tuned as picture, a 삽화 prompt's, says, with none of
 // that prompt's tags; a setting the request gives stands over the prompt's, and its own pixels over shape and size.
-// A figure given no place stands in the middle. How many figures a model places and which samplers it takes are its connection's to refuse.
-export const plainPicture = (model: Model, { prompt, negative = '', characters = [], shape = 'portrait', size, width, height, steps, scale, rescale, sampler, seed }: Hazelle.DrawRequest, picture: IllustratePrompt['picture'], random: number): PictureRequest => {
+// Figures none of which is given a place are the model's to place; one given none among others that are stands in the
+// middle. How many figures a model places, which samplers and which options it takes are its connection's to refuse.
+export const plainPicture = (model: Model, { prompt, negative = '', characters = [], shape = 'portrait', size, width, height, steps, scale, rescale, sampler, seed, options }: Hazelle.DrawRequest, picture: IllustratePrompt['picture'], random: number): PictureRequest => {
   const own: PictureSettings = { size, steps, scale, rescale, sampler, seed };
   return {
     model, prompt, negative,
     characters: characters.map((each) => ({ prompt: each.prompt, negative: each.negative ?? '', center: each.center ?? { x: 0.5, y: 0.5 } })),
     ...tuned({ ...picture, ...Object.fromEntries(Object.entries(own).filter(([, value]) => value !== undefined)) }, shape, random),
     ...(width !== undefined && height !== undefined && { width, height }),
+    ...(characters.length > 0 && characters.every(({ center }) => center === undefined) && { unplaced: true as const }),
+    ...(options && { options }),
   };
 };

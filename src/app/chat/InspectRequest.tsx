@@ -5,7 +5,7 @@ import { describeTurnFailure, LORE_RUNAWAY } from '../common/failure';
 import { MESSAGE_ROLES, SLOT } from '../common/prompt-words';
 import { tokens } from '../common/receipt';
 import { useLoad } from '../common/useLoaded';
-import { COUNTING, DECIDE_CALLS, PLUGIN_DRAWS, PRE_READ, INPUT_TRANSLATION } from '../common/words';
+import { COUNTING, DECIDE_CALLS, PLUGIN_DRAWS, PLUGIN_SPEAKS, PRE_READ, INPUT_TRANSLATION } from '../common/words';
 import { useSession } from '../session';
 import { Callout, CodeBlock, Disclosure, Facts, Gauge, List, ListItem, Section, Stack, Text } from '../ui';
 import { RequestView } from './ChatSent';
@@ -82,6 +82,7 @@ function RehearsalView({ rehearsal, sending, editor, onEdit }: { rehearsal: Rehe
     ...(calls.embed ? [{ label: '전송 시 임베딩 생성', value: `${calls.embed}번` }] : []),
     ...(calls.decide ? [{ label: `전송 시 ${DECIDE_CALLS}`, value: `${calls.decide}번` }] : []),
     ...(calls.draw ? [{ label: `전송 시 ${PLUGIN_DRAWS}`, value: `${calls.draw}번` }] : []),
+    ...(calls.speak ? [{ label: `전송 시 ${PLUGIN_SPEAKS}`, value: `${calls.speak}번` }] : []),
     ...(calls.background ? [{ label: '전송 시 배경 변경', value: `${calls.background}번` }] : []),
   ];
   return (

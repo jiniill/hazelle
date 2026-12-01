@@ -1,5 +1,20 @@
 export type Json = Hazelle.Json;
 export type Settings = Hazelle.Settings;
+export function isJson(value: unknown): value is Json {
+  try { JSON.stringify(value); } catch { return false; }
+  const pending = [value];
+  const seen = new Set<object>();
+  while (pending.length) {
+    const next = pending.pop();
+    if (next === null || typeof next === 'string' || typeof next === 'boolean') continue;
+    if (typeof next === 'number' && Number.isFinite(next)) continue;
+    if (typeof next !== 'object' || !next || (!Array.isArray(next) && Object.getPrototypeOf(next) !== Object.prototype && Object.getPrototypeOf(next) !== null)) return false;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    for (const value of Object.values(next)) pending.push(value);
+  }
+  return true;
+}
 // Where every tool's own chat state lives among the chat's variables; the bot's are the rest.
 export const TOOL_VARIABLES = 'tool:';
 // One stored value of a tool's data as a row: bound by the largest sealed body a batch takes (contracts/objects
@@ -10,6 +25,8 @@ export const TOOL_KEY_CHARS = 256;
 export const TOOL_PROGRESS_CHARS = 40;
 // One line of a test run's record: a call's arguments, its answer, a console line.
 export const TOOL_LOG_CHARS = 200;
+// The least time, in ms, from one writing event to a plugin's next in a chat.
+export const WRITING_TOLD_EVERY = 250;
 const encoder = new TextEncoder();
 export const dataBytes = (key: string, value: Json) => encoder.encode(key).byteLength + encoder.encode(JSON.stringify(value)).byteLength;
 export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: string) => `${TOOL_VARIABLES}${manifest.author}/${manifest.name}:${key}`;
@@ -17,10 +34,10 @@ export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: st
 export const PICTURE_SLOTS = 8;
 // The most pictures one model call carries (Chat.model).
 export const MODEL_PICTURES = 6;
-export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'memory', 'illustrate', 'network'] as const;
+export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network'] as const;
 export type ToolUse = (typeof TOOL_USES)[number];
 // The uses that spend on a model, which the user answers as one.
-export const callsModels = (uses: readonly ToolUse[]) => uses.some((use) => use === 'model' || use === 'embed' || use === 'decide' || use === 'draw');
+export const callsModels = (uses: readonly ToolUse[]) => uses.some((use) => use === 'model' || use === 'embed' || use === 'decide' || use === 'draw' || use === 'speak');
 // composer: the field is shown in the tool's composer popover too. lines: a text field drawn as a box that many lines tall.
 export type ToolField = { key: string; type: 'text' | 'number' | 'switch' | 'choice'; label: string; options?: string[]; default?: string | number | boolean; composer?: true; lines?: number };
 // Risu import scan: missing lists refused/unmapped methods; hosts lists literal hosts.

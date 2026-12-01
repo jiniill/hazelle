@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { live } from '../../model/library';
 import { scriptVoice } from '../common/script-voice';
-import { describeIllustrateFailure, RUNAWAY_FIX } from '../common/failure';
-import { BOT_STUCK, heldBy, IMAGE_MODEL, MODEL_ROLES, PLUGIN_DRAWS, TOOL, TOOL_DISABLED, TOOL_LATE, TOOL_STALE, TOOL_STUCK } from '../common/words';
+import { describeIllustrateFailure, describeSpeechFailure, RUNAWAY_FIX } from '../common/failure';
+import { BOT_STUCK, heldBy, IMAGE_MODEL, MODEL_ROLES, PLUGIN_DRAWS, PLUGIN_SPEAKS, TOOL, TOOL_DISABLED, TOOL_LATE, TOOL_STALE, TOOL_STUCK } from '../common/words';
 import { useScripts, useSession } from '../session';
 import { useToast } from '../toast';
 
@@ -46,6 +46,9 @@ export function BotNotes() {
         }
         case 'unpaid':
           toast.show(`${from?.name ?? TOOL}의 ${PLUGIN_DRAWS}을 건너뛰었어요`, { detail: describeIllustrateFailure({ kind: 'costs', why: note.why }) });
+          break;
+        case 'unspoken':
+          toast.error(`${from?.name ?? TOOL}의 ${PLUGIN_SPEAKS}에 실패했어요`, { detail: describeSpeechFailure(note.failure) });
           break;
         case 'late':
           toast.show(TOOL_LATE, { detail: from?.name, rank: 'quiet' });

@@ -17,8 +17,9 @@ export type ToolLayer = { chat: string; theme: 'dark' | 'light'; draw(frame: HTM
 // taken: the screen took the frame's pointer input back after letting go of it, which the frame is told.
 export type LaidLayer = { taken(): void; close(): void };
 // Each running frame tool: its ⋯ items, its message actions, the chat it runs for, and whether it asks to be shown with
-// no slot to show it.
-export type ToolFrames = ReadonlyMap<string, { menu: MenuItem[]; actions: MenuItem[]; chat: string | null; asking: boolean }>;
+// no slot to show it. page: a page tool instead, whose background asks for its page in that chat; it lays no layer.
+export type ToolShown = { menu: MenuItem[]; actions: MenuItem[]; chat: string | null; asking: boolean; page?: true };
+export type ToolFrames = ReadonlyMap<string, ToolShown>;
 // By module, the hosts its tool's fetches went to in this page session and how many times; nothing they sent is kept.
 export type ToolHosts = ReadonlyMap<string, ReadonlyMap<string, number>>;
 export type Tools = {

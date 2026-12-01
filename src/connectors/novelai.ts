@@ -45,45 +45,55 @@ const stepsOf = (picture: PictureRequest) => picture.steps ?? FREE_STEPS;
 const onGrid = (value: number) => (Math.min(Math.floor(value * 5), 4) * 2 + 1) / 10;
 const thousandths = (value: number) => Math.round(value * 1000) / 1000;
 
+// The parameters a request may name as options with no Anlas spent on them: the ones sent with every picture, at
+// another value. Any other is not known to cost nothing.
+const FREE_OPTIONS = new Set(['noise_schedule', 'sm', 'sm_dyn', 'dynamic_thresholding', 'deliberate_euler_ancestral_bug', 'prefer_brownian']);
+
 // Samples stay at 1: past it, an Opus picture costs Anlas.
 function generateBody(picture: PictureRequest): Record<string, unknown> {
-  const { model, prompt, negative, characters, width, height, seed } = picture;
+  const { model, prompt, negative, characters, width, height, seed, options = {} } = picture;
   const body = BODIES[model.id];
   if (!body) throw new ConnectorError('unknown-model');
   const sampler = picture.sampler ?? SAMPLERS[0]!.id;
   if (!SAMPLERS.some(({ id }) => id === sampler)) throw new ConnectorError('unknown-sampler');
   if (characters.length > body.maxCharacters) throw new ConnectorError('too-many-characters');
   const place = body.grid ? onGrid : thousandths;
-  const centers = characters.map(({ center }) => [{ x: place(center.x), y: place(center.y) }]);
+  // Unplaced figures go with the middle as their centers and use_coords off, as NovelAI's own AI's Choice sends them.
+  const centers = characters.map(({ center }) => [picture.unplaced ? { x: 0.5, y: 0.5 } : { x: place(center.x), y: place(center.y) }]);
+  const asked = {
+    params_version: body.paramsVersion,
+    width,
+    height,
+    scale: picture.scale ?? body.scale,
+    sampler,
+    steps: stepsOf(picture),
+    seed,
+    n_samples: 1,
+    cfg_rescale: picture.rescale ?? 0,
+    uc: negative,
+    v4_prompt: {
+      caption: { base_caption: prompt, char_captions: characters.map((character, index) => ({ char_caption: character.prompt, centers: centers[index] })) },
+      use_coords: characters.length > 0 && !picture.unplaced,
+      use_order: true,
+    },
+    v4_negative_prompt: {
+      caption: { base_caption: negative, char_captions: characters.map((character, index) => ({ char_caption: character.negative, centers: centers[index] })) },
+    },
+  };
+  if (Object.keys(options).some((name) => name in asked)) throw new ConnectorError('owned-option');
   return {
     input: prompt,
     model: model.id,
     action: 'generate',
     parameters: {
-      params_version: body.paramsVersion,
-      width,
-      height,
-      scale: picture.scale ?? body.scale,
-      sampler,
-      steps: stepsOf(picture),
-      seed,
-      n_samples: 1,
       noise_schedule: 'karras',
       // V4.5 keeps the SMEA keys, always false: true is a 500 on every V4+ model. V5 drops them.
       ...(!body.v5 && { sm: false, sm_dyn: false }),
       dynamic_thresholding: false,
-      cfg_rescale: picture.rescale ?? 0,
       deliberate_euler_ancestral_bug: false,
       prefer_brownian: true,
-      uc: negative,
-      v4_prompt: {
-        caption: { base_caption: prompt, char_captions: characters.map((character, index) => ({ char_caption: character.prompt, centers: centers[index] })) },
-        use_coords: characters.length > 0,
-        use_order: true,
-      },
-      v4_negative_prompt: {
-        caption: { base_caption: negative, char_captions: characters.map((character, index) => ({ char_caption: character.negative, centers: centers[index] })) },
-      },
+      ...options,
+      ...asked,
     },
   };
 }
@@ -134,6 +144,7 @@ function costs(payload: unknown, picture: PictureRequest): Costs | null {
   if (payload.active !== true || payload.tier !== 3) return 'plan';
   if (width * height > 1_048_576) return 'size';
   if (stepsOf(picture) > FREE_STEPS) return 'steps';
+  if (Object.keys(picture.options ?? {}).some((name) => !FREE_OPTIONS.has(name))) return 'options';
   if (!BODIES[model.id]?.v5) return null;
   const usage = isRecord(payload.usage) ? payload.usage : null;
   if (!usage || typeof usage.percent !== 'number') return 'unknown';

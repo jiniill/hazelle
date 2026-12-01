@@ -23,6 +23,7 @@ import { chatPersona } from '../library/personas';
 import { modelProfile } from '../models/profiles';
 import { chatPrompt, type PromptChoice } from '../library/prompts';
 import type { ReadModels } from '../store/read-model';
+import { loreFoldersOf } from '../library/lore';
 import type { ObjectStore } from '../store/store';
 import { accountSettings, changeSettings } from '../account-settings';
 import type { Shown } from './talk';
@@ -148,7 +149,7 @@ export function scopeOf({ store }: Reader, id: string | null, chat: Chat, messag
     loreScan: loreScanOf(store, card),
     loreFolders: Object.fromEntries(
       loreOwners.flatMap(({ id }) => {
-        const folders = (store.get('character', id) ?? store.get('module', id) ?? store.get('chat', id))?.value.loreFolders ?? [];
+        const folders = loreFoldersOf(store, id);
         return folders.length > 0 ? [[id, folders.map(({ name }) => name)]] : [];
       }),
     ),

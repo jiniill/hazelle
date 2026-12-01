@@ -6,7 +6,13 @@ declare namespace Hazelle {
   // text is prompt-rendered; raw is pre-script/CBS text, matching Risu chat data.
   // translation: the version's own, as 번역 shows it, null when it has none; sent: the message went out translated, so
   // its text is the user's own words and raw the translation sent.
-  interface Message { index: number; id: string; version: string; role: Role; text: string; raw: string; time: number; translation: { text: string; sent: boolean } | null }
+  // One model call that wrote a reply, as the reply's 정보 tells it. input, cached (the part of input read from the
+  // provider's cache) and output are token counts, null where the provider told none. cost: null while it is not known;
+  // estimated: counted from the catalog's price list, not told by the provider. ms: how long the call took.
+  type MessageCall = { model: string; name: string; input: number | null; cached: number | null; output: number | null; cost: { unit: 'usd' | 'credit'; amount: number; estimated: boolean } | null; ms: number };
+  // calls: the calls that wrote this version, in order: one, or more where a reply was continued; none for a message
+  // no model wrote here.
+  interface Message { index: number; id: string; version: string; role: Role; text: string; raw: string; time: number; translation: { text: string; sent: boolean } | null; calls: MessageCall[] }
   type At = { index: number; id: string; version: string };
   // cache marks the end of a prefix the provider caches, where the model called has its cache on; a request keeps at
   // most four, the first three and the last.
@@ -20,8 +26,10 @@ declare namespace Hazelle {
   type Shown = { at: At | null; text: string };
   // flood: past 20 model, embed, decide, draw and fetch calls a minute in the chat, its bot's scripts and every tool counted together.
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
-  // no-vision: a message holds pictures and the model called reads none, so nothing was sent.
-  type ModelAnswer = { ok: true; text: string } | { ok: false; reason: ModelRefusal | 'no-vision' };
+  // no-vision: a message holds pictures and the model called reads none, so nothing was sent. no-search: search was
+  // asked of a model that searches no web, so nothing was sent. sources: the pages a reply that searched the web
+  // cites, each once, in its order; absent where it searched none.
+  type ModelAnswer = { ok: true; text: string; sources?: { url: string; title: string | null }[] } | { ok: false; reason: ModelRefusal | 'no-vision' | 'no-search' };
   // model: the embedding model that made the vectors; vectors from another model cannot be compared with them.
   type EmbedAnswer = { ok: true; model: string; vectors: number[][] } | { ok: false; reason: ModelRefusal | 'too-large' };
   // A question a decision model answers without writing: instructions say what is asked of the input. noul: a yes or
@@ -40,8 +48,8 @@ declare namespace Hazelle {
     | { type: 'score'; score: number; probabilities: number[] };
   // answers: one for each question, under the question's id. model: the decision model that answered.
   type DecideAnswer = { ok: true; model: string; answers: { [id: string]: Decision } } | { ok: false; reason: ModelRefusal };
-  // A picture asked of the chat's image model (삽화's) in the tags or words that model takes; the plugin never learns
-  // which model it is. shape: portrait when absent. seed: 0 to 4294967295, random when absent.
+  // A picture asked of the chat's image model (삽화's) in the tags or words that model takes, which Setup
+  // illustrate.model names. shape: portrait when absent. seed: 0 to 4294967295, random when absent.
   // size, steps (1 or more), scale (the prompt guidance, 0 or more), rescale (0 to 1) and sampler each stand over what
   // the user set for 삽화, and one left out keeps the user's: a look's own settings go with its tags. large, or more
   // steps than the model draws free, makes a picture that costs. A sampler the model does not take fails with the code
@@ -50,17 +58,28 @@ declare namespace Hazelle {
   // characters: the figures of the picture, as many as the model places (Setup illustrate.characters; more fail with
   // the code too-many-characters), each in tags of its own so that one's hair, clothes and pose are not drawn on
   // another; prompt then holds what is not theirs (how many they are, the place, the framing).
+  // options: generation parameters of the image model's provider, by the provider's own names and as it takes them,
+  // for a request written for the model Setup illustrate.model names (NovelAI: noise_schedule, dynamic_thresholding,
+  // …); each stands over what the app would send under that name. One the request's other fields already set (the
+  // size, steps, scale, rescale, sampler, seed, the prompts and the figures) fails with the code owned-option. A
+  // picture with an option the app does not know to cost nothing counts as one that costs.
   type DrawRequest = {
     prompt: string; negative?: string; characters?: DrawCharacter[]; shape?: 'portrait' | 'landscape' | 'square';
     size?: 'normal' | 'large'; width?: number; height?: number;
     steps?: number; scale?: number; rescale?: number; sampler?: string; seed?: number;
+    options?: { [name: string]: Json };
   };
-  // center: where the figure stands, 0 to 1 from the top left; the middle when absent.
+  // center: where the figure stands, 0 to 1 from the top left. With no figure of the picture given one, the model
+  // places them itself (NovelAI's AI's Choice); one given none among others that are stands in the middle.
   type DrawCharacter = { prompt: string; negative?: string; center?: { x: number; y: number } };
   // costs: the picture is not known to cost nothing, and the chat's 삽화 draws such a picture only when asked.
   // code: with failed, why the app or the model's connection refused the request (too-many-characters,
   // unknown-sampler, …); absent where the provider failed it.
   type DrawAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'costs'; code?: string };
+  // A text read aloud (Chat.speak) as one audio file, type its MIME type. no-model: the chat has no 음성 모델 that can
+  // read. no-voice: no 목소리 is picked, or one is picked on another connection than that model's. code: with these
+  // and failed, the cause as the app names it (no-voice, voice-elsewhere, undecided, unspoken, not-audio, …).
+  type SpeakAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'no-voice'; code?: string };
   // refused: the relay or the app refused the call, code naming why (not-https, not-public, upstream-redirect,
   // upstream-not-api, relay-host-limit, relay-traffic-limit, …). A body is text, or bytes sent as they are, with POST
   // only; a redirect is not followed.
@@ -117,11 +136,31 @@ declare namespace Hazelle {
   // one that already holds that file under it left as it is. Neither takes anything out. no-character: the chat has
   // none.
   type CardEdit = Partial<Pick<Card, 'name' | 'description' | 'personality' | 'scenario' | 'creatorNotes' | 'tags'>>
-    & { greeting?: string; lore?: Omit<LoreEntry, 'owner'>[]; assets?: { name: string; saved: string }[] };
+    & { greeting?: string; lore?: LoreWrite[]; assets?: { name: string; saved: string }[] };
   type CardAnswer = { ok: true } | { ok: false; reason: 'not-allowed' | 'no-character' | 'failed' };
   // A lorebook entry as written, before any activation. on: whether it is switched on. owner: whose lorebook holds it,
   // with that one's id: the chat's character, one of its 등장인물, the chat itself, or a module on in it.
-  interface LoreEntry { name: string; keys: string[]; text: string; always: boolean; on: boolean; owner: { kind: 'character' | 'cast' | 'chat' | 'module'; id: string } }
+  // An entry of a lorebook, as its editor shows it. keys: one met puts it in the prompt, always whether one is met or
+  // not; selective: one of secondaryKeys must be met with it; regex: the keys are /pattern/ or /pattern/flags. order:
+  // its place among the entries, a higher one later; priority: which goes in first when the lorebook is over its
+  // most, a higher one first, null as order; position: at the head or the foot of the character's description, null
+  // where the prompt puts its lorebook. folder: the name of its folder in its lorebook, null in none.
+  interface LoreEntry {
+    name: string; keys: string[]; text: string; always: boolean; on: boolean;
+    secondaryKeys: string[]; selective: boolean; regex: boolean; caseSensitive: boolean; order: number; priority: number | null; position: 'before_char' | 'after_char' | null;
+    folder: string | null; owner: { kind: 'character' | 'cast' | 'chat' | 'module'; id: string };
+  }
+  // What a write of an entry takes. The fields from secondaryKeys on may be left out: a new entry's are then as the
+  // editor starts one.
+  type LoreWrite = Pick<LoreEntry, 'name' | 'keys' | 'text' | 'always' | 'on'> & Partial<Pick<LoreEntry, 'secondaryKeys' | 'selective' | 'regex' | 'caseSensitive' | 'order' | 'priority' | 'position'>>;
+  // What the app's own 장기 기억 has written of a stretch of the chat, as its panel shows it. messages: the ids of the
+  // messages it stands for, oldest first. when, where: null where the story names none. lines: what was said, word for
+  // word. pinned: the user keeps it in every request. forgotten: the user took it out of the requests.
+  interface MemoryRecord { id: string; messages: string[]; when: string | null; where: string | null; who: string[]; what: string; lines: { speaker: string; text: string }[]; outcome: string; pinned: boolean; forgotten: boolean }
+  // records: oldest first. chapters: each written over a run of records, by their ids, which it stands for in a
+  // request. facts: what holds now of someone or something (about), a field at a time. threads: what the story has
+  // left open. All empty in a chat the app's memory has written nothing of, one whose memory a plugin keeps among them.
+  interface Memory { records: MemoryRecord[]; chapters: (MemoryRecord & { records: string[] })[]; facts: { about: string; field: string; value: string }[]; threads: string[] }
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
   // none) and characters, read only; no chat of theirs is offered.
   interface Account { personas: { id: string; name: string; description: string; picture: string | null; current: boolean }[]; characters: { id: string; name: string }[] }
@@ -133,10 +172,14 @@ declare namespace Hazelle {
   // each other role, aux and every //@model id of the plugin. modules: those on in the chat, in pack order, a
   // conversation prompt's own included, each with its regex scripts that are on, in its order. illustrate: the chat's
   // 삽화 as the user set it. auto: the app draws a picture after each reply by itself (자동 삽화), so a plugin that
-  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. characters: the
-  // most figures the chat's image model places in one picture (DrawRequest characters), null where it has no such model.
+  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. model: the
+  // image model the chat's pictures are drawn by, null where it has none: type is its connection's kind (novelai), id
+  // and name the model's own, samplers the ones a request may name, the default first. A request's tags, sampler and
+  // options are written for it. characters: the most figures that model places in one picture (DrawRequest
+  // characters), null where the chat has no such model.
   type Limits = { context: number | null; reply: number | null };
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
+  type ImageModel = { type: string; id: string; name: string; samplers: { id: string; label: string }[] };
+  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -187,8 +230,15 @@ declare namespace Hazelle {
     // none is picked, the same as aux. Throws on an id no line declares.
     // onText: told the reply as far as it is written, the whole of it each time, since a model may take words back.
     // signal: aborted, it stops the call, which rejects with the signal's reason, as fetch does.
+    // search: the model may search the web as it answers, by its provider's own search, as a chat with 웹 검색 on
+    // sends its turns; a provider may charge for each search.
     // Throws on messages that are no AskedMessage list.
-    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal }): Promise<ModelAnswer>;
+    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal; search?: boolean }): Promise<ModelAnswer>;
+    // needs //@uses model, under the same answer. text put into language by the chat's 번역, as it translates a text of
+    // no message: with its 번역 프롬프트, its 번역 모델 (the chat's 보조 모델 where none is picked) and the 번역가의 노트,
+    // whether or not the chat's 번역 is on. language: its English name (Korean, Japanese); when absent, the one the
+    // chat's replies are translated into. onText and signal: as model's.
+    translate(text: string, options?: { language?: string; onText?: (text: string) => void; signal?: AbortSignal }): Promise<ModelAnswer>;
     // needs //@uses embed. as: what the texts are for, which retrieval-tuned models embed differently.
     embed(texts: string[], as?: 'query' | 'document'): Promise<EmbedAnswer>;
     // needs //@uses decide. The account's 판단 모델 reads input once and answers every question in one call, far sooner
@@ -200,6 +250,12 @@ declare namespace Hazelle {
     // for 삽화 unless the request gives its own. Nothing is saved: chat.picture puts it under a message. Throws on a
     // request that is no DrawRequest.
     draw(picture: DrawRequest): Promise<DrawAnswer>;
+    // needs //@uses speak. text read aloud as the chat's 음성 reads a message: by its 음성 모델, in its 목소리, with its
+    // 서술 목소리 and 배역 where the user set them (narration and each speaker's lines told apart as the app tells
+    // them), whole and in the language it is written in. Answered as one file, sounded nowhere and kept nowhere: a
+    // page plays it, or assets.save keeps it. Speech spends the user's credit with the voice's provider. Throws on an
+    // empty text.
+    speak(text: string, options?: { signal?: AbortSignal }): Promise<SpeakAnswer>;
     // needs //@uses network, which the user allows once per module; through the app's relay. An aborted signal rejects
     // with its reason, as fetch does.
     fetch(url: string, init?: FetchInit): Promise<FetchAnswer>;
@@ -221,6 +277,7 @@ declare namespace Hazelle {
     cbs(text: string): Promise<string>;
     lore(reserve?: number): Promise<{ role: 'system' | 'user' | 'assistant'; text: string }[]>;
     lorebook(): Promise<LoreEntry[]>;           // every entry the chat's lorebooks hold, as written, in the prompt's order
+    memory(): Promise<Memory>;                  // the chat's 장기 기억 as the app keeps it, read only; empty where it keeps none
     // A picture the chat holds, by the name a message's raw text gives it in {{inlay::name}}: its MIME type and bytes.
     // null when the chat holds no picture by that name; throws when its file cannot be read.
     inlay(name: string): Promise<{ type: string; bytes: Uint8Array } | null>;
@@ -229,7 +286,7 @@ declare namespace Hazelle {
     asset(id: string): Promise<{ type: string; bytes: Uint8Array } | null>;
     // An entry of the chat's own lorebook, taking the place of every one of its name there, as Lua's
     // upsertLocalLoreBook does; lands with the event's outcome.
-    writeLore(entry: Omit<LoreEntry, 'owner'>): void;
+    writeLore(entry: LoreWrite): void;
     setup(): Promise<Setup>;
     // input: the text typed; confirm: 'yes'; select: the option's index. null: dismissed.
     ask(question: Question): Promise<string | null>;
@@ -247,6 +304,10 @@ declare namespace Hazelle {
     // replying): cut to 40 characters, and the last one stands until the event ends. From any other event it shows
     // nowhere.
     progress(text: string): void;
+    // needs //@page, and only a background's chat does it. Opens this tool's page for the chat, as the user's press on
+    // its item in the chat's ⋯ does: at once where that chat's screen is up, when it next comes up where it is not.
+    // Nothing where the page is already open there.
+    openPage(): void;
     // needs //@uses model, under the same answer, since the turn spends on the chat's model. text goes as the user's
     // message through the chat screen's own send, as if typed; '' asks for a reply after the last message (응답 받기).
     // Bound to the chat, not the event, and sent once this tool's page writes have landed; answers when the turn ends,
@@ -300,13 +361,22 @@ declare namespace Hazelle {
   // Chat.picture counts them; the line being written is not among them. count: how many pictures the user's 삽화
   // settings ask for a text as long as it is now, which only grows.
   type Illustrating = { message: At; paragraphs: string[]; count: number };
+  // A reply being written (Events.writing). message: where it will stand, as in Illustrating. text: all of it so far,
+  // as the screen shows it written.
+  type Writing = { message: At; text: string };
   type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' };
   type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string> };   // old id → new
-  // reply, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
-  // events of a turn (sending, requesting, prompt, tool, replying, illustrating) do not wait for them: the next turn's
+  // reply, opened, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
+  // events of a turn (sending, requesting, prompt, tool, replying, writing, illustrating) do not wait for them: the next turn's
   // may run while a reply's handler is still under way.
   interface Events {
     reply(chat: Chat, reply: At): void | Promise<void>;                     // a reply was saved
+    // The user opened this chat's screen: once each time it comes up, a reload of the app included.
+    opened(chat: Chat): void | Promise<void>;
+    // The reply being written grew. It runs beside the turn, one at a time, at most a few times a second: what grew
+    // while it ran comes together in the next, so not every growth is told, and the end of the reply may not be, which
+    // reply tells once it is saved. Nothing is saved in it, so its writes throw.
+    writing(chat: Chat, reply: Writing): void | Promise<void>;
     // a reply about to be saved, after the bot's Lua: a text answered is saved instead. No deadline: the turn waits,
     // naming this tool, and the user may stop the wait, which saves the reply as it came. A page that reloads meanwhile
     // runs it again on the reply it picks up. The story cannot be changed here.
