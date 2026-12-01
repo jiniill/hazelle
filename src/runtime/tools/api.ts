@@ -20,6 +20,7 @@ import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_C
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
+import { pluginMissed } from '../diagnostics/auto-diagnosis';
 import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
 import { scriptModel } from '../models/assignment';
 import type { Talk } from '../chat/talk';
@@ -374,6 +375,7 @@ export class ToolApi {
         // A declined name is told when read, which a plugin's typeof guard does too: 점검 lists it, no toast, since a
         // guard is not a failure and a call to it fails as an error anyway.
         this.services.journal.report(entry.chat ?? '', { errors: [], missing: RISU_DECLINED.has(first) ? [] : [first], trace: { entries: [log], omitted: 0 } }, from);
+        pluginMissed(first, entry.module);
         return;
       }
       case 'frame.rendered': {

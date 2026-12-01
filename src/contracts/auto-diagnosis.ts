@@ -6,7 +6,7 @@ import { MODEL_MOST, TYPE } from './pulse';
 
 export const AUTO_KEEP_DAYS = 30;
 
-const AUTO_EVENTS = ['app-error', 'page-slow', 'worker-trouble', 'evaluation-stuck', 'evaluation-slow', 'script-stuck', 'turn-failed', 'memory-failed', 'memory-gap', 'memory-gap-ended', 'chat-unopened', 'cache-broken', 'plugin-publish-failed', 'plugin-take-failed', 'plugin-update-failed', 'plugin-removed'] as const;
+const AUTO_EVENTS = ['app-error', 'page-slow', 'worker-trouble', 'evaluation-stuck', 'evaluation-slow', 'script-stuck', 'turn-failed', 'memory-failed', 'memory-gap', 'memory-gap-ended', 'chat-unopened', 'cache-broken', 'plugin-publish-failed', 'plugin-take-failed', 'plugin-update-failed', 'plugin-removed', 'plugin-missing', 'plugin-unread'] as const;
 export type AutoEvent = (typeof AUTO_EVENTS)[number];
 
 // An error's name, or the kind of a failure. Never an error's message, which can quote what it failed on.
@@ -26,6 +26,17 @@ export const AUTO_BROWSER_MESSAGES = [
 export const AUTO_OPEN_FAILURES = ['offline', 'server-error', 'unreadable', 'bot-stuck', 'evaluation-unavailable', 'codec-unavailable'] as const;
 // Why a plugin's share link failed it (runtime/tools/source): the app's own codes and the server's; any other is 'other'.
 export const AUTO_SHARE_FAILURES = ['offline', 'server-error', 'unreadable', 'gone', 'not-native', 'not-author', 'tool-file-refused', 'picture-refused', 'no-consent', 'not-found', 'share-held', 'file-blocked', 'storage-full', 'busy', 'too-many-publishes', 'too-many-shares', 'too-many-versions'] as const;
+// A Risu call a plugin made that Hazelle does not answer (tool-api/risu-methods, as sandbox/risu tells it): a method
+// Hazelle lacks, or one it answers in part, with the part where it is listed here. Any other is its method's word, or
+// 'other': what follows a method's name can be a bot's own word.
+export const AUTO_PLUGIN_GAPS = [
+  'addPluginChannelListener', 'addProvider', 'addTTSPostprocessor', 'addTTSPreprocessor', 'changeColorScheme', 'changeTextTheme', 'createMutationObserver', 'getColorScheme', 'getFetchLogs', 'getTextTheme',
+  'installPlugin', 'loadPlugins', 'postPluginChannelMessage', 'registerBodyIntercepter', 'registerMCP', 'saveSecretHeader', 'setChatPanel', 'setColorScheme', 'setCustomTextTheme', 'unregisterBodyIntercepter', 'unregisterMCP',
+  'getRootDocument:page', 'character.chats', 'setDatabase:modules', 'setDatabase:enabledModules',
+  'getDatabase', 'setDatabase', 'setDatabaseLite', 'setChatToIndex', 'setCharacter', 'setChar', 'setCharacterToIndex', 'addRisuReplacer', 'addRisuScriptHandler', 'parseRisuChat',
+] as const;
+// Why a plugin's file was not read (engine/import/tool, engine/import/risu-plugin); any other is 'other'.
+export const AUTO_TOOL_FAILURES = ['risu-old', 'risu-name', 'tool-too-large', 'tool-encoding', 'tool-api', 'tool-unknown', 'tool-identity', 'tool-setting', 'tool-menu', 'tool-action', 'tool-input', 'tool-function', 'tool-model', 'tool-composer', 'tool-composer-needed', 'tool-uses'] as const;
 const FAILURES = ['unsent', 'unsaved', 'too-long', 'runaway', 'tokenizer', 'unstarted', 'unpulled', 'gone', 'untranslated', 'additional', 'preread', 'agent', 'no-model', 'model-gone', 'image-only', 'prompt-missing', 'profile-missing', 'failed', 'invalid', 'embed'] as const;
 // Why messages leave a request and are in no memory sent: the first that holds names the warning (runtime/tasks/memory-view).
 const GAP_CAUSES = ['working', 'failed', 'tool', 'off', 'no-slot', 'stale', 'over', 'forgotten', 'unrecorded', 'no-room', 'unknown'] as const;
@@ -45,7 +56,7 @@ export type SlowPage = (typeof SLOW_PAGES)[number];
 const STUCK_SCRIPTS = ['lua', 'lua-crashed', 'tool', 'tool-disabled'] as const;
 export type StuckScript = (typeof STUCK_SCRIPTS)[number];
 const EVALUATION_JOBS = ['cache-diagnosis', 'display', 'prompt', 'rewrite', 'translation', 'memory', 'illustration', 'mascot', 'preread', 'agent', 'status', 'read', 'lore', 'state', 'variables', 'text', 'onboarding', 'patch', 'count', 'sample'] as const;
-const DETAILS = [...AUTO_ERROR_NAMES, ...AUTO_OPEN_FAILURES, ...AUTO_SHARE_FAILURES, ...FAILURES, ...GAP_CAUSES, ...CACHE_CAUSES, ...EVALUATION_JOBS, ...SLOW_PAGES, ...STUCK_SCRIPTS] as const;
+const DETAILS = [...AUTO_ERROR_NAMES, ...AUTO_OPEN_FAILURES, ...AUTO_SHARE_FAILURES, ...AUTO_PLUGIN_GAPS, ...AUTO_TOOL_FAILURES, ...FAILURES, ...GAP_CAUSES, ...CACHE_CAUSES, ...EVALUATION_JOBS, ...SLOW_PAGES, ...STUCK_SCRIPTS] as const;
 
 const BROWSERS = ['chrome', 'edge', 'firefox', 'safari', 'samsung', 'other'] as const;
 const SYSTEMS = ['windows', 'mac', 'linux', 'android', 'ios', 'other'] as const;
