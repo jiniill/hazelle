@@ -4,7 +4,7 @@ import { live, type PackOwner } from '../../model/library';
 import { allWritten } from '../api';
 import { cardAssets, editCharacter } from '../library/characters';
 import { cardLoreNamed, writeCardLore } from '../library/lore';
-import { toolAssetId } from '../tools/store';
+import { savedAssets } from '../tools/store';
 import { writePortraits } from '../tasks/likeness';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ScriptOutcome } from './lua/event';
@@ -94,11 +94,7 @@ export class ScriptPages {
     for (const { name } of lore) {
       if (lore.filter((entry) => entry.name === name).length > 1 || cardLoreNamed(store, character, name).length > 1) throw new Error(`More than one lore entry is named ${name}`);
     }
-    const joining = await Promise.all(assets.map(async ({ name, saved }) => {
-      const asset = store.get('asset', await toolAssetId(from.id, saved));
-      if (!asset) throw new Error(`This tool saved no asset named ${saved}`);
-      return { ...asset.value, name };
-    }));
+    const joining = await savedAssets(store, from.id, assets);
     if (!(await this.interactions.mayRewrite(chat, character, from, false, signal))) return { ok: false, reason: 'not-allowed' };
     const card = live(store.get('character', character))?.value.card;
     if (!card || signal.aborted) return { ok: false, reason: 'failed' };

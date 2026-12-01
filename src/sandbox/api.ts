@@ -274,6 +274,9 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         account: () => call('account', []),
         chats: (character) => call('chats', [character]),
         read: async (chat) => readOf(await call<ChatHeader>('read', [chat, 'frame.chat', []])),
+        modules: () => call('modules', []),
+        saveModule: (file, pictures = []) => call('module.save', [file, pictures]),
+        setModuleAlways: (id, on) => call('module.always', [id, on]),
         post: (data) => fire('post', [data]),
         page: data.role === 'page' ? { chat: data.chat && chatOf(data.chat), theme: data.theme, colors: data.colors!, close: () => fire('page.close', []) } : null,
         frame: data.role === 'frame' ? {

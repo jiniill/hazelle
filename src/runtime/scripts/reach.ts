@@ -64,7 +64,7 @@ export class ScriptReach {
       draw: (picture, from, callSignal) => this.draw(chat, picture, from, deadline, either(callSignal), paid),
       background: (html, from, callSignal) => this.background(chat, html, from, deadline, either(callSignal)),
       fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
-      reads: (module, callSignal) => this.interactions.granted(chat, module, 'chats', deadline, either(callSignal)),
+      granted: (use, module, callSignal) => this.interactions.granted(chat, module, use, deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
       speak: (text, from, callSignal) => this.speak(chat, text, from, deadline, either(callSignal)),
       translate: (text, language, from, callSignal, onText) => this.translate(chat, text, language, from, deadline, either(callSignal), onText),

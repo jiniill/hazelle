@@ -38,6 +38,7 @@ import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { cardAssets } from '../library/characters';
 import { loreFoldersOf, toolLore } from '../library/lore';
+import { GRANTS } from '../library/pack';
 import { chatPersona } from '../library/personas';
 import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
@@ -47,7 +48,8 @@ import type { MenuItem, ToolHosts } from './facade';
 import { errorMessage } from '../../error-message';
 import { isFrameTool, type Context, type Entry, type EntryTrial, type Frame, type TrialCall } from './frame-state';
 import { decodeState, encodeState } from './state';
-import { readToolAsset, saveToolAsset, setToolSettings, toolAssetId, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
+import { madeModules, saveMadeModule, setMadeAlways } from './made';
+import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 
 // The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
 const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'calling', 'showing']);
@@ -95,11 +97,12 @@ const isLore = (entry: unknown): entry is ToolOutcome['lore'][number] => isRecor
   && (['selective', 'regex', 'caseSensitive'] as const).every((flag) => entry[flag] === undefined || typeof entry[flag] === 'boolean')
   && (entry.order === undefined || Number.isFinite(entry.order)) && (entry.priority === undefined || entry.priority === null || Number.isFinite(entry.priority))
   && (entry.position === undefined || entry.position === null || entry.position === 'before_char' || entry.position === 'after_char');
+const isSaved = (value: unknown): value is { name: string; saved: string }[] => Array.isArray(value) && value.every((asset) => isRecord(asset) && typeof asset.name === 'string' && typeof asset.saved === 'string');
 const isCardEdit = (value: unknown): value is Hazelle.CardEdit => isRecord(value) && Object.entries(value).every(([key, field]) =>
   CARD_TEXTS.has(key) ? typeof field === 'string'
     : key === 'tags' ? Array.isArray(field) && field.every((tag) => typeof tag === 'string')
     : key === 'lore' ? Array.isArray(field) && field.every(isLore)
-    : key === 'assets' && Array.isArray(field) && field.every((asset) => isRecord(asset) && typeof asset.name === 'string' && typeof asset.saved === 'string'));
+    : key === 'assets' && isSaved(field));
 const strings = (value: unknown) => Array.isArray(value) && value.every((each) => typeof each === 'string');
 // Each named, and by a name or alias no other of the edit goes by: one would take the other's place.
 function isPortraitEdits(value: unknown): value is Hazelle.PortraitEdit[] {
@@ -192,7 +195,7 @@ function trialCall(entry: Entry, trial: EntryTrial, method: string, first: unkno
       trial.writes.push({ kind: 'setting', key: field.key, value: second });
       return { answer: undefined };
     }
-    case 'assets.save': case 'chat.picture': case 'chat.send': case 'chat.card.edit': case 'chat.portraits.edit':
+    case 'assets.save': case 'chat.picture': case 'chat.send': case 'chat.card.edit': case 'chat.portraits.edit': case 'module.save': case 'module.always':
       trial.writes.push({ kind: 'refused', call: method });
       throw new Error('Not run in a test');
     default: return null;
@@ -201,8 +204,6 @@ function trialCall(entry: Entry, trial: EntryTrial, method: string, first: unkno
   throw new Error('Invalid tool call');
 }
 const scriptsOf = ({ regex }: Pack): Hazelle.Script[] => regex.flatMap(({ name, find, replace, stage, flags, off }) => off ? [] : [{ name, find, replace, stage, flags }]);
-// saved: a file a module holds is one its tool saved only under the id a save gives that name (toolAssetId); another
-// asset of the module is the user's.
 // A toggle the chat does not read holds null.
 const packOf = ({ triggers, toggles }: Pack, values: ChatScope['toggles']): Hazelle.Pack => ({
   lua: triggers.flatMap((trigger) => (trigger.kind === 'lua' && !trigger.off ? [{ name: trigger.name, code: trigger.code }] : [])),
@@ -214,11 +215,7 @@ const packOf = ({ triggers, toggles }: Pack, values: ChatScope['toggles']): Haze
   }),
 });
 async function cardOf(store: Session['store'], module: string, character: string, card: NonNullable<ChatScope['card']>, toggles: ChatScope['toggles']): Promise<Hazelle.Card> {
-  const held = store.children('asset', module);
-  const assets = await Promise.all(cardAssets(store, character).map(async ({ id, value }) => {
-    const same = held.find((asset) => asset.value.file.id === value.file.id);
-    return { id, name: value.name, type: value.type, saved: same && same.id === await toolAssetId(module, same.value.name) ? same.value.name : null };
-  }));
+  const assets = await toldAssets(store, module, cardAssets(store, character));
   return {
     id: character, name: card.name, nickname: card.nickname, description: card.description, personality: card.personality, scenario: card.scenario,
     greeting: card.greetings[0] ?? null, alternates: card.greetings.slice(1), exampleDialogue: card.exampleDialogue, additionalText: card.additionalText, systemPrompt: card.systemPrompt,
@@ -326,14 +323,15 @@ export class ToolApi {
     }
   }
 
-  // Whether the tool may read chats past the one open: its plugin card's answer, waited for where a chat is up to ask on.
-  private async reads(frame: Frame, event: unknown, cancel: AbortSignal): Promise<boolean> {
+  // Whether the tool may read chats past the one open, or make modules: its plugin card's answer, waited for where a
+  // chat is up to ask on.
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'modules'): Promise<boolean> {
     const { entry } = frame;
-    if (!entry.tool.manifest.uses.includes('chats')) return false;
-    const answered = live(this.session.store.get('module', entry.module))?.value.readsChats;
+    if (!entry.tool.manifest.uses.includes(use)) return false;
+    const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
     if (answered !== undefined || (event === undefined && this.chatOf(frame) === null)) return answered === true;
     const context = this.context(frame, event);
-    return context.host.reads(entry.module, AbortSignal.any([context.signal, cancel]));
+    return context.host.granted(use, entry.module, AbortSignal.any([context.signal, cancel]));
   }
 
   // past: the chat a read is of (Hazelle.Api read), in place of the frame's or the event's own.
@@ -482,15 +480,31 @@ export class ToolApi {
       }
       case 'chats':
         if (typeof first !== 'string') break;
-        return await this.reads(frame, event, cancel) ? this.services.pages.chatsOf(first) : null;
+        return await this.granted(frame, event, cancel, 'chats') ? this.services.pages.chatsOf(first) : null;
       case 'read': {
         const asked = args[2];
         if (typeof first !== 'string' || typeof second !== 'string' || !READS.has(second) || !Array.isArray(asked)) break;
-        if (!(await this.reads(frame, event, cancel))) throw new Error('not-allowed');
+        if (!(await this.granted(frame, event, cancel, 'chats'))) throw new Error('not-allowed');
         if (!live(this.session.store.get('chat', first))) throw new Error('gone');
         const { signal } = frame.closing;
         const of = { ...this.services.pages.readContext(first, signal), chat: first, signal };
         return second === 'frame.chat' ? header(first, of.scope) : this.answer(frame, second, asked, undefined, cancel, part, of);
+      }
+      case 'modules':
+        return await this.granted(frame, event, cancel, 'modules') ? madeModules(this.session.store, entry.module) : null;
+      case 'module.save': {
+        if (!isRecord(first) || !isJson(first) || !isSaved(second)) break;
+        if (!(await this.granted(frame, event, cancel, 'modules'))) throw new Error('not-allowed');
+        const saved = await saveMadeModule(this.session.store, entry.module, first, second);
+        if (!saved.ok) throw new Error(saved.error);
+        return saved.data;
+      }
+      case 'module.always': {
+        if (typeof first !== 'string' || typeof second !== 'boolean') break;
+        if (!(await this.granted(frame, event, cancel, 'modules'))) throw new Error('not-allowed');
+        const set = await setMadeAlways(this.session.store, entry.module, first, second);
+        if (!set.ok) throw new Error(set.error);
+        return undefined;
       }
       case 'post':
         if (isJson(first)) {

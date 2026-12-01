@@ -18,7 +18,7 @@ import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
 import { answerable, stubRelay, testServer } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
-import { setModels, setNetwork, setReadsChats } from '../library/pack';
+import { setGrant, setModels, setNetwork } from '../library/pack';
 import { blankCard } from '../../engine/import/card';
 import { chatNow } from '../chat/chat-context';
 import { projectGreetings } from '../chat/greetings';
@@ -1141,6 +1141,62 @@ async function idleFrame(session: Session, connect: (open: OpenFrame) => ToolHos
   return { chat, module, host, frame: transport.frames[0]!.api!.frame! };
 }
 
+it('makes a module of a tool let make them from a module file, rewrites it in place writing only what changed, and turns it on for every chat', () => withTools(async (session, connect) => {
+  await answerable(session);
+  const parsed = source('1', '');
+  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, uses: ['modules'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  if (!added.ok) throw new Error(added.error);
+  const module = added.data.id;
+  await setModuleAlways(session.store, module, true);
+  const chat = crypto.randomUUID();
+  await server.hold(session.store, chat);
+  await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+  const transport = inProcessRisu(() => {});
+  const host = connect(transport.open);
+  try {
+    await host.warm(chat);
+    await vi.waitFor(() => expect(host.frames().get(module)).toBeDefined());
+    const api = transport.frames[0]!.api!;
+    await setGrant(session.store, module, 'modules', false);
+    expect(await api.modules()).toBeNull();
+    await expect(api.saveModule({ id: 'omni-display', name: 'Display' })).rejects.toThrow('not-allowed');
+    await setGrant(session.store, module, 'modules', true);
+    await vi.waitFor(async () => expect(await api.modules()).toEqual([]));
+    const saved = await api.assets.save(Uint8Array.from(atob(PICTURE), (char) => char.charCodeAt(0)));
+    const entry = (content: string) => ({ comment: 'roster', key: '', secondkey: '', alwaysActive: false, selective: false, mode: 'normal', insertorder: 0, content });
+    const file = {
+      id: 'omni-display', name: 'Display', namespace: 'omni.display', lorebook: [entry('{"n":1}'), { ...entry('kept'), comment: 'kept' }],
+      regex: [{ comment: 'show', in: '<x>', out: '<b>x</b>', type: 'editdisplay' }],
+      trigger: [{ comment: 'edit', type: 'start', conditions: [], effect: [{ type: 'triggerlua', code: 'listenEdit("editDisplay", function(_, data) return data end)' }] }],
+    };
+    const id = await api.saveModule(file, [{ name: 'shot', saved }]);
+    const [made] = (await api.modules())!;
+    expect(made).toMatchObject({ id, always: false, file: { id: 'omni-display', name: 'Display', namespace: 'omni.display' }, assets: [{ name: 'shot', saved }] });
+    expect((made!.file.lorebook as { comment: string; content: string }[]).map(({ comment, content }) => [comment, content])).toEqual([['roster', '{"n":1}'], ['kept', 'kept']]);
+    expect(session.store.get('module', id)!.value).toMatchObject({ madeBy: module, risu: 'omni-display', regex: [{ name: 'show', stage: 'display' }], triggers: [{ kind: 'lua' }] });
+
+    const held = () => [session.store.get('module', id)!.rev, ...session.store.children('lore', id).map((lore) => lore.id), ...session.store.children('asset', id).map((asset) => asset.id)];
+    const before = held();
+    expect(await api.saveModule(made!.file, [{ name: 'shot', saved }])).toBe(id);
+    expect(await api.saveModule(file, [{ name: 'shot', saved }])).toBe(id);
+    expect(held()).toEqual(before);
+
+    const kept = session.store.children('lore', id).find(({ value }) => value.name === 'kept')!.id;
+    await api.saveModule({ ...file, lorebook: [entry('{"n":2}'), file.lorebook[1]!] }, []);
+    const lore = session.store.children('lore', id);
+    expect(lore.map(({ value }) => value.content).sort()).toEqual(['kept', '{"n":2}']);
+    expect(lore.find(({ value }) => value.name === 'kept')!.id).toBe(kept);
+    expect([session.store.get('module', id)!.rev, session.store.children('asset', id)]).toEqual([before[0], []]);
+    await api.saveModule({ ...file, name: 'Shown' }, []);
+    expect(session.store.get('module', id)!.value).toMatchObject({ name: 'Shown', madeBy: module });
+    await expect(api.saveModule(file, [{ name: 'shot', saved: 'f'.repeat(64) }])).rejects.toThrow('saved no asset');
+
+    await api.setModuleAlways(id, true);
+    expect((await api.modules())![0]!.always).toBe(true);
+    await expect(api.setModuleAlways(module, true)).rejects.toThrow('gone');
+  } finally { host.close(); }
+}));
+
 it('lists a character\'s chats to a tool let read them and reads another of them whole, and neither while it is not let', () => withTools(async (session, connect) => {
   await answerable(session);
   const parsed = source('1', '');
@@ -1163,10 +1219,10 @@ it('lists a character\'s chats to a tool let read them and reads another of them
     await host.warm(open);
     await vi.waitFor(() => expect(host.frames().get(module)).toBeDefined());
     const api = transport.frames[0]!.api!;
-    await setReadsChats(session.store, module, false);
+    await setGrant(session.store, module, 'chats', false);
     expect(await api.chats(card.data.id)).toBeNull();
     await expect(api.read(past)).rejects.toThrow('not-allowed');
-    await setReadsChats(session.store, module, true);
+    await setGrant(session.store, module, 'chats', true);
     await vi.waitFor(async () => expect(await api.chats(card.data.id)).toEqual([{ id: open, name: '새 채팅' }, { id: past, name: 'Before' }]));
     const read = await api.read(past);
     expect([read.id, read.character?.name, read.length]).toEqual([past, 'Mira', 1]);
