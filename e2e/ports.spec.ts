@@ -140,7 +140,7 @@ const BOARD: Record<string, string[] | null> = {
   'inlay-nexus/inlaynexus2.5.60.js': [],
   'kakao-chat/plugin-kakao-chat2.21.js': null,
   'novelistic/novelistic1_7_1(최신).js': ['getRootDocument:place', 'getRootDocument:write'],
-  'omni-nexus/omninexus.js': ['getRootDocument:place'],
+  'omni-nexus/omninexus.js': [],
   'risu-fishing/risu_fishing.js': [],
   'risuai-side-phone/Side_Phone.js': [],
   'risupot/risupot_v2_0_2.js': [],
