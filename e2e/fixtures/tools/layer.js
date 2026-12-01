@@ -21,7 +21,9 @@ await button.setTextContent('layer button');
 let pressed = 0;
 await button.addEventListener('click', () => { void Risuai.alert(`layer pressed ${++pressed}`); });
 await panel.appendChild(button);
-// Where the app draws the chat's screen, its last row and the second node of that row its bot marked.
+// Where the app draws the chat's screen, its last row and the second node of that row its bot marked, and which of
+// those nodes a press on the chat's messages fell on: one notice, a minute's notices being few.
+const tapped = [];
 const where = await root.createElement('button');
 await where.setStyleAttribute('display:block;width:100%;height:48px');
 await where.setTextContent('layer where');
@@ -43,16 +45,14 @@ await where.addEventListener('click', async () => {
   await screen.appendChild(mark);
   const kept = (await screen.querySelector('[x-probe-mark]')) !== null;
   const shown = await screen.appendChild(await root.createElement('span')).then(() => 'taken', () => 'refused');
-  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown])}`);
+  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown, tapped])}`);
 });
 await panel.appendChild(where);
-// A press on the chat's messages is heard on the document, and placed on the node the bot marked. Said as an error:
-// words in answer to no press of its own are quiet, and no notice shows them.
 await root.addEventListener('click', async ({ clientX, clientY }) => {
   const marks = await Risuai.unwarpSafeArray(await root.querySelectorAll('.risu-chat [data-probe]'));
   for (const [at, mark] of marks.entries()) {
     const { left, top, right, bottom } = await mark.getBoundingClientRect();
-    if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) void Risuai.alertError(`layer tapped ${at}`);
+    if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) tapped.push(at);
   }
 });
 // A box that only shows, over the composer.
