@@ -151,7 +151,10 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       edit: (index, text) => { story(); pending().edits.set(index, text); changed(); },
       add: (role, text) => { story(); pending().added.push({ role, text }); changed(); },
       remove: (index) => { story(); pending().removed.add(index); changed(); },
-      writeLore: ({ name, keys, text, always, on }) => { pending().lore.set(name, { name, keys: [...keys], text, always, on }); changed(); },
+      writeLore: ({ name, keys, text, always, on, secondaryKeys, selective, regex, caseSensitive, order, priority, position }) => {
+        pending().lore.set(name, { name, keys: [...keys], text, always, on, ...(secondaryKeys && { secondaryKeys: [...secondaryKeys] }), selective, regex, caseSensitive, order, priority, position });
+        changed();
+      },
       model: (role, messages, { onText, signal, search } = {}) => call('model', search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, written(onText)),
       translate: (text, { language, onText, signal } = {}) => call('translate', [text, language ?? null, onText !== undefined], event, signal, written(onText)),
       embed: (texts, as) => call('embed', [texts, as ?? null], event),

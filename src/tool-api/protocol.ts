@@ -7,7 +7,7 @@ export type Message = Hazelle.Message;
 // lore replaces chat-owned entries by name; variables writes shared bot variables, not tool state, undefined unsetting one.
 export type ToolOutcome = {
   value?: Hazelle.PromptAnswer | Hazelle.RequestMessage[] | string[]; writes: [string, Json | undefined][]; edits: { index: number; text: string }[]; removed: number[]; added: { role: 'user' | 'char'; text: string }[];
-  data: [string, Json | undefined][]; badges: { index: number; text: string | null }[]; lore: Omit<Hazelle.LoreEntry, 'owner'>[];
+  data: [string, Json | undefined][]; badges: { index: number; text: string | null }[]; lore: Hazelle.LoreWrite[];
   variables: [string, string | undefined][];
 };
 export type Method =

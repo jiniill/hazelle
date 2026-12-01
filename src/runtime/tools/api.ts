@@ -36,7 +36,7 @@ import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { cardAssets } from '../library/characters';
-import { toolLore } from '../library/lore';
+import { loreFoldersOf, toolLore } from '../library/lore';
 import { chatPersona } from '../library/personas';
 import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
@@ -89,7 +89,11 @@ function isAnswer(value: unknown): value is Hazelle.PromptAnswer | undefined {
 }
 const CARD_TEXTS = new Set(['name', 'description', 'personality', 'scenario', 'creatorNotes', 'greeting']);
 const isLore = (entry: unknown): entry is ToolOutcome['lore'][number] => isRecord(entry) && typeof entry.name === 'string' && Array.isArray(entry.keys) && entry.keys.every((key) => typeof key === 'string')
-  && typeof entry.text === 'string' && typeof entry.always === 'boolean' && typeof entry.on === 'boolean';
+  && typeof entry.text === 'string' && typeof entry.always === 'boolean' && typeof entry.on === 'boolean'
+  && (entry.secondaryKeys === undefined || Array.isArray(entry.secondaryKeys) && entry.secondaryKeys.every((key) => typeof key === 'string'))
+  && (['selective', 'regex', 'caseSensitive'] as const).every((flag) => entry[flag] === undefined || typeof entry[flag] === 'boolean')
+  && (entry.order === undefined || Number.isFinite(entry.order)) && (entry.priority === undefined || entry.priority === null || Number.isFinite(entry.priority))
+  && (entry.position === undefined || entry.position === null || entry.position === 'before_char' || entry.position === 'after_char');
 const isCardEdit = (value: unknown): value is Hazelle.CardEdit => isRecord(value) && Object.entries(value).every(([key, field]) =>
   CARD_TEXTS.has(key) ? typeof field === 'string'
     : key === 'tags' ? Array.isArray(field) && field.every((tag) => typeof tag === 'string')
@@ -222,10 +226,14 @@ async function cardOf(store: Session['store'], module: string, character: string
   };
 }
 // scope.lore holds only the character's, the cast's, the chat's own and the on modules' entries.
-function lorebookOf(chat: string, character: string | null, scope: ChatScope): Hazelle.LoreEntry[] {
+function lorebookOf(store: Pick<Session['store'], 'get'>, chat: string, character: string | null, scope: ChatScope): Hazelle.LoreEntry[] {
   const cast = new Set(scope.cast.map(({ id }) => id));
   const kind = (parent: string) => parent === character ? 'character' : parent === chat ? 'chat' : cast.has(parent) ? 'cast' : 'module';
-  return scope.lore.map(({ parent, value }) => ({ name: value.name, keys: value.keys, text: value.content, always: value.constant, on: value.enabled, owner: { kind: kind(parent!), id: parent! } }));
+  return scope.lore.map(({ id, parent, value }) => ({
+    name: value.name, keys: value.keys, text: value.content, always: value.constant, on: value.enabled,
+    secondaryKeys: value.secondaryKeys, selective: value.selective, regex: value.useRegex, caseSensitive: value.caseSensitive, order: value.insertionOrder, priority: value.priority, position: value.position,
+    folder: loreFoldersOf(store, parent!).find((folder) => folder.id === store.get('lore', id)?.value.folder)?.name ?? null, owner: { kind: kind(parent!), id: parent! },
+  }));
 }
 // A version's translation and the calls that wrote it (Hazelle.Message); a cost still awaited is not known yet.
 const writtenBy = (version: Version | undefined): Pick<Message, 'translation' | 'calls'> => ({
@@ -488,7 +496,7 @@ export class ToolApi {
           return { type: asset.value.type, bytes: read.data };
         }
         if (method === 'chat.memory') return memoryOf(chatMemory(this.session.store, context.chat));
-        if (method === 'chat.lorebook') return lorebookOf(context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
+        if (method === 'chat.lorebook') return lorebookOf(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
           const inlay = context.scope.inlays.find(({ name, type }) => name === first && type !== SIGNATURE);

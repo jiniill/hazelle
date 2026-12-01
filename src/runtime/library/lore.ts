@@ -34,20 +34,28 @@ export const editLore = (store: ObjectStore, id: string, patch: Partial<Lore>): 
 export const removeLore = (store: ObjectStore, id: string) => store.take('lore', id);
 export const restoreLore = (store: ObjectStore, removed: Stored<'lore'>) => store.restore(removed);
 
-// The fields a tool writes (Hazelle.LoreEntry), over a new entry's defaults.
-export const toolLore = ({ name, keys, text, always, on }: Omit<Hazelle.LoreEntry, 'owner'>): Omit<Lore, 'folder'> => ({
-  name, keys, secondaryKeys: [], content: text, enabled: on, constant: always, selective: false, useRegex: false, caseSensitive: false,
-  insertionOrder: DEFAULT_ORDER, priority: null, position: null,
+// The fields a tool's write names beyond the five it always does (Hazelle.LoreWrite).
+const toolLoreGiven = ({ secondaryKeys, selective, regex, caseSensitive, order, priority, position }: Hazelle.LoreWrite): Partial<Lore> => ({
+  ...(secondaryKeys && { secondaryKeys }), ...(selective !== undefined && { selective }), ...(regex !== undefined && { useRegex: regex }), ...(caseSensitive !== undefined && { caseSensitive }),
+  ...(order !== undefined && { insertionOrder: order }), ...(priority !== undefined && { priority }), ...(position !== undefined && { position }),
+});
+// The fields a tool writes, over a new entry's defaults.
+export const toolLore = (entry: Hazelle.LoreWrite): Omit<Lore, 'folder'> => ({
+  name: entry.name, keys: entry.keys, secondaryKeys: [], content: entry.text, enabled: entry.on, constant: entry.always, selective: false, useRegex: false, caseSensitive: false,
+  insertionOrder: DEFAULT_ORDER, priority: null, position: null, ...toolLoreGiven(entry),
 });
 
-// A tool's entry in a character's lorebook (Hazelle.CardEdit): over the one of its name, whose other fields (the user's
-// secondary keys, order, place and folder) stay, or new when the lorebook has none. A name it holds more than once
+// The folders of a lorebook, by the id of whichever holds it.
+export const loreFoldersOf = (store: Pick<ObjectStore, 'get'>, owner: string): LoreFolder[] => (store.get('character', owner) ?? store.get('module', owner) ?? store.get('chat', owner))?.value.loreFolders ?? [];
+
+// A tool's entry in a character's lorebook (Hazelle.CardEdit): over the one of its name, whose fields the write leaves
+// out (the user's secondary keys, order and place) stay with its folder, or new when the lorebook has none. A name it holds more than once
 // names no one entry, and nothing of the lorebook is ever taken out here: lore has no 휴지통.
 export const cardLoreNamed = (store: ObjectStore, character: string, name: string) => store.children('lore', character).filter(({ value }) => value.name === name);
-export function writeCardLore(store: ObjectStore, character: string, entry: Omit<Hazelle.LoreEntry, 'owner'>): Promise<ApiResult<unknown>> {
+export function writeCardLore(store: ObjectStore, character: string, entry: Hazelle.LoreWrite): Promise<ApiResult<unknown>> {
   const [held] = cardLoreNamed(store, character, entry.name);
   const { keys, content, constant, enabled } = toolLore(entry);
-  return held ? store.update('lore', held.id, (current) => ({ ...current, keys, content, constant, enabled })) : store.create('lore', { ...toolLore(entry), folder: null }, { parent: character });
+  return held ? store.update('lore', held.id, (current) => ({ ...current, keys, content, constant, enabled, ...toolLoreGiven(entry) })) : store.create('lore', { ...toolLore(entry), folder: null }, { parent: character });
 }
 
 // Upsert chat lore by name, but keep the first match's id/folder so script writes do not undo user placement.

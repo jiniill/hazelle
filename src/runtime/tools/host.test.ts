@@ -1188,7 +1188,7 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
   try {
     await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
     const api = transport.frames[0]!.api!;
-    expect(await api.page!.chat!.lorebook()).toEqual([{ name: 'Gate', keys: ['gate'], text: 'The gate is shut.', always: false, on: true, owner: { kind: 'chat', id: f.chat } }]);
+    expect(await api.page!.chat!.lorebook()).toEqual([{ name: 'Gate', keys: ['gate'], text: 'The gate is shut.', always: false, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 0, priority: null, position: null, folder: null, owner: { kind: 'chat', id: f.chat } }]);
     const account = await api.account();
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
@@ -1281,7 +1281,11 @@ it('reads the card\'s later greetings, its other texts, variables and toggles, s
     expect(lore.map(({ name, content }) => [name, content]).sort()).toEqual([['', 'one'], ['', 'two'], ['Data', '{"version":2}'], ['Keep', 'new']]);
     expect(lore.find(({ name }) => name === 'Keep')).toEqual({ ...written, name: 'Keep', keys: ['k2'], content: 'new', constant: true });
     expect((await chat.card())!.assets).toEqual([expect.objectContaining({ name: 'smile', saved: null }), { id: expect.any(String) as string, name: 'made.png', type: 'image/png', saved }]);
-    expect((await chat.lorebook()).find(({ name }) => name === 'Data')).toEqual({ ...entry, text: '{"version":2}', owner: { kind: 'character', id: character } });
+    expect((await chat.lorebook()).find(({ name }) => name === 'Data')).toEqual({ ...entry, text: '{"version":2}', secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner: { kind: 'character', id: character } });
+    await session.store.update('character', character, (current) => ({ ...current, loreFolders: [{ id: 'f1', name: 'Saves' }] }));
+    await session.store.update('lore', session.store.children('lore', character).find(({ value }) => value.name === 'Data')!.id, (current) => ({ ...current, folder: 'f1', caseSensitive: true }));
+    expect(await chat.editCard({ lore: [{ ...entry, secondaryKeys: ['x'], selective: true, order: 7, position: 'after_char' }] })).toEqual({ ok: true });
+    expect((await chat.lorebook()).find(({ name }) => name === 'Data')).toMatchObject({ text: '{"version":1}', secondaryKeys: ['x'], selective: true, regex: false, caseSensitive: true, order: 7, position: 'after_char', folder: 'Saves' });
     await expect(chat.editCard({ lore: [{ ...entry, name: '' }] })).rejects.toThrow('More than one lore entry is named ');
     await expect(chat.editCard({ lore: [entry, entry] })).rejects.toThrow('More than one lore entry is named Data');
     await expect(chat.editCard({ assets: [{ name: 'x', saved: 'none' }] })).rejects.toThrow('This tool saved no asset named none');

@@ -3,7 +3,7 @@ import type { pageLayer } from './layer';
 import { RISU_ABSENT, RISU_DECLINED, RISU_NAMES, RISU_REPLACERS } from '../tool-api/risu-methods';
 import { risuAsset } from '../tool-api/risu-assets';
 import { risuRegex } from '../tool-api/risu-regex';
-import { readRisuLoreBase, risuLoreBase } from '../tool-api/risu-lore';
+import { readRisuLore, risuLore } from '../tool-api/risu-lore';
 
 // Risu v3 shapes stay in this adapter over `api`, never in tool-api/protocol.ts (research/risu-plugin-adapter-plan.md §3).
 // Unmapped calls throw; declined methods read as undefined for typeof guards. Both report to 점검.
@@ -24,7 +24,7 @@ const chatNumber = (id: string) => {
   return hash >>> 1;
 };
 
-const loreEntry = (entry: Hazelle.LoreEntry) => ({ ...risuLoreBase({ name: entry.name, keys: entry.keys, content: entry.text, constant: entry.always }, ', '), disabled: !entry.on });
+const loreEntry = (entry: Hazelle.LoreEntry) => ({ ...risuLore({ name: entry.name, keys: entry.keys, content: entry.text, constant: entry.always, secondaryKeys: entry.secondaryKeys, insertionOrder: entry.order, selective: entry.selective, useRegex: entry.regex }, ', '), disabled: !entry.on });
 
 // The path Risu names an asset by. One this plugin saved is named by its bytes (Assets), under the .png Risu's
 // saveAsset answers whatever the bytes are; any other of the character's, by its id.
@@ -59,12 +59,19 @@ const chatOf = (id: string, messages: Hazelle.Message[], lorebook: Hazelle.LoreE
 });
 type RisuChat = ReturnType<typeof chatOf>;
 // Risu's lore has no enabled flag; loreEntry's disabled is the only one a plugin meets.
-function fromLore(entry: Record<string, unknown>): Omit<Hazelle.LoreEntry, 'owner'> {
-  const { name, keys, content, constant } = readRisuLoreBase(entry, (value) => String(value ?? ''));
-  return { name, keys, text: content, always: constant, on: entry.disabled !== true };
+// The fields past the first five are written only where the entry holds them: one a plugin made without them leaves
+// the user's as they are.
+function fromLore(entry: Record<string, unknown>): Hazelle.LoreWrite {
+  const { name, keys, content, constant, secondaryKeys, selective, useRegex } = readRisuLore(entry, (value) => String(value ?? ''));
+  return {
+    name, keys, text: content, always: constant, on: entry.disabled !== true,
+    ...(typeof entry.secondkey === 'string' && { secondaryKeys }), ...(typeof entry.selective === 'boolean' && { selective }), ...(typeof entry.useRegex === 'boolean' && { regex: useRegex }),
+    ...(typeof entry.insertorder === 'number' && Number.isFinite(entry.insertorder) && { order: entry.insertorder }),
+  };
 }
-const sameLore = (a: Omit<Hazelle.LoreEntry, 'owner'>, b: Omit<Hazelle.LoreEntry, 'owner'>) =>
-  a.text === b.text && a.always === b.always && a.on === b.on && a.keys.join('\n') === b.keys.join('\n');
+const sameLore = (a: Hazelle.LoreWrite, b: Hazelle.LoreEntry) =>
+  a.text === b.text && a.always === b.always && a.on === b.on && a.keys.join('\n') === b.keys.join('\n')
+  && (a.secondaryKeys === undefined || a.secondaryKeys.join('\n') === b.secondaryKeys.join('\n')) && (a.selective ?? b.selective) === b.selective && (a.regex ?? b.regex) === b.regex && (a.order ?? b.order) === b.order;
 // The keys of a chat a write takes.
 const CHAT_KEYS = new Set(['id', 'message', 'localLore', 'scriptstate']);
 // Risu's other fields of a chat (upstream Chat, read 2026-11-14), which Hazelle does not take: each told to 점검 when
@@ -336,7 +343,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     if ([...lore.keys()].some((name) => !names.has(name))) tell(`${name}:${path}localLore.remove`);
     for (const entry of written) {
       const held = lore.get(entry.name);
-      if (!held || !sameLore(held, entry)) chat.writeLore(entry);
+      if (!held || !sameLore(entry, held)) chat.writeLore(entry);
     }
   };
   // The entries of a character's written lorebook that are new or changed. One written back as it was read is no

@@ -136,11 +136,23 @@ declare namespace Hazelle {
   // one that already holds that file under it left as it is. Neither takes anything out. no-character: the chat has
   // none.
   type CardEdit = Partial<Pick<Card, 'name' | 'description' | 'personality' | 'scenario' | 'creatorNotes' | 'tags'>>
-    & { greeting?: string; lore?: Omit<LoreEntry, 'owner'>[]; assets?: { name: string; saved: string }[] };
+    & { greeting?: string; lore?: LoreWrite[]; assets?: { name: string; saved: string }[] };
   type CardAnswer = { ok: true } | { ok: false; reason: 'not-allowed' | 'no-character' | 'failed' };
   // A lorebook entry as written, before any activation. on: whether it is switched on. owner: whose lorebook holds it,
   // with that one's id: the chat's character, one of its 등장인물, the chat itself, or a module on in it.
-  interface LoreEntry { name: string; keys: string[]; text: string; always: boolean; on: boolean; owner: { kind: 'character' | 'cast' | 'chat' | 'module'; id: string } }
+  // An entry of a lorebook, as its editor shows it. keys: one met puts it in the prompt, always whether one is met or
+  // not; selective: one of secondaryKeys must be met with it; regex: the keys are /pattern/ or /pattern/flags. order:
+  // its place among the entries, a higher one later; priority: which goes in first when the lorebook is over its
+  // most, a higher one first, null as order; position: at the head or the foot of the character's description, null
+  // where the prompt puts its lorebook. folder: the name of its folder in its lorebook, null in none.
+  interface LoreEntry {
+    name: string; keys: string[]; text: string; always: boolean; on: boolean;
+    secondaryKeys: string[]; selective: boolean; regex: boolean; caseSensitive: boolean; order: number; priority: number | null; position: 'before_char' | 'after_char' | null;
+    folder: string | null; owner: { kind: 'character' | 'cast' | 'chat' | 'module'; id: string };
+  }
+  // What a write of an entry takes. The fields from secondaryKeys on may be left out: a new entry's are then as the
+  // editor starts one.
+  type LoreWrite = Pick<LoreEntry, 'name' | 'keys' | 'text' | 'always' | 'on'> & Partial<Pick<LoreEntry, 'secondaryKeys' | 'selective' | 'regex' | 'caseSensitive' | 'order' | 'priority' | 'position'>>;
   // What the app's own 장기 기억 has written of a stretch of the chat, as its panel shows it. messages: the ids of the
   // messages it stands for, oldest first. when, where: null where the story names none. lines: what was said, word for
   // word. pinned: the user keeps it in every request. forgotten: the user took it out of the requests.
@@ -274,7 +286,7 @@ declare namespace Hazelle {
     asset(id: string): Promise<{ type: string; bytes: Uint8Array } | null>;
     // An entry of the chat's own lorebook, taking the place of every one of its name there, as Lua's
     // upsertLocalLoreBook does; lands with the event's outcome.
-    writeLore(entry: Omit<LoreEntry, 'owner'>): void;
+    writeLore(entry: LoreWrite): void;
     setup(): Promise<Setup>;
     // input: the text typed; confirm: 'yes'; select: the option's index. null: dismissed.
     ask(question: Question): Promise<string | null>;

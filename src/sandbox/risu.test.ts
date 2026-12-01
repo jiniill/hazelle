@@ -32,9 +32,9 @@ function fakeApi({ open = true } = {}) {
     assets: [{ id: 'asset-1', name: 'smile', type: 'image/webp', saved: null }, { id: 'asset-2', name: 'made.png', type: 'image/png', saved: 'b'.repeat(64) }],
   };
   const lorebook: Hazelle.LoreEntry[] = [
-    { name: 'Port', keys: ['port', 'dock'], text: 'The port.', always: false, on: true, owner: { kind: 'character', id: 'character-1' } },
-    { name: 'Weather', keys: [], text: 'Rain.', always: true, on: true, owner: { kind: 'chat', id: 'chat-1' } },
-    { name: 'Ships', keys: ['ship'], text: 'Many ships.', always: false, on: false, owner: { kind: 'module', id: 'module-1' } },
+    { name: 'Port', keys: ['port', 'dock'], text: 'The port.', always: false, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner: { kind: 'character', id: 'character-1' } },
+    { name: 'Weather', keys: [], text: 'Rain.', always: true, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner: { kind: 'chat', id: 'chat-1' } },
+    { name: 'Ships', keys: ['ship'], text: 'Many ships.', always: false, on: false, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner: { kind: 'module', id: 'module-1' } },
   ];
   const account: Hazelle.Account = {
     personas: [{ id: 'p0', name: 'Jin', description: 'A reader', picture: null, current: true }, { id: 'p1', name: 'Rook', description: 'A sailor too', picture: 'data:image/webp;base64,UklG', current: false }],
@@ -99,7 +99,7 @@ describe('the Risu adapter', () => {
     expect((await Risuai.getDatabase!(['characters'] as never) as { characters: { chaId: string }[] }).characters[characterIndex]?.chaId).toBe('character-1');
     expect(await Risuai.getChatFromIndex!(characterIndex as never, chatIndex as never)).toEqual({
       id: 'chat-1', message: [{ role: 'user', data: 'hello', time: 1, chatId: 'm0' }, { role: 'char', data: '<b>hi there</b>', time: 2, chatId: 'm1' }],
-      localLore: [{ comment: 'Weather', key: '', content: 'Rain.', alwaysActive: true, disabled: false }], scriptstate: { $door: 'shut' },
+      localLore: [{ comment: 'Weather', key: '', content: 'Rain.', alwaysActive: true, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: false }], scriptstate: { $door: 'shut' },
     });
     expect(await Risuai.getChatFromIndex!(characterIndex as never, (chatIndex + 1) as never)).toBeNull();
     await Risuai.setChatToIndex!(characterIndex as never, chatIndex as never, { message: [{ role: 'user', data: 'edited' }, { role: 'char', data: '<b>hi there</b>' }, { role: 'user', data: 'more' }] } as never);
@@ -158,7 +158,7 @@ describe('the Risu adapter', () => {
     const chat = await Risuai.getChatFromIndex!(...at) as { localLore: Record<string, unknown>[]; scriptstate: Record<string, unknown> };
     const save = { key: '', comment: 'save', content: '{"turn":1}', mode: 'normal', insertorder: 100, alwaysActive: false, secondkey: '', selective: false, useRegex: false };
     await Risuai.setChatToIndex!(...at, { ...chat, name: 'Run', scriptstate: { ...chat.scriptstate, $sh_Player_Name: 'Jin', $sh_Turn: 2, plain: 'x' }, localLore: [...chat.localLore, save] } as never);
-    expect(fake.lore).toEqual([{ name: 'save', keys: [], text: '{"turn":1}', always: false, on: true }]);
+    expect(fake.lore).toEqual([{ name: 'save', keys: [], text: '{"turn":1}', always: false, on: true, secondaryKeys: [], selective: false, regex: false, order: 100 }]);
     expect(fake.variables).toEqual([['sh_Player_Name', 'Jin'], ['sh_Turn', '2']]);
     expect(fake.missing).toEqual(['setChatToIndex:name', 'setChatToIndex:scriptstate.plain']);
     await Risuai.setChatToIndex!(...at, { ...chat, localLore: [], scriptstate: {} } as never);
@@ -238,7 +238,7 @@ describe('the Risu adapter', () => {
       additionalAssets: [...held.additionalAssets, ['new.webp', made, 'webp']],
     } as never);
     expect(fake.editCard).toHaveBeenLastCalledWith({
-      lore: [{ name: 'omni.nexus.data.global', keys: [], text: '{"version":1}', always: false, on: true }],
+      lore: [{ name: 'omni.nexus.data.global', keys: [], text: '{"version":1}', always: false, on: true, secondaryKeys: [], selective: false, order: 0 }],
       assets: [{ name: 'new.webp', saved: 'c'.repeat(64) }],
     });
     expect(fake.missing).toEqual([]);
@@ -251,7 +251,7 @@ describe('the Risu adapter', () => {
   it('adds to a character lorebook that repeats names without writing its other entries, keeps keys it did not touch, and refuses a name that names no one entry', async () => {
     const fake = fakeApi();
     const owner = { kind: 'character', id: 'character-1' } as const;
-    const entry = { always: false, on: true, owner };
+    const entry = { always: false, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner };
     Object.assign(fake.chat, { lorebook: async () => [{ ...entry, name: '', keys: ['a'], text: 'one' }, { ...entry, name: '', keys: ['b'], text: 'two' }, { ...entry, name: 'Regex', keys: ['/a,b/', ' padded'], text: 'three' }] });
     const { Risuai } = install(fake);
     const held = await Risuai.getCharacter!() as unknown as { globalLore: Record<string, unknown>[] };
@@ -259,7 +259,7 @@ describe('the Risu adapter', () => {
     await write([...structuredClone(held.globalLore), { comment: 'data', key: '', content: '{}', alwaysActive: false }]);
     expect(fake.editCard).toHaveBeenLastCalledWith({ lore: [{ name: 'data', keys: [], text: '{}', always: false, on: true }] });
     await write(held.globalLore.map((each, at) => (at === 2 ? { ...each, content: 'new' } : each)));
-    expect(fake.editCard).toHaveBeenLastCalledWith({ lore: [{ name: 'Regex', keys: ['/a,b/', ' padded'], text: 'new', always: false, on: true }] });
+    expect(fake.editCard).toHaveBeenLastCalledWith({ lore: [{ name: 'Regex', keys: ['/a,b/', ' padded'], text: 'new', always: false, on: true, secondaryKeys: [], selective: false, regex: false, order: 100 }] });
     expect(fake.missing).toEqual([]);
     await write(held.globalLore.map((each, at) => (at === 0 ? { ...each, content: 'other' } : each)));
     await write([...held.globalLore, { ...held.globalLore[2], content: 'twin' }]);
@@ -600,7 +600,7 @@ describe('the Risu adapter', () => {
       username: 'Rook', personaPrompt: 'A sailor too', personas: expect.any(Array), selectedPersona: 1, characters: [{ chaId: 'character-1', type: 'character', name: 'Mira' }],
       maxContext: 8000, enabledModules: ['module-1'], moduleIntergration: '',
       modules: [{
-        id: 'module-1', name: 'Harbor', lorebook: [{ comment: 'Ships', key: 'ship', content: 'Many ships.', alwaysActive: false, disabled: true }],
+        id: 'module-1', name: 'Harbor', lorebook: [{ comment: 'Ships', key: 'ship', content: 'Many ships.', alwaysActive: false, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: true }],
         regex: [{ comment: 'bold', in: '\\*(.+?)\\*', out: '<b>$1</b>', type: 'editdisplay', ableFlag: false, flag: '' }],
       }],
     });
@@ -612,9 +612,9 @@ describe('the Risu adapter', () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
     expect(await Risuai.getCurrentLorebookEntries!()).toEqual([
-      { comment: 'Port', key: 'port, dock', content: 'The port.', alwaysActive: false, disabled: false },
-      { comment: 'Weather', key: '', content: 'Rain.', alwaysActive: true, disabled: false },
-      { comment: 'Ships', key: 'ship', content: 'Many ships.', alwaysActive: false, disabled: true },
+      { comment: 'Port', key: 'port, dock', content: 'The port.', alwaysActive: false, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: false },
+      { comment: 'Weather', key: '', content: 'Rain.', alwaysActive: true, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: false },
+      { comment: 'Ships', key: 'ship', content: 'Many ships.', alwaysActive: false, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: true },
     ]);
     const current = await Risuai.getCurrentCharacterIndex!() as number;
     expect(await Risuai.getCharacterFromIndex!(current as never)).toMatchObject({ chaId: 'character-1', globalLore: [{ comment: 'Port' }] });
