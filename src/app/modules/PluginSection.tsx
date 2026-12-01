@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { Stored } from '../../model/kinds';
-import { setModels, setModuleModel, setGrant, setNetwork, setTakesIllustrate, setTakesMemory } from '../../runtime/library/pack';
+import { GRANTS, grantsOf, setGrant, setModels, setModuleModel } from '../../runtime/library/pack';
 import { sharedModel } from '../../runtime/models/assignment';
 import { writerOf } from '../../runtime/models/profiles';
 import { scriptsOf } from '../../runtime/scripts/selection';
@@ -11,7 +11,7 @@ import { ToolSetting } from '../common/ToolSetting';
 import { opensPage } from '../common/ToolView';
 import type { Write } from '../common/saveQueue';
 import { useAutosave } from '../common/useAutosave';
-import { CHATS_READ, CHATS_READ_HELP, MODULES_MADE, MODULES_MADE_HELP, ILLUSTRATE_CLAIM_HELP, ILLUSTRATE_CLAIM_LABEL, MEMORY_CLAIM_HELP, MEMORY_CLAIM_LABEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK, NETWORK_CALLED, NETWORK_HELP, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
+import { GRANT_SWITCH_HELP, grantLabel, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
 import { useSession, useSettings, useTool, useToolHosts } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
@@ -64,11 +64,8 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
   if (!stored) return null;
   const { manifest, settings } = stored.value;
   const models = hasLua(module) || callsModels(manifest.uses);
-  const memory = manifest.uses.includes('memory');
-  const illustrate = manifest.uses.includes('illustrate');
-  const network = manifest.uses.includes('network');
-  const chats = manifest.uses.includes('chats');
-  const makes = manifest.uses.includes('modules');
+  // The model's switch is the row above them, a bot's script having one too.
+  const flags = grantsOf(manifest.uses).filter((grant) => grant !== 'model');
   return (
     <Section
       title={TOOL}
@@ -76,58 +73,23 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
     >
       <Stack gap="group">
         <Facts items={[{ label: TOOL_FACTS.version, value: toolVersion(manifest.version) }, { label: TOOL_FACTS.author, value: manifest.author }]} />
-        {(models || memory || illustrate || network || chats || makes || manifest.settings.length > 0) && <SettingGroup label={`${TOOL} 설정`}>
+        {(models || flags.length > 0 || manifest.settings.length > 0) && <SettingGroup label={`${TOOL} 설정`}>
           {models && <ModelsRow module={module} asker="plugin" />}
           {(hasLua(module) || manifest.uses.includes('model')) && <OwnModel module={module} />}
           {manifest.models?.map((each) => <OwnModel key={each.id} module={module} of={each} />)}
-          {network && (
+          {flags.map((grant) => (
             <FlagRow
-              saveKey={`module-network:${module.id}`}
-              label={NETWORK}
-              help={NETWORK_HELP}
-              stored={module.value.network === true}
-              write={(on) => setNetwork(store, module.id, on)}
+              key={grant}
+              saveKey={`module-${grant}:${module.id}`}
+              label={grantLabel(grant)}
+              help={GRANT_SWITCH_HELP[grant]}
+              stored={module.value[GRANTS[grant]] === true}
+              write={(on) => setGrant(store, module.id, grant, on)}
             />
-          )}
-          {memory && (
-            <FlagRow
-              saveKey={`module-memory:${module.id}`}
-              label={MEMORY_CLAIM_LABEL}
-              help={MEMORY_CLAIM_HELP}
-              stored={module.value.takesMemory === true}
-              write={(on) => setTakesMemory(store, module.id, on)}
-            />
-          )}
-          {illustrate && (
-            <FlagRow
-              saveKey={`module-illustrate:${module.id}`}
-              label={ILLUSTRATE_CLAIM_LABEL}
-              help={ILLUSTRATE_CLAIM_HELP}
-              stored={module.value.takesIllustrate === true}
-              write={(on) => setTakesIllustrate(store, module.id, on)}
-            />
-          )}
-          {chats && (
-            <FlagRow
-              saveKey={`module-chats:${module.id}`}
-              label={CHATS_READ}
-              help={CHATS_READ_HELP}
-              stored={module.value.readsChats === true}
-              write={(on) => setGrant(store, module.id, 'chats', on)}
-            />
-          )}
-          {makes && (
-            <FlagRow
-              saveKey={`module-modules:${module.id}`}
-              label={MODULES_MADE}
-              help={MODULES_MADE_HELP}
-              stored={module.value.makesModules === true}
-              write={(on) => setGrant(store, module.id, 'modules', on)}
-            />
-          )}
+          ))}
           {manifest.settings.map((field) => <ToolSetting key={field.key} module={module.id} field={field} value={settings[field.key]} />)}
         </SettingGroup>}
-        {network && <CalledHosts module={module.id} />}
+        {flags.includes('network') && <CalledHosts module={module.id} />}
       </Stack>
     </Section>
   );

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
-import { confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
+import { confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, pickFile, saving, settingsPage, type FakeChatRequest } from './helpers';
 
 const NOTE = 'The brass key is under the lantern.';
 const summary = (index: number) => `TOOL_SUMMARY_${index}: the gate is open.`;
@@ -102,9 +102,7 @@ test('tools keep a notepad across reload and put versioned aux summaries into th
   const chat = page.url();
   await test.step('import memory with its model calls allowed in the import dialog; undone, the chat asks them once', async () => {
     await page.goto('/plugins');
-    const chooser = page.waitForEvent('filechooser');
-    await page.getByRole('button', { name: '플러그인 가져오기', exact: true }).first().click();
-    await (await chooser).setFiles(fixture('memory'));
+    await pickFile(page, '플러그인 가져오기', fixture('memory'));
     await expect(page.getByRole('dialog', { name: '가져올까요?', exact: true }).getByRole('switch', { name: '모델 호출', exact: true })).toBeChecked();
     await (await confirmImport(page)).getByRole('button', { name: '플러그인 열기', exact: true }).click();
     await expect(page.getByRole('switch', { name: '모델 호출', exact: true })).toBeChecked();

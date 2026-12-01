@@ -324,8 +324,10 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   }
   const toolRows = useMemo(() => displayedRows(view, bot), [view, bot]);
   // The row as drawn, on the version shown and not under an edit.
+  // A tool that watches the screen asks for every row at each redraw.
+  const messageAt = useMemo(() => new Map(messages.map((each, index) => [each.id, index])), [messages]);
   function renderedForTool(at: ScreenAt): Hazelle.Rendered | null {
-    const index = at === null ? (greetingOf(messages) ? 0 : -1) : messages.findIndex((each) => each.id === at.id);
+    const index = at === null ? (greetingOf(messages) ? 0 : -1) : messageAt.get(at.id) ?? -1;
     if (index < 0 || (at !== null && shown(messages[index]!).id !== at.version)) return null;
     return toolRows(index);
   }

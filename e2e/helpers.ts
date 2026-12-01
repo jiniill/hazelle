@@ -282,14 +282,18 @@ export async function pickBot(page: Page) {
 }
 
 // button: a button's name, or what opens the file picker, such as pickBot.
-export async function importFile(page: Page, button: string | ((page: Page) => Promise<void>), file: string | typeof CARD) {
+export async function pickFile(page: Page, button: string | ((page: Page) => Promise<void>), file: string | typeof CARD) {
   const chooser = page.waitForEvent('filechooser');
   if (typeof button === 'string') await page.getByRole('button', { name: button, exact: true }).first().click();
   else await button(page);
   const notice = page.getByRole('button', { name: '확인했어요', exact: true });
   if (await notice.isVisible()) await notice.click();
   await (await chooser).setFiles(file);
-  return confirmImport(page);
+}
+
+export async function importFile(...picked: Parameters<typeof pickFile>) {
+  await pickFile(...picked);
+  return confirmImport(picked[0]);
 }
 
 // Files picked or dropped show what they hold first; 가져오기 saves them and the same dialog becomes their report.

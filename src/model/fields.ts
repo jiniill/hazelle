@@ -1,3 +1,6 @@
+// Whether two values are written the same, key order included.
+export const sameJson = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
+
 export function without<T extends object>(from: T, key: keyof T): T {
   const rest = { ...from };
   delete rest[key];

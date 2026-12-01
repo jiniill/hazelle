@@ -1,5 +1,6 @@
 import type { ChatScope } from '../../engine/render';
 import type { ToolReach } from '../../engine/script-api';
+import { grouped } from '../../model/fields';
 import { live, type PackOwner } from '../../model/library';
 import { allWritten } from '../api';
 import { cardAssets, editCharacter } from '../library/characters';
@@ -29,7 +30,9 @@ export class ScriptPages {
   // The open chat screens, by chat (useChat).
   private readonly screens = new Map<string, ChatScreen>();
   // Who is told that a chat's screen drew its rows anew, or left (the tool host, for the frames that read them).
-  private readonly watching = new Set<(chat: string) => void>();
+  private told: (chat: string) => void = () => {};
+  // Every character's chats of a list as it was read: a plugin asks for each character's in turn.
+  private readonly listed = new WeakMap<object, Map<string | null, { id: string; name: string }[]>>();
 
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
@@ -54,7 +57,14 @@ export class ScriptPages {
   // A character's chats, each with the name the app lists it by (Hazelle.Api chats). By id: an order no change of a
   // chat's own moves.
   chatsOf(character: string): { id: string; name: string }[] {
-    return this.session.read.chats.snapshot().flatMap(({ id, chat, title }) => (chat.character === character ? [{ id, name: title }] : [])).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const all = this.session.read.chats.snapshot();
+    let listed = this.listed.get(all);
+    if (!listed) {
+      const of = new Map(all.map(({ id, chat }) => [id, chat.character]));
+      listed = grouped(all.map(({ id, title }) => ({ id, name: title })).sort((a, b) => (a.id < b.id ? -1 : 1)), ({ id }) => of.get(id)!);
+      this.listed.set(all, listed);
+    }
+    return listed.get(character) ?? [];
   }
 
   screen(chat: string, screen: ChatScreen): () => void {
@@ -67,11 +77,11 @@ export class ScriptPages {
   }
 
   redrawn(chat: string) {
-    for (const tell of this.watching) tell(chat);
+    this.told(chat);
   }
 
   onRedrawn(tell: (chat: string) => void) {
-    this.watching.add(tell);
+    this.told = tell;
   }
 
   rendered(chat: string, at: ScreenAt): Hazelle.Rendered | null {

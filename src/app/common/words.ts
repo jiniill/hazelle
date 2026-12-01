@@ -74,14 +74,14 @@ export type Asker = keyof typeof ASKER;
 export const modelsHelp = (asker: Asker) => (asker === 'character' ? BOT_MODELS_HELP : `이 ${ASKER[asker]}이 대화 응답과 별개로 모델을 호출해요. 호출한 만큼 요금이 더 나올 수 있어요.`);
 export const modelConsent = (asker: Asker) => `이 ${ASKER[asker]}이 모델을 추가로 호출하려고 해요`;
 export const cardWriteConsent = (asker: Asker, name: string) => `이 ${ASKER[asker]}이 ${name}의 캐릭터 카드를 수정하려고 해요`;
-export const ILLUSTRATE_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서 자동 삽화와 삽화 메뉴를 대신 맡아요. 이미 만든 삽화는 삭제되지 않아요.';
-export const MEMORY_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서는 기본 장기 기억이 일시 중지돼요. 기존 기록은 삭제되지 않아요.';
+const ILLUSTRATE_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서 자동 삽화와 삽화 메뉴를 대신 맡아요. 이미 만든 삽화는 삭제되지 않아요.';
+const MEMORY_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서는 기본 장기 기억이 일시 중지돼요. 기존 기록은 삭제되지 않아요.';
 export const CHATS_READ = '다른 채팅 읽기';
-export const CHATS_READ_HELP = '채팅 목록과 내용을 읽기만 하고 바꾸지는 못해요.';
+const CHATS_READ_HELP = '채팅 목록과 내용을 읽기만 하고 바꾸지는 못해요.';
 export const MODULES_MADE = '모듈 만들기';
-export const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보이고, 이 플러그인이 만든 모듈만 고칠 수 있어요.';
+const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보이고, 이 플러그인이 만든 모듈만 고칠 수 있어요.';
 export const NETWORK = '외부 연결';
-export const NETWORK_HELP = '켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. 외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.';
+const NETWORK_HELP = '켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. 외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.';
 // A plugin's one card (design §6.10). The ruling is that it says plainly what it allows, so its line names each grant,
 // the network first.
 const GRANT_CLAUSES = {
@@ -100,6 +100,9 @@ const GRANT_HELP = {
   chats: CHATS_READ_HELP,
   modules: MODULES_MADE_HELP,
 };
+// A grant's help beside its switch on the plugin's own page: the network's says what it sends too, which an install's
+// card says in its line.
+export const GRANT_SWITCH_HELP = { ...GRANT_HELP, network: NETWORK_HELP };
 export const pluginConsent = (grants: (keyof typeof GRANT_CLAUSES)[]) => `이 플러그인이 ${grants.map((grant, index) => GRANT_CLAUSES[grant][index === grants.length - 1 ? 1 : 0]).join(', ')}`;
 const hostsLine = (hosts: string[]) => (hosts.length ? [`코드에 적힌 주소: ${hosts.join(', ')}.`] : []);
 export const pluginConsentHelp = (grants: (keyof typeof GRANT_CLAUSES)[], hosts: string[]) =>
@@ -107,9 +110,12 @@ export const pluginConsentHelp = (grants: (keyof typeof GRANT_CLAUSES)[], hosts:
 export const MEMORY_CLAIM_LABEL = '장기 기억 맡기기';
 // Where an answer given at an install is changed.
 export const SET_LATER = `설정 › ${TOOL}에서 바꿀 수 있어요.`;
+// A grant's switch by its name, at an install and on the plugin's page.
+export const grantLabel = (grant: keyof typeof GRANT_CLAUSES) =>
+  ({ network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL, chats: CHATS_READ, modules: MODULES_MADE })[grant];
 // A grant's row where an install asks it: its switch's name, what it allows as the card says it, and the card's help.
 export const grantRow = (grant: keyof typeof GRANT_CLAUSES, hosts: string[]) => ({
-  label: { network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL, chats: CHATS_READ, modules: MODULES_MADE }[grant],
+  label: grantLabel(grant),
   says: GRANT_CLAUSES[grant][1],
   help: [GRANT_HELP[grant], ...(grant === 'network' ? hostsLine(hosts) : []), SET_LATER].join(' '),
 });

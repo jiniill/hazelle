@@ -96,6 +96,11 @@ type Mode = keyof typeof STAGES;
 type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]>; chats: Hazelle.Api['chats']; made: Hazelle.Api['modules'] };
 // A module of the plugin's own making as Risu holds one: its file, with each picture's path.
 const madeFile = ({ file, assets }: Hazelle.MadeModule) => ({ ...file, assets: assets.map(assetOf) });
+const isMade = (made: Hazelle.MadeModule[] | null, id: string) => made?.some((each) => each.id === id) === true;
+// Those of them on for every chat, by the id its file gives each.
+const alwaysOf = (made: Hazelle.MadeModule[]): unknown[] => made.flatMap(({ always, file }) => (always ? [file.id] : []));
+// The keys of Risu's database a plugin let make modules may write.
+const MODULE_KEYS = new Set(['modules', 'enabledModules']);
 const persona = async (read: Reads) => {
   const { personas } = await read.account();
   const setup = await read.setup();
@@ -122,15 +127,15 @@ const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
     const setup = await read.setup();
     const made = await read.made();
     const lorebook = setup ? await read.lorebook() : [];
-    const on = setup?.modules.filter(({ id }) => !made?.some((each) => each.id === id))
+    const on = setup?.modules.filter(({ id }) => !isMade(made, id))
       .map(({ id, name, regex }) => ({ id, name, lorebook: lorebook.filter(({ owner }) => owner.kind === 'module' && owner.id === id).map(loreEntry), regex: regex.map(risuRegex) }));
     return made ? [...(on ?? []), ...made.map(madeFile)] : on;
   },
   // One the plugin made is among them while it is on for every chat, which is what a write of the list turns on or off.
   enabledModules: async (read) => {
     const made = await read.made();
-    const on = (await read.setup())?.modules.flatMap(({ id }) => (made?.some((each) => each.id === id) ? [] : [id]));
-    return made ? [...(on ?? []), ...made.flatMap(({ always, file }) => (always ? [file.id] : []))] : on;
+    const on = (await read.setup())?.modules.flatMap(({ id }) => (isMade(made, id) ? [] : [id]));
+    return made ? [...(on ?? []), ...alwaysOf(made)] : on;
   },
   // Every module on in the chat is in enabledModules, a conversation prompt's own included, which leaves Risu's list of
   // modules a preset turns on besides them empty.
@@ -163,12 +168,15 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // The plugin's own layer over the chat (design §6.10), made when the app first lays it or the plugin first reaches
   // for its page.
   let layer: ReturnType<typeof pageLayer> | null = null;
-  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, apart, async (row, node) => {
+  // A member of Risu's SafeElement that a node of the chat's screen lacks, or refuses, would place the app's page, write
+  // it or listen on it: told to 점검 by which, so a plugin that stops there is not silent. A name Risu lacks too is not.
+  const gap = (member: string) => {
+    const what = RISU_NODE_GAPS.get(member);
+    if (what) tell(what);
+  };
+  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, gap, async (row, node) => {
     const chat = await current();
     return chat ? frame.place(chat.id, row, node) : null;
-  }, (member) => {
-    tell(RISU_NODE_GAPS.get(member)!);
-    throw new Error(`Risu API '${member}' cannot write the chat's screen in Hazelle`);
   });
   frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
   frame.pressed((press) => layer?.pressed(press));
@@ -213,9 +221,9 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const handed = new WeakMap<object, Map<string, string>>();
   // name: as the list names the chat, where the plugin is let read the list.
   const read = async (chat: Hazelle.Chat | Hazelle.ChatRead, lorebook?: Hazelle.LoreEntry[], name?: string) => {
-    const messages = await chat.messages();
+    const [messages, own, lore, variables] = await Promise.all([chat.messages(), chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), lorebook ?? chat.lorebook(), chat.variables.entries()]);
     if ('edit' in chat) for (const message of messages) place(chat, message);
-    const risu = { ...await chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), ...chatOf(chat.id, messages, lorebook ?? await chat.lorebook(), await chat.variables.entries()), ...(name !== undefined && { name }) };
+    const risu = { ...own, ...chatOf(chat.id, messages, lore, variables), ...(name !== undefined && { name }) };
     handed.set(risu.scriptstate, new Map(Object.entries(risu.scriptstate)));
     const texts = new Map(messages.map(({ id, raw }) => [id, raw]));
     for (const holder of [risu, risu.message]) handed.set(holder, texts);
@@ -257,16 +265,6 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     redraws += 1;
     if (watching) due ??= setTimeout(() => { due = null; void screen().catch((error: unknown) => console.error(error)); }, REDRAWN_EVERY);
   });
-  // A member of Risu's SafeElement that a node of the chat's screen lacks would place the app's page, write it or listen
-  // on it: it reads undefined, as a declined method does, told to 점검 by which, so a plugin that stops there is not
-  // silent.
-  const apart = <T extends object>(found: T): T => new Proxy(found, {
-    get: (target, name, receiver) => {
-      const gap = typeof name === 'string' && !(name in target) && RISU_NODE_GAPS.get(name);
-      if (gap) tell(gap);
-      return Reflect.get(target, name, receiver) as unknown;
-    },
-  });
   // Risu does not await a button or setting; holding the tool's lane for a whole screen would stall its other events.
   const press = (run: Callback | undefined) => { if (run) void Promise.resolve().then(run).catch((error: unknown) => console.error(error)); };
 
@@ -277,8 +275,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const opened = async () => {
     const open = await both();
     const card = open && await open.chat.card();
-    const list = card ? await api.chats(card.id) : null;
-    return open && { ...open, card, list, characterIndex: card ? await characterAt(card.id) : -1, chatIndex: numbered(list, open.chat.id) };
+    const [list, characterIndex] = card ? await Promise.all([api.chats(card.id), characterAt(card.id)]) : [null, -1];
+    return open && { ...open, card, list, characterIndex, chatIndex: numbered(list, open.chat.id) };
   };
   type Opened = NonNullable<Awaited<ReturnType<typeof opened>>>;
   // Risu's character of a chat, with its chats as the plugin is let read them: the list, this chat whole at its place,
@@ -423,9 +421,11 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     return chat ? (await chat.messages()).flatMap(({ text, raw, translation }) => (translation ? [translation.sent ? { key: translation.text, value: raw } : { key: text, value: translation.text }] : [])) : [];
   };
   // Risu's database as getDatabase builds it, of the keys asked that it builds.
-  const database = async (keys: string[]) => {
+  const reading = async (): Promise<Reads> => {
     const chat = await current();
-    const reads: Reads = { account: once(() => api.account()), setup: once(async () => chat && chat.setup()), lorebook: once(async () => chat ? chat.lorebook() : []), chats: (character) => api.chats(character), made: once(() => api.modules()) };
+    return { account: once(() => api.account()), setup: once(async () => chat && chat.setup()), lorebook: once(async () => chat ? chat.lorebook() : []), chats: (character) => api.chats(character), made: once(() => api.modules()) };
+  };
+  const database = async (keys: string[], reads: Reads) => {
     const built: Record<string, unknown> = {};
     for (const key of keys.filter((each) => Object.hasOwn(DATABASE, each))) {
       const value = await DATABASE[key]!(reads);
@@ -475,14 +475,15 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // write, each told to 점검. A module is the plugin's own by the id its file gives it, one no module read holds or
   // that of one it made; a picture of it joins by the path saveAsset answered.
   const setDatabase = (name: string) => async (value: Record<string, unknown>) => {
-    const read = await database(Object.keys(value));
+    const reads = await reading();
+    const read = await database(Object.keys(value), reads);
     const changed = Object.keys(value).filter((key) => !same(value[key], read[key]));
-    const made = changed.some((key) => key === 'modules' || key === 'enabledModules') ? await api.modules() : null;
+    const made = changed.some((key) => MODULE_KEYS.has(key)) ? await reads.made() : null;
     const refused = (keys: string[]): never => {
       for (const key of keys) tell(`${name}:${key}`);
       throw new Error(`Risu API '${name}' cannot write ${keys.join(', ')} in Hazelle`);
     };
-    const closed = changed.filter((key) => !made || (key !== 'modules' && key !== 'enabledModules'));
+    const closed = changed.filter((key) => !made || !MODULE_KEYS.has(key));
     if (closed.length) refused(closed);
     if (!made) return;
     const own = new Set<unknown>(made.map(({ file }) => file.id));
@@ -491,7 +492,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     if (modules.some(({ id }) => !own.has(id) && held.some((each) => each.id === id))) refused(['modules.other']);
     if (changed.includes('modules') && held.some(({ id }) => !(value.modules as { id: unknown }[]).some((each) => each.id === id))) refused(['modules.remove']);
     for (const { id } of modules) own.add(id);
-    const always: unknown[] = made.flatMap(({ always, file }) => (always ? [file.id] : []));
+    const always = alwaysOf(made);
     const [before, listed] = ('enabledModules' in value ? [read.enabledModules, value.enabledModules] : [always, always]) as [unknown[], unknown[]];
     if ([...listed.filter((id) => !before.includes(id)), ...before.filter((id) => !listed.includes(id))].some((id) => !own.has(id))) refused(['enabledModules.other']);
     const ids = new Map<unknown, string>(made.map(({ id, file }) => [file.id, id]));
@@ -571,7 +572,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     },
     getDatabase: async (keys: string[] | 'all' = 'all') => {
       for (const key of keys === 'all' ? [] : keys) if (!Object.hasOwn(DATABASE, key)) tell(`getDatabase:${key}`);
-      const built = await database(keys === 'all' ? Object.keys(DATABASE) : keys);
+      const built = await database(keys === 'all' ? Object.keys(DATABASE) : keys, await reading());
       for (const character of (built.characters ?? []) as { chats?: Listed[] }[]) {
         if (character.chats) character.chats = character.chats.map(listed);
         else chatless(character);

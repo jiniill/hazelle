@@ -98,7 +98,7 @@ const isLore = (entry: unknown): entry is ToolOutcome['lore'][number] => isRecor
   && (['selective', 'regex', 'caseSensitive'] as const).every((flag) => entry[flag] === undefined || typeof entry[flag] === 'boolean')
   && (entry.order === undefined || Number.isFinite(entry.order)) && (entry.priority === undefined || entry.priority === null || Number.isFinite(entry.priority))
   && (entry.position === undefined || entry.position === null || entry.position === 'before_char' || entry.position === 'after_char');
-const isSaved = (value: unknown): value is { name: string; saved: string }[] => Array.isArray(value) && value.every((asset) => isRecord(asset) && typeof asset.name === 'string' && typeof asset.saved === 'string');
+const isSaved = (value: unknown): value is Hazelle.SavedAsset[] => Array.isArray(value) && value.every((asset) => isRecord(asset) && typeof asset.name === 'string' && typeof asset.saved === 'string');
 const isCardEdit = (value: unknown): value is Hazelle.CardEdit => isRecord(value) && Object.entries(value).every(([key, field]) =>
   CARD_TEXTS.has(key) ? typeof field === 'string'
     : key === 'tags' ? Array.isArray(field) && field.every((tag) => typeof tag === 'string')
@@ -675,10 +675,13 @@ export class ToolApi {
   private outside(frame: Frame, context: Context): Promise<ToolState> {
     const { messages } = this.session.store.foldedChat(context.chat);
     const minute = Math.floor(context.scope.clock.now / 60_000);
-    if (frame.outside?.chat === context.chat && frame.outside.messages === messages && frame.outside.minute === minute) return frame.outside.state;
-    const kept = { chat: context.chat, messages, minute, state: this.evaluate(frame, context) };
-    frame.outside = kept;
-    kept.state.catch(() => { if (frame.outside === kept) frame.outside = null; });
+    const held = frame.outside.get(context.chat);
+    if (held?.messages === messages && held.minute === minute) return held.state;
+    const kept = { messages, minute, state: this.evaluate(frame, context) };
+    frame.outside.delete(context.chat);
+    frame.outside.set(context.chat, kept);
+    if (frame.outside.size > 2) frame.outside.delete(frame.outside.keys().next().value!);
+    kept.state.catch(() => { if (frame.outside.get(context.chat) === kept) frame.outside.delete(context.chat); });
     return kept.state;
   }
 

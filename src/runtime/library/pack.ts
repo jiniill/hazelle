@@ -120,18 +120,9 @@ export const changePackPresets = (store: ObjectStore, owner: PackOwner, change: 
 export const sampleScript = (store: ObjectStore, owner: PackOwner, script: RegexScript, text: string, signal: AbortSignal): Promise<ApiResult<string>> =>
   store.evaluation.sample(`sample:${owner.id}:${script.id}`, script, text, signal).then((data) => ({ ok: true, data }), evaluationFailure);
 
-export const setTakesMemory = (store: ObjectStore, module: string, takesMemory: boolean): Promise<ApiResult<unknown>> =>
-  store.update('module', module, (current) => current.deleted === undefined ? { ...current, takesMemory } : null);
-
-export const setTakesIllustrate = (store: ObjectStore, module: string, takesIllustrate: boolean): Promise<ApiResult<unknown>> =>
-  store.update('module', module, (current) => current.deleted === undefined ? { ...current, takesIllustrate } : null);
-
 // A grant's own switch on the plugin's page.
 export const setGrant = (store: ObjectStore, module: string, grant: Grant, on: boolean): Promise<ApiResult<unknown>> =>
   store.update('module', module, (current) => current.deleted === undefined ? { ...current, [GRANTS[grant]]: on } : null);
-
-export const setNetwork = (store: ObjectStore, module: string, network: boolean): Promise<ApiResult<unknown>> =>
-  store.update('module', module, (current) => current.deleted === undefined ? { ...current, network } : null);
 
 export const setModels = (store: ObjectStore, { kind, id }: PackOwner, botModels: boolean): Promise<ApiResult<unknown>> =>
   store.update(kind, id, (current) => current.deleted === undefined ? { ...current, botModels } : null);

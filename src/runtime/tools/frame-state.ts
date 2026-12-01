@@ -20,8 +20,9 @@ export type Frame = {
   reading: Promise<unknown>; lanes: Set<string>; release(): void;
   // The state its calls outside an event read, while the store has not changed since (ToolHost changed) and its chat's
   // messages are the ones it was read over: a write can land in the store before it is published. Within its minute
-  // only, so what a bot shows of the time is never older than that.
-  outside: { chat: string; messages: object; minute: number; state: Promise<ToolState> } | null;
+  // only, so what a bot shows of the time is never older than that. By chat, the two read last: a tool that reads
+  // another chat between two looks at its own keeps both.
+  outside: Map<string, { messages: object; minute: number; state: Promise<ToolState> }>;
   // Opened with the sandbox's network variant (pictures and fonts from outside), fixed for the frame's life.
   network: boolean;
   // Ended, with its port still open while the connection lets its unload callbacks run: their calls are answered.
