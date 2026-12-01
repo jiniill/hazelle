@@ -146,9 +146,9 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       add: (role, text) => { story(); pending().added.push({ role, text }); changed(); },
       remove: (index) => { story(); pending().removed.add(index); changed(); },
       writeLore: ({ name, keys, text, always, on }) => { pending().lore.set(name, { name, keys: [...keys], text, always, on }); changed(); },
-      model: (role, messages, { onText, signal } = {}) => {
+      model: (role, messages, { onText, signal, search } = {}) => {
         let text = '';
-        return call('model', onText ? [role, messages, true] : [role, messages], event, signal, onText && ((from, more) => { text = text.slice(0, from) + more; onText(text); }));
+        return call('model', search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, onText && ((from, more) => { text = text.slice(0, from) + more; onText(text); }));
       },
       embed: (texts, as) => call('embed', [texts, as ?? null], event),
       decide: (input, questions) => call('decide', [input, questions], event),
@@ -161,6 +161,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       cbs: (text) => call('chat.cbs', [text], event),
       lore: (reserve) => call('lore', [reserve ?? null], event),
       lorebook: () => call('chat.lorebook', [], event),
+      memory: () => call('chat.memory', [], event),
       inlay: (name) => call('chat.inlay', [name], event),
       asset: (id) => call('chat.asset', [id], event),
       send: async (text) => { await landed(); return call('chat.send', [header.id, text]); },

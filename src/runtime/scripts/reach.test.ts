@@ -34,6 +34,22 @@ it("sends a plugin's pictures with its message to a model that reads them, and i
     expect(log[0]!.sent.body).toContain('data:image/png;base64,');
   }));
 
+it('answers no-search before anything is sent where search is asked of a model that searches no web', () =>
+  server.withSession(async (session) => {
+    await answerable(session);
+    const [connection] = session.store.list('connection');
+    await session.store.update('connection', connection!.id, (current) => ({ ...current, type: 'groq' }));
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    const module = await session.store.create('module', { name: 'Looker', description: '', namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], botModels: true });
+    if (!module.ok) throw new Error('fixture');
+    const log = stubRelay(inTurn([]));
+    const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
+    expect(await host.model('main', [{ role: 'user', content: 'news' }], { kind: 'module', id: module.data.id }, undefined, undefined, true)).toMatchObject({ success: false, reason: 'no-search' });
+    expect(log).toHaveLength(0);
+  }));
+
 it('answers no-vision before anything is sent where the model reads no pictures, and failed for one the browser cannot draw', () =>
   server.withSession(async (session) => {
     const ask = await asking(session, false);

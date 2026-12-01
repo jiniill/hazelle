@@ -6,6 +6,7 @@ import { readToolFile } from '../../engine/import/risu-plugin';
 import { readTool } from '../../engine/import/tool';
 import type { Host, ToolEvent, ToolReach } from '../../engine/script-api';
 import { toolId } from '../../model/tool';
+import { memoryId } from '../../model/memory';
 import type { Down, Up } from '../../tool-api/protocol';
 import { shown } from '../../model/chat';
 import { SIGNATURE } from '../../engine/assets';
@@ -371,6 +372,29 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
     expect(stopped).toEqual(new Error('enough'));
     expect(model.mock.calls[1]![4]).toBeUndefined();
     await vi.waitFor(() => expect(call!.aborted).toBe(true));
+  } finally { host.close(); }
+}));
+
+it("asks a model call to search the web, answers the pages it cites, and reads the app's own memory of the chat", () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const record = { id: 'r1', sources: [{ message: 'm1', version: 'v1' }], print: 'p', when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', receipt: null, at: 1, pinned: true as const };
+  await session.store.create('memory', { records: [{ ...record, state: [], opens: [], closes: [] }], chapters: [{ ...record, id: 'c1', records: [{ id: 'r1', at: 1 }] }], state: [{ about: 'Mira', field: 'mood', value: 'calm', record: 'r1' }], threads: [{ id: 't', text: 'the letter', opened: 'r1' }] }, { id: memoryId(f.chat), parent: f.chat });
+  let answered: unknown;
+  let memory: unknown;
+  const transport = inProcessTools((api) => api.on('prompt', async (chat) => {
+    answered = await chat.model('aux', [{ role: 'user', content: 'news' }], { search: true });
+    memory = await chat.memory();
+    return null;
+  }));
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] }));
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model });
+    expect(model.mock.calls[0]![5]).toBe(true);
+    expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] });
+    const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false };
+    expect(memory).toEqual({ records: [{ id: 'r1', ...shown }], chapters: [{ id: 'c1', ...shown, records: ['r1'] }], facts: [{ about: 'Mira', field: 'mood', value: 'calm' }], threads: ['the letter'] });
   } finally { host.close(); }
 }));
 

@@ -46,7 +46,7 @@ export async function pageCall(session: Pick<Session, 'store' | 'tokens'>, route
 
 // A call no marker keeps (pageCall, or newCall for no chat): no pick-up ever ends it, so however it went, it is ended
 // here.
-export const generateOnce = ({ store, credentials, log }: Caller, { route, settings }: Writer, asked: Pick<GenerateInput, 'messages' | 'tools' | 'call' | 'signal' | 'onText'>) =>
+export const generateOnce = ({ store, credentials, log }: Caller, { route, settings }: Writer, asked: Pick<GenerateInput, 'messages' | 'tools' | 'webSearch' | 'call' | 'signal' | 'onText'>) =>
   generate({ credentials, log, ...routeFields(store, route, settings), ...asked }).finally(() => endCall(store, asked.call.id));
 
 export async function taskCall(caller: Caller, writer: Writer, asked: Parameters<typeof generateOnce>[2]) {

@@ -1,11 +1,12 @@
-import type { EmbedPurpose } from '../connectors/types';
+import type { EmbedPurpose, Source } from '../connectors/types';
 import type { HttpRequest } from '../contracts/http';
 import type { Lore, PackOwner } from '../model/library';
 import type { Trigger } from './import/types';
 
 export type ScriptUnit = Trigger & { owner: PackOwner };
 export type ModelRefusal = Hazelle.ModelRefusal;
-export type ModelResult = { success: true; result: string } | { success: false; result: string; reason: ModelRefusal | 'no-vision' };
+// sources: the pages a reply that searched the web cites.
+export type ModelResult = { success: true; result: string; sources?: Source[] } | { success: false; result: string; reason: ModelRefusal | 'no-vision' | 'no-search' };
 
 export type EmbedResult = Hazelle.EmbedAnswer;
 export type DecideResult = Hazelle.DecideAnswer;
@@ -38,7 +39,8 @@ export type ToolReach = Omit<Host, 'model'> & {
   // false: past the cap on them, and nothing was offered.
   undoable(text: string, from: PackOwner, undo: Undo): boolean;
   // role: one of its own models too (//@model), by id. onText: told the reply so far, whole, each time it changes.
-  model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
+  // search: the call goes with the provider's own web search, as a chat's 웹 검색 sends its turns.
+  model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean): Promise<ModelResult>;
   progress(text: string): void;
   // With the account's 판단 모델, under the same answer as model.
   decide(input: string, questions: Record<string, Hazelle.DecideQuestion>, spender: PackOwner, signal?: AbortSignal): Promise<DecideResult>;

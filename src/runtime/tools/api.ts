@@ -30,6 +30,8 @@ import { changedTail } from '../evaluation/history-delta';
 import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
+import { chatMemory } from '../tasks/memory-read';
+import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { cardAssets } from '../library/characters';
@@ -224,6 +226,14 @@ function lorebookOf(chat: string, character: string | null, scope: ChatScope): H
   const kind = (parent: string) => parent === character ? 'character' : parent === chat ? 'chat' : cast.has(parent) ? 'cast' : 'module';
   return scope.lore.map(({ parent, value }) => ({ name: value.name, keys: value.keys, text: value.content, always: value.constant, on: value.enabled, owner: { kind: kind(parent!), id: parent! } }));
 }
+// A record or a chapter as 장기 기억 shows it.
+const writtenOf = ({ id, sources, when, where, who, what, lines, outcome, pinned, forgotten }: Written) => ({ id, messages: sources.map(({ message }) => message), when, where, who, what, lines: lines.map(({ speaker, text }) => ({ speaker, text })), outcome, pinned: pinned === true, forgotten: forgotten === true });
+const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory => ({
+  records: records.map(writtenOf),
+  chapters: chapters.map((chapter) => ({ ...writtenOf(chapter), records: chapter.records.map(({ id }) => id) })),
+  facts: state.map(({ about, field, value }) => ({ about, field, value })),
+  threads: threads.map(({ text }) => text),
+});
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
@@ -468,6 +478,7 @@ export class ToolApi {
           if (!read.ok) throw new Error(read.error);
           return { type: asset.value.type, bytes: read.data };
         }
+        if (method === 'chat.memory') return memoryOf(chatMemory(this.session.store, context.chat));
         if (method === 'chat.lorebook') return lorebookOf(context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
@@ -516,8 +527,8 @@ export class ToolApi {
           if (!isAsked(second)) throw new Error('Invalid messages: see AskedMessage in hazelle.d.ts');
           if (first !== 'main' && first !== 'aux' && !entry.tool.manifest.models?.some(({ id }) => id === first)) throw new Error(`No model named ${first}: declare it with //@model`);
           if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
-          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined);
-          return result.success ? { ok: true, text: result.result } : { ok: false, reason: result.reason };
+          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, args[3] === true);
+          return result.success ? { ok: true, text: result.result, ...(result.sources && { sources: result.sources }) } : { ok: false, reason: result.reason };
         }
         if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
           if (!entry.tool.manifest.uses.includes('network')) return { ok: false, reason: 'not-declared' } satisfies Hazelle.FetchAnswer;

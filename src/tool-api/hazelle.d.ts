@@ -20,8 +20,10 @@ declare namespace Hazelle {
   type Shown = { at: At | null; text: string };
   // flood: past 20 model, embed, decide, draw and fetch calls a minute in the chat, its bot's scripts and every tool counted together.
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
-  // no-vision: a message holds pictures and the model called reads none, so nothing was sent.
-  type ModelAnswer = { ok: true; text: string } | { ok: false; reason: ModelRefusal | 'no-vision' };
+  // no-vision: a message holds pictures and the model called reads none, so nothing was sent. no-search: search was
+  // asked of a model that searches no web, so nothing was sent. sources: the pages a reply that searched the web
+  // cites, each once, in its order; absent where it searched none.
+  type ModelAnswer = { ok: true; text: string; sources?: { url: string; title: string | null }[] } | { ok: false; reason: ModelRefusal | 'no-vision' | 'no-search' };
   // model: the embedding model that made the vectors; vectors from another model cannot be compared with them.
   type EmbedAnswer = { ok: true; model: string; vectors: number[][] } | { ok: false; reason: ModelRefusal | 'too-large' };
   // A question a decision model answers without writing: instructions say what is asked of the input. noul: a yes or
@@ -129,6 +131,14 @@ declare namespace Hazelle {
   // A lorebook entry as written, before any activation. on: whether it is switched on. owner: whose lorebook holds it,
   // with that one's id: the chat's character, one of its 등장인물, the chat itself, or a module on in it.
   interface LoreEntry { name: string; keys: string[]; text: string; always: boolean; on: boolean; owner: { kind: 'character' | 'cast' | 'chat' | 'module'; id: string } }
+  // What the app's own 장기 기억 has written of a stretch of the chat, as its panel shows it. messages: the ids of the
+  // messages it stands for, oldest first. when, where: null where the story names none. lines: what was said, word for
+  // word. pinned: the user keeps it in every request. forgotten: the user took it out of the requests.
+  interface MemoryRecord { id: string; messages: string[]; when: string | null; where: string | null; who: string[]; what: string; lines: { speaker: string; text: string }[]; outcome: string; pinned: boolean; forgotten: boolean }
+  // records: oldest first. chapters: each written over a run of records, by their ids, which it stands for in a
+  // request. facts: what holds now of someone or something (about), a field at a time. threads: what the story has
+  // left open. All empty in a chat the app's memory has written nothing of, one whose memory a plugin keeps among them.
+  interface Memory { records: MemoryRecord[]; chapters: (MemoryRecord & { records: string[] })[]; facts: { about: string; field: string; value: string }[]; threads: string[] }
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
   // none) and characters, read only; no chat of theirs is offered.
   interface Account { personas: { id: string; name: string; description: string; picture: string | null; current: boolean }[]; characters: { id: string; name: string }[] }
@@ -198,8 +208,10 @@ declare namespace Hazelle {
     // none is picked, the same as aux. Throws on an id no line declares.
     // onText: told the reply as far as it is written, the whole of it each time, since a model may take words back.
     // signal: aborted, it stops the call, which rejects with the signal's reason, as fetch does.
+    // search: the model may search the web as it answers, by its provider's own search, as a chat with 웹 검색 on
+    // sends its turns; a provider may charge for each search.
     // Throws on messages that are no AskedMessage list.
-    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal }): Promise<ModelAnswer>;
+    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal; search?: boolean }): Promise<ModelAnswer>;
     // needs //@uses embed. as: what the texts are for, which retrieval-tuned models embed differently.
     embed(texts: string[], as?: 'query' | 'document'): Promise<EmbedAnswer>;
     // needs //@uses decide. The account's 판단 모델 reads input once and answers every question in one call, far sooner
@@ -232,6 +244,7 @@ declare namespace Hazelle {
     cbs(text: string): Promise<string>;
     lore(reserve?: number): Promise<{ role: 'system' | 'user' | 'assistant'; text: string }[]>;
     lorebook(): Promise<LoreEntry[]>;           // every entry the chat's lorebooks hold, as written, in the prompt's order
+    memory(): Promise<Memory>;                  // the chat's 장기 기억 as the app keeps it, read only; empty where it keeps none
     // A picture the chat holds, by the name a message's raw text gives it in {{inlay::name}}: its MIME type and bytes.
     // null when the chat holds no picture by that name; throws when its file cannot be read.
     inlay(name: string): Promise<{ type: string; bytes: Uint8Array } | null>;
