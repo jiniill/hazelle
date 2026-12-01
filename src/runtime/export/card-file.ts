@@ -43,7 +43,7 @@ function owned(store: ObjectStore, owner: string, folders: LoreFolder[]) {
 
 const folderIds = (folders: LoreFolder[]) => folders.map(({ id }) => id);
 
-const moduleOf = (store: ObjectStore, id: string, { risu, name, description, namespace, loreFolders, regex, triggers, background, toggles, status }: Module): TypedModule & { files: FileRef[] } => ({
+export const moduleOf = (store: ObjectStore, id: string, { risu, name, description, namespace, loreFolders, regex, triggers, background, toggles, status }: Module): TypedModule & { files: FileRef[] } => ({
   risu: risu ?? id,
   name,
   description,

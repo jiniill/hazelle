@@ -2,7 +2,7 @@ import { unfiled } from '../../engine/import/status';
 import type { ImportedModule, Profiles, Unsupported } from '../../engine/import/types';
 import { likenessId } from '../../model/likeness';
 import type { Stored } from '../../model/kinds';
-import { live, type Module } from '../../model/library';
+import { live, type Asset, type Module } from '../../model/library';
 import type { ApiResult } from '../api';
 import { without } from '../../model/fields';
 import { markDeleted } from './removal';
@@ -14,19 +14,21 @@ import type { ObjectStore } from '../store/store';
 import { accountSettings, changeSettings } from '../account-settings';
 import type { Write } from '../store/object-writes';
 
+// A new module with its pictures and lorebook. own: what tells this account's copy apart.
+export function moduleWrites(id: string, { name, description, namespace, pack, lore, loreFolders }: Pick<ImportedModule, 'name' | 'description' | 'namespace' | 'pack' | 'lore' | 'loreFolders'>, assets: Asset[], own?: Pick<Module, 'risu' | 'madeBy'>): Write[] {
+  const { folders, writes } = importedLore(id, lore, loreFolders);
+  const module: Module = { ...unfiled(pack, folders.map((folder) => folder.id)), name, description, namespace, loreFolders: folders, ...own };
+  return [{ type: 'create', kind: 'module', id, parent: null, value: module }, ...assets.map((asset): Write => ({ type: 'create', kind: 'asset', id: crypto.randomUUID(), parent: id, value: asset })), ...writes];
+}
+
 // Save pictures first, then owned rows and module last so only whole modules become visible.
 // brought maps exported Risu/module ids to saved ids already activated by a move.
 export async function importModule(store: ObjectStore, files: Files, imported: ImportedModule & { likeness?: Profiles | null }, progress: Progress, brought?: { id: string; risu: string }): Promise<ApiResult<{ id: string; unsupported: Unsupported }>> {
   const stored = await saveAssets(files, imported.assets, progress);
   if (!stored.ok) return stored;
   const id = brought?.id ?? crypto.randomUUID();
-  const { folders, writes: lore } = importedLore(id, imported.lore, imported.loreFolders);
-  const { name, description, namespace } = imported;
-  const module: Module = { ...unfiled(imported.pack, folders.map(({ id }) => id)), name, description, namespace, loreFolders: folders, ...(brought && { risu: brought.risu }) };
   const writes: Write[] = [
-    { type: 'create', kind: 'module', id, parent: null, value: module },
-    ...stored.data.kept.map((asset): Write => ({ type: 'create', kind: 'asset', id: crypto.randomUUID(), parent: id, value: asset })),
-    ...lore,
+    ...moduleWrites(id, imported, stored.data.kept, brought && { risu: brought.risu }),
     ...(imported.likeness ? [{ type: 'create' as const, kind: 'likeness' as const, id: likenessId(id), parent: id, value: { ...imported.likeness, receipt: null } }] : []),
   ];
   let done = 0;

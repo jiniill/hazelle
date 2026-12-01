@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { ModelsConsent } from './PluginSection';
 import type { Stored } from '../../model/kinds';
+import { live } from '../../model/library';
 import { likenessId } from '../../model/likeness';
 import { isToggle } from '../../model/prompt';
 import { copyModule, editModule, setModuleAlways, setModuleDeleted } from '../../runtime/library/modules';
@@ -24,7 +25,7 @@ import { characterPage, type Back, type ModulePane } from '../shell/routes';
 import { useMaking } from '../common/useMaking';
 import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
-import { Avatar, Empty, List, ListItem, MenuItem, NavBar, Screen, Section, SettingGroup, SettingRow, Switch, Text, TextField, useWide } from '../ui';
+import { Avatar, Empty, Facts, List, ListItem, MenuItem, NavBar, Screen, Section, SettingGroup, SettingRow, Switch, Text, TextField, useWide } from '../ui';
 import { ModuleExport } from './ModuleExport';
 import { useModuleOwners, useModuleParts } from './ModulesScreen';
 
@@ -32,6 +33,13 @@ const ALWAYS_ON = `${ALWAYS} 켜기`;
 const USED_BY = '사용 중인 캐릭터';
 const PROMPTS_USING = '사용 중인 프롬프트';
 const PERSONAS_USING = '사용 중인 페르소나';
+const MADE_BY = '만든 플러그인';
+
+// The plugin that made the module and rewrites it (runtime/tools/made), while the user still has it.
+function MadeBy({ maker }: { maker: string }) {
+  const plugin = useStored('module', maker);
+  return plugin && live(plugin) ? <Facts items={[{ label: MADE_BY, value: moduleName(plugin.value.name) }]} /> : null;
+}
 
 // What a module's page and a plugin's share; page is the list it belongs to. items: the page's own menu items, before 삭제,
 // handed the autosave's flush.
@@ -170,6 +178,7 @@ export function ModuleScreen({ stored, at: { pane, script }, back }: { stored: S
     <Screen width="form" top={top}>
       {describing}
       <Text variant="note">{holds}</Text>
+      {value.madeBy !== undefined && <MadeBy maker={value.madeBy} />}
       <AlwaysSwitch id={id} />
       <ModelsConsent module={stored} />
       <UsedBy id={id} />

@@ -50,6 +50,15 @@ function fakeApi({ open = true } = {}) {
   const look = vi.fn<Hazelle.Frame['look']>(async () => null);
   const chats = vi.fn<Hazelle.Api['chats']>(async () => null);
   const read = vi.fn<Hazelle.Api['read']>();
+  // null: the plugin is not let make modules.
+  const made: { list: Hazelle.MadeModule[] | null } = { list: null };
+  const saveModule = vi.fn<Hazelle.Api['saveModule']>(async (file, pictures = []) => {
+    const id = `made-${String(file.id)}`;
+    const always = made.list!.some((each) => each.id === id && each.always);
+    made.list = [...made.list!.filter((each) => each.id !== id), { id, always, file, assets: pictures.map(({ name, saved }) => ({ id: `asset-${name}`, name, type: 'image/png', saved })) }];
+    return id;
+  });
+  const setModuleAlways = vi.fn<Hazelle.Api['setModuleAlways']>(async (id, on) => { made.list = made.list!.map((each) => (each.id === id ? { ...each, always: on } : each)); });
   const screen = vi.fn<Hazelle.Frame['rendered']>(async (_chat, at) => {
     const rows = at.map(drawn);
     return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text }) };
@@ -71,7 +80,7 @@ function fakeApi({ open = true } = {}) {
       get: async (key: string) => storage.get(key), set: async (key: string, value: Hazelle.Json) => { storage.set(key, value); },
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
-    settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, post: () => {}, page: null,
+    settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
     frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
@@ -92,7 +101,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, chats, read, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, chats, read, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -327,6 +336,41 @@ describe('the Risu adapter', () => {
     await Risuai.setDatabaseLite!({ ...db, plugins: [{ name: 'other' }] } as never);
     await expect(Risuai.setDatabase!({ ...db, username: 'Ann', temperature: 70 } as never)).rejects.toThrow("Risu API 'setDatabase' cannot write username, temperature in Hazelle");
     expect(fake.missing).toEqual(['setDatabase:username', 'setDatabase:temperature']);
+  });
+
+  it('writes of the database the modules a plugin let make them made, and which of them are on for every chat, and fails a change to another, told to 점검', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    type Db = { modules: Record<string, unknown>[]; enabledModules: string[] };
+    const closed = await Risuai.getDatabase!(['modules', 'enabledModules'] as never) as Db;
+    const file = { id: 'omni-tags', namespace: 'omni-tags', name: 'Tags', lorebook: [], regex: [] };
+    const mine = { ...file, assets: [['shot', `assets/${'b'.repeat(64)}.png`, 'png'], ['far', 'https://far.example/shot.png', 'png']] };
+    await expect(Risuai.setDatabase!({ modules: [...closed.modules, mine] } as never)).rejects.toThrow("Risu API 'setDatabase' cannot write modules in Hazelle");
+    expect(fake.missing.splice(0)).toEqual(['setDatabase:modules']);
+
+    fake.made.list = [];
+    const db = await Risuai.getDatabase!(['modules', 'enabledModules'] as never) as Db;
+    expect([db.modules.map(({ id }) => id), db.enabledModules]).toEqual([['module-1'], ['module-1']]);
+    await Risuai.setDatabase!({ modules: [...db.modules, mine], enabledModules: [...db.enabledModules, 'omni-tags'] } as never);
+    expect(fake.saveModule.mock.calls).toEqual([[file, [{ name: 'shot', saved: 'b'.repeat(64) }]]]);
+    expect(fake.setModuleAlways.mock.calls).toEqual([['made-omni-tags', true]]);
+    expect(fake.missing.splice(0)).toEqual(['setDatabase:modules.assets.path']);
+
+    const held = await Risuai.getDatabase!(['modules', 'enabledModules'] as never) as Db;
+    expect(held.enabledModules).toEqual(['module-1', 'omni-tags']);
+    expect(held.modules[1]).toEqual({ ...file, assets: [mine.assets[0]] });
+    await Risuai.setDatabase!(held as never);
+    await Risuai.setDatabase!({ modules: [held.modules[0], { ...held.modules[1], name: 'Shots' }], enabledModules: held.enabledModules } as never);
+    expect(fake.saveModule.mock.calls.slice(1)).toEqual([[{ ...file, name: 'Shots' }, [{ name: 'shot', saved: 'b'.repeat(64) }]]]);
+    await Risuai.setDatabase!({ enabledModules: ['module-1'] } as never);
+    expect(fake.setModuleAlways.mock.calls.slice(1)).toEqual([['made-omni-tags', false]]);
+
+    const [other, own] = (await Risuai.getDatabase!(['modules'] as never) as Db).modules;
+    await expect(Risuai.setDatabase!({ modules: [{ ...other, name: 'Taken' }, own] } as never)).rejects.toThrow('cannot write modules.other');
+    await expect(Risuai.setDatabase!({ modules: [other] } as never)).rejects.toThrow('cannot write modules.remove');
+    await expect(Risuai.setDatabase!({ enabledModules: [] } as never)).rejects.toThrow('cannot write enabledModules.other');
+    expect(fake.missing).toEqual(['setDatabase:modules.other', 'setDatabase:modules.remove', 'setDatabase:enabledModules.other']);
+    expect(fake.saveModule).toHaveBeenCalledTimes(2);
   });
 
   it('sends as the user through the chat, answering false when models are refused as Risu does its permission', async () => {

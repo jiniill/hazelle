@@ -472,6 +472,10 @@ declare namespace Hazelle {
     // The mode and colours where it is shown now, its page or its layer; null while neither is up.
     look(): Promise<Look | null>;
   }
+  // A module of this tool's own making in the user's library (Api modules). file: the module as a module file holds
+  // it, the JSON 모듈 가져오기 reads and 내보내기 writes, without its pictures; assets: those, each as a Card's are
+  // told. always: on for every chat.
+  interface MadeModule { id: string; always: boolean; file: { [key: string]: Json }; assets: CardAsset[] }
   interface Api {
     // Unreleased until tools are published (design §6.10, phase 3): version 1 changes in place until then.
     readonly api: 1;
@@ -489,6 +493,17 @@ declare namespace Hazelle {
     // read: one of them, whole. Throws not-allowed, and gone for a chat the account no longer has.
     chats(character: string): Promise<{ id: string; name: string }[] | null>;
     read(chat: string): Promise<ChatRead>;
+    // The three need //@uses modules, which the user allows once per plugin: modules of this tool's own making, which
+    // the user finds in the library with every other and may turn off or remove.
+    // modules: the ones it made; null while the user has not allowed it.
+    // saveModule: makes one from a module file's JSON, or rewrites in place the one it made under the same id of the
+    // file's, so it stays on wherever it was. pictures: its own saved assets (assets.save), each under the name the
+    // module knows it by; one of them left out leaves the module. Answers the module's id. Throws not-allowed, and on
+    // an asset it did not save.
+    // setModuleAlways: turns one it made on for every chat, or off. Throws gone for a module that is none of its own.
+    modules(): Promise<MadeModule[] | null>;
+    saveModule(file: { [key: string]: Json }, pictures?: { name: string; saved: string }[]): Promise<string>;
+    setModuleAlways(id: string, on: boolean): Promise<void>;
     post(data: Json): void;
     readonly page: Page | null;                  // null in background and frame
     readonly frame: Frame | null;                // only in frame

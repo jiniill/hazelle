@@ -7,7 +7,7 @@ import { fieldValue, type ImportedTool } from '../../engine/import/tool';
 import { sha256Hex, sha256Id } from '../../hex';
 import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
-import { live, type Module } from '../../model/library';
+import { live, type Asset, type Module } from '../../model/library';
 import { badgesOf, toolId, type Badges, type Tool, type ToolSource } from '../../model/tool';
 import { dataBytes, TOOL_KEY_CHARS, TOOL_ROW_BYTES, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
 import { answerGrants, grantFields, GRANTS, grantsOf, type Answers, type Grant } from '../library/pack';
@@ -197,6 +197,24 @@ export async function deleteToolData(store: ObjectStore, module: string, key: st
 // Module-owned assets use module + content-hash ids, distinct from toolDataId.
 // Repeated saves across devices reuse the same row/file without upload; removal follows the module.
 export const toolAssetId = (module: string, name: string) => sha256Id(`asset\0${module}\0${name}`);
+
+// Assets as a tool is told of them. saved: a file is one the tool saved only under the id a save gives that name;
+// another is the user's.
+export async function toldAssets(store: Pick<ObjectStore, 'children'>, module: string, assets: Stored<'asset'>[]): Promise<Hazelle.CardAsset[]> {
+  const held = store.children('asset', module);
+  return Promise.all(assets.map(async ({ id, value }) => {
+    const same = held.find((asset) => asset.value.file.id === value.file.id);
+    return { id, name: value.name, type: value.type, saved: same && same.id === await toolAssetId(module, same.value.name) ? same.value.name : null };
+  }));
+}
+
+// The tool's own saved assets a write names, each under the name it joins what is written by.
+export const savedAssets = (store: Pick<ObjectStore, 'get'>, module: string, assets: { name: string; saved: string }[]): Promise<Asset[]> =>
+  Promise.all(assets.map(async ({ name, saved }) => {
+    const asset = store.get('asset', await toolAssetId(module, saved));
+    if (!asset) throw new Error(`This tool saved no asset named ${saved}`);
+    return { ...asset.value, name };
+  }));
 
 export async function saveToolAsset(store: ObjectStore, files: Files, module: string, bytes: Uint8Array<ArrayBuffer>): Promise<ApiResult<string>> {
   if (!live(store.get('module', module))) return { ok: false, error: 'gone' };
