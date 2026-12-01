@@ -27,7 +27,7 @@ export class ScriptCommands {
 
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
-    private readonly tools: Pick<Tools, 'items' | 'actions' | 'hears'>,
+    private readonly tools: Pick<Tools, 'items' | 'actions' | 'hears' | 'warm'>,
     private readonly schedule: ScriptSchedule,
     private readonly execution: ScriptExecution,
     private readonly interactions: Pick<ScriptInteractions, 'tell' | 'report'>,
@@ -146,9 +146,10 @@ export class ScriptCommands {
     return { index: withTurn(this.session.store.foldedChat(chat).messages, turn, chat).findIndex(({ id }) => id === message) - (scope.greeting === null ? 0 : 1), id: message, version: turn.reply.id };
   }
 
-  // The chat's screen came up (app/chat useChat).
+  // The chat's screen came up (app/chat useChat): told to the tools that listen for it, once they have loaded, so a
+  // chat whose tools do not listen builds no scope for them.
   opened(chat: string) {
-    this.toTools(chat, { kind: 'opened' });
+    void this.tools.warm(chat).then(() => this.toTools(chat, { kind: 'opened' }, (module) => this.tools.hears(module, 'opened') === true));
   }
 
   // A //@input item pressed in the composer, its writes staying with the last message as a menu item's do. The text it
@@ -181,10 +182,11 @@ export class ScriptCommands {
     this.toTools(chat, { kind: 'branch', from });
   }
 
-  private toTools(chat: string, event: Extract<ToolEvent, { kind: 'opened' | 'change' | 'branch' }>) {
+  private toTools(chat: string, event: Extract<ToolEvent, { kind: 'opened' | 'change' | 'branch' }>, told: (module: string) => boolean = () => true) {
     const stored = live(this.session.store.get('chat', chat));
     if (!stored || this.closing.aborted) return;
     for (const unit of toolsOf(this.session.store, stored.value)) {
+      if (!told(unit.module)) continue;
       void this.schedule.lane(chat, unit, async () => {
         const scope = scopeFor(this.session, chat);
         await this.execution.dispatch(chat, { tool: unit, event }, scope, onLast(scope), this.closing);
