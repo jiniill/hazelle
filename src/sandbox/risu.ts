@@ -166,6 +166,9 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, apart, async (row, node) => {
     const chat = await current();
     return chat ? frame.place(chat.id, row, node) : null;
+  }, (member) => {
+    tell(RISU_NODE_GAPS.get(member)!);
+    throw new Error(`Risu API '${member}' cannot write the chat's screen in Hazelle`);
   });
   frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's

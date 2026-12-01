@@ -420,11 +420,11 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     await expect(page.getByText('layer pressed 2', { exact: true })).toBeVisible();
   });
 
-  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, and no place for a node with no mark', async () => {
+  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, and keeps a mark of its own on the screen that shows nothing', async () => {
     await page.mouse.click(...LAYER_WHERE);
     const told = page.getByText(/^layer where /);
     await expect(told).toBeVisible();
-    const [screen, row, mark, height, unmarked] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string];
+    const [screen, row, mark, height, unmarked, kept, shown] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string, boolean, string];
     const box = async (locator: Locator) => { const { x, y, width, height } = (await locator.boundingBox())!; return [x, y, width, height].map(Math.round); };
     const last = page.getByRole('article').last();
     expect(screen).toEqual(await box(page.locator('main > div').filter({ has: page.locator('[data-key]') })));
@@ -432,6 +432,7 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     expect(mark).toEqual(await box(last.locator('span[data-probe="spot"]').nth(1)));
     expect(height).toBe(screen[3]);
     expect(unmarked).not.toBe('function');
+    expect([kept, shown]).toEqual([true, 'refused']);
   });
 
   await test.step('a wheel over its box, which scrolls nothing of its own, moves the chat', async () => {

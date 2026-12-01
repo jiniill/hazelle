@@ -48,6 +48,7 @@ function fakeApi({ open = true } = {}) {
   const drawn = (at: Hazelle.At | null) => (at === null ? { html: '<i>welcome</i>', css: '.b { color: red; }', text: 'welcome' } : at.id === 'm1' ? { html: '<b>hi there</b>', css: '.b { color: red; }', text: 'hi there' } : null);
   const rendered = vi.fn<Hazelle.Chat['rendered']>(async (at) => drawn(at));
   const look = vi.fn<Hazelle.Frame['look']>(async () => null);
+  const place = vi.fn<Hazelle.Frame['place']>(async () => [1, 2, 3, 4]);
   const chats = vi.fn<Hazelle.Api['chats']>(async () => null);
   const read = vi.fn<Hazelle.Api['read']>();
   // null: the plugin is not let make modules.
@@ -81,15 +82,16 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), place, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
   const layer = {
     word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
     show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher), apart: null as (<T extends object>(found: T) => T) | null,
-    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, apart: <T extends object>(found: T) => T) => {
-      layer.apart = apart;
+    placed: null as Parameters<typeof pageLayer>[4] | null, refuse: null as Parameters<typeof pageLayer>[5] | null,
+    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, apart: <T extends object>(found: T) => T, placed: Parameters<typeof pageLayer>[4], refuse: Parameters<typeof pageLayer>[5]) => {
+      Object.assign(layer, { apart, placed, refuse });
       return {
         document: {
           querySelector: async (selector: string) => (selector === 'body' ? layer.body : null), querySelectorAll: async () => list([layer.body]), createElement: async () => standIn(),
@@ -101,7 +103,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, chats, read, made, saveModule, setModuleAlways, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -326,6 +328,17 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual([]);
     expect(Array.isArray(db.characters[0]!.chats)).toBe(false);
     expect(fake.missing).toEqual(['character.chats']);
+  });
+
+  it('asks the app where the open chat\'s screen is drawn, and refuses a write of it by a member a node of it has, told to 점검', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    await Risuai.getRootDocument!();
+    const chip = { tag: 'span', data: [['data-kind', 'voice']] as [string, string][], nth: 0, of: 1 };
+    expect([await fake.layer.placed!(), await fake.layer.placed!('m1', chip)]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4]]);
+    expect(fake.place.mock.calls).toEqual([['chat-1', undefined, undefined], ['chat-1', 'm1', chip]]);
+    expect(() => fake.layer.refuse!('appendChild')).toThrow("Risu API 'appendChild' cannot write the chat's screen in Hazelle");
+    expect(fake.missing).toEqual(['getRootDocument:write']);
   });
 
   it('takes back the database as getDatabase read it, and fails a key that changed, told to 점검', async () => {
