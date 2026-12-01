@@ -262,6 +262,10 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     again();
     return {
       taken: () => { if (this.layers.get(module) === layer) again(); },
+      pressed: (press) => {
+        const frame = this.entries.get(module)?.background;
+        if (this.layers.get(module) === layer && frame?.loaded) this.send(frame, { kind: 'press', press });
+      },
       close: () => {
         if (this.layers.get(module) !== layer) return;
         this.layers.delete(module);

@@ -14,8 +14,9 @@ export type ToolSlot = { chat: string | null; place(frame: HTMLIFrameElement | n
 //   app's to know.
 export type LayerRegion = { takes: Hazelle.LayerBox[]; shows: Hazelle.LayerBox[] };
 export type ToolLayer = { chat: string; theme: 'dark' | 'light'; colors(): Hazelle.Colors; draw(frame: HTMLIFrameElement | null, region: LayerRegion): void; missed(what: Hazelle.LayerMiss): void };
-// taken: the screen took the frame's pointer input back after letting go of it, which the frame is told.
-export type LaidLayer = { taken(): void; close(): void };
+// taken: the screen took the frame's pointer input back after letting go of it, which the frame is told. pressed: a
+// press on the chat's messages, which the frame is told of too (Hazelle.Frame pressed).
+export type LaidLayer = { taken(): void; pressed(press: Hazelle.LayerPress): void; close(): void };
 // Each running frame tool: its ⋯ items, its message actions, the chat it runs for, and whether it asks to be shown with
 // no slot to show it. page: a page tool instead, whose background asks for its page in that chat; it lays no layer.
 export type ToolShown = { menu: MenuItem[]; actions: MenuItem[]; chat: string | null; asking: boolean; page?: true };

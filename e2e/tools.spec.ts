@@ -435,6 +435,12 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     expect([kept, shown]).toEqual([true, 'refused']);
   });
 
+  await test.step('a press on a node the bot marked in a message is the app\'s, and the plugin hears where it was', async () => {
+    await page.getByRole('article').last().locator('span[data-probe="spot"]').nth(1).click();
+    await expect(page.getByText('layer tapped 1', { exact: true })).toBeVisible();
+    await expect(page.getByText('layer tapped 0', { exact: true })).toHaveCount(0);
+  });
+
   await test.step('a wheel over its box, which scrolls nothing of its own, moves the chat', async () => {
     const top = await storyTop();
     expect(top).toBeGreaterThan(400);

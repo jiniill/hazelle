@@ -171,6 +171,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     throw new Error(`Risu API '${member}' cannot write the chat's screen in Hazelle`);
   });
   frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
+  frame.pressed((press) => layer?.pressed(press));
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's
   // extra call reads to fall back (Asset Maid's saveFile).
   const refuse = (name: string): never => {
