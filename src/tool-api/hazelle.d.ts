@@ -40,8 +40,8 @@ declare namespace Hazelle {
     | { type: 'score'; score: number; probabilities: number[] };
   // answers: one for each question, under the question's id. model: the decision model that answered.
   type DecideAnswer = { ok: true; model: string; answers: { [id: string]: Decision } } | { ok: false; reason: ModelRefusal };
-  // A picture asked of the chat's image model (삽화's) in the tags or words that model takes; the plugin never learns
-  // which model it is. shape: portrait when absent. seed: 0 to 4294967295, random when absent.
+  // A picture asked of the chat's image model (삽화's) in the tags or words that model takes, which Setup
+  // illustrate.model names. shape: portrait when absent. seed: 0 to 4294967295, random when absent.
   // size, steps (1 or more), scale (the prompt guidance, 0 or more), rescale (0 to 1) and sampler each stand over what
   // the user set for 삽화, and one left out keeps the user's: a look's own settings go with its tags. large, or more
   // steps than the model draws free, makes a picture that costs. A sampler the model does not take fails with the code
@@ -50,12 +50,19 @@ declare namespace Hazelle {
   // characters: the figures of the picture, as many as the model places (Setup illustrate.characters; more fail with
   // the code too-many-characters), each in tags of its own so that one's hair, clothes and pose are not drawn on
   // another; prompt then holds what is not theirs (how many they are, the place, the framing).
+  // options: generation parameters of the image model's provider, by the provider's own names and as it takes them,
+  // for a request written for the model Setup illustrate.model names (NovelAI: noise_schedule, dynamic_thresholding,
+  // …); each stands over what the app would send under that name. One the request's other fields already set (the
+  // size, steps, scale, rescale, sampler, seed, the prompts and the figures) fails with the code owned-option. A
+  // picture with an option the app does not know to cost nothing counts as one that costs.
   type DrawRequest = {
     prompt: string; negative?: string; characters?: DrawCharacter[]; shape?: 'portrait' | 'landscape' | 'square';
     size?: 'normal' | 'large'; width?: number; height?: number;
     steps?: number; scale?: number; rescale?: number; sampler?: string; seed?: number;
+    options?: { [name: string]: Json };
   };
-  // center: where the figure stands, 0 to 1 from the top left; the middle when absent.
+  // center: where the figure stands, 0 to 1 from the top left. With no figure of the picture given one, the model
+  // places them itself (NovelAI's AI's Choice); one given none among others that are stands in the middle.
   type DrawCharacter = { prompt: string; negative?: string; center?: { x: number; y: number } };
   // costs: the picture is not known to cost nothing, and the chat's 삽화 draws such a picture only when asked.
   // code: with failed, why the app or the model's connection refused the request (too-many-characters,
@@ -133,10 +140,14 @@ declare namespace Hazelle {
   // each other role, aux and every //@model id of the plugin. modules: those on in the chat, in pack order, a
   // conversation prompt's own included, each with its regex scripts that are on, in its order. illustrate: the chat's
   // 삽화 as the user set it. auto: the app draws a picture after each reply by itself (자동 삽화), so a plugin that
-  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. characters: the
-  // most figures the chat's image model places in one picture (DrawRequest characters), null where it has no such model.
+  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. model: the
+  // image model the chat's pictures are drawn by, null where it has none: type is its connection's kind (novelai), id
+  // and name the model's own, samplers the ones a request may name, the default first. A request's tags, sampler and
+  // options are written for it. characters: the most figures that model places in one picture (DrawRequest
+  // characters), null where the chat has no such model.
   type Limits = { context: number | null; reply: number | null };
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
+  type ImageModel = { type: string; id: string; name: string; samplers: { id: string; label: string }[] };
+  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;

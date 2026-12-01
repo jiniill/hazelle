@@ -151,6 +151,10 @@ it("builds a picture asked for in its own words with the prompt's size and contr
     { prompt: 'silver hair', negative: 'hat', center: { x: 0.2, y: 0.6 } },
     { prompt: 'black hair', negative: '', center: { x: 0.5, y: 0.5 } },
   ]);
+  const placed = plainPicture(model, { prompt: '2girls', characters: [{ prompt: 'silver hair', center: { x: 0.2, y: 0.6 } }, { prompt: 'black hair' }] }, undefined, 42);
+  expect(placed).not.toHaveProperty('unplaced');
+  expect(placed).not.toHaveProperty('options');
+  expect(plainPicture(model, { prompt: '2girls', characters: [{ prompt: 'silver hair' }, { prompt: 'black hair' }], options: { noise_schedule: 'native' } }, undefined, 42)).toMatchObject({ unplaced: true, options: { noise_schedule: 'native' } });
 });
 
 it.each([
@@ -178,6 +182,9 @@ it.each([
   [{ prompt: '1girl', scale: -1 }, false],
   [{ prompt: '1girl', rescale: 1.1 }, false],
   [{ prompt: '1girl', sampler: '' }, false],
+  [{ prompt: '1girl', options: { noise_schedule: 'native', reference_strength_multiple: [0.6] } }, true],
+  [{ prompt: '1girl', options: ['native'] }, false],
+  [{ prompt: '1girl', options: { image: new Uint8Array(2) } }, false],
   ['1girl', false],
 ])('reads %j as a picture request: %s', (value, is) => {
   expect(isDrawRequest(value)).toBe(is);

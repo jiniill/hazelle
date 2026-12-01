@@ -72,6 +72,20 @@ describe('NovelAI', () => {
     expect(() => novelai.draws!.request(crowd)).toThrow(new ConnectorError('too-many-characters'));
   });
 
+  it("leaves unplaced figures to the model, with use_coords off and the middle as each one's center", () => {
+    const { v4_prompt, v4_negative_prompt } = JSON.parse(novelai.draws!.request({ ...picture(v5!), unplaced: true }).body!).parameters as Record<string, { use_coords?: boolean; caption: { char_captions: { char_caption: string; centers: unknown }[] } }>;
+    expect(v4_prompt!.use_coords).toBe(false);
+    expect(v4_prompt!.caption.char_captions).toEqual([{ char_caption: 'girl, red hair', centers: [{ x: 0.5, y: 0.5 }] }, { char_caption: 'girl, black hair', centers: [{ x: 0.5, y: 0.5 }] }]);
+    expect(v4_negative_prompt!.caption.char_captions.map(({ char_caption }) => char_caption)).toEqual(['hat', '']);
+  });
+
+  it("sends a request's options over its own values, and refuses one the request's other fields set", () => {
+    const optioned = { ...picture(v45!), options: { noise_schedule: 'exponential', skip_cfg_above_sigma: 19 } };
+    expect(JSON.parse(novelai.draws!.request(optioned).body!).parameters).toMatchObject({ noise_schedule: 'exponential', skip_cfg_above_sigma: 19, dynamic_thresholding: false, steps: 28 });
+    expect(sent(v45!).parameters).toMatchObject({ noise_schedule: 'karras' });
+    for (const name of ['steps', 'n_samples', 'v4_prompt', 'uc']) expect(() => novelai.draws!.request({ ...picture(v45!), options: { [name]: 2 } })).toThrow(new ConnectorError('owned-option'));
+  });
+
   it('reads the PNG out of the ZIP it answers, and no picture out of anything else', async () => {
     const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
     const zipped = zipSync({ 'image_0.png': png });
@@ -116,6 +130,8 @@ describe('NovelAI', () => {
     expect(costs({ ...opus, tier: 2 }, { ...picture(v5!), width: 1024, height: 1536 })).toBe('plan');
     expect(costs(opus, { ...picture(v5!), width: 1024, height: 1536 })).toBe('size');
     expect(costs(opus, { ...picture(v5!), steps: 29 })).toBe('steps');
+    expect(costs(opus, { ...picture(v5!), options: { noise_schedule: 'native', prefer_brownian: false } })).toBeNull();
+    expect(costs(opus, { ...picture(v5!), options: { noise_schedule: 'native', reference_strength_multiple: [0.6] } })).toBe('options');
   });
 
   it('reads the V5 usage limit and Anlas from the subscription, and names the tier', () => {

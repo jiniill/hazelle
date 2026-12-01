@@ -376,6 +376,9 @@ export type BatchAnswer = { kind: 'reply'; payload: unknown } | { kind: 'failed'
 
 // center uses 0–1 coordinates from top left. Connectors without placement merge character tags into the main prompt.
 // Null generation controls use connector-held model defaults.
+// unplaced, options: a plugin's request alone (Chat.draw), absent from the app's own pictures and kept with none.
+// unplaced: the model places the figures itself, and their centers are unread. options: the provider's own generation
+// parameters by its names, each over the connector's own value for it; one the request's other fields set is refused.
 export type PictureRequest = {
   model: Model;
   prompt: string;
@@ -388,6 +391,8 @@ export type PictureRequest = {
   scale: number | null;
   rescale: number | null;
   sampler: string | null;
+  unplaced?: true;
+  options?: Record<string, unknown>;
 };
 
 export type Picture = { bytes: Uint8Array<ArrayBuffer>; type: string };
@@ -436,7 +441,7 @@ export type Speaks = {
 
 // plan: no free pictures on the plan. size, steps: the picture is past the free band. allowance: the free allowance
 // is used up. unknown: the connection cannot say.
-export type Costs = 'plan' | 'size' | 'steps' | 'allowance' | 'unknown';
+export type Costs = 'plan' | 'size' | 'steps' | 'options' | 'allowance' | 'unknown';
 
 export type Token = { value: string; expiresAt: number };
 

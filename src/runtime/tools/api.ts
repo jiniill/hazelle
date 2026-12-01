@@ -16,7 +16,7 @@ import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
 import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
-import { MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
+import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
@@ -50,22 +50,6 @@ const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying',
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
 const screenAt = (value: unknown): ScreenAt | undefined => value === null ? null : isRecord(value) && typeof value.id === 'string' && typeof value.version === 'string' ? { id: value.id, version: value.version } : undefined;
-
-function isJson(value: unknown): value is Json {
-  try { JSON.stringify(value); } catch { return false; }
-  const pending = [value];
-  const seen = new Set<object>();
-  while (pending.length) {
-    const next = pending.pop();
-    if (next === null || typeof next === 'string' || typeof next === 'boolean') continue;
-    if (typeof next === 'number' && Number.isFinite(next)) continue;
-    if (typeof next !== 'object' || !next || (!Array.isArray(next) && Object.getPrototypeOf(next) !== Object.prototype && Object.getPrototypeOf(next) !== null)) return false;
-    if (seen.has(next)) continue;
-    seen.add(next);
-    for (const value of Object.values(next)) pending.push(value);
-  }
-  return true;
-}
 
 function isQuestion(value: unknown): value is Question {
   if (!isRecord(value)) return false;
@@ -499,8 +483,9 @@ export class ToolApi {
           const persona = chatPersona(store, chat);
           const { auto, pov, comic, model } = chatIllustrate(store, chat);
           const image = imageRoute(store, model);
+          const draws = 'kind' in image ? null : { type: image.connection.value.type, id: image.model.id, name: image.model.name, samplers: image.draws.samplers.map(({ id, label }) => ({ id, label })) };
           return {
-            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
+            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, model: draws, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
             persona: persona.kind === 'persona' ? persona.persona.id : null,
             limits: limitsOf(store, chat),
             models: Object.fromEntries(['aux', ...(entry.tool.manifest.models ?? []).map(({ id }) => id)].map((role) => [role, routeLimits(store, scriptModel(store, chat, role, { kind: 'module', id: holder(entry) }).runs)])),

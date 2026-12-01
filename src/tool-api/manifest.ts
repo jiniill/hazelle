@@ -1,5 +1,20 @@
 export type Json = Hazelle.Json;
 export type Settings = Hazelle.Settings;
+export function isJson(value: unknown): value is Json {
+  try { JSON.stringify(value); } catch { return false; }
+  const pending = [value];
+  const seen = new Set<object>();
+  while (pending.length) {
+    const next = pending.pop();
+    if (next === null || typeof next === 'string' || typeof next === 'boolean') continue;
+    if (typeof next === 'number' && Number.isFinite(next)) continue;
+    if (typeof next !== 'object' || !next || (!Array.isArray(next) && Object.getPrototypeOf(next) !== Object.prototype && Object.getPrototypeOf(next) !== null)) return false;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    for (const value of Object.values(next)) pending.push(value);
+  }
+  return true;
+}
 // Where every tool's own chat state lives among the chat's variables; the bot's are the rest.
 export const TOOL_VARIABLES = 'tool:';
 // One stored value of a tool's data as a row: bound by the largest sealed body a batch takes (contracts/objects
