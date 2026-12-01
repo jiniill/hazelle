@@ -187,6 +187,15 @@ test('each Risu plugin of the corpus is taken in, leaves the chat turning, and m
   const usual = await items();
   await page.keyboard.press('Escape');
 
+  // The modules on for every chat. One a plugin made stays on after the plugin is turned off: its row turns it off too,
+  // so the next row and the specs after meet the chat as it was.
+  const alwaysOn = async () => {
+    await page.goto('/modules');
+    await expect(page.getByRole('button', { name: '새 모듈', exact: true }).first()).toBeVisible();
+    return page.getByRole('button').filter({ has: page.getByText('항상', { exact: true }) });
+  };
+  const before = await (await alwaysOn()).allInnerTexts();
+
   for (const [file, row] of Object.entries(BOARD)) {
     await test.step(file, async () => {
       missing = new Set();
@@ -219,6 +228,17 @@ test('each Risu plugin of the corpus is taken in, leaves the chat turning, and m
       const saved = saving(page);
       await always.click();
       await saved;
+      for (let rows = await alwaysOn(), at = 0; at < await rows.count();) {
+        if (before.includes(await rows.nth(at).innerText())) {
+          at += 1;
+          continue;
+        }
+        await rows.nth(at).click();
+        const off = saving(page);
+        await page.getByRole('switch', { name: '항상 켜기', exact: true }).click();
+        await off;
+        rows = await alwaysOn();
+      }
       expect.soft([...missing].sort()).toEqual(row);
     });
   }
