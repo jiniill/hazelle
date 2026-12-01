@@ -163,7 +163,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // The plugin's own layer over the chat (design §6.10), made when the app first lays it or the plugin first reaches
   // for its page.
   let layer: ReturnType<typeof pageLayer> | null = null;
-  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, apart);
+  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, apart, async (row, node) => {
+    const chat = await current();
+    return chat ? frame.place(chat.id, row, node) : null;
+  });
   frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's
   // extra call reads to fall back (Asset Maid's saveFile).

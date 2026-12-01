@@ -588,7 +588,7 @@ it('moves a plugin card to the chat on screen that joins it, since a card shows 
   await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toMatchObject([{ chat: f.chat }]));
   session.scriptInteractions.claims(other);
   expect(session.scriptInteractions.snapshot().questions).toMatchObject([{ chat: other, question: { kind: 'plugin', grants: ['model'] } }]);
-  session.scriptPages.screen(f.chat, { send: async () => null, rendered: () => null });
+  session.scriptPages.screen(f.chat, { send: async () => null, rendered: () => null, place: () => null });
   const sending = session.scriptPages.send(f.chat, '', { kind: 'module', id: f.module }, new AbortController().signal);
   expect(session.scriptInteractions.snapshot().questions).toMatchObject([{ chat: other }]);
   session.scriptInteractions.claims(f.chat);
@@ -610,7 +610,7 @@ it('tells that a consent answer could not be saved, and saves nothing for it', (
 it('keeps a plugin card past the asker that stopped waiting, and sends nothing for it once answered', () => withTools(async (session) => {
   const f = await fixture(session, '//@uses model\n');
   const sent: string[] = [];
-  session.scriptPages.screen(f.chat, { send: async (text) => { sent.push(text); return null; }, rendered: () => null });
+  session.scriptPages.screen(f.chat, { send: async (text) => { sent.push(text); return null; }, rendered: () => null, place: () => null });
   const stop = new AbortController();
   const sending = session.scriptPages.send(f.chat, '', { kind: 'module', id: f.module }, stop.signal);
   await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toHaveLength(1));
@@ -627,7 +627,7 @@ it('lets no use borrow the answer of a card that never named it, as one asked be
   session.scriptInteractions.claims(f.chat);
   await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toMatchObject([{ question: { kind: 'plugin', grants: ['memory'] } }]));
   await session.store.update('tool', toolId(f.module), (tool) => ({ ...tool, manifest: { ...tool.manifest, uses: [...tool.manifest.uses, 'model'] } }));
-  session.scriptPages.screen(f.chat, { send: async () => null, rendered: () => null });
+  session.scriptPages.screen(f.chat, { send: async () => null, rendered: () => null, place: () => null });
   const sending = session.scriptPages.send(f.chat, '', { kind: 'module', id: f.module }, new AbortController().signal);
   session.scriptInteractions.answer(session.scriptInteractions.snapshot().questions[0]!.id, 'yes');
   await expect(sending).resolves.toEqual({ ok: false, reason: 'not-allowed' });
@@ -877,7 +877,7 @@ it('notifies a running tool after pulling a data change written on another devic
   await startChat(account.store, chat, { title: null, character: null, models: {} }, null);
   const changes = vi.fn();
   const transport = inProcessTools((api) => { api.storage.onChange(changes); });
-  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
+  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, place: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
   try {
     await host.warm(chat);
     const peer = await account.open();
@@ -967,7 +967,7 @@ it('writes the chat\'s own lorebook by name and its variables unprefixed, sends 
     expect(await chat.rendered(hello!)).toBeNull();
     const drawn = { html: '<p>hello</p>', css: '', text: 'hello' };
     const greeting = { html: '<p>welcome</p>', css: '', text: 'welcome' };
-    const leave = session.scriptPages.screen(f.chat, { send: screen, rendered: (at) => (at === null ? greeting : at.id === hello!.id && at.version === hello!.version ? drawn : null) });
+    const leave = session.scriptPages.screen(f.chat, { send: screen, rendered: (at) => (at === null ? greeting : at.id === hello!.id && at.version === hello!.version ? drawn : null), place: () => null });
     expect(await chat.rendered(hello!)).toEqual(drawn);
     expect(await chat.rendered(null)).toEqual(greeting);
     await setModels(session.store, { kind: 'module', id: f.module }, true);
@@ -1237,9 +1237,16 @@ it('answers a frame tool the chat screen\'s rows in one call, each as the screen
   try {
     const welcome = { html: '<p>welcome</p>', css: '.b { color: red; }', text: 'welcome' };
     expect(await frame.rendered(chat, [null])).toEqual({ css: '', rows: [null] });
-    const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: (at) => (at === null ? welcome : null) });
+    expect(await frame.place(chat)).toBeNull();
+    const asked: unknown[][] = [];
+    const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: (at) => (at === null ? welcome : null), place: (...at) => { asked.push(at); return at[0] === 'gone' ? null : [1, 2, 3, 4]; } });
     expect(await frame.rendered(chat, [{ index: 0, id: 'm', version: 'v' }, null])).toEqual({ css: welcome.css, rows: [null, { html: welcome.html, text: welcome.text }] });
     await expect(frame.rendered(chat, [{ index: 0 } as Hazelle.At])).rejects.toThrow('Invalid tool call');
+    const chip = { tag: 'span', data: [['data-kind', 'voice']] as [string, string][], nth: 1, of: 2 };
+    expect([await frame.place(chat), await frame.place(chat, null), await frame.place(chat, 'm', chip), await frame.place(chat, 'gone')]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], null]);
+    expect(asked).toEqual([[undefined, undefined], [null, undefined], ['m', chip], ['gone', undefined]]);
+    await expect(frame.place(chat, 'm', { ...chip, data: [['class', 'voice']] })).rejects.toThrow('Invalid tool call');
+    await expect(frame.place(chat, 'm', { ...chip, nth: 2 })).rejects.toThrow('Invalid tool call');
     leave();
   } finally { host.close(); }
 }));
@@ -1251,7 +1258,7 @@ it('tells a frame tool once that the chat screen whose rows it read drew them an
   try {
     const told = vi.fn();
     frame.redrawn(told);
-    const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: () => null });
+    const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: () => null, place: () => null });
     session.scriptPages.redrawn(chat);
     await frame.rendered(chat, [null]);
     session.scriptPages.redrawn(chat);

@@ -32,7 +32,8 @@ export const RISU_DECLINED: ReadonlySet<string> = new Set([
   'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'addPluginChannelListener', 'postPluginChannelMessage',
 ]);
 // The members of Risu's SafeElement that a node of the chat's screen lacks (src/sandbox/layer.ts), each by the declined
-// name it is told to 점검 by: it would place the app's page, write it or listen on it. A member Risu's own SafeElement
+// name it is told to 점검 by: it would place the app's page, write it or listen on it. Those of place only a node the
+// app cannot find in its own drawing lacks. A member Risu's own SafeElement
 // lacks is no gap of Hazelle's and is told nowhere.
 export const RISU_NODE_GAPS: ReadonlyMap<string, string> = new Map(Object.entries({
   place: ['getBoundingClientRect', 'getClientRects', 'clientHeight', 'clientWidth', 'clientTop', 'clientLeft'],

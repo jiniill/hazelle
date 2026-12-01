@@ -2,6 +2,8 @@
 // the chat and takes nothing from it but where its boxes are and that a pointer missed them. The chat's screen is in
 // that document too, as a copy of its rows that is read and watched, never written.
 
+import { markedSelector } from '../tool-api/layer-node';
+
 type Box = Hazelle.LayerBox;
 type Listed<T> = (items: T[]) => unknown;
 type Trimmed = Record<string, string | number | boolean>;
@@ -53,8 +55,9 @@ export function misses(say: (what: Hazelle.LayerMiss) => void) {
   };
 }
 
-// apart: what a node of the chat's screen is handed out as, so a member it lacks is told (risu.ts).
-export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, apart: <T extends object>(found: T) => T) {
+// apart: what a node of the chat's screen is handed out as, so a member it lacks is told (risu.ts). placed: where the
+// app draws that screen (Hazelle.Frame place, of the open chat).
+export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, apart: <T extends object>(found: T) => T, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
   const root = host.attachShadow({ mode: 'closed' });
@@ -146,7 +149,9 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
 
   // The chat's screen as a plugin finds it in its root document: Risu's rows, the greeting at -1, in a document of
   // their own that draws nothing, loads nothing and runs nothing. A node of it is read, marked with x- attributes and
-  // watched. It is not written, placed or listened to: those members are absent, as nothing of the app's page has them.
+  // watched. It is not written or listened to: those members are absent, as nothing of the app's page has them. Its
+  // place is where the app draws what it copies: the screen's, a row's, and a node's of a row that the bot's HTML
+  // marked with data- attributes, by which the app finds it; another node has none, and those members are absent too.
   const mirror = document.implementation.createHTMLDocument();
   const screen = mirror.body.appendChild(mirror.createElement('div'));
   screen.className = 'default-chat-screen';
@@ -156,9 +161,36 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   const texts = new WeakMap<Element, string>();
   const seenNodes = new WeakMap<object, Element>();
   const SEEN = ['textContent', 'setAttribute', 'getStyle', 'getStyleAttribute', 'getClassName', 'hasClass', 'getChildren', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'querySelectorAll', 'querySelector', 'getElementById', 'getElementsByClassName', 'matches'];
+  const placeOf = (element: HTMLElement): (() => Promise<Box | null>) | null => {
+    if (element === screen) return () => placed();
+    const row = element.closest<HTMLElement>('.risu-chat');
+    if (!row) return null;
+    const at = row.getAttribute('data-chat-index') === '-1' ? null : row.getAttribute('data-chat-id')!;
+    if (element === row || element === row.firstElementChild) return () => placed(at);
+    const data = [...element.attributes].flatMap(({ name, value }): [string, string][] => (name.startsWith('data-') ? [[name, value]] : []));
+    if (!data.length) return null;
+    return () => {
+      const like = [...row.querySelectorAll(markedSelector({ tag: element.localName, data }))];
+      return placed(at, { tag: element.localName, data, nth: like.indexOf(element), of: like.length });
+    };
+  };
   const seen = (element: HTMLElement): Safe => {
     const whole = wrap(element);
+    const place = placeOf(element);
+    // A rect as a DOMRect reads as JSON; one with no size where the app draws nothing.
+    const rect = async () => {
+      const [left, top, right, bottom] = (await place!()) ?? [0, 0, 0, 0];
+      return { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top };
+    };
     const found = apart({
+      ...(place && {
+        getBoundingClientRect: rect,
+        getClientRects: async () => { const box = await rect(); return box.width || box.height ? [box] : []; },
+        clientHeight: async () => Math.round((await rect()).height),
+        clientWidth: async () => Math.round((await rect()).width),
+        clientTop: async () => 0,
+        clientLeft: async () => 0,
+      }),
       ...Object.fromEntries(SEEN.map((name) => [name, whole[name]])),
       innerText: async () => texts.get(element) ?? element.textContent,
       // Risu answers x- names alone; a row's place is read by plugins that cannot measure it here (Inlay Nexus).

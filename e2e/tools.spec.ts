@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
 
@@ -373,12 +373,13 @@ test('words a plugin says of itself with a reply are filed in 알림함 with no 
 
 // The fixture's boxes, in a 1440 by 900 window: a button at the right, and a band that only shows over the composer.
 const LAYER_BUTTON = [1326, 184] as const;
-const LAYER_PANEL = [1326, 250] as const;
+const LAYER_WHERE = [1326, 232] as const;
+const LAYER_PANEL = [1326, 268] as const;
 const LAYER_BAND = 140;
 
 test('a Risu plugin draws on a layer of its own over the chat: its boxes are its own, the rest of the screen the app\'s', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await fakeProvider(() => [Array.from({ length: 60 }, (_, line) => `Line ${line}.`).join('\n\n')]);
+  await fakeProvider(() => [`${Array.from({ length: 60 }, (_, line) => `Line ${line}.`).join('\n\n')}\n\n<span data-probe="spot">one</span> <span data-probe="spot">two</span>`]);
   await assign(page, ['대화 모델']);
   await page.goto('/');
   const report = await importFile(page, pickBot, CARD);
@@ -417,6 +418,20 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     await expect(frame).not.toHaveClass(/released/);
     await page.mouse.click(...LAYER_BUTTON);
     await expect(page.getByText('layer pressed 2', { exact: true })).toBeVisible();
+  });
+
+  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, and no place for a node with no mark', async () => {
+    await page.mouse.click(...LAYER_WHERE);
+    const told = page.getByText(/^layer where /);
+    await expect(told).toBeVisible();
+    const [screen, row, mark, height, unmarked] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string];
+    const box = async (locator: Locator) => { const { x, y, width, height } = (await locator.boundingBox())!; return [x, y, width, height].map(Math.round); };
+    const last = page.getByRole('article').last();
+    expect(screen).toEqual(await box(page.locator('main > div').filter({ has: page.locator('[data-key]') })));
+    expect(row).toEqual(await box(last));
+    expect(mark).toEqual(await box(last.locator('span[data-probe="spot"]').nth(1)));
+    expect(height).toBe(screen[3]);
+    expect(unmarked).not.toBe('function');
   });
 
   await test.step('a wheel over its box, which scrolls nothing of its own, moves the chat', async () => {
