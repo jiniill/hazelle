@@ -18,7 +18,7 @@ import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
 import { answerable, stubRelay, testServer } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
-import { setGrant, setModels, setNetwork } from '../library/pack';
+import { setGrant, setModels } from '../library/pack';
 import { blankCard } from '../../engine/import/card';
 import { chatNow } from '../chat/chat-context';
 import { projectGreetings } from '../chat/greetings';
@@ -544,7 +544,7 @@ it('asks once before a tool reaches the network, sends nothing when refused, and
     expect(log).toEqual([]);
     expect(session.store.get('module', f.module)!.value.network).toBe(false);
 
-    await setNetwork(session.store, f.module, true);
+    await setGrant(session.store, f.module, 'network', true);
     const answer = await chat.fetch(url, init);
     expect(log.map(({ sent }) => sent)).toEqual([{ url, method: 'POST', headers: { authorization: 'Bearer secret' }, body: '{"q":1}' }]);
     expect(answer).toMatchObject({ ok: true, status: 401 });
@@ -657,14 +657,14 @@ it('opens a Risu frame with the sandbox network variant only under its module co
   const transport = inProcessRisu(() => {});
   const host = connect(transport.open);
   try {
-    await setNetwork(session.store, module, true);
+    await setGrant(session.store, module, 'network', true);
     await host.warm(chat);
     expect(transport.frames.map((frame) => frame.opening)).toEqual([{ role: 'frame', network: true }]);
-    await setNetwork(session.store, module, false);
+    await setGrant(session.store, module, 'network', false);
     await vi.waitFor(() => expect(transport.frames[0]!.host.closed).toBe(true), { timeout: UNLOAD_MS * 2 });
     await host.warm(chat);
     expect(transport.frames[1]!.opening).toEqual({ role: 'frame', network: false });
-    await setNetwork(session.store, module, true);
+    await setGrant(session.store, module, 'network', true);
     await vi.waitFor(() => expect(transport.frames.map((frame) => frame.opening)).toEqual([{ role: 'frame', network: true }, { role: 'frame', network: false }, { role: 'frame', network: true }]), { timeout: UNLOAD_MS * 2 });
     await vi.waitFor(() => expect(transport.frames[1]!.host.closed).toBe(true), { timeout: UNLOAD_MS * 2 });
   } finally { host.close(); }

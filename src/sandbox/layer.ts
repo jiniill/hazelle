@@ -55,10 +55,10 @@ export function misses(say: (what: Hazelle.LayerMiss) => void) {
   };
 }
 
-// apart: what a node of the chat's screen is handed out as, so a member it lacks is told (risu.ts). placed: where the
-// app draws that screen (Hazelle.Frame place, of the open chat). refuse: what a member such a node has does when what
-// it was asked is a write of the screen all the same.
-export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, apart: <T extends object>(found: T) => T, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>, refuse: (member: string) => never) {
+// gap: told the member of Risu's SafeElement a node of the chat's screen lacks when a plugin reaches for it, or has and
+// refuses for what it was asked (risu.ts). placed: where the app draws that screen (Hazelle.Frame place, of the open
+// chat).
+export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, gap: (member: string) => void, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
   const root = host.attachShadow({ mode: 'closed' });
@@ -74,7 +74,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   document.documentElement.append(host);
   let on = false;
 
-  const listeners = new Map<string, { target: EventTarget; type: string; listener: (event: Trimmed) => void; run: EventListener; options?: boolean | AddEventListenerOptions }>();
+  const listeners = new Map<string, { target: EventTarget; type: string; run: EventListener; options?: boolean | AddEventListenerOptions }>();
   const wraps = new WeakMap<Element, Safe>();
   const safe = (node: Element | null | undefined): Safe | null => {
     if (!node) return null;
@@ -87,7 +87,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   const listen = (target: EventTarget, type: string, listener: (event: Trimmed) => void, options?: boolean | AddEventListenerOptions) => {
     const id = crypto.randomUUID();
     const run: EventListener = (event) => listener(trimmed(event));
-    listeners.set(id, { target, type, listener, run, options });
+    listeners.set(id, { target, type, run, options });
     target.addEventListener(type, run, options);
     return id;
   };
@@ -183,12 +183,15 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     // A rect as a DOMRect reads as JSON; one with no size where the app draws nothing.
     const rect = async () => {
       const [left, top, right, bottom] = (await place!()) ?? [0, 0, 0, 0];
-      return { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top };
+      return new DOMRect(left, top, right - left, bottom - top).toJSON() as DOMRect;
     };
-    const found = apart({
+    const found = {
       appendChild: async (child: Safe) => {
         const mark = child[NODE] as HTMLElement;
-        if (mark.style.display !== 'none') refuse('appendChild');
+        if (mark.style.display !== 'none') {
+          gap('appendChild');
+          throw new Error("Risu API 'appendChild' cannot write the chat's screen in Hazelle");
+        }
         element.appendChild(mark);
       },
       ...(place && {
@@ -208,9 +211,16 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
       // Every message is there whether the screen shows it or not, so there is nothing to bring into view; a plugin
       // that scrolls Risu's chat to load older rows (Novelistic) finds them all already there.
       scrollIntoView: async () => {},
+    };
+    // A member it lacks reads undefined, as a declined method of Risu's does.
+    const apart = new Proxy(found, {
+      get: (target, name, receiver) => {
+        if (typeof name === 'string' && !(name in target)) gap(name);
+        return Reflect.get(target, name, receiver) as unknown;
+      },
     });
-    seenNodes.set(found, element);
-    return found as unknown as Safe;
+    seenNodes.set(apart, element);
+    return apart as unknown as Safe;
   };
   const watchers = new Set<MutationObserver>();
 
@@ -349,9 +359,9 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
       tell();
     },
     // A press on the chat's messages, which the app tells of: heard by whoever listens on the document, as one on the
-    // layer's own boxes is.
+    // layer's own boxes is. It leaves the layer's root for no one, the frame's own listeners least of all.
     pressed(press: Hazelle.LayerPress) {
-      if (on) for (const held of [...listeners.values()]) if (held.target === root && held.type === press.type) held.listener({ ...press });
+      if (on) root.dispatchEvent(new PointerEvent(press.type, press));
     },
     close() {
       watching.disconnect();

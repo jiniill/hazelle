@@ -117,6 +117,8 @@ declare namespace Hazelle {
   // id: what Chat.asset reads it by. saved: the name of the asset this tool saved (Assets) that holds the same file,
   // null when it saved none such.
   interface CardAsset { id: string; name: string; type: string; saved: string | null }
+  // One of the tool's own saved assets (Assets save answers saved), to join a card's or a module's under a name.
+  interface SavedAsset { name: string; saved: string }
   // A 삽화 프로필: one figure as the chat's pictures draw it, in the tags the image model reads. aliases: its other
   // names. look: body and face. outfits: named sets of clothes, the first worn where a scene names none. artist: the
   // artist tags its pictures lead with. source: user for one the user wrote or changed, tool for one a plugin wrote,
@@ -136,7 +138,7 @@ declare namespace Hazelle {
   // one that already holds that file under it left as it is. Neither takes anything out. no-character: the chat has
   // none.
   type CardEdit = Partial<Pick<Card, 'name' | 'description' | 'personality' | 'scenario' | 'creatorNotes' | 'tags'>>
-    & { greeting?: string; lore?: LoreWrite[]; assets?: { name: string; saved: string }[] };
+    & { greeting?: string; lore?: LoreWrite[]; assets?: SavedAsset[] };
   type CardAnswer = { ok: true } | { ok: false; reason: 'not-allowed' | 'no-character' | 'failed' };
   // A lorebook entry as written, before any activation. on: whether it is switched on. owner: whose lorebook holds it,
   // with that one's id: the chat's character, one of its 등장인물, the chat itself, or a module on in it.
@@ -515,7 +517,7 @@ declare namespace Hazelle {
     // an asset it did not save.
     // setModuleAlways: turns one it made on for every chat, or off. Throws gone for a module that is none of its own.
     modules(): Promise<MadeModule[] | null>;
-    saveModule(file: { [key: string]: Json }, pictures?: { name: string; saved: string }[]): Promise<string>;
+    saveModule(file: { [key: string]: Json }, pictures?: SavedAsset[]): Promise<string>;
     setModuleAlways(id: string, on: boolean): Promise<void>;
     post(data: Json): void;
     readonly page: Page | null;                  // null in background and frame

@@ -553,6 +553,11 @@ function sanitize(html: string, cursor: boolean, veil: Veil | null): DocumentFra
 
 const BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th, div';
 
+// What a selector finds in the stories drawn within an element: each is drawn in a shadow root of its own, which no
+// selector crosses.
+export const inStories = <E extends Element = Element>(within: Element, selector: string): E[] =>
+  [...within.querySelectorAll('*')].flatMap((host) => (host.shadowRoot ? [...host.shadowRoot.querySelectorAll<E>(selector)] : []));
+
 // Select first/last block text separately: Range.toString joins block text without usable boundaries.
 // Null when either endpoint is outside the story.
 // before: the drawn text of the selection's first block ahead of where it starts.

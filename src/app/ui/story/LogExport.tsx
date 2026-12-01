@@ -5,7 +5,7 @@ import { readingScope, type Reading } from '../layout/ChatFrame';
 import styles from './LogExport.module.css';
 import { useMath } from './math';
 import { pageLook, staticHtml, type Snapshot } from './snapshot';
-import { Story } from './Story';
+import { inStories, Story } from './Story';
 import { Speech } from './StoryMessage';
 
 // stories: what the message draws, in order: its boxes and its text, each as the chat draws it.
@@ -31,7 +31,7 @@ function Drawn({ title, description, css, reading, rows, onDrawn }: Props) {
   useEffect(() => {
     let live = true;
     const root = article.current!;
-    const pictures = [...root.querySelectorAll('*')].flatMap((element) => (element.shadowRoot ? [...element.shadowRoot.querySelectorAll('img')] : []));
+    const pictures = inStories<HTMLImageElement>(root, 'img');
     // A picture that does not decode is drawn as the browser draws a broken one.
     void Promise.all(pictures.map((picture) => picture.decode().catch(() => {}))).then(() => {
       if (live) drawn.current(staticHtml(root, pageLook(references.current!)));

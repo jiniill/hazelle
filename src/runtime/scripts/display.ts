@@ -1,3 +1,4 @@
+import { sameJson } from '../../model/fields';
 import type { LuaRunner } from './binding';
 import type { Display } from '../../engine/display';
 import type { DisplayBatch, Displayed, Script } from '../../engine/lua/run';
@@ -31,7 +32,6 @@ const STRETCH_MOST = 512;
 // that writes anew on every pass (a counter) would otherwise save, be passed again and save without end.
 const KEPT_RUN = 3;
 
-const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
 
 // The open chats' displays with the bot's Lua editDisplay pass laid over them (design §6.8). Pending rows keep their
 // last result until a new pass lands; rows with no result wait empty when the bot listens. Completion patches only
@@ -184,7 +184,7 @@ export class ScriptDisplay {
       const { id, before, after, byHand } = shown(message);
       return [id, before, after, byHand, message.after];
     };
-    return same(this.store.get('chat', id)?.value.variables, chat.variables) && now.length === messages.length && now.every((message, at) => same(state(message), state(messages[at]!)));
+    return sameJson(this.store.get('chat', id)?.value.variables, chat.variables) && now.length === messages.length && now.every((message, at) => sameJson(state(message), state(messages[at]!)));
   }
 
   private told(chat: string, shown: Display): Display {

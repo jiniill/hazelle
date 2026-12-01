@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { assignFake, confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
+import { assignFake, confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, pickFile, saving, settingsPage, type FakeChatRequest } from './helpers';
 
 // Ports of public plugins live in the private docs repo (their licenses are unknown), so this file runs only beside it.
 const HYPAPLUS = fileURLToPath(new URL('../docs/research/ports/hypaplus/hypaplus.js', import.meta.url));
@@ -191,11 +191,7 @@ test('each Risu plugin of the corpus is taken in, leaves the chat turning, and m
     await test.step(file, async () => {
       missing = new Set();
       await page.goto('/plugins');
-      const chooser = page.waitForEvent('filechooser');
-      await page.getByRole('button', { name: '플러그인 가져오기', exact: true }).first().click();
-      const notice = page.getByRole('button', { name: '확인했어요', exact: true });
-      if (await notice.isVisible()) await notice.click();
-      await (await chooser).setFiles(PORTS + file);
+      await pickFile(page, '플러그인 가져오기', PORTS + file);
       if (row === null) {
         await expect(page.getByRole('dialog').last()).toContainText('API 3.0 플러그인만 쓸 수 있어요');
         return;

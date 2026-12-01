@@ -67,9 +67,13 @@ export function upsertChatLore(store: ObjectStore, chat: string, entry: Omit<Lor
   ]);
 }
 
+// A file's folders, each under a new id, and its entries in them: a file names an entry's folder by its place.
+export const newFolders = (names: string[]): LoreFolder[] => names.map((name) => ({ id: crypto.randomUUID(), name }));
+export const filedLore = (lore: LoreEntry[], folders: LoreFolder[]) => lore.map((entry) => ({ ...entry, folder: entry.folder === null ? null : folders[entry.folder]!.id }));
+
 export function importedLore(owner: string, lore: LoreEntry[], names: string[]): { folders: LoreFolder[]; writes: Write[] } {
-  const folders = names.map((name) => ({ id: crypto.randomUUID(), name }));
-  const writes = lore.map((entry): Write => ({ type: 'create', kind: 'lore', id: crypto.randomUUID(), parent: owner, value: { ...entry, folder: entry.folder === null ? null : folders[entry.folder]!.id } }));
+  const folders = newFolders(names);
+  const writes = filedLore(lore, folders).map((value): Write => ({ type: 'create', kind: 'lore', id: crypto.randomUUID(), parent: owner, value }));
   return { folders, writes };
 }
 

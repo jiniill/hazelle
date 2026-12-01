@@ -88,10 +88,10 @@ function fakeApi({ open = true } = {}) {
   // there is another stand-in.
   const layer = {
     word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
-    show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher), apart: null as (<T extends object>(found: T) => T) | null,
-    placed: null as Parameters<typeof pageLayer>[4] | null, refuse: null as Parameters<typeof pageLayer>[5] | null,
-    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, apart: <T extends object>(found: T) => T, placed: Parameters<typeof pageLayer>[4], refuse: Parameters<typeof pageLayer>[5]) => {
-      Object.assign(layer, { apart, placed, refuse });
+    show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
+    gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null,
+    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4]) => {
+      Object.assign(layer, { gap, placed });
       return {
         document: {
           querySelector: async (selector: string) => (selector === 'body' ? layer.body : null), querySelectorAll: async () => list([layer.body]), createElement: async () => standIn(),
@@ -330,7 +330,7 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual(['character.chats']);
   });
 
-  it('asks the app where the open chat\'s screen is drawn, hands its layer a press on that screen, and refuses a write of it by a member a node of it has, told to 점검', async () => {
+  it('asks the app where the open chat\'s screen is drawn and hands its layer a press on that screen', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
     await Risuai.getRootDocument!();
@@ -340,8 +340,6 @@ describe('the Risu adapter', () => {
     const press = { type: 'click' as const, clientX: 10, clientY: 20, button: 0, buttons: 0, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
     fake.layer.press(press);
     expect(fake.layer.pressed.mock.calls).toEqual([[press]]);
-    expect(() => fake.layer.refuse!('appendChild')).toThrow("Risu API 'appendChild' cannot write the chat's screen in Hazelle");
-    expect(fake.missing).toEqual(['getRootDocument:write']);
   });
 
   it('takes back the database as getDatabase read it, and fails a key that changed, told to 점검', async () => {
@@ -530,11 +528,10 @@ describe('the Risu adapter', () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
     const root = await Risuai.getRootDocument!() as unknown as { addEventListener?: unknown; body?: unknown };
-    const row = fake.layer.apart!({ innerText: async () => 'hi there' }) as { setStyle?: unknown; prepend?: unknown; getBoundingClientRect?: unknown; addEventListener?: unknown; release?: unknown; innerText(): Promise<string> };
-    expect(await row.innerText()).toBe('hi there');
-    expect([root.addEventListener === undefined, root.body, row.release]).toEqual([false, undefined, undefined]);
+    expect([root.addEventListener === undefined, root.body]).toEqual([false, undefined]);
+    fake.layer.gap!('release');
     expect(fake.missing).toEqual([]);
-    expect([row.getBoundingClientRect, row.setStyle, row.prepend, row.addEventListener]).toEqual([undefined, undefined, undefined, undefined]);
+    for (const member of ['getBoundingClientRect', 'setStyle', 'prepend', 'appendChild', 'addEventListener']) fake.layer.gap!(member);
     expect(fake.missing).toEqual(['getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen']);
   });
 

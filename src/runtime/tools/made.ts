@@ -1,11 +1,12 @@
 import { moduleSource, readModule } from '../../engine/import/hazelle';
 import type { Json } from '../../engine/import/convert';
 import { unfiled } from '../../engine/import/status';
-import { without } from '../../model/fields';
+import { sameJson, without } from '../../model/fields';
 import type { Module } from '../../model/library';
 import type { ApiResult } from '../api';
 import { accountSettings } from '../account-settings';
 import { moduleOf } from '../export/card-file';
+import { filedLore, newFolders } from '../library/lore';
 import { modulesOf, moduleWrites, setModuleAlways } from '../library/modules';
 import type { Write } from '../store/object-writes';
 import type { ObjectStore } from '../store/store';
@@ -21,7 +22,6 @@ export const madeModules = (store: ObjectStore, maker: string): Promise<Hazelle.
     ({ id, always: always.includes(id), file: moduleSource(moduleOf(store, id, value)) as Hazelle.MadeModule['file'], assets: await toldAssets(store, maker, store.children('asset', id)) })));
 };
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // What of olds no one of news is, and what of news no one of olds is, each paired once.
 function apart<O, N>(olds: O[], news: N[], is: (old: O, next: N) => boolean): { gone: O[]; come: N[] } {
   const gone = [...olds];
@@ -41,7 +41,7 @@ const said = ({ name, description, namespace, regex, triggers, toggles, backgrou
 // places it is on in stay. Only what the file says otherwise than the module holds is written: a plugin that hands the
 // same file over again writes nothing. pictures: maker's own saved assets, each under the name the module knows it by;
 // of the module's pictures only those maker saved are the file's to leave out.
-export async function saveMadeModule(store: ObjectStore, maker: string, file: Json, pictures: { name: string; saved: string }[]): Promise<ApiResult<string>> {
+export async function saveMadeModule(store: ObjectStore, maker: string, file: Json, pictures: Hazelle.SavedAsset[]): Promise<ApiResult<string>> {
   const read = readModule(file, new Map());
   const { risu } = read;
   if (risu === null) throw new Error('A module file names its module by id');
@@ -52,9 +52,9 @@ export async function saveMadeModule(store: ObjectStore, maker: string, file: Js
     return saved.ok ? { ok: true, data: id } : saved;
   }
   const { id, value } = made;
-  const refolded = !same(value.loreFolders.map(({ name }) => name), read.loreFolders);
-  const loreFolders = refolded ? read.loreFolders.map((name) => ({ id: crypto.randomUUID(), name })) : value.loreFolders;
-  const lore = apart(store.children('lore', id), read.lore.map((entry) => ({ ...entry, folder: entry.folder === null ? null : loreFolders[entry.folder]!.id })), (old, entry) => same(old.value, entry));
+  const refolded = !sameJson(value.loreFolders.map(({ name }) => name), read.loreFolders);
+  const loreFolders = refolded ? newFolders(read.loreFolders) : value.loreFolders;
+  const lore = apart(store.children('lore', id), filedLore(read.lore, loreFolders), (old, entry) => sameJson(old.value, entry));
   const held = await toldAssets(store, maker, store.children('asset', id));
   const assets = apart(held.filter(({ saved }) => saved !== null), pictures, (old, picture) => old.name === picture.name && old.saved === picture.saved);
   const writes: Write[] = [
@@ -65,7 +65,7 @@ export async function saveMadeModule(store: ObjectStore, maker: string, file: Js
   const children = writes.length ? await store.batch(writes) : null;
   if (children && !children.ok) return children;
   const next = { name: read.name, description: read.description, namespace: read.namespace, ...unfiled(read.pack, loreFolders.map((folder) => folder.id)) };
-  const written = !refolded && said(value) === said({ ...bare(value), ...next }) ? null
+  const written = !refolded && said(value) === said(next) ? null
     : await store.update('module', id, (current) => (current.deleted === undefined ? { ...bare(current), ...next, loreFolders } : null));
   return written && !written.ok ? written : { ok: true, data: id };
 }

@@ -1,4 +1,5 @@
 import { MESSAGE } from './readingRail';
+import { inStories } from './Story';
 
 type Box = [number, number, number, number];
 const boxOf = (element: Element): Box => {
@@ -14,6 +15,6 @@ export function storyPlace(scroll: HTMLElement, message?: string, inside?: { sel
   const row = scroll.querySelector(`[${MESSAGE}="${CSS.escape(message)}"]`);
   if (!row) return null;
   if (!inside) return boxOf(row);
-  const found = [...row.querySelectorAll('*')].flatMap((host) => (host.shadowRoot ? [...host.shadowRoot.querySelectorAll(inside.selector)] : []));
+  const found = inStories(row, inside.selector);
   return found.length === inside.of ? boxOf(found[inside.nth]!) : null;
 }

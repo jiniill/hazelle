@@ -209,7 +209,7 @@ export async function toldAssets(store: Pick<ObjectStore, 'children'>, module: s
 }
 
 // The tool's own saved assets a write names, each under the name it joins what is written by.
-export const savedAssets = (store: Pick<ObjectStore, 'get'>, module: string, assets: { name: string; saved: string }[]): Promise<Asset[]> =>
+export const savedAssets = (store: Pick<ObjectStore, 'get'>, module: string, assets: Hazelle.SavedAsset[]): Promise<Asset[]> =>
   Promise.all(assets.map(async ({ name, saved }) => {
     const asset = store.get('asset', await toolAssetId(module, saved));
     if (!asset) throw new Error(`This tool saved no asset named ${saved}`);
