@@ -3,7 +3,7 @@ import { Held } from './Shell';
 import styles from './ToolFrame.module.css';
 
 // The colours a tool's page is told (tool-api Hazelle.Colors), each by the token that holds it.
-const COLORS = { page: '--color-bg', surface: '--color-surface', line: '--color-border', text: '--color-text', muted: '--color-text-muted', accent: '--color-accent', onAccent: '--color-on-accent' } as const;
+const COLORS = { page: '--color-bg', surface: '--color-surface', line: '--color-border', text: '--color-text', muted: '--color-text-muted', accent: '--color-accent', onAccent: '--color-on-accent', current: '--color-row-current', warn: '--color-warn' } as const;
 type Colors = Record<keyof typeof COLORS, string>;
 export const colorsOf = (style: Pick<CSSStyleDeclaration, 'getPropertyValue'>) => Object.fromEntries(Object.entries(COLORS).map(([name, token]) => [name, style.getPropertyValue(token).trim()])) as Colors;
 
@@ -20,7 +20,8 @@ export function ToolFrame({ title, sandbox, allow, onMount }: Props) {
 type Place = (frame: HTMLIFrameElement | null) => void;
 
 // Where a frame that already exists is shown: it is held over this box, never moved into it.
-export function FrameSlot({ title, onMount }: { title: string; onMount: (place: Place) => () => void }) {
+// colors: as they stand at the slot when asked.
+export function FrameSlot({ title, onMount }: { title: string; onMount: (place: Place, colors: () => Colors) => () => void }) {
   const attach = useCallback((slot: HTMLDivElement | null) => {
     if (!slot) return;
     let placed: HTMLIFrameElement | null = null;
@@ -46,7 +47,7 @@ export function FrameSlot({ title, onMount }: { title: string; onMount: (place: 
     observer.observe(slot);
     window.addEventListener('resize', fit);
     window.addEventListener('scroll', fit, true);
-    const detach = onMount(place);
+    const detach = onMount(place, () => colorsOf(getComputedStyle(slot)));
     return () => {
       detach();
       place(null);
@@ -61,7 +62,7 @@ export function FrameSlot({ title, onMount }: { title: string; onMount: (place: 
 type Box = [number, number, number, number];
 type Region = { takes: Box[]; shows: Box[] };
 type Miss = 'down' | 'up' | 'over';
-type Layer = { draw(frame: HTMLIFrameElement | null, region: Region): void; missed(what: Miss): void };
+type Layer = { draw(frame: HTMLIFrameElement | null, region: Region): void; missed(what: Miss): void; colors(): Colors };
 type Laid = { taken(): void; close(): void };
 // How long after a touch that was not the frame's the frame stays let go: a tap's click is aimed anew when the touch
 // ends, and must not land on the frame.
@@ -194,7 +195,7 @@ export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLEl
     const column = scrollRef.current?.closest('main');
     if (column) observer.observe(column);
     window.addEventListener('resize', fit);
-    const handle = onMount({ draw, missed: (what) => hear({ on: 'missed', what }) });
+    const handle = onMount({ draw, missed: (what) => hear({ on: 'missed', what }), colors: () => colorsOf(getComputedStyle(scrollRef.current ?? document.documentElement)) });
     return () => {
       handle.close();
       observer.disconnect();

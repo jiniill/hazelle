@@ -20,16 +20,24 @@ export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'addRisuScriptHandler', 'removeRisuScriptHandler', 'getDatabase', 'getCurrentLorebookEntries', 'getCharacterFromIndex', 'setArgument', 'setArg',
   'unwarpSafeArray', 'nativeFetch', 'risuFetch', 'getRuntimeInfo', 'saveAsset', 'readImage', 'sendChat', 'getRootDocument',
   'apiVersion', 'apiVersionCompatibleWith', 'checkCharOrder', 'setCharacter', 'setChar', 'setCharacterToIndex', 'setDatabase', 'setDatabaseLite',
-  'readInlay', 'parseRisuChat', 'getTranslationCache', 'searchTranslationCache', 'alert', 'alertConfirm', 'alertError', 'createMutationObserver',
+  'readInlay', 'parseRisuChat', 'getTranslationCache', 'searchTranslationCache', 'alert', 'alertConfirm', 'alertError', 'createMutationObserver', 'getColorScheme',
 ]);
 // addRisuReplacer kinds the adapter runs; another kind is missing as `addRisuReplacer:<kind>`.
 export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'afterRequest']);
 // Permanently declined names return undefined, distinct from not-yet-mapped names (design §6.10).
-// getRootDocument:page means the app's own page, past the plugin's layer and the chat's screen as a copy; character.chats
+// getRootDocument:place, :write and :listen are RISU_NODE_GAPS's, the app's own page past the chat's screen as a copy; character.chats
 // a character's chats, read from the database's characters: the open chat's character holds that chat alone.
 export const RISU_DECLINED: ReadonlySet<string> = new Set([
-  'getRootDocument:page', 'character.chats', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'addPluginChannelListener', 'postPluginChannelMessage',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'addPluginChannelListener', 'postPluginChannelMessage',
 ]);
+// The members of Risu's SafeElement that a node of the chat's screen lacks (src/sandbox/layer.ts), each by the declined
+// name it is told to 점검 by: it would place the app's page, write it or listen on it. A member Risu's own SafeElement
+// lacks is no gap of Hazelle's and is told nowhere.
+export const RISU_NODE_GAPS: ReadonlyMap<string, string> = new Map(Object.entries({
+  place: ['getBoundingClientRect', 'getClientRects', 'clientHeight', 'clientWidth', 'clientTop', 'clientLeft'],
+  write: ['appendChild', 'removeChild', 'replaceChild', 'replaceWith', 'prepend', 'remove', 'setTextContent', 'setInnerText', 'setStyle', 'setStyleAttribute', 'addClass', 'removeClass', 'setClassName', 'setInnerHTML', 'setOuterHTML', 'focus'],
+  listen: ['addEventListener', 'removeEventListener'],
+}).flatMap(([gap, names]) => names.map((name) => [name, `getRootDocument:${gap}`])));
 // Names Hazelle will never have, each with why, said by the error a call throws (src/sandbox/risu.ts).
 export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
   'Hazelle\'s 음성 gives a plugin no step in a reading': ['addTTSPreprocessor', 'addTTSPostprocessor'],
@@ -37,7 +45,7 @@ export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
   'Hazelle shows no plugin the app\'s own requests': ['getFetchLogs'],
   'Hazelle has no write-only secret store': ['saveSecretHeader'],
   'a plugin does not install or reload plugins in Hazelle': ['installPlugin', 'loadPlugins'],
-  'a plugin is not told the app\'s colors in Hazelle': ['getColorScheme', 'getTextTheme'],
+  'Hazelle tells a plugin the app\'s colors (getColorScheme), not those of each kind of its prose': ['getTextTheme'],
   'the app\'s colors are the user\'s display settings in Hazelle': ['changeColorScheme', 'setColorScheme', 'changeTextTheme', 'setCustomTextTheme'],
 }).flatMap(([reason, names]) => names.map((name) => [name, reason])));
 // A name Hazelle will never answer, declined or absent, apart from one not mapped yet.

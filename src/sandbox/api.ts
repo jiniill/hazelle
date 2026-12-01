@@ -269,6 +269,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           layered: (listener) => { layered = listener; },
           rendered: (chat, at) => call('frame.rendered', [chat, at]),
           redrawn: (listener) => { redrawn = listener; },
+          look: () => call('frame.look', []),
         } : null,
       };
       void Promise.resolve().then(() => execute(data.code, api)).then(() => {

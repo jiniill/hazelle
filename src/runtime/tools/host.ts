@@ -85,6 +85,12 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       publish: () => this.publish(),
       lay: (entry, tell) => this.lay(entry, tell),
       missed: (entry, what) => this.layers.get(entry.module)?.missed(what),
+      // Where the frame is shown now: its page while it asks for one, its layer otherwise.
+      look: (entry) => {
+        if (entry.shown && entry.slot) return entry.slot.look();
+        const layer = this.layers.get(entry.module);
+        return layer ? { theme: layer.theme, colors: layer.colors() } : entry.slot?.look() ?? null;
+      },
       background: (entry) => this.background(entry),
       send: (frame, message) => this.send(frame, message),
       endFrame: (frame, error, closePage) => this.endFrame(frame, error, closePage),

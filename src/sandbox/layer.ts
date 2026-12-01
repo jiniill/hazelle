@@ -155,7 +155,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   // The text of a row as the app reads it, which a document that draws nothing cannot tell.
   const texts = new WeakMap<Element, string>();
   const seenNodes = new WeakMap<object, Element>();
-  const SEEN = ['textContent', 'setAttribute', 'getClassName', 'hasClass', 'getChildren', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'querySelectorAll', 'querySelector', 'getElementById', 'getElementsByClassName', 'matches'];
+  const SEEN = ['textContent', 'setAttribute', 'getStyle', 'getStyleAttribute', 'getClassName', 'hasClass', 'getChildren', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'querySelectorAll', 'querySelector', 'getElementById', 'getElementsByClassName', 'matches'];
   const seen = (element: HTMLElement): Safe => {
     const whole = wrap(element);
     const found = apart({
