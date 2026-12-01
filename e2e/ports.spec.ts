@@ -137,10 +137,10 @@ test('the HypaPlus port summarizes chunks, holds the memory slot, recalls after 
 const PORTS = fileURLToPath(new URL('../docs/research/ports/', import.meta.url));
 const BOARD: Record<string, string[] | null> = {
   'diarylog/DiaryLog.min.js': [],
-  'inlay-nexus/inlaynexus2.5.60.js': ['character.chats'],
+  'inlay-nexus/inlaynexus2.5.60.js': [],
   'kakao-chat/plugin-kakao-chat2.21.js': null,
   'novelistic/novelistic1_7_1(최신).js': ['getRootDocument:place', 'getRootDocument:write'],
-  'omni-nexus/omninexus.js': ['character.chats', 'getRootDocument:place', 'setDatabase:enabledModules', 'setDatabase:modules'],
+  'omni-nexus/omninexus.js': ['getRootDocument:place', 'setDatabase:enabledModules', 'setDatabase:modules'],
   'risu-fishing/risu_fishing.js': [],
   'risuai-side-phone/Side_Phone.js': [],
   'risupot/risupot_v2_0_2.js': [],
