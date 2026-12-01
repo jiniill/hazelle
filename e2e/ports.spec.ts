@@ -137,13 +137,13 @@ test('the HypaPlus port summarizes chunks, holds the memory slot, recalls after 
 const PORTS = fileURLToPath(new URL('../docs/research/ports/', import.meta.url));
 const BOARD: Record<string, string[] | null> = {
   'diarylog/DiaryLog.min.js': [],
-  'inlay-nexus/inlaynexus2.5.60.js': ['character.chats', 'getRootDocument:page'],
+  'inlay-nexus/inlaynexus2.5.60.js': ['character.chats'],
   'kakao-chat/plugin-kakao-chat2.21.js': null,
-  'novelistic/novelistic1_7_1(최신).js': ['getRootDocument:page'],
-  'omni-nexus/omninexus.js': ['character.chats', 'getRootDocument:page', 'setDatabase:enabledModules', 'setDatabase:modules'],
+  'novelistic/novelistic1_7_1(최신).js': ['getRootDocument:place', 'getRootDocument:write'],
+  'omni-nexus/omninexus.js': ['character.chats', 'getRootDocument:place', 'setDatabase:enabledModules', 'setDatabase:modules'],
   'risu-fishing/risu_fishing.js': [],
   'risuai-side-phone/Side_Phone.js': [],
-  'risupot/risupot_v2_0_2.js': ['getColorScheme'],
+  'risupot/risupot_v2_0_2.js': [],
   'twitter-bot/plugin-twitter-bot3.2.js': null,
   'yumi-provider-manager/provider-manager-v1.19.0.js': ['addPluginChannelListener'],
   'yumi-translator/yumi-translator-v1.5.0.js': ['addPluginChannelListener'],
