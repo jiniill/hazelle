@@ -192,7 +192,7 @@ export class ScriptPreview {
   }
 
   // A host for a run that saves nothing: each question dismissed, each model, embedding, decision, picture, background and network call
-  // refused.
+  // refused, and no chat past its own read.
   private quiet(chat: string, scope: ChatScope, heard: Heard, signal: AbortSignal): ToolReach {
     return {
       ...this.reach.reads(chat, scope, () => { heard.loreRanAway = true; }),
@@ -208,6 +208,7 @@ export class ScriptPreview {
       speak: async () => { heard.calls.speak++; return { ok: false, reason: 'failed' }; },
       background: async () => { heard.calls.background++; return false; },
       fetch: async () => { heard.calls.fetch++; return { ok: false, reason: 'stopped' }; },
+      reads: async () => false,
     };
   }
 }

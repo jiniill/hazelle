@@ -7,7 +7,7 @@ import { toolId, type DraftAsk, type Tool, type ToolDraft, type ToolIdentity } f
 import { TOOL_ROW_BYTES, type ToolManifest } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import type { Files } from '../files/files';
-import type { Answers } from '../library/pack';
+import { GRANTS, type Answers } from '../library/pack';
 import type { ObjectStore } from '../store/store';
 import { importTool, sameTool, toolSettings, undoToolImport, type ToolImport } from './store';
 
@@ -106,7 +106,7 @@ export type FileImport = ToolImport & { carried: Stored<'tooldraft'> | null };
 export async function importFile(store: ObjectStore, files: Files, tool: ImportedTool, from?: Parameters<typeof importTool>[3], answers?: Answers): Promise<ApiResult<FileImport>> {
   const module = sameTool(store, tool.manifest)?.parent;
   if (module && live(store.get('module', module))) {
-    const reset = await store.update('module', module, (current) => (['botModels', 'takesMemory', 'takesIllustrate', 'network'] as const).reduce((value, answer) => without(value, answer), current));
+    const reset = await store.update('module', module, (current) => Object.values(GRANTS).reduce((value, answer) => without(value, answer), current));
     if (!reset.ok) return reset;
   }
   const installed = await importTool(store, files, tool, from, answers);

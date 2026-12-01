@@ -48,6 +48,8 @@ function fakeApi({ open = true } = {}) {
   const drawn = (at: Hazelle.At | null) => (at === null ? { html: '<i>welcome</i>', css: '.b { color: red; }', text: 'welcome' } : at.id === 'm1' ? { html: '<b>hi there</b>', css: '.b { color: red; }', text: 'hi there' } : null);
   const rendered = vi.fn<Hazelle.Chat['rendered']>(async (at) => drawn(at));
   const look = vi.fn<Hazelle.Frame['look']>(async () => null);
+  const chats = vi.fn<Hazelle.Api['chats']>(async () => null);
+  const read = vi.fn<Hazelle.Api['read']>();
   const screen = vi.fn<Hazelle.Frame['rendered']>(async (_chat, at) => {
     const rows = at.map(drawn);
     return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text }) };
@@ -69,7 +71,7 @@ function fakeApi({ open = true } = {}) {
       get: async (key: string) => storage.get(key), set: async (key: string, value: Hazelle.Json) => { storage.set(key, value); },
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
-    settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, post: () => {}, page: null,
+    settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, post: () => {}, page: null,
     frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
@@ -90,7 +92,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, chats, read, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -272,6 +274,25 @@ describe('the Risu adapter', () => {
     await write([...held.globalLore, { ...held.globalLore[2], content: 'twin' }]);
     expect(fake.editCard).toHaveBeenCalledTimes(2);
     expect(fake.missing).toEqual(['setCharacter:globalLore.name']);
+  });
+
+  it('hands a plugin let read them a character\'s chats by id and name, the open one whole at its place, and another whole by that place', async () => {
+    const fake = fakeApi();
+    fake.chats.mockResolvedValue([{ id: 'chat-0', name: 'Before' }, { id: 'chat-1', name: 'Harbor' }]);
+    fake.read.mockResolvedValue({ ...fake.chat, id: 'chat-0', messages: async () => [{ index: 0, id: 'p0', version: 'v', role: 'user', text: 'old', raw: 'old', time: 1, translation: null, calls: [] }] });
+    const { Risuai } = install(fake);
+    const held = await Risuai.getCharacter!() as { chatPage: number; chats: { id: string; name: string; message?: unknown[] }[] };
+    expect([held.chatPage, await Risuai.getCurrentChatIndex!()]).toEqual([1, 1]);
+    expect(held.chats.map(({ id, name, message }) => [id, name, message?.length])).toEqual([['chat-0', 'Before', undefined], ['chat-1', 'Harbor', 2]]);
+    expect(fake.missing).toEqual(['character.chats:whole']);
+    expect(structuredClone(held).chats[0]).toEqual({ id: 'chat-0', name: 'Before' });
+    await Risuai.setCharacter!(structuredClone(held) as never);
+    expect((await Risuai.getDatabase!(['characters'] as never) as { characters: { chats: unknown }[] }).characters[0]!.chats).toEqual([{ id: 'chat-0', name: 'Before' }, { id: 'chat-1', name: 'Harbor' }]);
+    expect(await Risuai.getChatFromIndex!(0 as never, 0 as never)).toMatchObject({ id: 'chat-0', name: 'Before', message: [{ role: 'user', data: 'old', chatId: 'p0' }] });
+    expect(fake.read.mock.calls).toEqual([['chat-0']]);
+    expect(await Risuai.getChatFromIndex!(0 as never, 2 as never)).toBeNull();
+    await expect(Risuai.setChatToIndex!(0 as never, 0 as never, { message: [] } as never)).rejects.toThrow('reaches only the open chat');
+    expect([fake.edits, fake.variables, fake.missing]).toEqual([[], [], ['character.chats:whole']]);
   });
 
   it('keeps the database\'s characters without chats, told to 점검 when read, and hands the open chat\'s character that chat alone, which chatPage answers too', async () => {

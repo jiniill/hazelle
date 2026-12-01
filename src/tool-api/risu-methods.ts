@@ -26,9 +26,10 @@ export const RISU_MAPPED: ReadonlySet<string> = new Set([
 export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'afterRequest']);
 // Permanently declined names return undefined, distinct from not-yet-mapped names (design §6.10).
 // getRootDocument:place, :write and :listen are RISU_NODE_GAPS's, the app's own page past the chat's screen as a copy; character.chats
-// a character's chats, read from the database's characters: the open chat's character holds that chat alone.
+// a character's chats, while the user has not let the plugin read them (//@uses chats), and character.chats:whole more of
+// one of them than the list holds, which getChatFromIndex reads.
 export const RISU_DECLINED: ReadonlySet<string> = new Set([
-  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'addPluginChannelListener', 'postPluginChannelMessage',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'addPluginChannelListener', 'postPluginChannelMessage',
 ]);
 // The members of Risu's SafeElement that a node of the chat's screen lacks (src/sandbox/layer.ts), each by the declined
 // name it is told to 점검 by: it would place the app's page, write it or listen on it. A member Risu's own SafeElement

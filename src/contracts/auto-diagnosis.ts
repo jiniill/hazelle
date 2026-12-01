@@ -32,7 +32,7 @@ export const AUTO_SHARE_FAILURES = ['offline', 'server-error', 'unreadable', 'go
 export const AUTO_PLUGIN_GAPS = [
   'addPluginChannelListener', 'addProvider', 'addTTSPostprocessor', 'addTTSPreprocessor', 'changeColorScheme', 'changeTextTheme', 'getFetchLogs', 'getTextTheme',
   'installPlugin', 'loadPlugins', 'postPluginChannelMessage', 'registerBodyIntercepter', 'registerMCP', 'saveSecretHeader', 'setChatPanel', 'setColorScheme', 'setCustomTextTheme', 'unregisterBodyIntercepter', 'unregisterMCP',
-  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'setDatabase:modules', 'setDatabase:enabledModules',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'setDatabase:modules', 'setDatabase:enabledModules',
   'getDatabase', 'setDatabase', 'setDatabaseLite', 'setChatToIndex', 'setCharacter', 'setChar', 'setCharacterToIndex', 'addRisuReplacer', 'addRisuScriptHandler', 'parseRisuChat',
 ] as const;
 // Why a plugin's file was not read (engine/import/tool, engine/import/risu-plugin); any other is 'other'.

@@ -18,7 +18,7 @@ import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
 import { answerable, stubRelay, testServer } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
-import { setModels, setNetwork } from '../library/pack';
+import { setModels, setNetwork, setReadsChats } from '../library/pack';
 import { blankCard } from '../../engine/import/card';
 import { chatNow } from '../chat/chat-context';
 import { projectGreetings } from '../chat/greetings';
@@ -877,7 +877,7 @@ it('notifies a running tool after pulling a data change written on another devic
   await startChat(account.store, chat, { title: null, character: null, models: {} }, null);
   const changes = vi.fn();
   const transport = inProcessTools((api) => { api.storage.onChange(changes); });
-  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
+  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
   try {
     await host.warm(chat);
     const peer = await account.open();
@@ -1140,6 +1140,41 @@ async function idleFrame(session: Session, connect: (open: OpenFrame) => ToolHos
   await vi.waitFor(() => expect(host.frames().get(module)).toBeDefined());
   return { chat, module, host, frame: transport.frames[0]!.api!.frame! };
 }
+
+it('lists a character\'s chats to a tool let read them and reads another of them whole, and neither while it is not let', () => withTools(async (session, connect) => {
+  await answerable(session);
+  const parsed = source('1', '');
+  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, uses: ['chats'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  if (!added.ok) throw new Error(added.error);
+  const module = added.data.id;
+  await setModuleAlways(session.store, module, true);
+  const card = await session.store.create('character', { card: blankCard('Mira'), folder: null, loreFolders: [] });
+  if (!card.ok) throw new Error(card.error);
+  const [open, past] = [crypto.randomUUID(), crypto.randomUUID()].sort() as [string, string];
+  for (const chat of [open, past]) {
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: chat === past ? 'Before' : null, character: card.data.id, models: {} }, null);
+  }
+  await appendUserMessage(session.store, past, { id: crypto.randomUUID(), text: 'old words' });
+  await session.store.projections.evaluate(past);
+  const transport = inProcessRisu(() => {});
+  const host = connect(transport.open);
+  try {
+    await host.warm(open);
+    await vi.waitFor(() => expect(host.frames().get(module)).toBeDefined());
+    const api = transport.frames[0]!.api!;
+    await setReadsChats(session.store, module, false);
+    expect(await api.chats(card.data.id)).toBeNull();
+    await expect(api.read(past)).rejects.toThrow('not-allowed');
+    await setReadsChats(session.store, module, true);
+    await vi.waitFor(async () => expect(await api.chats(card.data.id)).toEqual([{ id: open, name: '새 채팅' }, { id: past, name: 'Before' }]));
+    const read = await api.read(past);
+    expect([read.id, read.character?.name, read.length]).toEqual([past, 'Mira', 1]);
+    expect((await read.messages()).map(({ raw }) => raw)).toEqual(['old words']);
+    expect(await (await api.frame!.chat())!.messages()).toEqual([]);
+    await expect(api.read(crypto.randomUUID())).rejects.toThrow('gone');
+  } finally { host.close(); }
+}));
 
 it('answers a frame tool the chat screen\'s rows in one call, each as the screen draws it and the sheet once', () => withTools(async (session, connect) => {
   const { chat, host, frame } = await idleFrame(session, connect);

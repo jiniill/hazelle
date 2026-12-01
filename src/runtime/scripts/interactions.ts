@@ -141,13 +141,14 @@ export class ScriptInteractions {
     return this.decide(`card:${character}`, chat, { kind: 'card', name: stored.value.card.name }, from, (yes) => setCardWrites(store, character, yes), signal);
   }
 
-  // Whether module's tool may reach the outside (design §6.10), under its plugin card.
-  async mayFetch(chat: string, module: string, deadline: boolean, signal?: AbortSignal): Promise<boolean> {
+  // Whether module's tool may reach the outside, or read chats past the one open (design §6.10), under its plugin card.
+  async granted(chat: string, module: string, use: 'network' | 'chats', deadline: boolean, signal?: AbortSignal): Promise<boolean> {
     const stored = live(this.store.get('module', module));
     if (!stored) return false;
-    if (stored.value.network !== undefined) return stored.value.network;
+    const answered = stored.value[GRANTS[use]];
+    if (answered !== undefined) return answered;
     if (deadline) return false;
-    return this.grant(chat, module, 'network', signal);
+    return this.grant(chat, module, use, signal);
   }
 
   // The chat opened: it takes the cards its runs wait on, and its tools' plugin cards are asked (design §6.10), not first

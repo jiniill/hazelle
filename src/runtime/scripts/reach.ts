@@ -64,6 +64,7 @@ export class ScriptReach {
       draw: (picture, from, callSignal) => this.draw(chat, picture, from, deadline, either(callSignal), paid),
       background: (html, from, callSignal) => this.background(chat, html, from, deadline, either(callSignal)),
       fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
+      reads: (module, callSignal) => this.interactions.granted(chat, module, 'chats', deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
       speak: (text, from, callSignal) => this.speak(chat, text, from, deadline, either(callSignal)),
       translate: (text, language, from, callSignal, onText) => this.translate(chat, text, language, from, deadline, either(callSignal), onText),
@@ -200,7 +201,7 @@ export class ScriptReach {
   private async fetch(chat: string, request: HttpRequest, module: string, deadline: boolean, signal?: AbortSignal): Promise<FetchResult> {
     const from = { kind: 'module', id: module } as const;
     if (signal?.aborted || this.closing.aborted || !live(this.session.store.get('chat', chat))) return { ok: false, reason: 'stopped' };
-    if (!(await this.interactions.mayFetch(chat, module, deadline, signal))) return { ok: false, reason: 'not-allowed' };
+    if (!(await this.interactions.granted(chat, module, 'network', deadline, signal))) return { ok: false, reason: 'not-allowed' };
     if (signal?.aborted) return { ok: false, reason: 'stopped' };
     const response = await relayRaw(request, signal ? AbortSignal.any([this.closing, signal]) : this.closing, chat);
     if (response instanceof Response) return { ok: true, response };

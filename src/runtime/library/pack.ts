@@ -126,6 +126,9 @@ export const setTakesMemory = (store: ObjectStore, module: string, takesMemory: 
 export const setTakesIllustrate = (store: ObjectStore, module: string, takesIllustrate: boolean): Promise<ApiResult<unknown>> =>
   store.update('module', module, (current) => current.deleted === undefined ? { ...current, takesIllustrate } : null);
 
+export const setReadsChats = (store: ObjectStore, module: string, readsChats: boolean): Promise<ApiResult<unknown>> =>
+  store.update('module', module, (current) => current.deleted === undefined ? { ...current, readsChats } : null);
+
 export const setNetwork = (store: ObjectStore, module: string, network: boolean): Promise<ApiResult<unknown>> =>
   store.update('module', module, (current) => current.deleted === undefined ? { ...current, network } : null);
 
@@ -141,7 +144,7 @@ export const setModuleModel = (store: ObjectStore, module: string, model: ModelR
   });
 
 // What a plugin's one card answers (design §6.10), each kept in its own field, which its switch edits alone.
-export const GRANTS = { network: 'network', model: 'botModels', memory: 'takesMemory', illustrate: 'takesIllustrate' } as const;
+export const GRANTS = { network: 'network', model: 'botModels', memory: 'takesMemory', illustrate: 'takesIllustrate', chats: 'readsChats' } as const;
 export type Grant = keyof typeof GRANTS;
 // What a plugin's uses ask of the card, in the card's order: the network first.
 export const grantsOf = (uses: readonly ToolUse[]): Grant[] => [
@@ -149,6 +152,7 @@ export const grantsOf = (uses: readonly ToolUse[]): Grant[] => [
   ...(callsModels(uses) ? ['model' as const] : []),
   ...(uses.includes('memory') ? ['memory' as const] : []),
   ...(uses.includes('illustrate') ? ['illustrate' as const] : []),
+  ...(uses.includes('chats') ? ['chats' as const] : []),
 ];
 
 // What a plugin's card or an install's dialog answered, a grant each.
