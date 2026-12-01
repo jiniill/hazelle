@@ -46,12 +46,13 @@ await where.addEventListener('click', async () => {
   void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown])}`);
 });
 await panel.appendChild(where);
-// A press on the chat's messages is heard on the document, and placed on the node the bot marked.
+// A press on the chat's messages is heard on the document, and placed on the node the bot marked. Said as an error:
+// words in answer to no press of its own are quiet, and no notice shows them.
 await root.addEventListener('click', async ({ clientX, clientY }) => {
   const marks = await Risuai.unwarpSafeArray(await root.querySelectorAll('.risu-chat [data-probe]'));
   for (const [at, mark] of marks.entries()) {
     const { left, top, right, bottom } = await mark.getBoundingClientRect();
-    if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) void Risuai.alert(`layer tapped ${at}`);
+    if (clientX >= left && clientX <= right && clientY >= top && clientY <= bottom) void Risuai.alertError(`layer tapped ${at}`);
   }
 });
 // A box that only shows, over the composer.
