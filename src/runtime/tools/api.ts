@@ -18,7 +18,7 @@ import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
 import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
-import { called, type ChatHeader, type Down, type Message, type ToolOutcome } from '../../tool-api/protocol';
+import { called, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED } from '../../tool-api/risu-methods';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
 import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
@@ -252,10 +252,13 @@ const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory
   facts: state.map(({ about, field, value }) => ({ about, field, value })),
   threads: threads.map(({ text }) => text),
 });
+// What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
+const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys'] satisfies Method[]);
+
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
-export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'pageWrite' | 'send' | 'rendered' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
+export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
 
 type FrameRuntime = {
   allowed(chat: string, module: string): boolean;
@@ -323,7 +326,18 @@ export class ToolApi {
     }
   }
 
-  private async answer(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal, part: Part): Promise<unknown> {
+  // Whether the tool may read chats past the one open: its plugin card's answer, waited for where a chat is up to ask on.
+  private async reads(frame: Frame, event: unknown, cancel: AbortSignal): Promise<boolean> {
+    const { entry } = frame;
+    if (!entry.tool.manifest.uses.includes('chats')) return false;
+    const answered = live(this.session.store.get('module', entry.module))?.value.readsChats;
+    if (answered !== undefined || (event === undefined && this.chatOf(frame) === null)) return answered === true;
+    const context = this.context(frame, event);
+    return context.host.reads(entry.module, AbortSignal.any([context.signal, cancel]));
+  }
+
+  // past: the chat a read is of (Hazelle.Api read), in place of the frame's or the event's own.
+  private async answer(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal, part: Part, past?: Context): Promise<unknown> {
     const entry = frame.entry;
     if (!entry.trial && !live(this.session.store.get('module', entry.module))) throw new ToolStopped();
     const [first, second] = args;
@@ -466,6 +480,18 @@ export class ToolApi {
           characters: store.list('character').flatMap((each) => live(each) ? [{ id: each.id, name: each.value.card.name }] : []),
         } satisfies Hazelle.Account;
       }
+      case 'chats':
+        if (typeof first !== 'string') break;
+        return await this.reads(frame, event, cancel) ? this.services.pages.chatsOf(first) : null;
+      case 'read': {
+        const asked = args[2];
+        if (typeof first !== 'string' || typeof second !== 'string' || !READS.has(second) || !Array.isArray(asked)) break;
+        if (!(await this.reads(frame, event, cancel))) throw new Error('not-allowed');
+        if (!live(this.session.store.get('chat', first))) throw new Error('gone');
+        const { signal } = frame.closing;
+        const of = { ...this.services.pages.readContext(first, signal), chat: first, signal };
+        return second === 'frame.chat' ? header(first, of.scope) : this.answer(frame, second, asked, undefined, cancel, part, of);
+      }
       case 'post':
         if (isJson(first)) {
           if (frame.page) this.runtime.send(await this.runtime.background(entry), { kind: 'message', data: first });
@@ -475,7 +501,7 @@ export class ToolApi {
         break;
       case 'page.close': if (frame.page) { this.runtime.endFrame(frame, new ToolStopped(), true); this.runtime.idle(entry); return; } break;
       default: {
-        const context = this.context(frame, event);
+        const context = past ?? this.context(frame, event);
         const owner = { kind: 'module', id: entry.module } as const;
         if (method === 'chat.messages') {
           const state = await this.state(frame, context);
@@ -484,6 +510,7 @@ export class ToolApi {
           const messages: Message[] = context.scope.messages.slice(greeting).map((message, index) => ({
             index, id: message.message, version: message.id, role: message.role === 'user' ? 'user' : 'char', text: state.texts[index + greeting]!, raw: message.text, time: message.time ?? 0, ...writtenBy(versions.get(message.id)),
           }));
+          if (past) return { from: 0, items: messages };
           const tail = changedTail(frame.messages, messages, (a, b) => a.id === b.id && a.version === b.version && a.role === b.role && a.text === b.text && a.raw === b.raw && a.time === b.time
             && a.translation?.text === b.translation?.text && a.translation?.sent === b.translation?.sent && a.calls.length === b.calls.length && a.calls.at(-1)?.cost?.amount === b.calls.at(-1)?.cost?.amount);
           frame.messages = messages;

@@ -58,6 +58,7 @@ const chatOf = (id: string, messages: Hazelle.Message[], lorebook: Hazelle.LoreE
   scriptstate: Object.fromEntries(variables.map(([name, value]) => [`$${name}`, value])),
 });
 type RisuChat = ReturnType<typeof chatOf>;
+type Listed = NonNullable<Awaited<ReturnType<Hazelle.Api['chats']>>>[number];
 // Risu's lore has no enabled flag; loreEntry's disabled is the only one a plugin meets.
 // The fields past the first five are written only where the entry holds them: one a plugin made without them leaves
 // the user's as they are.
@@ -92,7 +93,7 @@ const STAGES = { display: 'showing', output: 'replying', input: 'sending', proce
 type Mode = keyof typeof STAGES;
 
 // setup: null with no chat open, which leaves out the keys built from it; the selected persona is then the account's.
-type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]> };
+type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]>; chats: Hazelle.Api['chats'] };
 const persona = async (read: Reads) => {
   const { personas } = await read.account();
   const setup = await read.setup();
@@ -108,7 +109,10 @@ const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
     const selected = await persona(read);
     return selected && (await read.account()).personas.indexOf(selected);
   },
-  characters: async (read) => (await read.account()).characters.map(({ id, name }) => ({ chaId: id, type: 'character', name })),
+  characters: async (read) => Promise.all((await read.account()).characters.map(async ({ id, name }) => {
+    const chats = await read.chats(id);
+    return { chaId: id, type: 'character', name, ...(chats && { chats }) };
+  })),
   maxContext: async (read) => (await read.setup())?.limits.context ?? undefined,
   maxResponse: async (read) => (await read.setup())?.limits.reply ?? undefined,
   modules: async (read) => {
@@ -157,11 +161,13 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     if (!UPSTREAM.has(name.split(':')[0]!)) throw new Error(`API method ${name} not found`);
     throw new Error(`Risu API '${name}' is not available in Hazelle${RISU_ABSENT.has(name) ? `: ${RISU_ABSENT.get(name)}` : ''}`);
   };
-  // Risu's character holds every chat of it. Hazelle offers a plugin no chat list, and a partial one in the database's
-  // characters would let a plugin that prunes by it (RisuPot's orphan cleanup) delete what it does not see. So there
-  // chats reads undefined, told to 점검 when read, and is not enumerable, so no copy handed back carries it; only the
-  // open chat's character holds a chat, that one (characterOf).
+  // Risu's character holds every chat of it. Hazelle lists them to a plugin the user let read them (//@uses chats), each
+  // by its id and name: the rest of one is getChatFromIndex's, and reading it in the list is told to 점검. To any other
+  // plugin chats reads undefined, told when read, and is not enumerable, so no copy handed back carries it: a partial
+  // list would let a plugin that prunes by it (RisuPot's orphan cleanup) delete what it does not see, so only the open
+  // chat's character holds a chat, that one (characterOf).
   const chatless = <T extends object>(value: T) => Object.defineProperty(value, 'chats', { get: () => { tell('character.chats'); return undefined; } });
+  const listed = ({ id, name }: Listed) => Object.defineProperties({ id, name }, Object.fromEntries([...CHAT_KEYS].filter((key) => key !== 'id').map((key) => [key, { get: () => { tell('character.chats:whole'); return undefined; } }])));
   // The chat of a turn stage while its handlers run, by chat id since one frame serves every chat: Risu's calls then
   // read the turn, with what the bot's scripts wrote in it, and what they write lands with it. A chat's stages run one
   // at a time (the story lock), so one never nests in another. showing is never one: nothing it does is saved.
@@ -187,10 +193,11 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // compared with what the plugin read, so a variable the bot's scripts changed since is not written back, and only a
   // message the plugin was handed can be one it removed.
   const handed = new WeakMap<object, Map<string, string>>();
-  const read = async (chat: Hazelle.Chat, lorebook?: Hazelle.LoreEntry[]) => {
+  // name: as the list names the chat, where the plugin is let read the list.
+  const read = async (chat: Hazelle.Chat | Hazelle.ChatRead, lorebook?: Hazelle.LoreEntry[], name?: string) => {
     const messages = await chat.messages();
-    for (const message of messages) place(chat, message);
-    const risu = { ...await chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), ...chatOf(chat.id, messages, lorebook ?? await chat.lorebook(), await chat.variables.entries()) };
+    if ('edit' in chat) for (const message of messages) place(chat, message);
+    const risu = { ...await chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), ...chatOf(chat.id, messages, lorebook ?? await chat.lorebook(), await chat.variables.entries()), ...(name !== undefined && { name }) };
     handed.set(risu.scriptstate, new Map(Object.entries(risu.scriptstate)));
     const texts = new Map(messages.map(({ id, raw }) => [id, raw]));
     for (const holder of [risu, risu.message]) handed.set(holder, texts);
@@ -246,20 +253,26 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const press = (run: Callback | undefined) => { if (run) void Promise.resolve().then(run).catch((error: unknown) => console.error(error)); };
 
   const characterAt = async (id: string) => (await api.account()).characters.findIndex((each) => each.id === id);
+  // A chat's number among its character's, as Risu's: its place in the list the plugin is let read, and with no list a
+  // hash of its id, which stays.
+  const numbered = (list: Listed[] | null, id: string) => (list ? list.findIndex((each) => each.id === id) : chatNumber(id));
   const opened = async () => {
     const open = await both();
     const card = open && await open.chat.card();
-    return open && { ...open, card, characterIndex: card ? await characterAt(card.id) : -1, chatIndex: chatNumber(open.chat.id) };
+    const list = card ? await api.chats(card.id) : null;
+    return open && { ...open, card, list, characterIndex: card ? await characterAt(card.id) : -1, chatIndex: numbered(list, open.chat.id) };
   };
   type Opened = NonNullable<Awaited<ReturnType<typeof opened>>>;
-  // Risu's character of a chat. chats holds that chat alone, which chatPage answers and takes too: it is
+  // Risu's character of a chat, with its chats as the plugin is let read them: the list, this chat whole at its place,
+  // which chatPage is. With no list chats holds this chat alone, which chatPage answers and takes too: it is
   // getCurrentChatIndex's number as in Risu, a hash far past the list's end, and a list that long would hang a plugin
-  // that walks it. The character's other chats are not offered (design §6.10).
-  const characterOf = async (chat: Hazelle.Chat, card: Hazelle.Card) => {
+  // that walks it.
+  const characterOf = async (chat: Hazelle.Chat, card: Hazelle.Card, list: Listed[] | null) => {
     const lorebook = await chat.lorebook();
-    const chats = [await read(chat, lorebook)];
-    const chatPage = chatNumber(chat.id);
-    Object.setPrototypeOf(chats, Object.create(Array.prototype, { [chatPage]: { get: () => chats[0], set: (next: RisuChat) => { chats[0] = next; } } }) as object);
+    const chatPage = numbered(list, chat.id);
+    const whole = await read(chat, lorebook, list?.[chatPage]?.name);
+    const chats: (typeof whole | Listed)[] = list ? list.map((each, at) => (at === chatPage ? whole : listed(each))) : [whole];
+    if (!list) Object.setPrototypeOf(chats, Object.create(Array.prototype, { [chatPage]: { get: () => chats[0], set: (next: RisuChat) => { chats[0] = next; } } }) as object);
     return { ...character(card, lorebook), chatPage, chats };
   };
   const at = async (characterIndex: number, chatIndex: number) => {
@@ -269,7 +282,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // A Risu chat written back onto the open one. Omitted localLore entries stay (the native upsert replaces by name),
   // told to 점검. A variable left out of the scriptstate handed out is unset; left out of another object, a copy or
   // one the plugin made, it may be one the bot's scripts wrote since, so it stays, told.
-  const writeChat = async (name: string, path: string, { chat, saved }: Opened, value: { message: { role: string; data: string; chatId?: string }[]; localLore?: Record<string, unknown>[]; scriptstate?: Record<string, unknown> }) => {
+  const writeChat = async (name: string, path: string, { chat, saved, list, chatIndex }: Opened, value: { message: { role: string; data: string; chatId?: string }[]; localLore?: Record<string, unknown>[]; scriptstate?: Record<string, unknown> }) => {
     const messages = await saved.messages();
     // A message is removed only when the plugin was handed it and left its chatId out, those it kept leading the list in
     // their order: one that landed since it read the chat is none of its to remove, and a list with no such record, a
@@ -282,7 +295,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     // The plugin's own keys: those of the chat it was handed are all it holds; another object's join what is held.
     const own: Record<string, Hazelle.Json> = {};
     for (const [key, held] of Object.entries(value)) {
-      if (CHAT_KEYS.has(key)) continue;
+      if (CHAT_KEYS.has(key) || (list && key === 'name' && (held as unknown) === list[chatIndex]?.name)) continue;
       const json = CHAT_UNTAKEN.has(key) || held === undefined ? undefined : JSON.stringify(held);
       if (json === undefined) tell(`${name}:${path}${key}`);
       else own[key] = JSON.parse(json) as Hazelle.Json;
@@ -394,7 +407,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // Risu's database as getDatabase builds it, of the keys asked that it builds.
   const database = async (keys: string[]) => {
     const chat = await current();
-    const reads: Reads = { account: once(() => api.account()), setup: once(async () => chat && chat.setup()), lorebook: once(async () => chat ? chat.lorebook() : []) };
+    const reads: Reads = { account: once(() => api.account()), setup: once(async () => chat && chat.setup()), lorebook: once(async () => chat ? chat.lorebook() : []), chats: (character) => api.chats(character) };
     const built: Record<string, unknown> = {};
     for (const key of keys.filter((each) => Object.hasOwn(DATABASE, each))) {
       const value = await DATABASE[key]!(reads);
@@ -402,7 +415,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     }
     return built;
   };
-  const getCharacter = async () => { const open = await opened(); return open && open.card && characterOf(open.chat, open.card); };
+  const getCharacter = async () => { const open = await opened(); return open && open.card && characterOf(open.chat, open.card, open.list); };
   // Only the keys that changed from what getCharacter reads are written, as Risu's dbWrite asks before a write: under the
   // card's one answer, a refusal skipping it. Its chat is written as setChatToIndex writes one. Of its lorebook and its
   // assets a write adds and changes only: an asset joins by the path saveAsset answered, and one left out stays.
@@ -436,7 +449,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       const answer = await open.chat.editCard(edit);
       if (!answer.ok && answer.reason !== 'not-allowed') throw new Error(`Risu API '${name}' failed in Hazelle: ${answer.reason}`);
     }
-    if (chats?.[0]) await writeChat(name, 'chats.', open, chats[0]);
+    const written = chats?.[open.list ? open.chatIndex : 0];
+    if (written) await writeChat(name, 'chats.', open, written);
   };
   // Nothing of Risu's database is written here: one handed back as getDatabase read it is left as it is, and a key that
   // changed fails the write, each told to 점검.
@@ -512,7 +526,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     getDatabase: async (keys: string[] | 'all' = 'all') => {
       for (const key of keys === 'all' ? [] : keys) if (!Object.hasOwn(DATABASE, key)) tell(`getDatabase:${key}`);
       const built = await database(keys === 'all' ? Object.keys(DATABASE) : keys);
-      (built.characters as object[] | undefined)?.forEach(chatless);
+      for (const character of (built.characters ?? []) as { chats?: Listed[] }[]) {
+        if (character.chats) character.chats = character.chats.map(listed);
+        else chatless(character);
+      }
       return built;
     },
     setDatabase: setDatabase('setDatabase'),
@@ -530,13 +547,16 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     setCharacterToIndex: setCharacter('setCharacterToIndex'),
     getCharacterFromIndex: async (characterIndex: number) => {
       const open = await opened();
-      return open && open.card && open.characterIndex === characterIndex ? characterOf(open.chat, open.card) : null;
+      return open && open.card && open.characterIndex === characterIndex ? characterOf(open.chat, open.card, open.list) : null;
     },
     getCurrentCharacterIndex: async () => (await opened())?.characterIndex ?? -1,
     getCurrentChatIndex: async () => (await opened())?.chatIndex ?? -1,
     getChatFromIndex: async (characterIndex: number, chatIndex: number) => {
       const open = await at(characterIndex, chatIndex);
-      return open && read(open.chat);
+      if (open) return read(open.chat, undefined, open.list?.[chatIndex]?.name);
+      const character = (await api.account()).characters[characterIndex];
+      const past = character && (await api.chats(character.id))?.[chatIndex];
+      return past ? read(await api.read(past.id), undefined, past.name) : null;
     },
     setChatToIndex: async (characterIndex: number, chatIndex: number, value: Parameters<typeof writeChat>[3]) => {
       const open = await at(characterIndex, chatIndex);
@@ -702,8 +722,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   api.on('reply', async (chat, reply) => {
     if (!listeners.size) return;
     const card = await chat.card();
-    const char = card && await characterOf(chat, card);
-    const arg = { char, chat: char ? char.chats[0]! : await read(chat), characterIndex: card ? await characterAt(card.id) : -1, chatIndex: chatNumber(chat.id), messageIndex: reply.index };
+    const char = card && await characterOf(chat, card, await api.chats(card.id));
+    const arg = { char, chat: char ? char.chats[char.chatPage]! : await read(chat), characterIndex: card ? await characterAt(card.id) : -1, chatIndex: char ? char.chatPage : chatNumber(chat.id), messageIndex: reply.index };
     for (const listener of [...listeners]) await listener(arg);
   });
 

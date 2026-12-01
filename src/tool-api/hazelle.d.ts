@@ -162,7 +162,7 @@ declare namespace Hazelle {
   // left open. All empty in a chat the app's memory has written nothing of, one whose memory a plugin keeps among them.
   interface Memory { records: MemoryRecord[]; chapters: (MemoryRecord & { records: string[] })[]; facts: { about: string; field: string; value: string }[]; threads: string[] }
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
-  // none) and characters, read only; no chat of theirs is offered.
+  // none) and characters, read only; their chats are Api chats'.
   interface Account { personas: { id: string; name: string; description: string; picture: string | null; current: boolean }[]; characters: { id: string; name: string }[] }
   // A regex script as written. flags: the custom flag string, <…> meta blocks included; null runs the default g.
   // translation: over a message's translation.
@@ -206,6 +206,10 @@ declare namespace Hazelle {
     delete(key: string): void;
     keys(): Promise<string[]>;
   }
+  // A chat past the one open, as Api read hands it: what Chat reads of a chat, this tool's own state and data there
+  // among it, and nothing that writes.
+  type ChatRead = Pick<Chat, 'id' | 'character' | 'persona' | 'length' | 'messages' | 'greeting' | 'card' | 'cast' | 'lorebook' | 'memory'>
+    & { readonly state: Pick<ChatState, 'get'>; readonly variables: Pick<ChatVariables, 'get' | 'entries'>; readonly data: Pick<ChatData, 'get' | 'keys'> };
   interface Chat {
     readonly id: string;
     readonly character: { name: string; description: string } | null;
@@ -479,6 +483,12 @@ declare namespace Hazelle {
     settings(): Promise<Settings>;
     setSetting(key: string, value: string | number | boolean): Promise<void>;   // one of its own fields; throws on a value the field cannot hold
     account(): Promise<Account>;
+    // Both need //@uses chats, which the user allows once per plugin: the account's chats past the one open.
+    // chats: those of a character (Account characters), each with the name the app lists it by, in an order that
+    // holds: a chat keeps its place until one before it is removed. null while the user has not allowed it.
+    // read: one of them, whole. Throws not-allowed, and gone for a chat the account no longer has.
+    chats(character: string): Promise<{ id: string; name: string }[] | null>;
+    read(chat: string): Promise<ChatRead>;
     post(data: Json): void;
     readonly page: Page | null;                  // null in background and frame
     readonly frame: Frame | null;                // only in frame

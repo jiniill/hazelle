@@ -192,6 +192,23 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
     };
   };
 
+  // Each read is asked of the chat by its id, since no event and no page holds it.
+  const readOf = (header: ChatHeader): Hazelle.ChatRead => {
+    const ask = <T>(method: Method, ...args: unknown[]) => call<T>('read', [header.id, method, args]);
+    return {
+      ...header,
+      messages: async (from, to) => (await ask<{ items: Message[] }>('chat.messages')).items.slice(from, to),
+      greeting: () => ask('chat.greeting'),
+      card: () => ask('chat.card'),
+      cast: () => ask('chat.cast'),
+      lorebook: () => ask('chat.lorebook'),
+      memory: () => ask('chat.memory'),
+      state: { get: (key) => ask('chat.state.get', key) },
+      variables: { get: (name) => ask('chat.variables.get', name), entries: () => ask('chat.variables.entries') },
+      data: { get: (key) => ask('chat.data.get', key), keys: () => ask('chat.data.keys') },
+    };
+  };
+
   const dispatch = async (event: EventName, args: unknown[]) => {
     let result: unknown;
     for (const handler of handlers.get(event) ?? []) result = await handler(...args as never[]);
@@ -255,6 +272,8 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         settings: () => call<Settings>('settings', []),
         setSetting: (key, value) => call('settings.set', [key, value]),
         account: () => call('account', []),
+        chats: (character) => call('chats', [character]),
+        read: async (chat) => readOf(await call<ChatHeader>('read', [chat, 'frame.chat', []])),
         post: (data) => fire('post', [data]),
         page: data.role === 'page' ? { chat: data.chat && chatOf(data.chat), theme: data.theme, colors: data.colors!, close: () => fire('page.close', []) } : null,
         frame: data.role === 'frame' ? {

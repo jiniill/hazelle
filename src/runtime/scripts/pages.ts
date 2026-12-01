@@ -37,10 +37,20 @@ export class ScriptPages {
   ) {}
 
   pageContext(chat: string, module: string, signal?: AbortSignal): { scope: ChatScope; host: ToolReach } | null {
-    if (this.closing.aborted || !unitFor(this.session.store, chat, module)) return null;
+    return this.closing.aborted || !unitFor(this.session.store, chat, module) ? null : this.readContext(chat, signal);
+  }
+
+  // Of any chat the account has, the tool's or not: what a read of a chat past the one open stands on (Hazelle.Api read).
+  readContext(chat: string, signal?: AbortSignal): { scope: ChatScope; host: ToolReach } {
     const scope = scopeFor(this.session, chat);
     // Taken as answering a press: what raised a page's call, or a frame's outside an event, cannot be told.
     return { scope, host: this.reach.host(chat, scope, signal, true) };
+  }
+
+  // A character's chats, each with the name the app lists it by (Hazelle.Api chats). By id: an order no change of a
+  // chat's own moves.
+  chatsOf(character: string): { id: string; name: string }[] {
+    return this.session.read.chats.snapshot().flatMap(({ id, chat, title }) => (chat.character === character ? [{ id, name: title }] : [])).sort((a, b) => (a.id < b.id ? -1 : 1));
   }
 
   screen(chat: string, screen: ChatScreen): () => void {

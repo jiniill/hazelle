@@ -1,6 +1,6 @@
 import { ExternalLink } from 'lucide-react';
 import type { Stored } from '../../model/kinds';
-import { setModels, setModuleModel, setNetwork, setTakesIllustrate, setTakesMemory } from '../../runtime/library/pack';
+import { setModels, setModuleModel, setNetwork, setReadsChats, setTakesIllustrate, setTakesMemory } from '../../runtime/library/pack';
 import { sharedModel } from '../../runtime/models/assignment';
 import { writerOf } from '../../runtime/models/profiles';
 import { scriptsOf } from '../../runtime/scripts/selection';
@@ -11,7 +11,7 @@ import { ToolSetting } from '../common/ToolSetting';
 import { opensPage } from '../common/ToolView';
 import type { Write } from '../common/saveQueue';
 import { useAutosave } from '../common/useAutosave';
-import { ILLUSTRATE_CLAIM_HELP, ILLUSTRATE_CLAIM_LABEL, MEMORY_CLAIM_HELP, MEMORY_CLAIM_LABEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK, NETWORK_CALLED, NETWORK_HELP, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
+import { CHATS_READ, CHATS_READ_HELP, ILLUSTRATE_CLAIM_HELP, ILLUSTRATE_CLAIM_LABEL, MEMORY_CLAIM_HELP, MEMORY_CLAIM_LABEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK, NETWORK_CALLED, NETWORK_HELP, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
 import { useSession, useSettings, useTool, useToolHosts } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
@@ -67,6 +67,7 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
   const memory = manifest.uses.includes('memory');
   const illustrate = manifest.uses.includes('illustrate');
   const network = manifest.uses.includes('network');
+  const chats = manifest.uses.includes('chats');
   return (
     <Section
       title={TOOL}
@@ -74,7 +75,7 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
     >
       <Stack gap="group">
         <Facts items={[{ label: TOOL_FACTS.version, value: toolVersion(manifest.version) }, { label: TOOL_FACTS.author, value: manifest.author }]} />
-        {(models || memory || illustrate || network || manifest.settings.length > 0) && <SettingGroup label={`${TOOL} 설정`}>
+        {(models || memory || illustrate || network || chats || manifest.settings.length > 0) && <SettingGroup label={`${TOOL} 설정`}>
           {models && <ModelsRow module={module} asker="plugin" />}
           {(hasLua(module) || manifest.uses.includes('model')) && <OwnModel module={module} />}
           {manifest.models?.map((each) => <OwnModel key={each.id} module={module} of={each} />)}
@@ -103,6 +104,15 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
               help={ILLUSTRATE_CLAIM_HELP}
               stored={module.value.takesIllustrate === true}
               write={(on) => setTakesIllustrate(store, module.id, on)}
+            />
+          )}
+          {chats && (
+            <FlagRow
+              saveKey={`module-chats:${module.id}`}
+              label={CHATS_READ}
+              help={CHATS_READ_HELP}
+              stored={module.value.readsChats === true}
+              write={(on) => setReadsChats(store, module.id, on)}
             />
           )}
           {manifest.settings.map((field) => <ToolSetting key={field.key} module={module.id} field={field} value={settings[field.key]} />)}

@@ -43,6 +43,7 @@ describe('a .js file', () => {
     expect(uses('const api = risuai; await api.nativeFetch(url);')).toEqual(['network']);
     expect(uses('img.src = "https://cdn.example.org/a.png";')).toEqual(['network']);
     expect(uses('await risuai.runLLMModel({ messages, mode: "model" });')).toEqual(['model']);
+    expect(uses('for (const chat of character.chats) seen.add(chat.id);')).toEqual(['chats']);
   });
 });
 
