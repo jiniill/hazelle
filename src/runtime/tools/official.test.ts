@@ -111,7 +111,7 @@ it('answers a question beside the chat from the card, its lorebook and the talk,
     await appendScripted(session.store, chat, { edits: [], removed: [], added: [{ follows: null, ahead: null, messages: [{ role: 'assistant', text: 'The tide turns.' }] }], vars: null });
     await session.store.projections.evaluate(chat);
     const log = stubRelay(() => saying('**미라**는 ', '북해의 선원이에요.'));
-    const close = session.tools.page(module, { window: {} as Window, chat, theme: 'dark', colors: { page: '#131216', surface: '#26232d', line: '#383441', text: '#f1ece4', muted: '#a8a1b4', accent: '#e6b35c', onAccent: '#1b1407' }, close: () => {} });
+    const close = session.tools.page(module, { window: {} as Window, chat, theme: 'dark', colors: { page: '#131216', surface: '#26232d', line: '#383441', text: '#f1ece4', muted: '#a8a1b4', accent: '#e6b35c', onAccent: '#1b1407', current: '#2f2b38', warn: '#e5484d' }, close: () => {} });
     try {
       const meter = await vi.waitFor(() => { const found = body.find(({ className }) => className === 'meter'); expect(found?.textContent).toMatch(/^약 [\d,]+ 토큰$/); return found!; });
       expect(meter.title).toBe('카드 · 로어북 1 · 대화 2');

@@ -59,7 +59,7 @@ async function fixture(session: Session, uses?: string, greeting?: string) {
   const context = () => session.scriptPages.pageContext(chat, added.data.id)!;
   return { chat, module: added.data.id, tool, context };
 }
-const colors: Hazelle.Colors = { page: '#131216', surface: '#26232d', line: '#383441', text: '#f1ece4', muted: '#a8a1b4', accent: '#e6b35c', onAccent: '#1b1407' };
+const colors: Hazelle.Colors = { page: '#131216', surface: '#26232d', line: '#383441', text: '#f1ece4', muted: '#a8a1b4', accent: '#e6b35c', onAccent: '#1b1407', current: '#2f2b38', warn: '#e5484d' };
 const page = (chat: string | null = null) => ({ window: {} as Window, chat, theme: 'dark' as const, colors, close: vi.fn() });
 
 it('handshakes once, memoizes event reads, and sends only changed message tails', () => withTools(async (session, connect) => {
@@ -1104,18 +1104,18 @@ it('runs a frame tool as one frame: its registered items, a press from the chat,
     await vi.waitFor(() => expect(host.frames().get(module)).toEqual({ menu: [{ id: 'cast', label: 'Cast' }], actions: [], chat, asking: true }));
     expect(pressed.mock.calls[0]![0]).toEqual(expect.any(Number));
     expect(pressed.mock.calls[0]![0]).not.toBe(-1);
-    const shownIn = { chat, place: vi.fn(), close: vi.fn() };
+    const shownIn = { chat, place: vi.fn(), close: vi.fn(), look: () => LOOK };
     const detach = host.attach(module, shownIn);
     await vi.waitFor(() => expect(shownIn.place).toHaveBeenCalledTimes(1));
     expect(host.frames().get(module)?.asking).toBe(false);
     detach();
-    const remounted = { chat, place: vi.fn(), close: vi.fn() };
+    const remounted = { chat, place: vi.fn(), close: vi.fn(), look: () => LOOK };
     const detachRemounted = host.attach(module, remounted);
     await vi.waitFor(() => expect(remounted.place).toHaveBeenCalledTimes(1));
     expect(opens).not.toHaveBeenCalled();
     detachRemounted();
     await vi.waitFor(() => expect(host.frames().get(module)?.asking).toBe(false));
-    const opened = { chat: null, place: vi.fn(), close: vi.fn() };
+    const opened = { chat: null, place: vi.fn(), close: vi.fn(), look: () => LOOK };
     host.attach(module, opened);
     await vi.waitFor(() => expect(opened.place).toHaveBeenCalledTimes(1));
     expect(opens).toHaveBeenCalledTimes(1);
@@ -1153,6 +1153,8 @@ it('answers a frame tool the chat screen\'s rows in one call, each as the screen
   } finally { host.close(); }
 }));
 
+const LOOK = { theme: 'light' as const, colors };
+
 it('tells a frame tool once that the chat screen whose rows it read drew them anew, and that it left', () => withTools(async (session, connect) => {
   const { chat, host, frame } = await idleFrame(session, connect);
   try {
@@ -1176,8 +1178,10 @@ it('lays a frame tool\'s layer: its boxes are drawn without telling it, its word
   try {
     const told = vi.fn();
     frame.layered(told);
-    const screen = { chat, theme: 'light' as const, draw: vi.fn(), missed: vi.fn() };
+    expect(await frame.look()).toBeNull();
+    const screen = { chat, theme: 'light' as const, colors: () => LOOK.colors, draw: vi.fn(), missed: vi.fn() };
     const laid = host.layer(module, screen);
+    expect(await frame.look()).toEqual(LOOK);
     await vi.waitFor(() => expect(told.mock.calls).toEqual([[true, 'light']]));
     frame.layer([[1, 2, 3, 4]], [[5, 6, 7, 8]]);
     await vi.waitFor(() => expect(screen.draw.mock.lastCall?.[1]).toEqual({ takes: [[1, 2, 3, 4]], shows: [[5, 6, 7, 8]] }));

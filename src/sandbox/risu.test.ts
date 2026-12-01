@@ -47,6 +47,7 @@ function fakeApi({ open = true } = {}) {
   const editCard = vi.fn<Hazelle.Chat['editCard']>(async () => ({ ok: true }));
   const drawn = (at: Hazelle.At | null) => (at === null ? { html: '<i>welcome</i>', css: '.b { color: red; }', text: 'welcome' } : at.id === 'm1' ? { html: '<b>hi there</b>', css: '.b { color: red; }', text: 'hi there' } : null);
   const rendered = vi.fn<Hazelle.Chat['rendered']>(async (at) => drawn(at));
+  const look = vi.fn<Hazelle.Frame['look']>(async () => null);
   const screen = vi.fn<Hazelle.Frame['rendered']>(async (_chat, at) => {
     const rows = at.map(drawn);
     return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text }) };
@@ -69,7 +70,7 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; } },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
@@ -89,7 +90,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -444,17 +445,25 @@ describe('the Risu adapter', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('tells 점검 of a member a node of the chat\'s screen does not answer, which reads undefined: the screen is read and its own layer written', async () => {
+  it('tells 점검 of a member of Risu\'s that a node of the chat\'s screen lacks, by whether it would place, write or listen, and nothing of a name Risu lacks too', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
     const root = await Risuai.getRootDocument!() as unknown as { addEventListener?: unknown; body?: unknown };
-    const row = fake.layer.apart!({ innerText: async () => 'hi there' }) as { setStyle?: unknown; innerText(): Promise<string> };
+    const row = fake.layer.apart!({ innerText: async () => 'hi there' }) as { setStyle?: unknown; prepend?: unknown; getBoundingClientRect?: unknown; addEventListener?: unknown; release?: unknown; innerText(): Promise<string> };
     expect(await row.innerText()).toBe('hi there');
-    expect(root.addEventListener).toBeDefined();
+    expect([root.addEventListener === undefined, root.body, row.release]).toEqual([false, undefined, undefined]);
     expect(fake.missing).toEqual([]);
-    expect(row.setStyle).toBeUndefined();
-    expect(root.body).toBeUndefined();
-    expect(fake.missing).toEqual(['getRootDocument:page']);
+    expect([row.getBoundingClientRect, row.setStyle, row.prepend, row.addEventListener]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(fake.missing).toEqual(['getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen']);
+  });
+
+  it('answers getColorScheme the app\'s colours where the plugin is shown by Risu\'s names, and fails while no screen shows it', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    await expect(Risuai.getColorScheme!()).rejects.toThrow('no screen shows this plugin');
+    fake.look.mockResolvedValue({ theme: 'light' as const, colors: { page: '#fff', surface: '#eee', line: '#ddd', text: '#111', muted: '#666', accent: '#06c', onAccent: '#fff', current: '#def', warn: '#c00' } });
+    expect(await Risuai.getColorScheme!()).toEqual({ name: 'custom', scheme: { bgcolor: '#fff', darkbg: '#eee', borderc: '#ddd', selected: '#def', draculared: '#c00', textcolor: '#111', textcolor2: '#666', darkBorderc: '#ddd', darkbutton: '#eee', type: 'light' } });
+    expect(fake.missing).toEqual([]);
   });
 
   it('makes its layer when the app first lays it or it first reaches for its page, and closes it as it stops', async () => {

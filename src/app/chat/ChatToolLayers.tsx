@@ -11,7 +11,7 @@ type Scroll = RefObject<HTMLElement | null>;
 function ChatToolLayer({ module, chat, scrollRef }: { module: string; chat: string; scrollRef: Scroll }) {
   const { tools } = useSession();
   const { display: { mode } } = useDisplay();
-  const mount = useCallback((layer: Pick<ToolLayer, 'draw' | 'missed'>) => tools.layer(module, { chat, theme: mode, ...layer }), [tools, module, chat, mode]);
+  const mount = useCallback((layer: Pick<ToolLayer, 'draw' | 'missed' | 'colors'>) => tools.layer(module, { chat, theme: mode, ...layer }), [tools, module, chat, mode]);
   return <FrameLayer scrollRef={scrollRef} onMount={mount} />;
 }
 

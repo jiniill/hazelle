@@ -1,6 +1,6 @@
 import { toBase64 } from '../base64';
 import type { pageLayer } from './layer';
-import { RISU_ABSENT, RISU_DECLINED, RISU_NAMES, RISU_REPLACERS } from '../tool-api/risu-methods';
+import { RISU_ABSENT, RISU_DECLINED, RISU_NAMES, RISU_NODE_GAPS, RISU_REPLACERS } from '../tool-api/risu-methods';
 import { risuAsset } from '../tool-api/risu-assets';
 import { risuRegex } from '../tool-api/risu-regex';
 import { readRisuLore, risuLore } from '../tool-api/risu-lore';
@@ -148,7 +148,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // The plugin's own layer over the chat (design §6.10), made when the app first lays it or the plugin first reaches
   // for its page.
   let layer: ReturnType<typeof pageLayer> | null = null;
-  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, paged);
+  const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, apart);
   frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's
   // extra call reads to fall back (Asset Maid's saveFile).
@@ -232,11 +232,13 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     redraws += 1;
     if (watching) due ??= setTimeout(() => { due = null; void screen().catch((error: unknown) => console.error(error)); }, REDRAWN_EVERY);
   });
-  // A member of Risu's SafeDocument or SafeElement that these answers lack reaches into the app's page: it reads
-  // undefined, as a declined method does, told to 점검, so a plugin that stops there is not silent.
-  const paged = <T extends object>(found: T): T => new Proxy(found, {
+  // A member of Risu's SafeElement that a node of the chat's screen lacks would place the app's page, write it or listen
+  // on it: it reads undefined, as a declined method does, told to 점검 by which, so a plugin that stops there is not
+  // silent.
+  const apart = <T extends object>(found: T): T => new Proxy(found, {
     get: (target, name, receiver) => {
-      if (typeof name === 'string' && name !== 'then' && !(name in target)) tell('getRootDocument:page');
+      const gap = typeof name === 'string' && !(name in target) && RISU_NODE_GAPS.get(name);
+      if (gap) tell(gap);
       return Reflect.get(target, name, receiver) as unknown;
     },
   });
@@ -491,7 +493,15 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       const own = layered().document;
       const one = async (selector: string) => await own.querySelector(selector) ?? (await screen()).querySelector(selector);
       const every = async (selector: string) => safeArray([...(await screen()).querySelectorAll(selector), ...(await own.querySelectorAll(selector) as ReturnType<typeof safeArray>)[ITEMS]]);
-      return paged({ ...own, querySelector: one, querySelectorAll: every, getElementById: (id: string) => one(`#${CSS.escape(id)}`), getElementsByClassName: (name: string) => every(`.${CSS.escape(name)}`) });
+      return { ...own, querySelector: one, querySelectorAll: every, getElementById: (id: string) => one(`#${CSS.escape(id)}`), getElementsByClassName: (name: string) => every(`.${CSS.escape(name)}`) };
+    },
+    // The app's colours where the plugin is shown, by Risu's names for them; its name is Risu's word for a scheme that is
+    // none of its own.
+    getColorScheme: async () => {
+      const look = await frame.look();
+      if (!look) throw new Error('Risu API \'getColorScheme\' has no answer in Hazelle while no screen shows this plugin');
+      const { theme, colors } = look;
+      return { name: 'custom', scheme: { bgcolor: colors.page, darkbg: colors.surface, borderc: colors.line, selected: colors.current, draculared: colors.warn, textcolor: colors.text, textcolor2: colors.muted, darkBorderc: colors.line, darkbutton: colors.surface, type: theme } };
     },
     // A watcher keeps the chat's screen shown as the app draws it, so what it watches there changes when the chat does.
     createMutationObserver: async (callback: (records: unknown) => void) => {

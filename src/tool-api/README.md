@@ -88,7 +88,7 @@ The file runs in a sandboxed iframe with no access to the app's page. Register h
 - Tool data writes are limited to 30 a minute per plugin; past that a write throws `too-many-writes`. The other limits and each event's deadline are in `hazelle.d.ts`.
 - Text for the model goes in through `prompt`: answer it and the app places it, with the request's cache kept whole. The turn waits for `prompt`, `sending`, `requesting` and `replying` with no deadline, showing the plugin's name; `chat.progress('…')` adds what it is doing now.
 - On a page, a mouse held down on a checkbox and drawn over others sets each as the press sets the first, as in the app, each with its own `change`. A checkbox with `role="switch"` is left out.
-- A page is told the app's colours under the user's theme: `hazelle.page.colors`, and the same as CSS custom properties on its root (`var(--hazelle-page)`, `--hazelle-surface`, `--hazelle-line`, `--hazelle-text`, `--hazelle-muted`, `--hazelle-accent`, `--hazelle-on-accent`).
+- A page is told the app's colours under the user's theme: `hazelle.page.colors`, and the same as CSS custom properties on its root (`var(--hazelle-page)`, `--hazelle-surface`, `--hazelle-line`, `--hazelle-text`, `--hazelle-muted`, `--hazelle-accent`, `--hazelle-on-accent`, `--hazelle-current`, `--hazelle-warn`).
 
 Example:
 

@@ -30,9 +30,9 @@ export const AUTO_SHARE_FAILURES = ['offline', 'server-error', 'unreadable', 'go
 // Hazelle lacks, or one it answers in part, with the part where it is listed here. Any other is its method's word, or
 // 'other': what follows a method's name can be a bot's own word.
 export const AUTO_PLUGIN_GAPS = [
-  'addPluginChannelListener', 'addProvider', 'addTTSPostprocessor', 'addTTSPreprocessor', 'changeColorScheme', 'changeTextTheme', 'getColorScheme', 'getFetchLogs', 'getTextTheme',
+  'addPluginChannelListener', 'addProvider', 'addTTSPostprocessor', 'addTTSPreprocessor', 'changeColorScheme', 'changeTextTheme', 'getFetchLogs', 'getTextTheme',
   'installPlugin', 'loadPlugins', 'postPluginChannelMessage', 'registerBodyIntercepter', 'registerMCP', 'saveSecretHeader', 'setChatPanel', 'setColorScheme', 'setCustomTextTheme', 'unregisterBodyIntercepter', 'unregisterMCP',
-  'getRootDocument:page', 'character.chats', 'setDatabase:modules', 'setDatabase:enabledModules',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'setDatabase:modules', 'setDatabase:enabledModules',
   'getDatabase', 'setDatabase', 'setDatabaseLite', 'setChatToIndex', 'setCharacter', 'setChar', 'setCharacterToIndex', 'addRisuReplacer', 'addRisuScriptHandler', 'parseRisuChat',
 ] as const;
 // Why a plugin's file was not read (engine/import/tool, engine/import/risu-plugin); any other is 'other'.

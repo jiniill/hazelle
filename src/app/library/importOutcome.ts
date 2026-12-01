@@ -141,7 +141,9 @@ export const toolOutcome = (file: string, title: string, saved: ToolImport, plac
 const DISPLAY_READ = `${PAGES.display} 설정 읽기`;
 const DISPLAY_CHANGE = `${PAGES.display} 설정 바꾸기`;
 export const NEVER_WORDS: Record<string, string> = {
-  'getRootDocument:page': '앱 화면 직접 바꾸기',
+  'getRootDocument:write': '채팅 화면 직접 바꾸기',
+  'getRootDocument:place': '채팅 화면에서 위치 재기',
+  'getRootDocument:listen': '채팅 화면에서 입력 듣기',
   'character.chats': '캐릭터의 채팅 목록 읽기',
   addProvider: '모델 제공자 추가하기',
   registerBodyIntercepter: '모델 요청 내용 바꾸기',
@@ -156,7 +158,6 @@ export const NEVER_WORDS: Record<string, string> = {
   saveSecretHeader: '요청용 비밀 값 저장하기',
   installPlugin: '플러그인 설치하기',
   loadPlugins: '플러그인 새로고침',
-  getColorScheme: DISPLAY_READ,
   getTextTheme: DISPLAY_READ,
   changeColorScheme: DISPLAY_CHANGE,
   setColorScheme: DISPLAY_CHANGE,

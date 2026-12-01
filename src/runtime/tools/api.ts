@@ -262,6 +262,7 @@ type FrameRuntime = {
   publish(): void;
   lay(entry: Entry, tell?: boolean): void;
   missed(entry: Entry, what: Hazelle.LayerMiss): void;
+  look(entry: Entry): Hazelle.Look | null;
   background(entry: Entry): Promise<Frame>;
   send(frame: Frame, message: Down): void;
   endFrame(frame: Frame, error: Error, closePage?: boolean): void;
@@ -385,6 +386,9 @@ export class ToolApi {
         pluginMissed(first, entry.module);
         return;
       }
+      case 'frame.look':
+        if (!own) break;
+        return this.runtime.look(entry);
       case 'frame.rendered': {
         const ats = Array.isArray(second) ? second.map(screenAt) : [undefined];
         if (!own || typeof first !== 'string' || !ats.every((at) => at !== undefined)) break;

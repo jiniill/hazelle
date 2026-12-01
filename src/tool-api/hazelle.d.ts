@@ -430,9 +430,11 @@ declare namespace Hazelle {
     message(data: Json): void;                                              // from the other side (page <-> background)
   }
   // The app's colours under the user's theme and mode, each a CSS color: page is the ground, surface a box on it, line
-  // a border, muted the lesser words, onAccent what stands on an accent fill. The page's root holds each as a custom
-  // property too (--hazelle-page … --hazelle-on-accent). Read once, as the page starts: a change of theme reloads it.
-  type Colors = { page: string; surface: string; line: string; text: string; muted: string; accent: string; onAccent: string };
+  // a border, muted the lesser words, onAccent what stands on an accent fill, current the ground of the row that is
+  // the open one, warn what warns. The page's root holds each as a custom property too (--hazelle-page …
+  // --hazelle-warn). Read once, as the page starts: a change of theme reloads it.
+  type Colors = { page: string; surface: string; line: string; text: string; muted: string; accent: string; onAccent: string; current: string; warn: string };
+  type Look = { theme: 'dark' | 'light'; colors: Colors };
   interface Page { readonly chat: Chat | null; readonly theme: 'dark' | 'light'; readonly colors: Colors; close(): void }
   // A box of a frame tool's layer in its own viewport: left, top, right, bottom.
   type LayerBox = [number, number, number, number];
@@ -463,6 +465,8 @@ declare namespace Hazelle {
     // no longer be what is shown; the next answer is told of again.
     rendered(chat: string, at: (At | null)[]): Promise<{ css: string; rows: (Omit<Rendered, 'css'> | null)[] }>;
     redrawn(listener: () => void): void;
+    // The mode and colours where it is shown now, its page or its layer; null while neither is up.
+    look(): Promise<Look | null>;
   }
   interface Api {
     // Unreleased until tools are published (design §6.10, phase 3): version 1 changes in place until then.

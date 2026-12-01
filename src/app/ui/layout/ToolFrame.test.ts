@@ -39,5 +39,5 @@ it('lays a layer\'s boxes no further than the chat\'s column, and none that lies
 });
 
 it('tells a tool\'s page each colour from the token that holds it where the frame stands', () => {
-  expect(colorsOf({ getPropertyValue: (name) => ` as ${name}` })).toEqual({ page: 'as --color-bg', surface: 'as --color-surface', line: 'as --color-border', text: 'as --color-text', muted: 'as --color-text-muted', accent: 'as --color-accent', onAccent: 'as --color-on-accent' });
+  expect(colorsOf({ getPropertyValue: (name) => ` as ${name}` })).toEqual({ page: 'as --color-bg', surface: 'as --color-surface', line: 'as --color-border', text: 'as --color-text', muted: 'as --color-text-muted', accent: 'as --color-accent', onAccent: 'as --color-on-accent', current: 'as --color-row-current', warn: 'as --color-warn' });
 });
