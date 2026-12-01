@@ -11,7 +11,7 @@ export type ToolOutcome = {
   variables: [string, string | undefined][];
 };
 export type Method =
-  | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.memory' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'translate' | 'embed' | 'decide' | 'draw' | 'speak' | 'fetch' | 'ask' | 'say' | 'undoable' | 'progress' | 'tokens' | 'lore'
+  | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.memory' | 'chat.open' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'translate' | 'embed' | 'decide' | 'draw' | 'speak' | 'fetch' | 'ask' | 'say' | 'undoable' | 'progress' | 'tokens' | 'lore'
   | 'storage.get' | 'storage.set' | 'storage.delete' | 'storage.keys' | 'assets.save' | 'assets.read' | 'settings' | 'settings.set' | 'account' | 'post' | 'page.close' | 'frame.chat' | 'frame.show' | 'frame.hide' | 'frame.menu' | 'frame.actions' | 'frame.missing' | 'frame.layer' | 'frame.missed' | 'frame.rendered';
 // A method as a plugin's code names it (hazelle.d.ts), for a test run's record of its calls; the arguments stay as sent.
 const ON_CHAT = new Set<string>(['model', 'translate', 'embed', 'decide', 'draw', 'speak', 'fetch', 'ask', 'say', 'undoable', 'progress', 'tokens', 'lore'] satisfies Method[]);

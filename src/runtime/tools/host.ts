@@ -15,7 +15,7 @@ import type { StoreChange } from '../store/object-index';
 import type { ObjectStore } from '../store/store';
 import { Heartbeat } from '../worker';
 import { ToolApi, header, logged, type ToolServices } from './api';
-import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, ToolSlot, Tools } from './facade';
+import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, ToolShown, ToolSlot, Tools } from './facade';
 import { toolFrame, type OpenFrame } from './frame';
 import type { DraftTrial } from './drafts';
 import { isFrameTool, noCalls, ToolFailure, type Entry, type EntryCode, type EntryTrial, type Frame, type TrialCalls, type TrialWrite } from './frame-state';
@@ -33,7 +33,7 @@ const storedAt = (store: ObjectStore, kind: 'tooldata' | 'toolfile', id: string)
 };
 const blankEntry = (module: string, tool: Entry['tool'], code: EntryCode, data: Entry['data']): Entry => ({
   ...code, module, tool, settings: JSON.stringify(tool.settings), background: null, pages: new Set(), chats: new Set(), idle: null, data,
-  chat: null, menu: [], actions: [], shown: false, slot: null, leaving: false, region: { takes: [], shows: [] },
+  chat: null, menu: [], actions: [], shown: false, slot: null, leaving: false, region: { takes: [], shows: [] }, asks: null,
 });
 const toolFailure = (message: unknown, line: unknown) => new ToolFailure(typeof message === 'string' ? message : 'Tool failed', Number.isSafeInteger(line) ? Number(line) : null);
 const framesOf = (entry: Entry) => [...(entry.background ? [entry.background] : []), ...entry.pages];
@@ -138,7 +138,9 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
   readonly hosts = () => this.api.hosts();
 
   private publish() {
-    this.shownFrames = new Map([...this.entries.values()].filter((entry) => isFrameTool(entry.tool)).map((entry) => [entry.module, { menu: entry.menu, actions: entry.actions, chat: entry.chat, asking: entry.shown && !entry.slot }]));
+    this.shownFrames = new Map([...this.entries.values()].flatMap((entry): [string, ToolShown][] =>
+      isFrameTool(entry.tool) ? [[entry.module, { menu: entry.menu, actions: entry.actions, chat: entry.chat, asking: entry.shown && !entry.slot }]]
+        : entry.asks === null ? [] : [[entry.module, { menu: [], actions: [], chat: entry.asks, asking: true, page: true }]]));
     this.signal.notify();
   }
 
@@ -219,6 +221,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       if (page.chat !== null) entry.chats.add(page.chat);
       frame = this.frame(entry, page);
       entry.pages.add(frame);
+      if (entry.asks !== null) { entry.asks = null; this.publish(); }
       this.idle(entry);
       void frame.ready.catch((error: unknown) => this.services.journal.report(page.chat ?? '', error, { kind: 'module', id: module }));
     } catch (error) {

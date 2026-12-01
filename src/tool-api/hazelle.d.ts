@@ -304,6 +304,10 @@ declare namespace Hazelle {
     // replying): cut to 40 characters, and the last one stands until the event ends. From any other event it shows
     // nowhere.
     progress(text: string): void;
+    // needs //@page, and only a background's chat does it. Opens this tool's page for the chat, as the user's press on
+    // its item in the chat's ⋯ does: at once where that chat's screen is up, when it next comes up where it is not.
+    // Nothing where the page is already open there.
+    openPage(): void;
     // needs //@uses model, under the same answer, since the turn spends on the chat's model. text goes as the user's
     // message through the chat screen's own send, as if typed; '' asks for a reply after the last message (응답 받기).
     // Bound to the chat, not the event, and sent once this tool's page writes have landed; answers when the turn ends,

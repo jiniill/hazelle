@@ -238,6 +238,24 @@ it('reads a version\'s translation with its message', () => withTools(async (ses
   } finally { host.close(); }
 }));
 
+it('asks for its page from the background, shown as asking until the page comes up, and not again while it is open', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const transport = inProcessTools((api) => { api.on('menu', (chat) => chat.openPage()); });
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    const press = () => host.run(f.chat, f.tool(), context.scope, { kind: 'menu', item: 'now' }, context.host);
+    await press();
+    await vi.waitFor(() => expect(host.frames().get(f.module)).toEqual({ menu: [], actions: [], chat: f.chat, asking: true, page: true }));
+    const close = host.page(f.module, page(f.chat));
+    expect(host.frames().has(f.module)).toBe(false);
+    await press();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(host.frames().has(f.module)).toBe(false);
+    close();
+  } finally { host.close(); }
+}));
+
 it('reads the calls that wrote a reply with its message, a continued reply\'s in order', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const call = (over: Partial<Receipt>): Receipt => ({ id: crypto.randomUUID(), connection: 'c1', source: 'OpenRouter', model: 'm1', modelName: 'Model One', state: 'done', cut: null, error: null, finishReason: 'stop', usage: null, cost: null, replyId: null, firstTextMs: 100, totalMs: 900, cache: null, ...over });

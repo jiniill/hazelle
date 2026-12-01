@@ -47,6 +47,8 @@ export type Entry = EntryCode & {
   module: string; tool: Pick<Tool, 'manifest' | 'settings'>; settings: string; background: Frame | null; pages: Set<Frame>; chats: Set<string>; idle: ReturnType<typeof setTimeout> | null; data: Map<string, { key: string; json: string }>;
   chat: string | null; menu: MenuItem[]; actions: MenuItem[]; shown: boolean; slot: ToolSlot | null; leaving: boolean;
   region: LayerRegion;
+  // The chat a page tool's background asked its page for (Hazelle.Chat openPage), until that page comes up.
+  asks: string | null;
 };
 export const isFrameTool = (tool: Pick<Tool, 'manifest'>) => tool.manifest.risu !== undefined;
 // A run's error with its line in the file, when the sandbox could tell it.

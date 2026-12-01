@@ -568,6 +568,13 @@ export class ToolApi {
           if (!context.host.undoable(first, owner, { run: () => this.runtime.send(frame, { kind: 'undo', key: second }), gone: frame.closing.signal })) throw new Error('flood');
           return;
         }
+        if (method === 'chat.open') {
+          if (frame.page || isFrameTool(entry.tool) || !entry.tool.manifest.page) break;
+          if ([...entry.pages].some(({ page }) => page?.chat === context.chat)) return;
+          entry.asks = context.chat;
+          this.runtime.publish();
+          return;
+        }
         if (method === 'progress' && typeof first === 'string') return context.host.progress(first.trim().slice(0, TOOL_PROGRESS_CHARS));
       }
     }

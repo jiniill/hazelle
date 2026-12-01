@@ -187,6 +187,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         catch (error) { undos.delete(key); throw error; }
       },
       progress: (text) => fire('progress', [text], event),
+      openPage: () => fire('chat.open', [], event),
     };
   };
 
