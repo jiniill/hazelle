@@ -8,10 +8,10 @@ import type { Host, ToolEvent, ToolReach } from '../../engine/script-api';
 import { toolId } from '../../model/tool';
 import { memoryId } from '../../model/memory';
 import type { Down, Up } from '../../tool-api/protocol';
-import { shown } from '../../model/chat';
+import { type Receipt, shown } from '../../model/chat';
 import { SIGNATURE } from '../../engine/assets';
 import { keepAttachments } from '../files/attachments';
-import { appendScripted, appendTranslation, appendUserMessage, editMessage, startChat } from '../chat/chat-log';
+import { appendReply, appendScripted, appendTranslation, appendUserMessage, editMessage, startChat } from '../chat/chat-log';
 import { setModuleAlways, setModuleDeleted } from '../library/modules';
 import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
@@ -235,6 +235,26 @@ it('reads a version\'s translation with its message', () => withTools(async (ses
     const context = f.context();
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
     expect(read).toEqual([expect.objectContaining({ text: 'hello', translation: { text: '안녕', sent: false } })]);
+  } finally { host.close(); }
+}));
+
+it('reads the calls that wrote a reply with its message, a continued reply\'s in order', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  const call = (over: Partial<Receipt>): Receipt => ({ id: crypto.randomUUID(), connection: 'c1', source: 'OpenRouter', model: 'm1', modelName: 'Model One', state: 'done', cut: null, error: null, finishReason: 'stop', usage: null, cost: null, replyId: null, firstTextMs: 100, totalMs: 900, cache: null, ...over });
+  const first = call({ state: 'cut', cut: 'length', usage: { inputTokens: 120, cachedInputTokens: 100, cacheWriteInputTokens: null, outputTokens: 40, reasoningTokens: null }, cost: { unit: 'usd', amount: 0.002, source: 'price-list' } });
+  const id = crypto.randomUUID();
+  expect((await appendReply(session.store, f.chat, { id, message: null, replaces: null, at: 2, text: 'Hi. And more.', receipt: call({ cost: 'pending', totalMs: 300, continues: first }), seed: id })).ok).toBe(true);
+  await session.store.projections.evaluate(f.chat);
+  let read: Hazelle.Message[] = [];
+  const transport = inProcessTools((api) => { api.on('prompt', async (chat) => { read = await chat.messages(); return null; }); });
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    expect(read.map(({ calls }) => calls)).toEqual([[], [
+      { model: 'm1', name: 'Model One', input: 120, cached: 100, output: 40, cost: { unit: 'usd', amount: 0.002, estimated: true }, ms: 900 },
+      { model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 300 },
+    ]]);
   } finally { host.close(); }
 }));
 

@@ -83,6 +83,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   useEffect(() => {
     if (id === null) return;
     noteChat({ id, read: () => autoChat(session, id, null, session.memory.snapshot()) });
+    session.scriptCommands.opened(id);
     return () => noteChat(null);
   }, [id]);
   useEffect(() => {

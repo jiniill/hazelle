@@ -6,7 +6,13 @@ declare namespace Hazelle {
   // text is prompt-rendered; raw is pre-script/CBS text, matching Risu chat data.
   // translation: the version's own, as 번역 shows it, null when it has none; sent: the message went out translated, so
   // its text is the user's own words and raw the translation sent.
-  interface Message { index: number; id: string; version: string; role: Role; text: string; raw: string; time: number; translation: { text: string; sent: boolean } | null }
+  // One model call that wrote a reply, as the reply's 정보 tells it. input, cached (the part of input read from the
+  // provider's cache) and output are token counts, null where the provider told none. cost: null while it is not known;
+  // estimated: counted from the catalog's price list, not told by the provider. ms: how long the call took.
+  type MessageCall = { model: string; name: string; input: number | null; cached: number | null; output: number | null; cost: { unit: 'usd' | 'credit'; amount: number; estimated: boolean } | null; ms: number };
+  // calls: the calls that wrote this version, in order: one, or more where a reply was continued; none for a message
+  // no model wrote here.
+  interface Message { index: number; id: string; version: string; role: Role; text: string; raw: string; time: number; translation: { text: string; sent: boolean } | null; calls: MessageCall[] }
   type At = { index: number; id: string; version: string };
   // cache marks the end of a prefix the provider caches, where the model called has its cache on; a request keeps at
   // most four, the first three and the last.
@@ -339,13 +345,22 @@ declare namespace Hazelle {
   // Chat.picture counts them; the line being written is not among them. count: how many pictures the user's 삽화
   // settings ask for a text as long as it is now, which only grows.
   type Illustrating = { message: At; paragraphs: string[]; count: number };
+  // A reply being written (Events.writing). message: where it will stand, as in Illustrating. text: all of it so far,
+  // as the screen shows it written.
+  type Writing = { message: At; text: string };
   type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' };
   type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string> };   // old id → new
-  // reply, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
-  // events of a turn (sending, requesting, prompt, tool, replying, illustrating) do not wait for them: the next turn's
+  // reply, opened, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
+  // events of a turn (sending, requesting, prompt, tool, replying, writing, illustrating) do not wait for them: the next turn's
   // may run while a reply's handler is still under way.
   interface Events {
     reply(chat: Chat, reply: At): void | Promise<void>;                     // a reply was saved
+    // The user opened this chat's screen: once each time it comes up, a reload of the app included.
+    opened(chat: Chat): void | Promise<void>;
+    // The reply being written grew. It runs beside the turn, one at a time, at most a few times a second: what grew
+    // while it ran comes together in the next, so not every growth is told, and the end of the reply may not be, which
+    // reply tells once it is saved. Nothing is saved in it, so its writes throw.
+    writing(chat: Chat, reply: Writing): void | Promise<void>;
     // a reply about to be saved, after the bot's Lua: a text answered is saved instead. No deadline: the turn waits,
     // naming this tool, and the user may stop the wait, which saves the reply as it came. A page that reloads meanwhile
     // runs it again on the reply it picks up. The story cannot be changed here.

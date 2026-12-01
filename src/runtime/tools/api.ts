@@ -31,6 +31,7 @@ import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
 import { chatMemory } from '../tasks/memory-read';
+import { calls, type Version } from '../../model/chat';
 import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
@@ -226,6 +227,14 @@ function lorebookOf(chat: string, character: string | null, scope: ChatScope): H
   const kind = (parent: string) => parent === character ? 'character' : parent === chat ? 'chat' : cast.has(parent) ? 'cast' : 'module';
   return scope.lore.map(({ parent, value }) => ({ name: value.name, keys: value.keys, text: value.content, always: value.constant, on: value.enabled, owner: { kind: kind(parent!), id: parent! } }));
 }
+// A version's translation and the calls that wrote it (Hazelle.Message); a cost still awaited is not known yet.
+const writtenBy = (version: Version | undefined): Pick<Message, 'translation' | 'calls'> => ({
+  translation: version?.translation ? { text: version.translation.text, sent: version.translation.sentIn !== undefined } : null,
+  calls: (version?.receipt ? calls(version.receipt) : []).map(({ model, modelName, usage, cost, totalMs }) => ({
+    model, name: modelName, input: usage?.inputTokens ?? null, cached: usage?.cachedInputTokens ?? null, output: usage?.outputTokens ?? null,
+    cost: cost === null || cost === 'pending' ? null : { unit: cost.unit, amount: cost.amount, estimated: cost.source === 'price-list' }, ms: totalMs,
+  })),
+});
 // A record or a chapter as 장기 기억 shows it.
 const writtenOf = ({ id, sources, when, where, who, what, lines, outcome, pinned, forgotten }: Written) => ({ id, messages: sources.map(({ message }) => message), when, where, who, what, lines: lines.map(({ speaker, text }) => ({ speaker, text })), outcome, pinned: pinned === true, forgotten: forgotten === true });
 const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory => ({
@@ -449,12 +458,12 @@ export class ToolApi {
         if (method === 'chat.messages') {
           const state = await this.state(frame, context);
           const greeting = context.scope.greeting === null ? 0 : 1;
-          const translations = new Map(this.session.store.foldedChat(context.chat).messages.flatMap(({ versions }) => versions.flatMap(({ id, translation }) => (translation ? [[id, { text: translation.text, sent: translation.sentIn !== undefined }] as const] : []))));
+          const versions = new Map(this.session.store.foldedChat(context.chat).messages.flatMap(({ versions }) => versions.map((version) => [version.id, version] as const)));
           const messages: Message[] = context.scope.messages.slice(greeting).map((message, index) => ({
-            index, id: message.message, version: message.id, role: message.role === 'user' ? 'user' : 'char', text: state.texts[index + greeting]!, raw: message.text, time: message.time ?? 0, translation: translations.get(message.id) ?? null,
+            index, id: message.message, version: message.id, role: message.role === 'user' ? 'user' : 'char', text: state.texts[index + greeting]!, raw: message.text, time: message.time ?? 0, ...writtenBy(versions.get(message.id)),
           }));
           const tail = changedTail(frame.messages, messages, (a, b) => a.id === b.id && a.version === b.version && a.role === b.role && a.text === b.text && a.raw === b.raw && a.time === b.time
-            && a.translation?.text === b.translation?.text && a.translation?.sent === b.translation?.sent);
+            && a.translation?.text === b.translation?.text && a.translation?.sent === b.translation?.sent && a.calls.length === b.calls.length && a.calls.at(-1)?.cost?.amount === b.calls.at(-1)?.cost?.amount);
           frame.messages = messages;
           return tail;
         }

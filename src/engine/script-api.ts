@@ -59,6 +59,8 @@ export type FetchResult = { ok: true; response: Response } | { ok: false; reason
 export type EditStage = 'editInput' | 'editOutput' | 'editRequest';
 export type ToolEvent =
   | { kind: 'reply'; reply: Hazelle.At }
+  | { kind: 'opened' }
+  | { kind: 'writing'; writing: Hazelle.Writing }
   | { kind: 'replying' | 'sending'; text: string }
   | { kind: 'requesting'; messages: Hazelle.RequestMessage[] }
   | { kind: 'calling'; role: 'main' | 'aux'; messages: ModelMessage[] }

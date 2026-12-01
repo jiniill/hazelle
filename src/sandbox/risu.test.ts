@@ -23,8 +23,8 @@ function fakeApi({ open = true } = {}) {
   const held = new Map([['door', 'shut']]);
   const removed: string[] = [];
   const messages: Hazelle.Message[] = [
-    { index: 0, id: 'm0', version: 'v0', role: 'user', text: 'hello', raw: 'hello', time: 1, translation: { text: '안녕', sent: true } },
-    { index: 1, id: 'm1', version: 'v1', role: 'char', text: 'hi there', raw: '<b>hi there</b>', time: 2, translation: { text: '반가워', sent: false } },
+    { index: 0, id: 'm0', version: 'v0', role: 'user', text: 'hello', raw: 'hello', time: 1, translation: { text: '안녕', sent: true }, calls: [] },
+    { index: 1, id: 'm1', version: 'v1', role: 'char', text: 'hi there', raw: '<b>hi there</b>', time: 2, translation: { text: '반가워', sent: false }, calls: [] },
   ];
   const card: Hazelle.Card = {
     id: 'character-1', name: 'Mira', nickname: 'Mi', description: 'A sailor', personality: 'calm', scenario: 'harbor', greeting: null, alternates: ['Ahoy again.'], exampleDialogue: 'Mira: Aye.', additionalText: '', systemPrompt: '', postHistoryInstructions: '',
@@ -123,13 +123,13 @@ describe('the Risu adapter', () => {
     await Risuai.setChatToIndex!(...at, { ...chat, message: [chat.message[1]!, chat.message[0]!] } as never);
     expect([fake.cut, fake.edits, fake.added]).toEqual([[], [[0, '<b>hi there</b>'], [1, 'hello']], []]);
     fake.edits.length = 0;
-    (await fake.chat.messages()).push({ index: 2, id: 'm2', version: 'v2', role: 'user', text: 'since', raw: 'since', time: 3, translation: null });
+    (await fake.chat.messages()).push({ index: 2, id: 'm2', version: 'v2', role: 'user', text: 'since', raw: 'since', time: 3, translation: null, calls: [] });
     chat.message.splice(0, 1);
     chat.message[0]!.data = 'kept';
     for (let again = 0; again < 2; again++) await Risuai.setChatToIndex!(...at, chat as never);
     expect([fake.cut, fake.edits.slice(0, 1), fake.added]).toEqual([[0], [[1, 'kept']], []]);
     const held = await Risuai.getCharacter!() as { chatPage: number; chats: { message: unknown[] }[] };
-    (await fake.chat.messages()).push({ index: 3, id: 'm3', version: 'v3', role: 'char', text: 'later', raw: 'later', time: 4, translation: null });
+    (await fake.chat.messages()).push({ index: 3, id: 'm3', version: 'v3', role: 'char', text: 'later', raw: 'later', time: 4, translation: null, calls: [] });
     held.chats[held.chatPage]!.message = [];
     await Risuai.setCharacter!(held as never);
     expect(fake.cut).toEqual([0, 0, 1, 2]);
@@ -392,7 +392,7 @@ describe('the Risu adapter', () => {
 
   it('says why a name with nothing in Hazelle fails, and why staticModel does', async () => {
     const { Risuai } = install(fakeApi());
-    await expect(Risuai.addTTSPreprocessor!((() => {}) as never)).rejects.toThrow("Risu API 'addTTSPreprocessor' is not available in Hazelle: Hazelle has no text-to-speech");
+    await expect(Risuai.addTTSPreprocessor!((() => {}) as never)).rejects.toThrow("Risu API 'addTTSPreprocessor' is not available in Hazelle: Hazelle's 음성 gives a plugin no step in a reading");
     expect(await Risuai.runLLMModel!({ messages: [], mode: 'model', staticModel: 'gemini-2.5-pro' } as never)).toEqual({ type: 'fail', result: 'staticModel names a RisuAI model; Hazelle sends to the chat\'s own models only' });
   });
 

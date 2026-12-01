@@ -220,7 +220,10 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     reading,
     cues,
   );
-  const stopFollowing = talk.subscribe(() => illustrator.follow(talk));
+  const stopFollowing = talk.subscribe(() => {
+    illustrator.follow(talk);
+    scriptCommands.follow(talk);
+  });
   const closing = new AbortController();
   const streams: Streams = new Streams(store, reading, (stream) => {
     const purpose = stream.value.for;

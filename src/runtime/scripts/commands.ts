@@ -1,5 +1,7 @@
+import type { ChatScope } from '../../engine/render';
 import type { Event, ToolEvent } from '../../engine/script-api';
 import { live } from '../../model/library';
+import type { ToolUnit } from '../../model/tool';
 import type { ReadModels } from '../store/read-model';
 import { onLast } from './effects';
 import type { ScriptExecution } from './execution';
@@ -8,21 +10,24 @@ import type { Paid } from './reach';
 import type { ScriptSchedule } from './schedule';
 import { atOf, scopeFor, unitFor } from './selection';
 import { replyMessage } from '../chat/chat-log';
-import { withTurn, type Turn } from '../chat/talk';
+import { withTurn, writingText, type Talk, type Turn } from '../chat/talk';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ObjectStore } from '../store/store';
 import type { Tools } from '../tools/facade';
 import { toolsOf } from '../tools/store';
+import { WRITING_TOLD_EVERY } from '../../tool-api/manifest';
 
 export class ScriptCommands {
   // Presses queued behind an earlier run and not begun, by chat and button.
   private readonly waiting = new Map<string, Promise<boolean>>();
-  // By chat and plugin, the illustrating under way. again: it was told once more meanwhile.
-  private readonly ahead = new Map<string, { ended: Promise<void>; again: boolean }>();
+  // The handlers under way beside a turn, by what they hear, chat and plugin. again: it was told once more meanwhile.
+  private readonly beside = new Map<string, { ended: Promise<void>; again: boolean }>();
+  // By chat, the reply being written as writing last told of it.
+  private readonly written = new Map<string, { version: string; length: number }>();
 
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
-    private readonly tools: Pick<Tools, 'items' | 'actions'>,
+    private readonly tools: Pick<Tools, 'items' | 'actions' | 'hears'>,
     private readonly schedule: ScriptSchedule,
     private readonly execution: ScriptExecution,
     private readonly interactions: Pick<ScriptInteractions, 'tell' | 'report'>,
@@ -63,7 +68,7 @@ export class ScriptCommands {
     }
     let ended: 'done' | 'failed' | 'gone' = 'gone';
     return this.schedule.lane(chat, unit, async () => {
-      await this.ahead.get(`${chat}:${module}`)?.ended;
+      await this.beside.get(`illustrating:${chat}:${module}`)?.ended;
       const scope = scopeFor(this.session, chat);
       const at = atOf(scope, of.message);
       if (at?.version !== of.version) return;
@@ -76,31 +81,74 @@ export class ScriptCommands {
   // the turn and off the plugin's line, so that only its illustrate waits for it. One runs at a time for a plugin in a
   // chat; told again meanwhile, it runs once more with what told then answers, null once that reply is no longer written.
   illustrating(chat: string, module: string, told: () => (Omit<Hazelle.Illustrating, 'message'> & { turn: Turn }) | null) {
-    const key = `${chat}:${module}`;
-    const under = this.ahead.get(key);
+    this.tellBeside('illustrating', chat, module, async (unit, scope) => {
+      const heard = told();
+      if (!heard) return false;
+      const { turn, ...ask } = heard;
+      const began = performance.now();
+      let outcome = 'done';
+      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: this.writingAt(chat, scope, turn), ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, failed: () => { outcome = 'failed'; } }, scope, null, this.closing);
+      noteStep(`illustrate-ahead:${outcome}`, performance.now() - began);
+      return true;
+    });
+  }
+
+  // Called on each change of the turns: each plugin of a chat that listens for writing is told of the reply being
+  // written there once it has grown, beside the turn and off the plugin's line, WRITING_TOLD_EVERY apart at the least.
+  follow(talk: Pick<Talk, 'writing' | 'snapshot'>) {
+    const writing = talk.writing();
+    for (const chat of this.written.keys()) if (!writing.has(chat)) this.written.delete(chat);
+    for (const chat of writing) {
+      const turn = talk.snapshot(chat)!;
+      const before = this.written.get(chat);
+      if (before?.version === turn.reply.id && before.length === turn.text.length) continue;
+      this.written.set(chat, { version: turn.reply.id, length: turn.text.length });
+      const stored = live(this.session.store.get('chat', chat));
+      if (!stored || turn.text === '') continue;
+      for (const { module } of toolsOf(this.session.store, stored.value)) {
+        if (!this.tools.hears(module, 'writing')) continue;
+        this.tellBeside('writing', chat, module, async (unit, scope) => {
+          const now = talk.writing().has(chat) ? talk.snapshot(chat) : null;
+          if (!now) return false;
+          await Promise.all([
+            this.execution.dispatch(chat, { tool: unit, event: { kind: 'writing', writing: { message: this.writingAt(chat, scope, now), text: writingText(now) } } }, scope, null, this.closing),
+            new Promise((resolve) => setTimeout(resolve, WRITING_TOLD_EVERY)),
+          ]);
+          return true;
+        });
+      }
+    }
+  }
+
+  // One handler at a time for a plugin in a chat: told again meanwhile, it runs once more, until once answers false.
+  private tellBeside(kind: 'illustrating' | 'writing', chat: string, module: string, once: (unit: ToolUnit, scope: ChatScope) => Promise<boolean>) {
+    const key = `${kind}:${chat}:${module}`;
+    const under = this.beside.get(key);
     if (under) { under.again = true; return; }
     const run = { again: true, ended: Promise.resolve() };
-    this.ahead.set(key, run);
+    this.beside.set(key, run);
     run.ended = (async () => {
       try {
         while (run.again && !this.closing.aborted) {
           run.again = false;
           const unit = unitFor(this.session.store, chat, module);
-          const heard = told();
-          if (!unit || !heard) return;
-          const { turn, ...ask } = heard;
-          const scope = scopeFor(this.session, chat);
-          const message = replyMessage(turn.reply);
-          const index = withTurn(this.session.store.foldedChat(chat).messages, turn, chat).findIndex(({ id }) => id === message) - (scope.greeting === null ? 0 : 1);
-          const began = performance.now();
-          let outcome = 'done';
-          await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: { index, id: message, version: turn.reply.id }, ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, failed: () => { outcome = 'failed'; } }, scope, null, this.closing);
-          noteStep(`illustrate-ahead:${outcome}`, performance.now() - began);
+          if (!unit || !(await once(unit, scopeFor(this.session, chat)))) return;
         }
       } finally {
-        this.ahead.delete(key);
+        this.beside.delete(key);
       }
     })().catch((error: unknown) => this.interactions.report(chat, error, { kind: 'module', id: module }));
+  }
+
+  // Where the reply a turn is writing will stand.
+  private writingAt(chat: string, scope: ChatScope, turn: Turn): Hazelle.At {
+    const message = replyMessage(turn.reply);
+    return { index: withTurn(this.session.store.foldedChat(chat).messages, turn, chat).findIndex(({ id }) => id === message) - (scope.greeting === null ? 0 : 1), id: message, version: turn.reply.id };
+  }
+
+  // The chat's screen came up (app/chat useChat).
+  opened(chat: string) {
+    this.toTools(chat, { kind: 'opened' });
   }
 
   // A //@input item pressed in the composer, its writes staying with the last message as a menu item's do. The text it
@@ -133,7 +181,7 @@ export class ScriptCommands {
     this.toTools(chat, { kind: 'branch', from });
   }
 
-  private toTools(chat: string, event: Extract<ToolEvent, { kind: 'change' | 'branch' }>) {
+  private toTools(chat: string, event: Extract<ToolEvent, { kind: 'opened' | 'change' | 'branch' }>) {
     const stored = live(this.session.store.get('chat', chat));
     if (!stored || this.closing.aborted) return;
     for (const unit of toolsOf(this.session.store, stored.value)) {

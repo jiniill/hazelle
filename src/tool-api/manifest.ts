@@ -25,6 +25,8 @@ export const TOOL_KEY_CHARS = 256;
 export const TOOL_PROGRESS_CHARS = 40;
 // One line of a test run's record: a call's arguments, its answer, a console line.
 export const TOOL_LOG_CHARS = 200;
+// The least time, in ms, from one writing event to a plugin's next in a chat.
+export const WRITING_TOLD_EVERY = 250;
 const encoder = new TextEncoder();
 export const dataBytes = (key: string, value: Json) => encoder.encode(key).byteLength + encoder.encode(JSON.stringify(value)).byteLength;
 export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: string) => `${TOOL_VARIABLES}${manifest.author}/${manifest.name}:${key}`;
