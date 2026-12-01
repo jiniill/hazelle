@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
+import { assignFake, confirmImport, embedded, enter, FAKE_ADDRESS, FAKE_EMBED, FAKE_MODEL, fakeProvider, importFile, pickBot, saving, settingsPage, type FakeChatRequest } from './helpers';
 
 // Ports of public plugins live in the private docs repo (their licenses are unknown), so this file runs only beside it.
 const HYPAPLUS = fileURLToPath(new URL('../docs/research/ports/hypaplus/hypaplus.js', import.meta.url));
@@ -129,4 +129,101 @@ test('the HypaPlus port summarizes chunks, holds the memory slot, recalls after 
     await saved;
     await expect(page.getByRole('switch', { name: '항상 켜기', exact: true })).not.toBeChecked();
   });
+});
+
+// The corpus's Risu plugins as published, unchanged. A row is the Risu calls that plugin makes which Hazelle does not
+// answer, with the network closed to it: a name that leaves a row is a gain to write down here, one that joins it a
+// regression. null: an API 2.x plugin, which is not taken in.
+const PORTS = fileURLToPath(new URL('../docs/research/ports/', import.meta.url));
+const BOARD: Record<string, string[] | null> = {
+  'diarylog/DiaryLog.min.js': [],
+  'inlay-nexus/inlaynexus2.5.60.js': ['character.chats', 'getRootDocument:page'],
+  'kakao-chat/plugin-kakao-chat2.21.js': null,
+  'novelistic/novelistic1_7_1(최신).js': ['getRootDocument:page'],
+  'omni-nexus/omninexus.js': ['character.chats', 'getRootDocument:page', 'setDatabase:enabledModules', 'setDatabase:modules'],
+  'risu-fishing/risu_fishing.js': [],
+  'risuai-side-phone/Side_Phone.js': [],
+  'risupot/risupot_v2_0_2.js': ['getColorScheme'],
+  'twitter-bot/plugin-twitter-bot3.2.js': null,
+  'yumi-provider-manager/provider-manager-v1.19.0.js': ['addPluginChannelListener'],
+  'yumi-translator/yumi-translator-v1.5.0.js': ['addPluginChannelListener'],
+};
+
+test('each Risu plugin of the corpus is taken in, leaves the chat turning, and misses only the calls its row names', async ({ page }) => {
+  test.skip(!existsSync(PORTS), 'the corpus lives in the private docs repo');
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // What a plugin's frame tells the app it missed, read off its port: 점검 lists only part of it.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage as (this: unknown, ...args: unknown[]) => void;
+    MessagePort.prototype.postMessage = function (this: unknown, ...args: unknown[]) {
+      const [message] = args as [{ kind?: string; method?: string; args?: unknown[] } | null];
+      if (message?.kind === 'call' && message.method === 'frame.missing') console.log(`BOARD_MISSING ${String(message.args?.[0])}`);
+      post.apply(this, args);
+    };
+  });
+  let missing = new Set<string>();
+  page.on('console', (message) => { if (message.text().startsWith('BOARD_MISSING ')) missing.add(message.text().slice('BOARD_MISSING '.length)); });
+  // The network is closed to the plugins, whose calls leave through the relay or the browser: only this machine answers.
+  const local = (url: string) => ['localhost', '127.0.0.1'].includes(new URL(url).hostname);
+  await page.route((url) => url.pathname === '/api/relay' || !local(url.href), (route) => {
+    const sent = route.request();
+    return local(sent.url()) && local((sent.postDataJSON() as { url: string }).url) ? route.continue() : route.abort();
+  });
+  let turns = 0;
+  await fakeProvider((request) => (request.messages.at(-1)?.content.includes('We climb the stairs') ? [`BOARD_TURN_${++turns} ${REPLY}`] : [REPLY]));
+  await assignFake(page, await enter(page), ['대화 모델', '보조 모델']);
+  await page.goto('/');
+  await (await importFile(page, pickBot, CARD)).getByRole('button', { name: '새 채팅', exact: true }).click();
+  await page.getByLabel('메시지', { exact: true }).fill('hello');
+  await page.getByRole('button', { name: '보내기', exact: true }).click();
+  await expect(page.getByRole('article').last()).toContainText(REPLY);
+  const chat = page.url();
+  const items = async () => {
+    await page.mouse.move(720, 10);
+    await page.getByRole('button', { name: '채팅 메뉴', exact: true }).click();
+    return page.getByRole('menu').last().locator('[role^=menuitem]').allInnerTexts();
+  };
+  const usual = await items();
+  await page.keyboard.press('Escape');
+
+  for (const [file, row] of Object.entries(BOARD)) {
+    await test.step(file, async () => {
+      missing = new Set();
+      await page.goto('/plugins');
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: '플러그인 가져오기', exact: true }).first().click();
+      const notice = page.getByRole('button', { name: '확인했어요', exact: true });
+      if (await notice.isVisible()) await notice.click();
+      await (await chooser).setFiles(PORTS + file);
+      if (row === null) {
+        await expect(page.getByRole('dialog').last()).toContainText('API 3.0 플러그인만 쓸 수 있어요');
+        return;
+      }
+      await (await confirmImport(page)).getByRole('button', { name: '플러그인 열기', exact: true }).click();
+      const always = page.getByRole('switch', { name: '항상 켜기', exact: true });
+      await expect(always).toBeChecked();
+      const plugin = page.url();
+      await page.goto(chat);
+      // What a plugin calls as it starts and after a turn is open-ended: each is given a while.
+      await page.waitForTimeout(4000);
+      await page.getByLabel('메시지', { exact: true }).fill('We climb the stairs.');
+      await page.getByRole('button', { name: '보내기', exact: true }).click();
+      await expect(page.getByRole('article').last()).toContainText(`BOARD_TURN_${turns + 1} `, { timeout: 45_000 });
+      await expect(page.getByRole('article').last().getByRole('button', { name: '다시 생성', exact: true })).toBeAttached({ timeout: 45_000 });
+      await page.waitForTimeout(4000);
+      // Its first item in the chat's menu, where a plugin's own screen starts.
+      const own = (await items()).findIndex((name) => !usual.includes(name));
+      if (own < 0) await page.keyboard.press('Escape');
+      else {
+        await page.getByRole('menu').last().locator('[role^=menuitem]').nth(own).click();
+        await page.waitForTimeout(4000);
+      }
+      await page.goto(plugin);
+      const saved = saving(page);
+      await always.click();
+      await saved;
+      expect.soft([...missing].sort()).toEqual(row);
+    });
+  }
 });
