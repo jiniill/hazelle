@@ -36,7 +36,14 @@ await where.addEventListener('click', async () => {
     unmarked = typeof node.getBoundingClientRect;
     break;
   }
-  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked])}`);
+  // A node of its own that shows nothing is kept on the screen as a mark; one that would show is refused.
+  const mark = await root.createElement('span');
+  await mark.setStyleAttribute('display:none');
+  await mark.setAttribute('x-probe-mark', '1');
+  await screen.appendChild(mark);
+  const kept = (await screen.querySelector('[x-probe-mark]')) !== null;
+  const shown = await screen.appendChild(await root.createElement('span')).then(() => 'taken', () => 'refused');
+  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown])}`);
 });
 await panel.appendChild(where);
 // A box that only shows, over the composer.

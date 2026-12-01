@@ -56,8 +56,9 @@ export function misses(say: (what: Hazelle.LayerMiss) => void) {
 }
 
 // apart: what a node of the chat's screen is handed out as, so a member it lacks is told (risu.ts). placed: where the
-// app draws that screen (Hazelle.Frame place, of the open chat).
-export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, apart: <T extends object>(found: T) => T, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>) {
+// app draws that screen (Hazelle.Frame place, of the open chat). refuse: what a member such a node has does when what
+// it was asked is a write of the screen all the same.
+export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, apart: <T extends object>(found: T) => T, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>, refuse: (member: string) => never) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
   const root = host.attachShadow({ mode: 'closed' });
@@ -152,6 +153,8 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   // watched. It is not written or listened to: those members are absent, as nothing of the app's page has them. Its
   // place is where the app draws what it copies: the screen's, a row's, and a node's of a row that the bot's HTML
   // marked with data- attributes, by which the app finds it; another node has none, and those members are absent too.
+  // A node of the plugin's own that shows nothing (display:none) is a mark as an x- attribute is, and is kept where it
+  // was appended, to be found there again; one that would show is a write.
   const mirror = document.implementation.createHTMLDocument();
   const screen = mirror.body.appendChild(mirror.createElement('div'));
   screen.className = 'default-chat-screen';
@@ -183,6 +186,11 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
       return { x: left, y: top, left, top, right, bottom, width: right - left, height: bottom - top };
     };
     const found = apart({
+      appendChild: async (child: Safe) => {
+        const mark = child[NODE] as HTMLElement;
+        if (mark.style.display !== 'none') refuse('appendChild');
+        element.appendChild(mark);
+      },
       ...(place && {
         getBoundingClientRect: rect,
         getClientRects: async () => { const box = await rect(); return box.width || box.height ? [box] : []; },
@@ -293,9 +301,11 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
           if (row === at) at = at.nextElementSibling;
           else screen.insertBefore(row, at);
         }
+        // What is left is a row no longer drawn, or a plugin's mark, which stays.
         while (at) {
           const gone = at;
           at = at.nextElementSibling;
+          if (!gone.classList.contains('risu-chat')) continue;
           rows.delete(gone.getAttribute('data-chat-id')!);
           gone.remove();
         }
