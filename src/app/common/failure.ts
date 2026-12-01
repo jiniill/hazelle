@@ -212,7 +212,7 @@ const REFUSED: Record<string, string> = {
   'web-search-with-tools': `이 모델은 ${WEB_SEARCH}과 ${TOOL} 도구를 함께 쓸 수 없어요. 둘 중 하나를 꺼 주세요.`,
   'too-many-characters': '이 모델이 한 장면에 그릴 수 있는 최대 인물 수를 넘었어요.',
   'unknown-model': '현재 버전에서 알 수 없는 모델이에요. 화면을 새로고침해 주세요.',
-  'owned-option': '플러그인이 앱이 직접 정하는 생성 값을 옵션으로 보냈어요.',
+  'owned-option': '플러그인이 바꿀 수 없는 생성 옵션을 요청했어요.',
   'unknown-sampler': '이 모델이 지원하지 않는 샘플러예요. 삽화 프롬프트에서 샘플러를 다시 선택해 주세요.',
   'model-gone': '연결에서 모델이 빠져서 응답을 이어서 받을 수 없어요.',
   'batch-expired': '제공자가 정해진 시간 안에 응답을 생성하지 못해 할인 요청이 만료됐어요.',

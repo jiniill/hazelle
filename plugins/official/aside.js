@@ -1,7 +1,7 @@
 //@api 1
 //@name aside
 //@author jiniill
-//@version 1.1.0
+//@version 1.1.1
 //@display-name 잠깐 질문
 //@description 대화에 남기지 않고 봇과 지금까지의 이야기에 대해 물어봐요
 //@model ask 질문 모델
@@ -39,7 +39,7 @@ const REFUSED = {
 };
 const ASK = '질문하기';
 const DROPPED = '질문을 삭제했어요.';
-const TOO_BIG = '카드 내용이 질문 모델 한도를 넘었어요. 읽는 내용을 줄이거나 한도가 더 큰 모델을 선택해 주세요.';
+const TOO_BIG = '질문 모델이 읽을 수 있는 한도를 넘었어요. 읽는 내용을 줄이거나 한도가 더 큰 모델을 선택해 주세요.';
 const KEPT = 30;       // 세션 하나에 남겨 두는 문답 수
 const SESSIONS = 20;   // 채팅 하나에 남겨 두는 세션 수
 const TITLE = 60;      // 세션 이름으로 쓰는 첫 질문의 글자 수
@@ -94,7 +94,7 @@ async function material(chat) {
     const owner = kind === 'character' ? '캐릭터' : kind === 'chat' ? '채팅' : kind === 'cast' ? cast.find((each) => each.id === id)?.name : setup.modules.find((each) => each.id === id)?.name;
     const book = books.get(id) ?? { name: [owner, '로어북'].filter(Boolean).join(' '), kind: /** @type {const} */ ('lore'), pieces: [] };
     books.set(id, book);
-    book.pieces.push(piece('lore:' + id + ':' + entry.name, entry.name || '이름 없는 항목',
+    book.pieces.push(piece('lore:' + id + ':' + entry.name, entry.name || '이름 없음',
       '### Lorebook entry: ' + (entry.name || '(unnamed)') + (entry.always ? ' [always sent]' : ' [sent when the talk says: ' + entry.keys.join(', ') + ']') + '\n' + entry.text, entry.always ? null : entry.keys));
   }
   const written = parts.flatMap(([key, label, title, text]) => (text ? [piece('part:' + key, label, '## ' + title + '\n' + text.trim())] : []));
@@ -346,7 +346,7 @@ async function opened(page) {
     const tell = (text, title) => { if (mine === reading) { meter.textContent = text; meter.title = title; } };
     try {
       const { tokens, limit, note } = await request(chat, '', turns, off);
-      tell('약 ' + tokens.toLocaleString() + (limit === null ? '' : ' / ' + limit.toLocaleString()) + ' 토큰', note);
+      tell('약 ' + tokens.toLocaleString() + (limit === null ? '' : '/' + limit.toLocaleString()) + ' 토큰', note);
     } catch (error) { tell(error instanceof Error ? error.message : String(error), ''); }
   };
 
@@ -435,7 +435,7 @@ async function opened(page) {
   const reads = async () => {
     const { shelves, rate } = await material(chat);
     if (view !== 'reads') return;
-    thread.replaceChildren(el('div', { className: 'list' }, el('p', { className: 'hint', textContent: '체크를 해제한 내용은 이 봇의 모든 채팅에서 읽지 않아요.' }), ...shelves.map((shelf) => shelved(shelf, rate))));
+    thread.replaceChildren(el('div', { className: 'list' }, el('p', { className: 'hint', textContent: '체크를 해제한 내용은 이 캐릭터의 모든 채팅에서 읽지 않아요.' }), ...shelves.map((shelf) => shelved(shelf, rate))));
   };
   const draw = () => {
     marks();

@@ -73,7 +73,7 @@
 }
 
 /* What a notice folds away: its height is none until a mouse has rested on the notice, and none again as it leaves. A
-   finger opens it with 보기 instead. */
+   finger opens it with 펼치기 instead. */
 .fold {
   composes: fold folded from '../foundation/motion.module.css';
 }

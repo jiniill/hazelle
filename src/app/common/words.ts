@@ -224,7 +224,7 @@ export const PRESET_GONE_CHIP = '삭제된 프리셋';
 export const UNREADABLE_IMAGE = '이 이미지는 열 수 없어요.';
 export const BAD_PICTURE = '이 사진은 올릴 수 없어요.';
 // CropDialog. free: a frame of any shape, beside the shapes its caller names.
-export const CROP = { keep: '그대로 쓰기', free: '자유', failed: '사진을 자르지 못했어요.' };
+export const CROP = { keep: '그대로 쓰기', free: '자유', failed: '이미지를 자르지 못했어요.' };
 export const UNREADABLE_FILE = '파일을 읽지 못했어요.';
 export const WRONG_PASSWORD = '비밀번호가 맞지 않아요.';
 export const RECOVERY_KEY = '복구 키';

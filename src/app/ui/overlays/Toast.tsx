@@ -33,7 +33,7 @@ type Props = {
   // with their count, the two before it shown while a mouse rests on the notice, all of them in order once opened.
   from?: From;
   before?: ToastWord[];
-  // What 보기 opened stays: onKeep tells that its time must not take it away.
+  // What 펼치기 opened stays: onKeep tells that its time must not take it away.
   onKeep?: () => void;
   // The × that puts it away: on the notice's corner while a pointer is on it, so the notice keeps its size, and in the
   // head of one opened to stay. On a phone the others are slid away (ToastStack).
@@ -60,7 +60,7 @@ export function Toast({ message, detail, tone, must = false, action, times = 1, 
   );
   const see = (
     <Button variant="ghost" size="sm" expanded={false} onClick={() => (setOpen(true), onKeep?.())}>
-      보기
+      펼치기
     </Button>
   );
   const words = { message, times, mark, action: act };
@@ -98,7 +98,7 @@ function useCut(text: string): [RefObject<HTMLSpanElement | null>, boolean] {
 }
 
 // The app's own words. folded: its detail under the line, and a message past one line, show only while a mouse rests on
-// the notice, and 보기 opens them to stay.
+// the notice, and 펼치기 opens them to stay.
 function Told({ message, times, mark, action, detail, folded, see, close }: Words & { detail?: string; folded: boolean; see: ReactNode; close: ReactNode }) {
   const [ref, cut] = useCut(message);
   const more = folded && (detail !== undefined || cut);
@@ -126,7 +126,7 @@ function Told({ message, times, mark, action, detail, folded, see, close }: Word
   );
 }
 
-// Someone's words on one line, cut where they run past it, over it the ones said just before: 보기 opens them all.
+// Someone's words on one line, cut where they run past it, over it the ones said just before: 펼치기 opens them all.
 function Said({ from, message, times, mark, action, before, see }: Words & { from: From; before: ToastWord[]; see: ReactNode }) {
   const [ref, cut] = useCut(message);
   const earlier = before.slice(-PEEKED);
@@ -136,7 +136,7 @@ function Said({ from, message, times, mark, action, before, see }: Words & { fro
       {before.length > 0 && (
         <Fold>
           <div className={styles.peek}>
-            {before.length > earlier.length && <div className={styles.more}>{`앞에 ${before.length - earlier.length}마디 더`}</div>}
+            {before.length > earlier.length && <div className={styles.more}>{`이전 알림이 ${before.length - earlier.length}개 더 있어요`}</div>}
             {earlier.map((word, index) => (
               <div key={index} className={styles.earlier}>
                 {word.message}
