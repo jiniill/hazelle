@@ -145,8 +145,8 @@ const BOARD: Record<string, string[] | null> = {
   'risuai-side-phone/Side_Phone.js': [],
   'risupot/risupot_v2_0_2.js': [],
   'twitter-bot/plugin-twitter-bot3.2.js': null,
-  'yumi-provider-manager/provider-manager-v1.19.0.js': ['addPluginChannelListener'],
-  'yumi-translator/yumi-translator-v1.5.0.js': ['addPluginChannelListener'],
+  'yumi-provider-manager/provider-manager-v1.19.0.js': [],
+  'yumi-translator/yumi-translator-v1.5.0.js': ['addRisuReplacer:beforeRequest.attr'],
 };
 
 test('each Risu plugin of the corpus is taken in, leaves the chat turning, and misses only the calls its row names', async ({ page }) => {
