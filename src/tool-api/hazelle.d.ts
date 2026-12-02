@@ -448,8 +448,8 @@ declare namespace Hazelle {
   // (over).
   type LayerMiss = 'down' | 'up' | 'over';
   interface LayerPress { type: 'click' | 'pointerdown' | 'pointerup'; clientX: number; clientY: number; button: number; buttons: number; altKey: boolean; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean }
-  // A node of a message that its bot's HTML marked with data- attributes: its tag, each such attribute with its value,
-  // and which it is, the nth from 0 of the of nodes of that message with them all.
+  // A node of a message's text: its tag, each data- attribute its bot's HTML gave it with its value (none for a node
+  // with no mark), and which it is, the nth from 0 of the of nodes of that message with that tag and them all.
   interface LayerNode { tag: string; data: [string, string][]; nth: number; of: number }
   // A frame tool's one document, which holds its listeners and its screen together (a RisuAI plugin's, through the
   // adapter). It is shown on the tool's page only while it asks to be; closing the page hides it.

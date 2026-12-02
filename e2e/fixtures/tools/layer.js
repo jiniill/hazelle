@@ -27,7 +27,7 @@ await button.setTextContent('layer button');
 let pressed = 0;
 await button.addEventListener('click', () => { void Risuai.alert(`layer pressed ${++pressed}`); });
 await panel.appendChild(button);
-// Where the app draws the chat's screen, its last row and the second node of that row its bot marked, and which of
+// Where the app draws the chat's screen, its last row, the second node of that row its bot marked and its third paragraph, and which of
 // those nodes a press on the chat's messages fell on: one notice, a minute's notices being few.
 const tapped = [];
 const where = await root.createElement('button');
@@ -41,12 +41,9 @@ await where.addEventListener('click', async () => {
   const order = await Promise.all(boxed.map(async (each) => (await each.querySelector(':scope > .risu-chat')).getAttribute('data-chat-index')));
   const row = boxed[0];
   const marks = await Risuai.unwarpSafeArray(await row.querySelectorAll('[data-probe]'));
-  let unmarked = 'none';
-  for (const node of await Risuai.unwarpSafeArray(await row.querySelectorAll('.chattext *'))) {
-    if (await node.matches('[data-probe]')) continue;
-    unmarked = typeof node.getBoundingClientRect;
-    break;
-  }
+  // A paragraph with no mark of its bot's is placed by its turn among the row's paragraphs.
+  const lines = await Risuai.unwarpSafeArray(await row.querySelectorAll('.chattext p'));
+  const unmarked = [lines.length, ...await rect(lines[2])];
   // A node of its own that shows nothing is kept on the screen as a mark; one that would show is refused.
   const mark = await root.createElement('span');
   await mark.setStyleAttribute('display:none');
