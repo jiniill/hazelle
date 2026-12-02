@@ -34,8 +34,11 @@ export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: st
 export const PICTURE_SLOTS = 8;
 // The most pictures one model call carries (Chat.model).
 export const MODEL_PICTURES = 6;
-export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'modules'] as const;
+export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'modules', 'plugins'] as const;
 export type ToolUse = (typeof TOOL_USES)[number];
+// The uses a //@uses line may name. plugins is a RisuAI plugin's alone, read from its //@allowed-ipc lines: the words
+// between plugins are Hazelle.Frame's, which no other tool has.
+export const HEADER_USES = TOOL_USES.filter((use) => use !== 'plugins');
 // The uses that spend on a model, which the user answers as one.
 export const callsModels = (uses: readonly ToolUse[]) => uses.some((use) => use === 'model' || use === 'embed' || use === 'decide' || use === 'draw' || use === 'speak');
 // composer: the field is shown in the tool's composer popover too. lines: a text field drawn as a box that many lines tall.
@@ -48,7 +51,8 @@ export type ToolFunction = { name: string; description: string; parameters: { [k
 // A //@model line: a model of the plugin's own, called by its id (Chat.model) and picked by the user on the plugin's page.
 export type ToolModel = { id: string; label: string };
 // Older tools omit actions/inputs/composer/functions/models and declare none; risu selects the v3 adapter.
+// talks: the names of the plugins a RisuAI plugin lets talk with it (its //@allowed-ipc lines; Hazelle.Frame tell).
 export type ToolManifest = {
   api: 1; name: string; author: string; displayName: string; version: string; description: string; uses: ToolUse[]; page: { label: string } | null;
-  menu: { id: string; label: string }[]; settings: ToolField[]; actions?: { id: string; label: string }[]; inputs?: { id: string; label: string }[]; composer?: { label: string } | null; functions?: ToolFunction[]; models?: ToolModel[]; risu?: RisuScan;
+  menu: { id: string; label: string }[]; settings: ToolField[]; actions?: { id: string; label: string }[]; inputs?: { id: string; label: string }[]; composer?: { label: string } | null; functions?: ToolFunction[]; models?: ToolModel[]; risu?: RisuScan; talks?: string[];
 };
