@@ -14,7 +14,7 @@ import { backBar, navigate } from '../shell/router';
 import type { AccountSection, Back } from '../shell/routes';
 import { useToast } from '../toast';
 import { LegalNotice } from '../common/LegalNotice';
-import { INSTALL_GUIDE } from '../common/legal';
+import { INSTALL_GUIDE } from '../../contracts/guides';
 import { useLoaded } from '../common/useLoaded';
 import { AUTO_DIAGNOSIS, BOARD, CALL_ROUTE, PAGES, PULSE, UNKNOWN, CHANGE_FAILED, SEE, PURGE_FREES } from '../common/words';
 import { Avatar, Button, ChoiceGroup, Columns, ConfirmDialog, FaceRow, Gauge, Link, NavBar, Panel, Screen, SettingGroup, SettingRow, Stack, Switch, Text } from '../ui';
@@ -186,7 +186,7 @@ function NewerRelease() {
     <SettingRow
       label={`새 버전 ${newer}이 나왔어요`}
       control={
-        <Button variant="secondary" size="sm" onClick={() => window.open(INSTALL_GUIDE, '_blank', 'noopener')}>
+        <Button variant="secondary" size="sm" onClick={() => window.open(INSTALL_GUIDE.path, '_blank', 'noopener')}>
           업데이트 방법
         </Button>
       }

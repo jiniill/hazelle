@@ -1,4 +1,4 @@
-import { HOSTED } from '../../contracts/installation';
+import { HOSTED, REPOSITORY } from '../../contracts/installation';
 import { AUTO_KEEP_DAYS } from '../../contracts/auto-diagnosis';
 import { GUESTS_PER_ADDRESS, KEEP_YEARS, RETENTION_DAYS, SELF_RESTORES_PER_DAY, VISITORS_PER_ADDRESS } from '../../contracts/admin';
 import { COMMENTS_PER_DAY, GUEST_ADDRESS_CAP_MULTIPLIER, HOLD_DAYS_MAX, POSTS_PER_DAY } from '../../contracts/board';
@@ -9,8 +9,6 @@ import { AUTO_DIAGNOSIS, CALL_ROUTE, PULSE, RESTORE_SPAN } from './words';
 // to accounts, storage, deletion, the relay or the operator's routes may make one false.
 
 export const OPERATOR = '정말고마워요';
-export const REPOSITORY = 'https://github.com/jiniill/hazelle';
-export const INSTALL_GUIDE = `${REPOSITORY}/blob/master/README.ko.md`;
 export const PLUGIN_GUIDE = `${REPOSITORY}/blob/master/src/tool-api/README.md`;
 // The date the current text takes effect, set by the operator. Changing either text sets it anew.
 export const EFFECTIVE: string = '2026년 12월 1일';

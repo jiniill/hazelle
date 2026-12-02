@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { BackupCopyFailure, BackupFolder } from '../../contracts/admin';
 import { setBackupFolder } from '../../runtime/service/admin';
 import { describeFailure } from '../common/failure';
-import { REPOSITORY } from '../common/legal';
+import { REPOSITORY } from '../../contracts/installation';
 import { moment } from '../common/time';
 import { useAttempt } from '../common/useAttempt';
 import { Button, Callout, Link, Section, Text, TextField } from '../ui';
