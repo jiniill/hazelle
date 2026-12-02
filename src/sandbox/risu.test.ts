@@ -84,16 +84,16 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
   const layer = {
     word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, heard: (() => {}) as (from: string, channel: string, data: Hazelle.Json) => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
     show: vi.fn(), panel: vi.fn(), wear: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
-    gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null,
-    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4]) => {
-      Object.assign(layer, { gap, placed });
+    gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null, composer: null as Parameters<typeof pageLayer>[5] | null,
+    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4], composer: Parameters<typeof pageLayer>[5]) => {
+      Object.assign(layer, { gap, placed, composer });
       return {
         document: {
           querySelector: async (selector: string) => (selector === 'body' ? layer.body : null), querySelectorAll: async () => list([layer.body]), createElement: async () => standIn(),
@@ -447,6 +447,7 @@ describe('the Risu adapter', () => {
     const chip = { tag: 'span', data: [['data-kind', 'voice']] as [string, string][], nth: 0, of: 1 };
     expect([await fake.layer.placed!(), await fake.layer.placed!('m1', chip)]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4]]);
     expect(fake.place.mock.calls).toEqual([['chat-1', undefined, undefined], ['chat-1', 'm1', chip]]);
+    expect(await fake.layer.composer!()).toEqual([1, 3, 3, 4]);
     const press = { type: 'click' as const, clientX: 10, clientY: 20, button: 0, buttons: 0, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
     fake.layer.press(press);
     expect(fake.layer.pressed.mock.calls).toEqual([[press]]);

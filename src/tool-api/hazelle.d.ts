@@ -484,6 +484,8 @@ declare namespace Hazelle {
     // marked. null: the row is not drawn now (a long chat draws the ones near the view), or the row holds another
     // number of such nodes than the node says, so which is meant cannot be told.
     place(chat: string, row?: string | null, node?: LayerNode): Promise<LayerBox | null>;
+    // Where that chat's composer is drawn now, which lies over the foot of its screen; null while the screen is not up.
+    composer(chat: string): Promise<LayerBox | null>;
     // pressed: told of a press on the chat's screen under the layer, where and with what, never on what: a pointer
     // down, up or a click on the messages, which is the app's and stays the app's. With place it tells a plugin
     // whether a node its bot marked was pressed.

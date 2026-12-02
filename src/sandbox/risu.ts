@@ -190,6 +190,9 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const layered = () => layer ??= layerOf(safeArray, frame.layer, frame.missed, gap, async (row, node) => {
     const chat = await current();
     return chat ? frame.place(chat.id, row, node) : null;
+  }, async () => {
+    const chat = await current();
+    return chat ? frame.composer(chat.id) : null;
   });
   frame.layered((on, theme) => {
     if (!on && !layer) return;

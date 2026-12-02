@@ -295,6 +295,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           pressed: (listener) => { pressed = listener; },
           rendered: (chat, at) => call('frame.rendered', [chat, at]),
           place: (chat, row, node) => call('frame.place', [chat, row, node]),
+          composer: (chat) => call('frame.composer', [chat]),
           redrawn: (listener) => { redrawn = listener; },
           tell: (plugin, channel, data) => call('frame.tell', [plugin, channel, data]),
           heard: (listener) => { heard = listener; },

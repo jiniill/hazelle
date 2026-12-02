@@ -256,7 +256,7 @@ const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', '
 export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
-export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'place' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
+export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'place' | 'composer' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
 
 type FrameRuntime = {
   allowed(chat: string, module: string): boolean;
@@ -423,6 +423,10 @@ export class ToolApi {
         if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
         return this.services.pages.place(first, second, node);
       }
+      case 'frame.composer':
+        if (!own || typeof first !== 'string') break;
+        if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
+        return this.services.pages.composer(first);
       case 'frame.rendered': {
         const ats = Array.isArray(second) ? second.map(screenAt) : [undefined];
         if (!own || typeof first !== 'string' || !ats.every((at) => at !== undefined)) break;
