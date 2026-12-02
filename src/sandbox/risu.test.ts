@@ -155,6 +155,20 @@ describe('the Risu adapter', () => {
     expect(fake.cut).toEqual([0, 0, 1, 2]);
   });
 
+  it('reads a message the plugin wrote with the time it was written with, until another text replaces it', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    const at = [await Risuai.getCurrentCharacterIndex!(), await Risuai.getCurrentChatIndex!()] as never[];
+    const chat = await Risuai.getChatFromIndex!(...at) as { message: { role: string; data: string; time: number; chatId: string }[] };
+    chat.message[1]!.data = 'hi <img>';
+    await Risuai.setChatToIndex!(...at, chat as never);
+    const held = (await fake.chat.messages())[1]!;
+    Object.assign(held, { version: 'v1b', raw: 'hi <img>', text: 'hi', time: 99 });
+    expect((await Risuai.getChatFromIndex!(...at) as typeof chat).message).toEqual(chat.message);
+    Object.assign(held, { version: 'v1c', raw: 'rerolled', text: 'rerolled', time: 100 });
+    expect((await Risuai.getChatFromIndex!(...at) as typeof chat).message[1]).toEqual({ role: 'char', data: 'rerolled', time: 100, chatId: 'm1' });
+  });
+
   it('keeps a plugin\'s own keys with the chat, hands them back, and drops one it removed from the chat it was handed', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);

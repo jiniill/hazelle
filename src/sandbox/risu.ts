@@ -217,11 +217,19 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // compared with what the plugin read, so a variable the bot's scripts changed since is not written back, and only a
   // message the plugin was handed can be one it removed.
   const handed = new WeakMap<object, Map<string, string>>();
+  // Risu stores the message a plugin writes, its time with it; Hazelle's time is its version's, which an edit stamps
+  // anew. So a message reads with the time it was written with while it holds the text written: a plugin that reads
+  // back what it saved finds it (Asset Maid).
+  const wrote = new Map<string, { data: string; time: number }>();
+  const timed = (message: Hazelle.Message) => {
+    const written = wrote.get(message.id);
+    return written?.data === message.raw ? { ...message, time: written.time } : message;
+  };
   // name: as the list names the chat, where the plugin is let read the list.
   const read = async (chat: Hazelle.Chat | Hazelle.ChatRead, lorebook?: Hazelle.LoreEntry[], name?: string) => {
     const [messages, own, lore, variables] = await Promise.all([chat.messages(), chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), lorebook ?? chat.lorebook(), chat.variables.entries()]);
     if ('edit' in chat) for (const message of messages) place(chat, message);
-    const risu = { ...own, ...chatOf(chat.id, messages, lore, variables), ...(name !== undefined && { name }) };
+    const risu = { ...own, ...chatOf(chat.id, messages.map(timed), lore, variables), ...(name !== undefined && { name }) };
     handed.set(risu.scriptstate, new Map(Object.entries(risu.scriptstate)));
     const texts = new Map(messages.map(({ id, raw }) => [id, raw]));
     for (const holder of [risu, risu.message]) handed.set(holder, texts);
@@ -307,7 +315,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // A Risu chat written back onto the open one. Omitted localLore entries stay (the native upsert replaces by name),
   // told to 점검. A variable left out of the scriptstate handed out is unset; left out of another object, a copy or
   // one the plugin made, it may be one the bot's scripts wrote since, so it stays, told.
-  const writeChat = async (name: string, path: string, { chat, saved, list, chatIndex }: Opened, value: { message: { role: string; data: string; chatId?: string }[]; localLore?: Record<string, unknown>[]; scriptstate?: Record<string, unknown> }) => {
+  const writeChat = async (name: string, path: string, { chat, saved, list, chatIndex }: Opened, value: { message: { role: string; data: string; time?: unknown; chatId?: string }[]; localLore?: Record<string, unknown>[]; scriptstate?: Record<string, unknown> }) => {
     const messages = await saved.messages();
     // A message is removed only when the plugin was handed it and left its chatId out, those it kept leading the list in
     // their order: one that landed since it read the chat is none of its to remove, and a list with no such record, a
@@ -334,7 +342,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     value.message.forEach((message, at) => {
       const held = places[at];
       if (!held) saved.add(message.role === 'user' ? 'user' : 'char', message.data);
-      else if (message.data !== held.raw) saved.edit(held.index, message.data);
+      else if (message.data !== held.raw) {
+        saved.edit(held.index, message.data);
+        wrote.set(held.id, { data: message.data, time: typeof message.time === 'number' ? message.time : timed(held).time });
+      }
     });
     if (value.scriptstate) {
       const read = handed.get(value.scriptstate);
