@@ -3,14 +3,15 @@ import lantern from './art/lantern.webp';
 import { useHanging } from './hanging';
 import styles from './Landing.module.css';
 
-// top: the doors' row. The lantern and the moving cue below the words say there is more further down, and need no words of their own.
-export function Hero({ top, title, line }: { top: ReactNode; title: string; line: string }) {
+// door: the way straight into the app, under the words. The lantern and the moving cue at the foot say there is more further down, and need no words of their own.
+export function Hero({ top, title, line, door }: { top: ReactNode; title: string; line: string; door: ReactNode }) {
   return (
     <header className={styles.hero} data-walk-stop="top">
       <div className={styles.top}>{top}</div>
       <div className={styles.heroWords}>
         <h1 className={styles.heroTitle}>{title}</h1>
         <p className={styles.line}>{line}</p>
+        {door && <div className={styles.door}>{door}</div>}
       </div>
       <div className={styles.onward} aria-hidden="true">
         <div className={styles.onwardLantern}>

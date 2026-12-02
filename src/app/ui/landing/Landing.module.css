@@ -185,6 +185,7 @@
     padding-block-end: var(--space-24);
   }
 
+  .door,
   .finish .held {
     filter: var(--landing-cta-glow);
   }

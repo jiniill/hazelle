@@ -5,7 +5,7 @@ import { grantReturn } from '../../runtime/account/grant';
 import { countFirstPage } from '../../runtime/service/first-page';
 import { KEY_OFFERED, KeyForm, keyTypeOf, NO_KEY } from '../common/KeyForm';
 import { LegalNotice } from '../common/LegalNotice';
-import { Beat, Brand, Button, ExampleTalk, Hero, Indoors, KeyPlaces, Link, NightScene, PanelBody, Progress, Promises, Row, Said, SayChoices, Stack, Text, TrialSteps, Upcoming, WalkOnHint } from '../ui';
+import { Beat, Brand, Button, ExampleTalk, Hero, Indoors, KeyPlaces, Link, NightScene, PanelBody, Progress, Promises, Said, SayChoices, Stack, Text, TrialSteps, Upcoming, WalkOnHint } from '../ui';
 import { EXAMPLE, type ExampleLine, type ExampleStrand } from './example';
 import { LOADING_TITLE } from '../common/words';
 
@@ -59,17 +59,11 @@ export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: ()
       <Hero
         title={heading}
         line={line}
+        door={doors && <Button size="xl" onClick={enter}>바로 시작하기</Button>}
         top={
           <>
             <Brand />
-            {doors ? (
-              <Row kind="actions">
-                <Button variant="ghost" size="sm" onClick={doors.onSignIn}>로그인</Button>
-                <Button size="sm" onClick={enter}>가입 없이 열기</Button>
-              </Row>
-            ) : (
-              <Button variant="ghost" size="sm" onClick={enter}>{START_AGAIN.back}</Button>
-            )}
+            {doors ? <Button variant="ghost" size="sm" onClick={doors.onSignIn}>로그인</Button> : <Button variant="ghost" size="sm" onClick={enter}>{START_AGAIN.back}</Button>}
           </>
         }
       />
