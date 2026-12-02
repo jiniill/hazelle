@@ -67,8 +67,8 @@ const DOCK_EVERY = 1000;
 
 // gap: told the member of Risu's SafeElement a node of the chat's screen lacks when a plugin reaches for it, or has and
 // refuses for what it was asked (risu.ts). placed: where the app draws that screen (Hazelle.Frame place, of the open
-// chat).
-export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, gap: (member: string) => void, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>) {
+// chat); composer: where it draws that chat's composer.
+export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, gap: (member: string) => void, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>, composer: () => Promise<Box | null>) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
   const root = host.attachShadow({ mode: 'closed' });
@@ -272,18 +272,18 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     return regionOf(takes, shows);
   };
   // Risu's chat panels, which it docks over the composer in its own page: here boxes of the layer, found in the root
-  // document as Risu's are (section[data-plugin-chat-panel]) and laid along the bottom of the chat's screen where the
-  // app draws it. They lie over the screen's last lines: the app's page makes a plugin no room.
+  // document as Risu's are (section[data-plugin-chat-panel]) and laid along the foot of the chat's screen, over the
+  // composer where the app draws it. They lie over the screen's last lines: the app's page makes a plugin no room.
   const dock = document.createElement('div');
   dock.className = 'hazelle-layer-dock';
   let docking: ReturnType<typeof setInterval> | null = null;
   const moor = async () => {
-    const box = on && dock.childElementCount ? await placed().catch(() => null) : null;
-    dock.style.display = box ? '' : 'none';
-    if (!box) return;
+    const [box, foot] = on && dock.childElementCount ? await Promise.all([placed(), composer()]).catch(() => [null, null]) : [null, null];
+    dock.style.display = box && foot ? '' : 'none';
+    if (!box || !foot) return;
     dock.style.left = `${box[0] + DOCK_SIDE}px`;
     dock.style.width = `${box[2] - box[0] - 2 * DOCK_SIDE}px`;
-    dock.style.bottom = `${innerHeight - box[3] + DOCK_GAP}px`;
+    dock.style.bottom = `${innerHeight - foot[1] + DOCK_GAP}px`;
   };
   let last = '';
   let taking: Box[] = [];

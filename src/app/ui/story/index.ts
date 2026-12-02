@@ -13,4 +13,4 @@ export { SelectionButton, type SelectionEnd } from './SelectionButton';
 export { inlaid } from './inlay';
 export { LogExport, type LogRow } from './LogExport';
 export { snapshotPage } from './snapshot';
-export { storyPlace } from './place';
+export { footPlace, storyPlace } from './place';

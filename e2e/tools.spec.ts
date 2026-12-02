@@ -426,7 +426,7 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     await expect(page.getByText('layer pressed 2', { exact: true })).toBeVisible();
   });
 
-  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, hears where a press on a message was, keeps a mark of its own on the screen that shows nothing, and styles its own box from a sheet put in what it finds as head; the copy of a styled reply asked the page\'s CSP nothing, and a chat panel lies along the bottom of that screen', async () => {
+  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, hears where a press on a message was, keeps a mark of its own on the screen that shows nothing, and styles its own box from a sheet put in what it finds as head; the copy of a styled reply asked the page\'s CSP nothing, and a chat panel lies along the foot of that screen, over the composer', async () => {
     await page.getByRole('article').last().locator('span[data-probe="spot"]').nth(1).click();
     await page.mouse.click(...LAYER_WHERE);
     const told = page.getByText(/^layer where /);
@@ -441,7 +441,10 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     expect(unmarked).not.toBe('function');
     expect([kept, shown, tapped, styled]).toEqual([true, 'refused', [1], 37]);
     expect(violations).toEqual([]);
-    expect([dock[0], dock[2], dock[1]! + dock[3]!]).toEqual([screen[0]! + 16, screen[2]! - 32, screen[1]! + screen[3]! - 8]);
+    const field = (await page.getByLabel('메시지', { exact: true }).boundingBox())!;
+    expect([dock[0], dock[2]]).toEqual([screen[0]! + 16, screen[2]! - 32]);
+    expect(field.y - (dock[1]! + dock[3]!)).toBeGreaterThanOrEqual(8);
+    expect(field.y - (dock[1]! + dock[3]!)).toBeLessThan(40);
   });
 
   await test.step('a wheel over its box, which scrolls nothing of its own, moves the chat', async () => {
