@@ -37,9 +37,12 @@ export const CONNECTOR_MODELS = {
     { id: 'nai-diffusion-4-5-curated', name: 'NovelAI Diffusion V4.5 Curated' },
   ],
   voyage: ['voyage-4-lite', 'voyage-4', 'voyage-4-large'].map((id) => ({ id, name: id })),
-  // The ones that read Korean (elevenlabs.io/docs/models, 2026-11-25).
+  // The ones that read Korean (its GET /v1/models, 2026-12-02). The first reads where no 음성 모델 is picked.
   elevenlabs: [
     { id: 'eleven_v3', name: 'Eleven v3' },
+    { id: 'eleven_v4', name: 'Eleven v4' },
+    { id: 'eleven_v4_turbo', name: 'Eleven v4 Turbo' },
+    { id: 'eleven_v3_conversational', name: 'Eleven v3 Conversational' },
     { id: 'eleven_multilingual_v2', name: 'Eleven Multilingual v2' },
     { id: 'eleven_flash_v2_5', name: 'Eleven Flash v2.5' },
   ],
