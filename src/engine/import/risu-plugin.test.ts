@@ -17,6 +17,13 @@ describe('a .js file', () => {
     expect(hazelle.ok && hazelle.tool.manifest.risu).toBeUndefined();
   });
 
+  it('reads a Risu header wherever its lines start, as Risu does, and a Hazelle tool\'s at the top alone', () => {
+    expect(read('/*!\n//@name gateway\n//@api 3.0\n*/\nrisuai.log("x")\n//@arg key string Key')).toMatchObject({ ok: true, tool: { manifest: { name: 'gateway', author: RISU_AUTHOR, settings: [{ key: 'key', label: 'Key' }] } } });
+    expect(read('/* banner */\n//@name notes\n//@display-name Notes')).toEqual({ ok: false, failure: { kind: 'unreadable', detail: 'risu-old' } });
+    expect(read('//@api 1\n//@name notes\n//@author jin\nconst made = `\n//@api 3.0\n`;')).toMatchObject({ ok: true, tool: { manifest: { author: 'jin' } } });
+    expect(read('const indented = `\n  //@api 3.0\n  //@name inner\n`;')).toMatchObject({ ok: false, failure: { detail: 'tool-api' } });
+  });
+
   it('reads //@arg lines as settings fields and refuses a malformed one by its line', () => {
     expect(read('//@name notes\n//@api 3.0\n//@arg base string Where pictures come from\n//@arg turns int\n//@arg ask int {{name::Ask first}} {{checkbox::Ask}} Asks before opening')).toMatchObject({
       ok: true, tool: { manifest: { settings: [{ key: 'base', type: 'text', label: 'Where pictures come from' }, { key: 'turns', type: 'number', label: 'turns' }, { key: 'ask', type: 'number', label: 'Ask first' }] } },

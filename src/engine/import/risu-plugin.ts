@@ -1,19 +1,24 @@
 import type { RisuScan, ToolField, ToolManifest } from '../../tool-api/manifest';
 import { RISU_MAPPED, RISU_NAMES, RISU_REPLACERS } from '../../tool-api/risu-methods';
-import { failed, identity, readTool, toolText, type HeaderLine, type ToolRead } from './tool';
+import { failed, headerLine, identity, readTool, toolText, type HeaderLine, type ToolRead } from './tool';
 
 // Fixed author preserves Risu plugin identity and tool variables across reimports; Risu headers have no author.
 export const RISU_AUTHOR = 'risu';
 const RISU_ONLY = new Set(['arg', 'link', 'update-url']);
 
 // Distinguish Hazelle tools by //@author. Risu //@api may list multiple versions; missing api is legacy, not Hazelle.
+// Risu reads a header line wherever a line of the file starts with it (its importPlugin), so a plugin's may stand
+// behind a banner comment or after its code began: a file whose top names no api is read so, and a Risu plugin's
+// header is every such line. Hazelle's own tool keeps its header at the top.
 export function readToolFile(bytes: Uint8Array<ArrayBuffer>): ToolRead {
   const text = toolText(bytes);
   if (!text.ok) return text;
-  const has = (key: string) => text.header.some((line) => line.key === key);
-  const api = text.header.findLast((line) => line.key === 'api')?.value.split(/\s+/);
-  if (api?.some((version) => /^3(\.\d+)?$/.test(version))) return readRisuPlugin(text.header, text.body, bytes);
-  const old = api ? api.some((version) => /^2(\.\d+)?$/.test(version)) : text.header.some((line) => RISU_ONLY.has(line.key)) || (has('name') && !has('author'));
+  const anywhere = [...text.header, ...text.body.split(/\r?\n/).flatMap((line) => (line.startsWith('//@') ? headerLine(line) ?? [] : []))];
+  const header = text.header.some((line) => line.key === 'api') ? text.header : anywhere;
+  const has = (key: string) => header.some((line) => line.key === key);
+  const api = header.findLast((line) => line.key === 'api')?.value.split(/\s+/);
+  if (api?.some((version) => /^3(\.\d+)?$/.test(version))) return readRisuPlugin(anywhere, text.body, bytes);
+  const old = api ? api.some((version) => /^2(\.\d+)?$/.test(version)) : header.some((line) => RISU_ONLY.has(line.key)) || (has('name') && !has('author'));
   return old ? failed('risu-old') : readTool(bytes);
 }
 

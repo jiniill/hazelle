@@ -377,7 +377,11 @@ const LAYER_BAND = 140;
 
 test('a Risu plugin draws on a layer of its own over the chat: its boxes are its own, the rest of the screen the app\'s', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await fakeProvider(() => [`${Array.from({ length: 60 }, (_, line) => `Line ${line}.`).join('\n\n')}\n\n<span data-probe="spot">one</span> <span data-probe="spot">two</span>`]);
+  await fakeProvider(() => [`${Array.from({ length: 60 }, (_, line) => `Line ${line}.`).join('\n\n')}\n\n<span data-probe="spot">one</span> <span data-probe="spot" style="color:teal">two</span>`]);
+  const violations: string[] = [];
+  page.on('console', (message) => {
+    if (message.text().includes('Content Security Policy')) violations.push(message.text());
+  });
   await assign(page, ['대화 모델']);
   await page.goto('/');
   const report = await importFile(page, pickBot, CARD);
@@ -418,12 +422,12 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     await expect(page.getByText('layer pressed 2', { exact: true })).toBeVisible();
   });
 
-  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, hears where a press on a message was, and keeps a mark of its own on the screen that shows nothing', async () => {
+  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, hears where a press on a message was, keeps a mark of its own on the screen that shows nothing, and styles its own box from a sheet put in what it finds as head; the copy of a styled reply asked the page\'s CSP nothing', async () => {
     await page.getByRole('article').last().locator('span[data-probe="spot"]').nth(1).click();
     await page.mouse.click(...LAYER_WHERE);
     const told = page.getByText(/^layer where /);
     await expect(told).toBeVisible();
-    const [screen, row, mark, height, unmarked, kept, shown, tapped] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string, boolean, string, number[]];
+    const [screen, row, mark, height, unmarked, kept, shown, tapped, styled] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string, boolean, string, number[], number];
     const box = async (locator: Locator) => { const { x, y, width, height } = (await locator.boundingBox())!; return [x, y, width, height].map(Math.round); };
     const last = page.getByRole('article').last();
     expect(screen).toEqual(await box(page.locator('main > div').filter({ has: page.locator('[data-key]') })));
@@ -431,7 +435,8 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     expect(mark).toEqual(await box(last.locator('span[data-probe="spot"]').nth(1)));
     expect(height).toBe(screen[3]);
     expect(unmarked).not.toBe('function');
-    expect([kept, shown, tapped]).toEqual([true, 'refused', [1]]);
+    expect([kept, shown, tapped, styled]).toEqual([true, 'refused', [1], 37]);
+    expect(violations).toEqual([]);
   });
 
   await test.step('a wheel over its box, which scrolls nothing of its own, moves the chat', async () => {

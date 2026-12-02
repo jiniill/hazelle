@@ -1,6 +1,6 @@
 import { toBase64 } from '../base64';
 import type { pageLayer } from './layer';
-import { RISU_ABSENT, RISU_DECLINED, RISU_NAMES, RISU_NODE_GAPS, RISU_REPLACERS } from '../tool-api/risu-methods';
+import { RISU_ABSENT, RISU_DATABASE_GAPS, RISU_DECLINED, RISU_NAMES, RISU_NODE_GAPS, RISU_REPLACERS } from '../tool-api/risu-methods';
 import { risuAsset } from '../tool-api/risu-assets';
 import { risuRegex } from '../tool-api/risu-regex';
 import { readRisuLore, risuLore } from '../tool-api/risu-lore';
@@ -93,7 +93,7 @@ const STAGES = { display: 'showing', output: 'replying', input: 'sending', proce
 type Mode = keyof typeof STAGES;
 
 // setup: null with no chat open, which leaves out the keys built from it; the selected persona is then the account's.
-type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]>; chats: Hazelle.Api['chats']; made: Hazelle.Api['modules'] };
+type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]>; characters(): Promise<unknown[]>; made: Hazelle.Api['modules'] };
 // A module of the plugin's own making as Risu holds one: its file, with each picture's path.
 const madeFile = ({ file, assets }: Hazelle.MadeModule) => ({ ...file, assets: assets.map(assetOf) });
 const isMade = (made: Hazelle.MadeModule[] | null, id: string) => made?.some((each) => each.id === id) === true;
@@ -107,7 +107,8 @@ const persona = async (read: Reads) => {
   const id = setup ? setup.persona : personas.find(({ current }) => current)?.id;
   return personas.find((each) => each.id === id);
 };
-// The keys of Risu's database getDatabase builds; any other is told to 점검 and left out, so a plugin's guard on it holds.
+// The keys of Risu's database getDatabase builds; any other is left out, so a plugin's guard on it holds, and told to
+// 점검 where Risu answers it (RISU_DATABASE_GAPS).
 const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
   username: async (read) => (await persona(read))?.name,
   personaPrompt: async (read) => (await persona(read))?.description,
@@ -116,10 +117,7 @@ const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
     const selected = await persona(read);
     return selected && (await read.account()).personas.indexOf(selected);
   },
-  characters: async (read) => Promise.all((await read.account()).characters.map(async ({ id, name }) => {
-    const chats = await read.chats(id);
-    return { chaId: id, type: 'character', name, ...(chats && { chats }) };
-  })),
+  characters: (read) => read.characters(),
   maxContext: async (read) => (await read.setup())?.limits.context ?? undefined,
   maxResponse: async (read) => (await read.setup())?.limits.reply ?? undefined,
   // The modules on in the chat, and whole, by the id its file gave each, every one the plugin made (//@uses modules).
@@ -295,6 +293,17 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     const open = await opened();
     return open && open.characterIndex === characterIndex && open.chatIndex === chatIndex ? open : null;
   };
+  // Risu's database holds every character whole. Here the open chat's is as getCharacter answers it, so a plugin that
+  // finds it there by its index reads the same (Asset Maid), and any other its id and name with its chats as listed.
+  // To a plugin not let read them, chats is undefined on every one of them, the open chat's too (chatless).
+  const databaseCharacters = async () => {
+    const open = await opened();
+    return Promise.all((await api.account()).characters.map(async ({ id, name }) => {
+      if (open?.card?.id === id) return open.list ? characterOf(open.chat, open.card, open.list) : chatless({ ...character(open.card, await open.chat.lorebook()), chatPage: open.chatIndex });
+      const chats = await api.chats(id);
+      return chats ? { chaId: id, type: 'character', name, chats: chats.map(listed) } : chatless({ chaId: id, type: 'character', name });
+    }));
+  };
   // A Risu chat written back onto the open one. Omitted localLore entries stay (the native upsert replaces by name),
   // told to 점검. A variable left out of the scriptstate handed out is unset; left out of another object, a copy or
   // one the plugin made, it may be one the bot's scripts wrote since, so it stays, told.
@@ -423,7 +432,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // Risu's database as getDatabase builds it, of the keys asked that it builds.
   const reading = async (): Promise<Reads> => {
     const chat = await current();
-    return { account: once(() => api.account()), setup: once(async () => chat && chat.setup()), lorebook: once(async () => chat ? chat.lorebook() : []), chats: (character) => api.chats(character), made: once(() => api.modules()) };
+    return { account: once(() => api.account()), setup: once(async () => chat && chat.setup()), lorebook: once(async () => chat ? chat.lorebook() : []), characters: once(databaseCharacters), made: once(() => api.modules()) };
   };
   const database = async (keys: string[], reads: Reads) => {
     const built: Record<string, unknown> = {};
@@ -571,13 +580,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       return layered().observer(callback);
     },
     getDatabase: async (keys: string[] | 'all' = 'all') => {
-      for (const key of keys === 'all' ? [] : keys) if (!Object.hasOwn(DATABASE, key)) tell(`getDatabase:${key}`);
-      const built = await database(keys === 'all' ? Object.keys(DATABASE) : keys, await reading());
-      for (const character of (built.characters ?? []) as { chats?: Listed[] }[]) {
-        if (character.chats) character.chats = character.chats.map(listed);
-        else chatless(character);
-      }
-      return built;
+      for (const key of keys === 'all' ? [] : keys) if (RISU_DATABASE_GAPS.has(key)) tell(`getDatabase:${key}`);
+      return database(keys === 'all' ? Object.keys(DATABASE) : keys, await reading());
     },
     setDatabase: setDatabase('setDatabase'),
     // Risu's Lite leaves the plugin list as it is, whatever it is handed.

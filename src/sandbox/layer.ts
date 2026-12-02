@@ -65,9 +65,12 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   // What a plugin finds as html and body. It takes no input itself; what is put on it does, unless it says otherwise.
   const body = document.createElement('div');
   body.className = 'hazelle-layer-body';
+  // What it finds as head, where plugins put the sheets of their own boxes: they style this layer and nothing else.
+  const head = document.createElement('div');
+  head.hidden = true;
   const base = document.createElement('style');
   base.textContent = '.hazelle-layer-body{position:fixed;inset:0;pointer-events:none}.hazelle-layer-body>*{pointer-events:auto}';
-  root.append(base, body);
+  root.append(base, head, body);
   const mode = document.createElement('style');
   mode.textContent = 'html[data-hazelle-layer]>body{display:none!important}html[data-hazelle-layer]{background:transparent!important}';
   document.head.append(mode);
@@ -97,7 +100,10 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     held.target.removeEventListener(held.type, held.run, held.options);
     listeners.delete(id);
   };
-  const find = (scope: ParentNode, selector: string) => (scope === root && /^(html|body)$/i.test(selector.trim()) ? body : scope.querySelector(selector));
+  const find = (scope: ParentNode, selector: string) => {
+    const whole = scope === root ? selector.trim().toLowerCase() : '';
+    return whole === 'head' ? head : whole === 'html' || whole === 'body' ? body : scope.querySelector(selector);
+  };
 
   const wrap = (element: HTMLElement, scope: ParentNode = element): Safe => ({
     [NODE]: element,

@@ -3,7 +3,7 @@ import { EMPTY_SETTINGS } from '../../model/settings';
 import { holdAccount } from '../api';
 import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, pluginMissed, shareFailed, sharesDiagnosis, toolUnread } from './auto-diagnosis';
 import { AUTO_PLUGIN_GAPS } from '../../contracts/auto-diagnosis';
-import { RISU_DECLINED, RISU_MAPPED, RISU_NAMES } from '../../tool-api/risu-methods';
+import { RISU_DATABASE_GAPS, RISU_DECLINED, RISU_MAPPED, RISU_NAMES } from '../../tool-api/risu-methods';
 import { markSelfHost } from '../installation';
 import { stubBrowser } from '../testing';
 
@@ -121,7 +121,7 @@ it("tells a plugin's missing Risu call by its closed word, its method's where th
 });
 
 it('lists every Risu name the adapter does not answer among the words a missing call is told by', () => {
-  for (const name of [...RISU_NAMES.filter((each) => !RISU_MAPPED.has(each)), ...RISU_DECLINED]) expect(AUTO_PLUGIN_GAPS).toContain(name);
+  for (const name of [...RISU_NAMES.filter((each) => !RISU_MAPPED.has(each)), ...RISU_DECLINED, ...[...RISU_DATABASE_GAPS].map((key) => `getDatabase:${key}`)]) expect(AUTO_PLUGIN_GAPS).toContain(name);
 });
 
 it("tells a plugin file that was not read by its code, and nothing for another file's failure", () => {

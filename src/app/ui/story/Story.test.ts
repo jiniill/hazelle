@@ -22,10 +22,11 @@ it('takes an url( never closed to the end, in one pass however many follow', () 
   expect(performance.now() - start).toBeLessThan(200);
 });
 
-it('sets every style attribute of a tag aside, in one pass over tags never closed', () => {
-  expect(setStylesAside('<P STYLE="a" title="x style=y" style =b>style=c</p><br\nstyle=d>')).toBe('<P data-style="a" title="x data-style=y" data-style =b>style=c</p><br\ndata-style=d>');
+it('sets every style attribute of a tag aside and nothing inside a quoted value, in one pass over tags never closed', () => {
+  expect(setStylesAside('<P STYLE="a" title="x style=y" style =b>style=c</p><br\nstyle=d>')).toBe('<P data-style="a" title="x style=y" data-style =b>style=c</p><br\ndata-style=d>');
+  expect(setStylesAside('<i title="a>b" style="c"><b data-tip=\'<u style="d">\'class="e"style="f"/style=g/style=h><s style>')).toBe('<i title="a>b" data-style="c"><b data-tip=\'<u style="d">\'class="e"data-style="f"/data-style=g/style=h><s style>');
   const start = performance.now();
-  setStylesAside('<div title="' + '<b '.repeat(64 * 1024));
+  for (const unclosed of ['<div title="' + '<b '.repeat(64 * 1024), '<a "'.repeat(64 * 1024), '<a ' + '= '.repeat(64 * 1024), '<a style=x '.repeat(64 * 1024)]) setStylesAside(unclosed);
   expect(performance.now() - start).toBeLessThan(200);
 });
 

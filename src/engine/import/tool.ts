@@ -62,6 +62,11 @@ export function toolText(bytes: Uint8Array<ArrayBuffer>): ToolText {
   return { ok: true, ...headerOf(code) };
 }
 
+export function headerLine(line: string): HeaderLine | null {
+  const match = /^\s*\/\/@([\w-]+)(?:\s+(.*))?$/.exec(line);
+  return match && { key: match[1]!, value: match[2]?.trim() ?? '', written: line.trim() };
+}
+
 function headerOf(code: string): { header: HeaderLine[]; body: string } {
   const lines = code.split(/\r?\n/);
   const header: HeaderLine[] = [];
@@ -69,9 +74,9 @@ function headerOf(code: string): { header: HeaderLine[]; body: string } {
   for (; next < lines.length; next++) {
     const line = lines[next]!;
     if (!line.trim()) continue;
-    const match = /^\s*\/\/@([\w-]+)(?:\s+(.*))?$/.exec(line);
-    if (!match) break;
-    header.push({ key: match[1]!, value: match[2]?.trim() ?? '', written: line.trim() });
+    const read = headerLine(line);
+    if (!read) break;
+    header.push(read);
   }
   return { header, body: lines.slice(next).join('\n') };
 }

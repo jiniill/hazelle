@@ -40,6 +40,13 @@ export const RISU_NODE_GAPS: ReadonlyMap<string, string> = new Map(Object.entrie
   write: ['appendChild', 'removeChild', 'replaceChild', 'replaceWith', 'prepend', 'remove', 'setTextContent', 'setInnerText', 'setStyle', 'setStyleAttribute', 'addClass', 'removeClass', 'setClassName', 'setInnerHTML', 'setOuterHTML', 'focus'],
   listen: ['addEventListener', 'removeEventListener'],
 }).flatMap(([gap, names]) => names.map((name) => [name, `getRootDocument:${gap}`])));
+// The keys Risu's getDatabase answers (its allowedDbKeys, read 2026-12-02) that Hazelle's builds none of (DATABASE in
+// src/sandbox/risu.ts), each told to 점검 as `getDatabase:<key>` when asked for. Any other key Risu leaves out too, so it
+// is no gap of Hazelle's and is told nowhere.
+export const RISU_DATABASE_GAPS: ReadonlySet<string> = new Set([
+  'pluginV2', 'plugins', 'pluginCustomStorage', 'temperature', 'askRemoval', 'frequencyPenalty', 'PresensePenalty', 'theme',
+  'textTheme', 'lineHeight', 'seperateModelsForAxModels', 'seperateModels', 'customCSS', 'guiHTML', 'colorSchemeName', 'characterOrder',
+]);
 // Names Hazelle will never have, each with why, said by the error a call throws (src/sandbox/risu.ts).
 export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
   'Hazelle\'s 음성 gives a plugin no step in a reading': ['addTTSPreprocessor', 'addTTSPostprocessor'],

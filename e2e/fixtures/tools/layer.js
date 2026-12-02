@@ -13,6 +13,12 @@ const box = async (style) => {
   await body.appendChild(made);
   return made;
 };
+// Its sheet goes in what it finds as head, and styles a box of its own.
+const sheet = await root.createElement('style');
+await sheet.setTextContent('.probe-styled{height:37px}');
+await (await root.querySelector('head')).appendChild(sheet);
+const styled = await box('position:fixed;left:0;top:0;width:1px;visibility:hidden;pointer-events:none');
+await styled.addClass('probe-styled');
 // A box that takes input and scrolls nothing, with a button.
 const panel = await box('position:fixed;right:24px;top:160px;width:180px;height:120px;background:#1d3557');
 const button = await root.createElement('button');
@@ -45,7 +51,7 @@ await where.addEventListener('click', async () => {
   await screen.appendChild(mark);
   const kept = (await screen.querySelector('[x-probe-mark]')) !== null;
   const shown = await screen.appendChild(await root.createElement('span')).then(() => 'taken', () => 'refused');
-  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown, tapped])}`);
+  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown, tapped, await styled.clientHeight()])}`);
 });
 await panel.appendChild(where);
 await root.addEventListener('click', async ({ clientX, clientY }) => {

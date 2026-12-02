@@ -86,11 +86,14 @@ const pictureKey = (picture: Element) => `${picture.getAttribute(PICTURE)}:${pic
 // Sent from a message when the reader opens or closes one of its pictures, so the chat keeps its view where it is.
 export const READER_RESIZED = 'readerresized';
 // Rename style attributes before DOMPurify parse; hooks run too late for CSP. Apply via CSSOM afterward.
-// Scan each tag once through first > (including quoted >) or EOF; repeated lazy opener scans become quadratic.
-const TAG = /<[a-z][^>]*(?:>|$)/gi;
-const STYLE_ATTRIBUTE = /(\s)style(?=\s*=)/gi;
+// A tag is read as the parser reads it: a quoted value ends at its own quote, so a '>' or a 'style=' inside one is the
+// value's, and a name stands wherever a value ended. Each pattern ends at '>' or EOF whatever it met, an open quote
+// included, so nothing is scanned twice; a lazy scan for the closer would be quadratic.
+const TAG = /<[a-z](?:[^>=]+|=\s*"[^"]*(?:"|$)|=\s*'[^']*(?:'|$)|=)*(?:>|$)/gi;
+const TAG_PART = /=\s*(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s>]*)|[^\s/=>]+(?=(\s*=)?)/g;
+const STYLE_NAME = /style/i;
 const SET_ASIDE = 'data-style';
-export const setStylesAside = (html: string) => html.replace(TAG, (tag) => tag.replace(STYLE_ATTRIBUTE, `$1${SET_ASIDE}`));
+export const setStylesAside = (html: string) => html.replace(TAG, (tag) => (STYLE_NAME.test(tag) ? tag.replace(TAG_PART, (part: string, assigned?: string) => (assigned && part.toLowerCase() === 'style' ? SET_ASIDE : part)) : tag));
 // A form never leaves the page: it keeps no address (DOMPurify keeps no formaction either), every submit is cancelled
 // (Story, StoryBackdrop) and the page's CSP says form-action 'none'. No popover/command (top layer escapes containment).
 // Allow MathML semantics/annotation so DOMPurify does not unwrap TeX beside rendered formulas.
@@ -308,7 +311,8 @@ const botMade = new WeakSet<CSSStyleSheet>();
 export const botSheets = (shadow: ShadowRoot) => shadow.adoptedStyleSheets.filter((sheet) => botMade.has(sheet));
 
 const BREAKS = /^(?:P|DIV|LI|TR|BLOCKQUOTE|PRE|H[1-6]|SECTION|ARTICLE|HEADER|FOOTER|UL|OL|TABLE|DETAILS|SUMMARY)$/;
-// Use inert DOMPurify parsing, not raw DOMParser strings (Trusted Types).
+// Use inert DOMPurify parsing, not raw DOMParser strings (Trusted Types), with styles set aside as a draw's are: the
+// parse alone asks the page's CSP for each style attribute.
 // Return undrawn text with block/br breaks and never load pictures (Hazelle.Rendered).
 export function storyText(html: string): string {
   let text = '';
@@ -319,7 +323,7 @@ export function storyText(html: string): string {
     node.childNodes.forEach(walk);
     if (BREAKS.test(node.tagName)) text += '\n';
   };
-  DOMPurify.sanitize(html, { RETURN_DOM_FRAGMENT: true }).childNodes.forEach(walk);
+  DOMPurify.sanitize(setStylesAside(html), { RETURN_DOM_FRAGMENT: true }).childNodes.forEach(walk);
   return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 const sheets = new Map<string, CSSStyleSheet>();

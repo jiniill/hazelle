@@ -298,7 +298,8 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual(['character.chats:whole']);
     expect(structuredClone(held).chats[0]).toEqual({ id: 'chat-0', name: 'Before' });
     await Risuai.setCharacter!(structuredClone(held) as never);
-    expect((await Risuai.getDatabase!(['characters'] as never) as { characters: { chats: unknown }[] }).characters[0]!.chats).toEqual([{ id: 'chat-0', name: 'Before' }, { id: 'chat-1', name: 'Harbor' }]);
+    const [listed] = (await Risuai.getDatabase!(['characters'] as never) as { characters: (typeof held & { desc: string })[] }).characters;
+    expect([listed!.desc, listed!.chatPage, listed!.chats.map(({ id, name, message }) => [id, name, message?.length])]).toEqual(['A sailor', 1, [['chat-0', 'Before', undefined], ['chat-1', 'Harbor', 2]]]);
     expect(await Risuai.getChatFromIndex!(0 as never, 0 as never)).toMatchObject({ id: 'chat-0', name: 'Before', message: [{ role: 'user', data: 'old', chatId: 'p0' }] });
     expect(fake.read.mock.calls).toEqual([['chat-0']]);
     expect(await Risuai.getChatFromIndex!(0 as never, 2 as never)).toBeNull();
@@ -306,7 +307,7 @@ describe('the Risu adapter', () => {
     expect([fake.edits, fake.variables, fake.missing]).toEqual([[], [], ['character.chats:whole']]);
   });
 
-  it('keeps the database\'s characters without chats, told to 점검 when read, and hands the open chat\'s character that chat alone, which chatPage answers too', async () => {
+  it('keeps the database\'s characters without chats, the open chat\'s too, told to 점검 when read, and hands the open chat\'s character that chat alone, which chatPage answers too', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
     const db = await Risuai.getDatabase!() as { characters: Record<string, unknown>[] };
@@ -326,7 +327,7 @@ describe('the Risu adapter', () => {
     expect(held.chats).toHaveLength(1);
     expect(held.chats[0]).toBe(next);
     expect(fake.missing).toEqual([]);
-    expect(Array.isArray(db.characters[0]!.chats)).toBe(false);
+    expect([db.characters[0]!.chatPage, Array.isArray(db.characters[0]!.chats)]).toEqual([held.chatPage, false]);
     expect(fake.missing).toEqual(['character.chats']);
   });
 
@@ -686,15 +687,15 @@ describe('the Risu adapter', () => {
     expect(await fake.fire('showing', fake.chat, [{ at: null, text: 'kept' }])).toEqual(['KEPT']);
   });
 
-  it('builds the database keys asked for, leaves out one Risu never answers, and tells one it does not build', async () => {
+  it('builds the database keys asked for, leaves out one Risu never answers, and tells one Risu answers that it does not build', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
-    expect(await Risuai.getDatabase!(['personas', 'selectedPersona', 'presetRegex', 'temperature'] as never)).toEqual({
+    expect(await Risuai.getDatabase!(['personas', 'selectedPersona', 'presetRegex', 'globalChatVariables', 'temperature'] as never)).toEqual({
       personas: [{ id: 'p0', name: 'Jin', personaPrompt: 'A reader', icon: '' }, { id: 'p1', name: 'Rook', personaPrompt: 'A sailor too', icon: 'data:image/webp;base64,UklG' }], selectedPersona: 1,
     });
     expect(fake.missing).toEqual(['getDatabase:temperature']);
     expect(await Risuai.getDatabase!()).toEqual({
-      username: 'Rook', personaPrompt: 'A sailor too', personas: expect.any(Array), selectedPersona: 1, characters: [{ chaId: 'character-1', type: 'character', name: 'Mira' }],
+      username: 'Rook', personaPrompt: 'A sailor too', personas: expect.any(Array), selectedPersona: 1, characters: [expect.objectContaining({ chaId: 'character-1', type: 'character', name: 'Mira', firstMessage: expect.any(String) })],
       maxContext: 8000, enabledModules: ['module-1'], moduleIntergration: '',
       modules: [{
         id: 'module-1', name: 'Harbor', lorebook: [{ comment: 'Ships', key: 'ship', content: 'Many ships.', alwaysActive: false, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: true }],
