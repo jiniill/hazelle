@@ -59,11 +59,12 @@ export function misses(say: (what: Hazelle.LayerMiss) => void) {
 export const wear = (element: HTMLElement, colors: Hazelle.Colors) => {
   for (const [name, color] of Object.entries(colors)) element.style.setProperty(`--hazelle-${name.replace(/[A-Z]/g, (upper) => `-${upper.toLowerCase()}`)}`, color);
 };
-// How far the dock of Risu's chat panels keeps from the sides and the bottom of the chat's screen, and how often it is
-// laid there anew: the app tells the layer nothing of a screen that moved (a side panel opened).
+// How far the dock of Risu's chat panels keeps from the sides of the chat's screen and from its composer, and how often
+// it is laid there anew: the app tells the layer nothing of a composer that moved (folded, a line longer, a side panel
+// opened), and a dock left behind lies over what is typed.
 const DOCK_SIDE = 16;
 const DOCK_GAP = 8;
-const DOCK_EVERY = 1000;
+const DOCK_EVERY = 250;
 
 // gap: told the member of Risu's SafeElement a node of the chat's screen lacks when a plugin reaches for it, or has and
 // refuses for what it was asked (risu.ts). placed: where the app draws that screen (Hazelle.Frame place, of the open
@@ -278,11 +279,11 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   dock.className = 'hazelle-layer-dock';
   let docking: ReturnType<typeof setInterval> | null = null;
   const moor = async () => {
-    const [box, foot] = on && dock.childElementCount ? await Promise.all([placed(), composer()]).catch(() => [null, null]) : [null, null];
-    dock.style.display = box && foot ? '' : 'none';
-    if (!box || !foot) return;
-    dock.style.left = `${box[0] + DOCK_SIDE}px`;
-    dock.style.width = `${box[2] - box[0] - 2 * DOCK_SIDE}px`;
+    const foot = on && dock.childElementCount ? await composer().catch(() => null) : null;
+    dock.style.display = foot ? '' : 'none';
+    if (!foot) return;
+    dock.style.left = `${foot[0] + DOCK_SIDE}px`;
+    dock.style.width = `${foot[2] - foot[0] - 2 * DOCK_SIDE}px`;
     dock.style.bottom = `${innerHeight - foot[1] + DOCK_GAP}px`;
   };
   let last = '';
