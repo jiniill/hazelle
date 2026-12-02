@@ -1,7 +1,9 @@
 import { act } from 'react';
 import { expect, it, vi } from 'vitest';
+import { directTransport, holdTransport } from '../../runtime/models/relay';
 import { probeRoot } from '../ui/probe';
 import { PasteReader, readPaste } from './PasteReader';
+import { navigate } from './router';
 
 const pickLink = vi.fn();
 vi.mock('../common/importing', () => ({ useImport: () => ({ pickLink, drop: vi.fn() }) }));
@@ -32,6 +34,11 @@ it('takes a paste it reads from the browser, and leaves any other to it', async 
   expect(await paste(link)).toBe(true);
   expect(pickLink).toHaveBeenCalledWith(link);
   expect(await paste('sk-ant-api03-abc')).toBe(true);
+  expect(navigate).toHaveBeenLastCalledWith({ kind: 'add-connection' });
+  // A guest's key for a type its browser may not call opens that type's refusal, not the dialog that would try it.
+  holdTransport(directTransport(null, 'needs-account'));
+  expect(await paste('flp_abc')).toBe(true);
+  expect(navigate).toHaveBeenLastCalledWith({ kind: 'connect', type: expect.objectContaining({ id: 'friendli' }) });
   expect(await paste('hello')).toBe(false);
   act(() => root.unmount());
   vi.unstubAllGlobals();

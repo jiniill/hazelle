@@ -14,6 +14,8 @@ export async function connect(session: Session, connection: Connection, signal: 
   return null;
 }
 
+// Where a type's key or sign-in is asked, and the act a session that may not call the type is refused.
+export const connectionOf = (type: ConnectionType) => `${type.label} 연결`;
 // A key whose type its form told, pasted into 새 연결's search or anywhere in the app.
 export const keyOf = (type: ConnectionType) => `${type.label} 키`;
 // An account's secret where it signed in, pasted in or read back.

@@ -1,8 +1,11 @@
 import { act, Profiler, useEffect, type ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { CONNECTION_TYPES } from '../../connectors/registry';
+import type { ConnectionType } from '../../connectors/types';
 import type { Card } from '../../engine/import/types';
 import type { Kind, Stored } from '../../model/kinds';
 import type { AccountFacts } from '../../runtime/account/account';
+import { accountTransport, directTransport, holdTransport } from '../../runtime/models/relay';
 import { ReadModels } from '../../runtime/store/read-model';
 import type { Session } from '../../runtime/session';
 import type { ChatModel } from '../../runtime/store/summary';
@@ -14,7 +17,7 @@ import type { Route } from './routes';
 import { navigate } from './router';
 import { probeRoot } from '../ui/probe';
 
-const seen = vi.hoisted(() => ({ chats: [] as string[], mounts: 0, unmounts: 0, prompts: [] as string[], missing: [] as string[] }));
+const seen = vi.hoisted(() => ({ chats: [] as string[], mounts: 0, unmounts: 0, prompts: [] as string[], missing: [] as string[], connects: [] as string[] }));
 vi.mock('./router', async (original) => ({ ...await original<typeof import('./router')>(), navigate: vi.fn() }));
 vi.mock('../chat/ChatScreen', () => ({ ChatScreen: ({ id }: { id: string }) => {
   seen.chats.push(id);
@@ -22,6 +25,8 @@ vi.mock('../chat/ChatScreen', () => ({ ChatScreen: ({ id }: { id: string }) => {
   return null;
 } }));
 vi.mock('../prompts/PromptScreen', () => ({ PromptScreen: ({ stored }: { stored: Stored<'prompt'> }) => { seen.prompts.push(stored.value.name); return null; } }));
+vi.mock('../connections/ConnectionKeyScreen', () => ({ ConnectionKeyScreen: ({ type }: { type: ConnectionType }) => { seen.connects.push(`key ${type.id}`); return null; } }));
+vi.mock('../connections/ConnectionRefusal', () => ({ ConnectionRefusedScreen: ({ type, refusal }: { type: ConnectionType; refusal: { code: string } }) => { seen.connects.push(`${refusal.code} ${type.id}`); return null; } }));
 vi.mock('../common/Missing', () => ({ Missing: ({ what }: { what: string }) => { seen.missing.push(what); return null; } }));
 // The probe has no DOM to draw the loading screen into; a lazy screen resolves within the render's act.
 vi.mock('../common/ScreenLoad', async () => {
@@ -37,6 +42,7 @@ afterEach(() => {
   seen.unmounts = 0;
   seen.prompts = [];
   seen.missing = [];
+  seen.connects = [];
 });
 
 const prompt = (id: string, name: string): Stored<'prompt'> => ({ id, kind: 'prompt', parent: null, rev: 1, value: { name, blocks: [], toggles: [], models: {}, authorNote: '' } });
@@ -92,6 +98,18 @@ it('replaces a guest’s account notices URL with the account screen', async () 
     expect(navigate).toHaveBeenCalledExactlyOnceWith({ kind: 'account', section: null }, { replace: true });
   } finally {
     await p.close();
+  }
+});
+
+it('shows a guest the refusal of a type its browser may not call, and the key form of any other', async () => {
+  holdTransport(directTransport(null, 'needs-account'));
+  const p = page([], true);
+  try {
+    for (const id of ['ollama', 'openrouter']) await p.render({ kind: 'connect', type: CONNECTION_TYPES.find((type) => type.id === id)! });
+    expect(seen.connects).toEqual(['needs-account ollama', 'key openrouter']);
+  } finally {
+    await p.close();
+    holdTransport(accountTransport(() => 'server'));
   }
 });
 

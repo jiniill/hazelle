@@ -7,7 +7,7 @@ import { useSession } from '../session';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { Button, Callout, CodeCard, GuideMark, Intro, NavBar, Screen, Text } from '../ui';
-import { connect } from './connect';
+import { connect, connectionOf } from './connect';
 import { TokenPaste } from './TokenPaste';
 import { useDeviceSignIn } from './useDeviceSignIn';
 
@@ -15,7 +15,7 @@ export function ConnectionSignInScreen({ type, signIn, back }: { type: Connectio
   const session = useSession();
   const { stage, openSite, retry, paste } = useDeviceSignIn(signIn, (secret, name, signal) => connect(session, providerConnection(type, secret, name), signal));
 
-  const top = <NavBar title={`${type.label} 연결`} {...backBar(back)} />;
+  const top = <NavBar title={connectionOf(type)} {...backBar(back)} />;
 
   if (stage.step === 'failed') {
     return (

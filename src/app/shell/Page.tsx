@@ -2,6 +2,7 @@ import { lazy, useLayoutEffect, useState, useSyncExternalStore, type ReactNode }
 import type { Stored } from '../../model/kinds';
 import { entryOf } from '../../connectors/types';
 import { binsChat, isBinned, isUntouchedStarter, live } from '../../model/library';
+import { transportProblem } from '../../runtime/models/relay';
 import type { SideAt } from '../chat/ChatScreen';
 import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
@@ -26,6 +27,7 @@ const ConnectionAddScreen = lazy(() => import('../connections/ConnectionAddScree
 const ConnectionDirectScreen = lazy(() => import('../connections/ConnectionDirectScreen').then(({ ConnectionDirectScreen }) => ({ default: ConnectionDirectScreen })));
 const ConnectionKeyScreen = lazy(() => import('../connections/ConnectionKeyScreen').then(({ ConnectionKeyScreen }) => ({ default: ConnectionKeyScreen })));
 const ConnectionModelsScreen = lazy(() => import('../connections/ConnectionModelsScreen').then(({ ConnectionModelsScreen }) => ({ default: ConnectionModelsScreen })));
+const ConnectionRefusedScreen = lazy(() => import('../connections/ConnectionRefusal').then(({ ConnectionRefusedScreen }) => ({ default: ConnectionRefusedScreen })));
 const ConnectionSignInScreen = lazy(() => import('../connections/ConnectionSignInScreen').then(({ ConnectionSignInScreen }) => ({ default: ConnectionSignInScreen })));
 const ConnectionsScreen = lazy(() => import('../connections/ConnectionsScreen').then(({ ConnectionsScreen }) => ({ default: ConnectionsScreen })));
 const CharacterEditScreen = lazy(() => import('../library/CharacterEditScreen').then(({ CharacterEditScreen }) => ({ default: CharacterEditScreen })));
@@ -112,6 +114,8 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
         return <ConnectionDirectScreen key={at.address} address={at.address} back={back(at)} />;
       case 'connect': {
         const { type } = at;
+        const refusal = transportProblem(type);
+        if (refusal) return <ConnectionRefusedScreen key={type.id} type={type} refusal={refusal} back={back(at)} />;
         if (type.signIn) return <ConnectionSignInScreen key={type.id} type={type} signIn={type.signIn} back={back(at)} />;
         return <ConnectionKeyScreen key={type.id} type={type} back={back(at)} />;
       }

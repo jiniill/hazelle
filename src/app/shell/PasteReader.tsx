@@ -3,6 +3,7 @@ import { detect } from '../../connectors/registry';
 import type { ConnectionType } from '../../connectors/types';
 import { importable } from '../../engine/import/extensions';
 import { readLink } from '../../runtime/import/link';
+import { transportProblem } from '../../runtime/models/relay';
 import { useImport } from '../common/importing';
 import { PastedKeyDialog } from '../connections/PastedKeyDialog';
 import { typing } from '../shortcuts';
@@ -20,7 +21,8 @@ export function readPaste(text: string): Pasted | null {
   return link && link.kind !== 'direct' ? { kind: 'link', text: text.trim() } : null;
 }
 
-// What is pasted outside every field, anywhere in the app: bot files and links go to the import, a key to 새 연결.
+// What is pasted outside every field, anywhere in the app: bot files and links go to the import, a key to 새 연결, or to
+// its type's refusal when this session may not call the type.
 export function PasteReader() {
   const importer = useImport();
   const latest = useRef(importer);
@@ -42,6 +44,7 @@ export function PasteReader() {
       // would then stand there a second time.
       event.preventDefault();
       if (pasted.kind === 'link') pickLink(pasted.text);
+      else if (transportProblem(pasted.type)) navigate({ kind: 'connect', type: pasted.type });
       else {
         navigate({ kind: 'add-connection' });
         setKey(pasted);

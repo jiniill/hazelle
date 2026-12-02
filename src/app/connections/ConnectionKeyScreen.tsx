@@ -8,7 +8,7 @@ import { useSession } from '../session';
 import { backBar } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { Button, Callout, GuideMark, Intro, NavBar, Screen } from '../ui';
-import { connect } from './connect';
+import { connect, connectionOf } from './connect';
 import { KeyField } from './KeyField';
 import { PICK_MODEL } from '../common/words';
 
@@ -27,7 +27,7 @@ export function ConnectionKeyScreen({ type, back }: { type: ConnectionType; back
 
   return (
     <Screen
-      top={<NavBar title={`${type.label} 연결`} {...backBar(back)} />}
+      top={<NavBar title={connectionOf(type)} {...backBar(back)} />}
       onSubmit={submit}
       actions={
         <Button type="submit" busy={busy} disabled={!secret}>
