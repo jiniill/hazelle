@@ -41,7 +41,7 @@ type Chained<T> = { event(value: T): ToolEvent; scope(writes: Writes): ChatScope
 export class ScriptExecution {
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
-    private readonly bindings: { lua: () => Promise<LuaRunner>; tools: Binding<ToolUnit, ToolEvent, ToolReach> & Pick<Tools, 'hears' | 'functions'> },
+    private readonly bindings: { lua: () => Promise<LuaRunner>; tools: Binding<ToolUnit, ToolEvent, ToolReach> & Pick<Tools, 'hears'> },
     private readonly schedule: ScriptSchedule,
     private readonly reach: ScriptReach,
     private readonly effects: ScriptEffects,
@@ -110,14 +110,6 @@ export class ScriptExecution {
       const sent = await this.chained(chat, units, messages, { event: (value) => ({ kind: 'calling', role, messages: value }), scope: () => scope, answer: (answered) => answered as ModelMessage[], quiet: true });
       return model(role, sent.value, from, signal);
     };
-  }
-
-  // Each plugin of the chat with tools for its model, a frame tool's being the ones its frame holds now.
-  callable(chat: Chat) {
-    return toolsOf(this.session.store, chat).flatMap((unit) => {
-      const functions = this.bindings.tools.functions(unit.module);
-      return functions.length ? [{ unit, functions }] : [];
-    });
   }
 
   listening(chat: Chat, event: EventName): ToolUnit[] {

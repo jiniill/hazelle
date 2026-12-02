@@ -46,14 +46,12 @@ function readRisuPlugin(header: HeaderLine[], body: string, bytes: Uint8Array<Ar
     const [url, ...label] = value.split(/\s+/);
     return url ? [[label.join(' '), url].filter(Boolean).join(' ')] : [];
   });
-  // Risu's //@allowed-ipc lines, each naming plugins after a space.
-  const talks = [...new Set(header.flatMap(({ key, value }) => (key === 'allowed-ipc' ? value.split(/\s+/).filter(Boolean) : [])))];
   const risu = scanRisu(body);
   // A literal host is the network too: a picture or font the frame loads from it reaches the outside (static.ts).
   const network = /\b(?:nativeFetch|risuFetch)\b/.test(body) || risu.hosts.length > 0;
   const manifest: ToolManifest = {
     api: 1, name, author: RISU_AUTHOR, displayName: last('display-name') || name, version: last('version') ?? '', description: about.join('\n'),
-    uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : []), ...(talks.length ? ['plugins' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu, ...(talks.length > 0 && { talks }),
+    uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu,
   };
   return { ok: true, tool: { manifest, bytes } };
 }

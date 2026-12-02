@@ -141,9 +141,9 @@ export class ScriptInteractions {
     return this.decide(`card:${character}`, chat, { kind: 'card', name: stored.value.card.name }, from, (yes) => setCardWrites(store, character, yes), signal);
   }
 
-  // Whether module's tool may reach the outside, read chats past the one open, make modules or talk with other plugins
-  // (design §6.10), under its plugin card.
-  async granted(chat: string, module: string, use: 'network' | 'chats' | 'modules' | 'plugins', deadline: boolean, signal?: AbortSignal): Promise<boolean> {
+  // Whether module's tool may reach the outside, read chats past the one open or make modules (design §6.10), under its
+  // plugin card.
+  async granted(chat: string, module: string, use: 'network' | 'chats' | 'modules', deadline: boolean, signal?: AbortSignal): Promise<boolean> {
     const stored = live(this.store.get('module', module));
     if (!stored) return false;
     const answered = stored.value[GRANTS[use]];

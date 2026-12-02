@@ -1141,52 +1141,6 @@ async function idleFrame(session: Session, connect: (open: OpenFrame) => ToolHos
   return { chat, module, host, frame: transport.frames[0]!.api!.frame! };
 }
 
-it('carries a frame tool\'s word to another only where each names the other and the user let both talk, with its sender\'s name', () => withTools(async (session, connect) => {
-  await answerable(session);
-  const chat = crypto.randomUUID();
-  await server.hold(session.store, chat);
-  await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
-  const parsed = source('1', '');
-  const install = async (name: string, talks: string[]) => {
-    const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, name, uses: ['plugins'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] }, talks } });
-    if (!added.ok) throw new Error(added.error);
-    await setModuleAlways(session.store, added.data.id, true);
-    return added.data.id;
-  };
-  const modules = { libra: await install('libra', ['hayaku', 'libra']), hayaku: await install('hayaku', ['libra']), lone: await install('lone', ['libra']) };
-  const transport = inProcessRisu(() => {});
-  const host = connect(transport.open);
-  try {
-    await host.warm(chat);
-    await vi.waitFor(() => expect([...host.frames().keys()].sort()).toEqual(Object.values(modules).sort()));
-    const heard: Record<string, unknown[][]> = {};
-    const frames = Object.fromEntries(transport.frames.map(({ api }) => {
-      const { name } = api!.tool;
-      api!.frame!.heard((...word) => { (heard[name] ??= []).push(word); });
-      return [name, api!.frame!];
-    }));
-    await setGrant(session.store, modules.libra, 'plugins', false);
-    await expect(frames.libra!.tell('hayaku', 'tools', 1)).rejects.toThrow('not-allowed');
-    for (const module of [modules.libra, modules.lone]) await setGrant(session.store, module, 'plugins', true);
-    // hayaku has not been let, lone is not named by libra, and no plugin is named gone.
-    await vi.waitFor(async () => { await frames.libra!.tell('hayaku', 'tools', 2); });
-    await frames.lone!.tell('libra', 'tools', 3);
-    await frames.libra!.tell('gone', 'tools', 4);
-    await setGrant(session.store, modules.hayaku, 'plugins', true);
-    await vi.waitFor(async () => {
-      await frames.libra!.tell('hayaku', 'tools', { id: 5 });
-      expect(heard.hayaku?.at(-1)).toEqual(['libra', 'tools', { id: 5 }]);
-    });
-    await frames.hayaku!.tell('libra', 'back', 6);
-    await frames.libra!.tell('libra', 'self', 7);
-    await vi.waitFor(() => expect(heard.libra).toEqual([['hayaku', 'back', 6], ['libra', 'self', 7]]));
-    expect(heard.hayaku!.every(([, , data]) => typeof data === 'object')).toBe(true);
-    expect(heard.lone).toBeUndefined();
-  } finally {
-    host.close();
-  }
-}));
-
 it('makes a module of a tool let make them from a module file, rewrites it in place writing only what changed, and turns it on for every chat', () => withTools(async (session, connect) => {
   await answerable(session);
   const parsed = source('1', '');
@@ -1628,11 +1582,9 @@ it('runs the porting sample as imported: each reply gets its picture as a 삽화
   await session.store.projections.evaluate(chat);
   const reply = session.store.foldedChat(chat).messages[1]!.id;
   let slots!: { attachPicture(chatId: string, bytes: Uint8Array): Promise<void>; registerMessageAction(item: { id: string; label: string }, callback: () => void): Promise<void> };
-  let registerMCP!: (module: { identifier: string }, list: () => Promise<object[]>, call: () => Promise<object[]>) => Promise<void>;
   const transport = inProcessRisu((scope, code) => {
     Object.assign(scope, { OffscreenCanvas: Canvas, console });
     slots = scope.PluginSlots as typeof slots;
-    ({ registerMCP } = scope.Risuai as { registerMCP: typeof registerMCP });
     runInNewContext(code, scope);
   });
   const host = connect(transport.open);
@@ -1662,12 +1614,6 @@ it('runs the porting sample as imported: each reply gets its picture as a 삽화
     await expect(slots.registerMessageAction({ id: 'c', label: 'c' }, () => {})).rejects.toThrow('At most 3');
     expect(host.actions(module).map(({ id }) => id)).toEqual(['redraw', 'a', 'b']);
     await expect(slots.attachPicture(crypto.randomUUID(), new Uint8Array())).rejects.toThrow('no chat read here has message');
-    // A tool for the chat model registered while it runs is held as a header's //@tool is; one that line would not
-    // take is refused, and the ones held stay.
-    await registerMCP({ identifier: 'plugin:notes' }, async () => [{ name: 'find_note', description: 'Finds a note.' }], async () => []);
-    expect(host.functions(module)).toEqual([{ name: 'find_note', description: 'Finds a note.', parameters: { type: 'object', properties: {} } }]);
-    await expect(registerMCP({ identifier: 'plugin:bad' }, async () => [{ name: 'no good', description: 'Is none.' }], async () => [])).rejects.toThrow('a //@tool line takes');
-    expect(host.functions(module).map(({ name }) => name)).toEqual(['find_note']);
     // The user moved to another chat while it was drawn: the picture still lands on the message it was drawn for.
     const other = crypto.randomUUID();
     await server.hold(session.store, other);
