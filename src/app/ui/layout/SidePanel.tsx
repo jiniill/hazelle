@@ -1,5 +1,6 @@
 import { Maximize2, Minimize2, X } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton } from '../controls/IconButton';
 import { classNames } from '../foundation/classNames';
 import { useLeaves } from '../foundation/leave';
@@ -18,6 +19,25 @@ export function aimedAtPanel({ target }: KeyboardEvent): boolean {
   return target instanceof Element && target !== document.body ? !!target.closest('[data-side-panel], [role="dialog"]') : !!document.querySelector('[data-side-panel]:hover');
 }
 
+// The foot of the panel that stands over the page, covering it or expanded. What the page shows by its composer and the
+// reader must not miss (a plugin's question, asked from the very panel that hides it) is drawn there instead.
+let foot: HTMLElement | null = null;
+const watching = new Set<() => void>();
+const stand = (element: HTMLElement | null) => {
+  foot = element;
+  for (const told of watching) told();
+};
+const watch = (told: () => void) => {
+  watching.add(told);
+  return () => void watching.delete(told);
+};
+
+// Its children in place, or at that foot while a panel stands over the page.
+export function OverPanel({ children }: { children: ReactNode }) {
+  const over = useSyncExternalStore(watch, () => foot);
+  return over ? createPortal(children, over) : children;
+}
+
 // Overlay panels close on outside/Esc; beside panels leave Esc to page actions such as stop reply (user, 2026-10-02).
 export function SidePanel({ title, description, nav, page, actions, expandable = false, onExpand, fill = false, onClose, children }: Props) {
   const covers = usePanelCovers();
@@ -27,6 +47,16 @@ export function SidePanel({ title, description, nav, page, actions, expandable =
   useLayoutEffect(() => {
     onExpand?.(wide);
   }, [onExpand, wide]);
+  const over = covers || wide;
+  const footRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = footRef.current;
+    if (!element) return;
+    stand(element);
+    return () => {
+      if (foot === element) stand(null);
+    };
+  }, [over]);
   const body = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
   const leaving = useLeaves(panel);
@@ -72,6 +102,7 @@ export function SidePanel({ title, description, nav, page, actions, expandable =
       <div ref={body} className={fill ? `${styles.body} ${styles.fill}` : styles.body}>
         {children}
       </div>
+      {over && <div ref={footRef} className={styles.foot} />}
     </aside>
   );
 }
