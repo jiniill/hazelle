@@ -124,8 +124,7 @@ jobs:
             printf -- '- 도커: `install-docker.ps1`(윈도우)이나 `install-docker.sh`(macOS, 리눅스)가 설치하고 업데이트해요.\n'
             printf -- '- 안드로이드: Termux에서 `install.sh`를 실행해요.\n\n'
             printf '이 버전의 이미지는 `ghcr.io/jiniill/hazelle:%s`(amd64, arm64)예요. ' "$GITHUB_REF_NAME"
-            printf '명령어와 업데이트, 백업은 [설치 안내](%s/blob/master/README.ko.md)에 있어요.\n' \
-              "$GITHUB_SERVER_URL/$GH_REPO"
+            printf '명령어와 업데이트, 백업은 [설치 안내](https://hazelle.app/guide/install)에 있어요.\n'
           } >release/notes.md
           cp deploy/rclone-backup.sh release/
           gh release create "$GITHUB_REF_NAME" release/source.tar.gz release/image-digest.txt docker-compose.yml \
