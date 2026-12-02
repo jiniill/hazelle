@@ -171,6 +171,42 @@ describe('the Risu adapter', () => {
     expect((await Risuai.getChatFromIndex!(...at) as typeof chat).message[1]).toEqual({ role: 'char', data: 'rerolled', time: 100, chatId: 'm1' });
   });
 
+  it('keeps what a plugin wrote on a message and on the chat\'s lorebook with the chat, and tells 점검 of a field on a message it adds', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    const at = [await Risuai.getCurrentCharacterIndex!(), await Risuai.getCurrentChatIndex!()] as never[];
+    const chat = await Risuai.getChatFromIndex!(...at) as { message: Record<string, unknown>[]; localLore: Record<string, unknown>[] };
+    const pinned = { ...chat.message[1]!, isComment: true };
+    const weather = { ...chat.localLore[0]!, id: 'w-1', mode: 'constant' };
+    await Risuai.setChatToIndex!(...at, { ...chat, message: [chat.message[0], pinned, { role: 'char', data: 'new', srPin: 1 }], localLore: [weather] } as never);
+    expect([fake.edits, fake.lore, fake.added]).toEqual([[], [], [['char', 'new']]]);
+    expect(fake.missing).toEqual(['setChatToIndex:message.srPin']);
+    // Another frame of the plugin's reads them too: they are stored with the chat.
+    const again = await install(fake).Risuai.getChatFromIndex!(...at) as typeof chat;
+    expect([again.message[1], again.localLore[0]]).toEqual([pinned, weather]);
+  });
+
+  it('reads a character\'s lorebook entry as the plugin wrote it, with the fields Hazelle has no place for, and as Hazelle holds it once it changed', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    type Held = { globalLore: Record<string, unknown>[] };
+    const held = await Risuai.getCharacter!() as unknown as Held;
+    const last = async (risu = Risuai) => (await risu.getCharacter!() as unknown as Held).globalLore.at(-1)!;
+    // Asset Maid: its data entry, found by its id when it reads back what it saved.
+    const data = { id: 'asset-maid:data', key: 'a,b', secondkey: '', insertorder: 0, comment: '__DATA__', content: '@@dont_activate {}', mode: 'normal', alwaysActive: false, selective: false };
+    await Risuai.setCharacter!({ ...held, globalLore: [...held.globalLore, data] } as never);
+    const entry: Hazelle.LoreEntry = { name: '__DATA__', keys: ['a', 'b'], text: '@@dont_activate {}', always: false, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 0, priority: null, position: null, folder: null, owner: { kind: 'character', id: 'character-1' } };
+    (await fake.chat.lorebook()).push(entry);
+    expect(JSON.stringify(await last())).toBe(JSON.stringify(data));
+    expect((await Risuai.getCurrentLorebookEntries!() as unknown as Held['globalLore']).filter(({ id }) => id !== undefined)).toEqual([data]);
+    // Handed back as read it is no write, and a change to a field Hazelle has no place for asks the card nothing.
+    await Risuai.setCharacter!(await Risuai.getCharacter!() as never);
+    await Risuai.setCharacter!({ ...held, globalLore: [...held.globalLore, { ...data, id: 'moved' }] } as never);
+    expect(fake.editCard).toHaveBeenCalledTimes(1);
+    Object.assign(entry, { keys: ['c'], text: 'edited', on: false });
+    expect(await last(install(fake).Risuai)).toEqual({ ...data, id: 'moved', key: 'c', content: 'edited', disabled: true });
+  });
+
   it('keeps a plugin\'s own keys with the chat, hands them back, and drops one it removed from the chat it was handed', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);

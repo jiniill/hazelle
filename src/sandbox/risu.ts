@@ -4,6 +4,7 @@ import { RISU_ABSENT, RISU_DATABASE_GAPS, RISU_DECLINED, RISU_NAMES, RISU_NODE_G
 import { risuAsset } from '../tool-api/risu-assets';
 import { risuRegex } from '../tool-api/risu-regex';
 import { readRisuLore, risuLore } from '../tool-api/risu-lore';
+import { asWritten, keep, keptOf, type Kept, type Written } from './risu-written';
 
 // Risu v3 shapes stay in this adapter over `api`, never in tool-api/protocol.ts (research/risu-plugin-adapter-plan.md §3).
 // Unmapped calls throw; declined methods read as undefined for typeof guards. Both report to 점검.
@@ -16,11 +17,11 @@ type Handler = (content: string) => unknown;
 type Listener = (arg: { char: unknown; chat: unknown; characterIndex: number; chatIndex: number; messageIndex: number }) => unknown;
 type Scope = Record<string, unknown>;
 
-// Hash chat ids for stable plugin keys, but use real character-list indices:
+// A text's number. Chat ids are hashed for stable plugin keys, but characters use real character-list indices:
 // plugins assign characters[index], where hashes would create huge sparse arrays (Asset Maid, 2026-10).
-const chatNumber = (id: string) => {
+const hashed = (text: string) => {
   let hash = 2166136261;
-  for (let at = 0; at < id.length; at++) hash = Math.imul(hash ^ id.charCodeAt(at), 16777619);
+  for (let at = 0; at < text.length; at++) hash = Math.imul(hash ^ text.charCodeAt(at), 16777619);
   return hash >>> 1;
 };
 
@@ -39,12 +40,23 @@ const assetOf = ({ id, name, type, saved }: Hazelle.CardAsset) => {
   return risuAsset(name, saved === null ? `assets/${id}.${extension}` : savedPath(saved), type);
 };
 const ownLore = (lorebook: Hazelle.LoreEntry[], kind: Hazelle.LoreEntry['owner']['kind']) => lorebook.filter(({ owner }) => owner.kind === kind);
+// A lorebook's own entries as the plugin reads them: one it wrote, as it wrote it (asWritten), by its name, which
+// names no one entry where two hold it.
+const loreRead = (entry: Hazelle.LoreEntry, kept?: Written) => asWritten(kept, loreEntry(entry), (written) => loreEntry({ ...entry, ...fromLore(written) }));
+const loreOf = (entries: Hazelle.LoreEntry[], wrote: Map<string, Written>) =>
+  entries.map((entry) => loreRead(entry, wrote.has(entry.name) && entries.filter(({ name }) => name === entry.name).length === 1 ? wrote.get(entry.name) : undefined));
+// A message's time is its version's, which an edit stamps anew: it reads as written while the text is the one written.
+const messageOf = (message: Hazelle.Message, kept?: Kept['message'][string]) => asWritten(kept?.as, { role: message.role, data: message.raw, time: message.time, chatId: message.id },
+  (written) => ({ role: written.role === 'user' ? 'user' as const : 'char' as const, ...(kept!.of === hashed(message.raw) && { time: message.time }) }));
+// The fields of a message a write takes or Hazelle makes itself; another on a message the write adds is told to 점검,
+// since the added message has no id yet to keep it by.
+const MESSAGE_KEYS = new Set(['role', 'data', 'time', 'chatId']);
 
-const character = (card: Hazelle.Card, lorebook: Hazelle.LoreEntry[]) => ({
+const character = (card: Hazelle.Card, lorebook: Hazelle.LoreEntry[], wrote: Map<string, Written>) => ({
   chaId: card.id, type: 'character', name: card.name, ...(card.nickname !== null && { nickname: card.nickname }), desc: card.description, personality: card.personality,
   scenario: card.scenario, firstMessage: card.greeting ?? '', alternateGreetings: card.alternates, exampleMessage: card.exampleDialogue, systemPrompt: card.systemPrompt,
   replaceGlobalNote: card.postHistoryInstructions, additionalText: card.additionalText, additionalData: { creator: card.creator, character_version: card.version }, creatorNotes: card.creatorNotes, tags: card.tags,
-  globalLore: ownLore(lorebook, 'character').map(loreEntry), customscript: card.scripts.map(risuRegex), additionalAssets: card.assets.map(assetOf),
+  globalLore: loreOf(ownLore(lorebook, 'character'), wrote), customscript: card.scripts.map(risuRegex), additionalAssets: card.assets.map(assetOf),
 });
 
 // The keys of character a write takes, by the Card field each lands in; another that changed is told to 점검.
@@ -52,9 +64,9 @@ const CARD_FIELDS = { name: 'name', desc: 'description', personality: 'personali
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // localLore: the chat's own lorebook. scriptstate: its variables, under Risu's $ names.
-const chatOf = (id: string, messages: Hazelle.Message[], lorebook: Hazelle.LoreEntry[], variables: [string, string][]) => ({
-  id, message: messages.map((message) => ({ role: message.role, data: message.raw, time: message.time, chatId: message.id })),
-  localLore: ownLore(lorebook, 'chat').map(loreEntry),
+const chatOf = (id: string, messages: Hazelle.Message[], lorebook: Hazelle.LoreEntry[], variables: [string, string][], wrote: ReturnType<typeof keptOf>) => ({
+  id, message: messages.map((message) => messageOf(message, wrote.message.get(message.id))),
+  localLore: loreOf(ownLore(lorebook, 'chat'), wrote.lore),
   scriptstate: Object.fromEntries(variables.map(([name, value]) => [`$${name}`, value])),
 });
 type RisuChat = ReturnType<typeof chatOf>;
@@ -82,6 +94,9 @@ const CHAT_UNTAKEN = new Set([
   'bindedPersona', 'fmIndex', 'hypaV3Data', 'folderId', 'lastDate', 'bookmarks', 'bookmarkNames', 'useLocallySetGlobalVariables', 'GLGlobalVariables', 'onboardingDone',
 ]);
 const CHAT_OWN = 'risu:chat';
+// Where the plugin's writings (Kept) are stored: a chat's with the chat, as its own keys are, and a character's in the
+// plugin's storage under this and the character's id.
+const WROTE = 'risu:wrote';
 
 const MODEL_ROLES = new Set(['system', 'user', 'assistant']);
 // A Response with one of these statuses throws when given a body.
@@ -221,19 +236,14 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // compared with what the plugin read, so a variable the bot's scripts changed since is not written back, and only a
   // message the plugin was handed can be one it removed.
   const handed = new WeakMap<object, Map<string, string>>();
-  // Risu stores the message a plugin writes, its time with it; Hazelle's time is its version's, which an edit stamps
-  // anew. So a message reads with the time it was written with while it holds the text written: a plugin that reads
-  // back what it saved finds it (Asset Maid).
-  const wrote = new Map<string, { data: string; time: number }>();
-  const timed = (message: Hazelle.Message) => {
-    const written = wrote.get(message.id);
-    return written?.data === message.raw ? { ...message, time: written.time } : message;
-  };
+  const chatWrote = async (chat: Hazelle.Chat | Hazelle.ChatRead) => keptOf(await chat.data.get<Kept>(WROTE));
+  const cardKey = (card: Hazelle.Card) => `${WROTE}:${card.id}`;
+  const cardWrote = async (card: Hazelle.Card) => keptOf(await api.storage.get(cardKey(card)) as Kept | undefined);
   // name: as the list names the chat, where the plugin is let read the list.
   const read = async (chat: Hazelle.Chat | Hazelle.ChatRead, lorebook?: Hazelle.LoreEntry[], name?: string) => {
-    const [messages, own, lore, variables] = await Promise.all([chat.messages(), chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), lorebook ?? chat.lorebook(), chat.variables.entries()]);
+    const [messages, own, wrote, lore, variables] = await Promise.all([chat.messages(), chat.data.get<Record<string, Hazelle.Json>>(CHAT_OWN), chatWrote(chat), lorebook ?? chat.lorebook(), chat.variables.entries()]);
     if ('edit' in chat) for (const message of messages) place(chat, message);
-    const risu = { ...own, ...chatOf(chat.id, messages.map(timed), lore, variables), ...(name !== undefined && { name }) };
+    const risu = { ...own, ...chatOf(chat.id, messages, lore, variables, wrote), ...(name !== undefined && { name }) };
     handed.set(risu.scriptstate, new Map(Object.entries(risu.scriptstate)));
     const texts = new Map(messages.map(({ id, raw }) => [id, raw]));
     for (const holder of [risu, risu.message]) handed.set(holder, texts);
@@ -302,7 +312,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const characterAt = async (id: string) => (await api.account()).characters.findIndex((each) => each.id === id);
   // A chat's number among its character's, as Risu's: its place in the list the plugin is let read, and with no list a
   // hash of its id, which stays.
-  const numbered = (list: Listed[] | null, id: string) => (list ? list.findIndex((each) => each.id === id) : chatNumber(id));
+  const numbered = (list: Listed[] | null, id: string) => (list ? list.findIndex((each) => each.id === id) : hashed(id));
   const opened = async () => {
     const open = await both();
     const card = open && await open.chat.card();
@@ -320,7 +330,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     const whole = await read(chat, lorebook, list?.[chatPage]?.name);
     const chats: (typeof whole | Listed)[] = list ? list.map((each, at) => (at === chatPage ? whole : listed(each))) : [whole];
     if (!list) Object.setPrototypeOf(chats, Object.create(Array.prototype, { [chatPage]: { get: () => chats[0], set: (next: RisuChat) => { chats[0] = next; } } }) as object);
-    return { ...character(card, lorebook), chatPage, chats };
+    return { ...character(card, lorebook, (await cardWrote(card)).lore), chatPage, chats };
   };
   const at = async (characterIndex: number, chatIndex: number) => {
     const open = await opened();
@@ -332,15 +342,16 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const databaseCharacters = async () => {
     const open = await opened();
     return Promise.all((await api.account()).characters.map(async ({ id, name }) => {
-      if (open?.card?.id === id) return open.list ? characterOf(open.chat, open.card, open.list) : chatless({ ...character(open.card, await open.chat.lorebook()), chatPage: open.chatIndex });
+      if (open?.card?.id === id) return open.list ? characterOf(open.chat, open.card, open.list) : chatless({ ...character(open.card, await open.chat.lorebook(), (await cardWrote(open.card)).lore), chatPage: open.chatIndex });
       const chats = await api.chats(id);
       return chats ? { chaId: id, type: 'character', name, chats: chats.map(listed) } : chatless({ chaId: id, type: 'character', name });
     }));
   };
   // A Risu chat written back onto the open one. Omitted localLore entries stay (the native upsert replaces by name),
   // told to 점검. A variable left out of the scriptstate handed out is unset; left out of another object, a copy or
-  // one the plugin made, it may be one the bot's scripts wrote since, so it stays, told.
-  const writeChat = async (name: string, path: string, { chat, saved, list, chatIndex }: Opened, value: { message: { role: string; data: string; time?: unknown; chatId?: string }[]; localLore?: Record<string, unknown>[]; scriptstate?: Record<string, unknown> }) => {
+  // one the plugin made, it may be one the bot's scripts wrote since, so it stays, told. A message or an entry written
+  // otherwise than it read is kept as written (risu-written.ts), for as long as the chat holds it.
+  const writeChat = async (name: string, path: string, { chat, saved, list, chatIndex }: Opened, value: { message: ({ role: string; data: string; chatId?: string } & Record<string, unknown>)[]; localLore?: Record<string, unknown>[]; scriptstate?: Record<string, unknown> }) => {
     const messages = await saved.messages();
     // A message is removed only when the plugin was handed it and left its chatId out, those it kept leading the list in
     // their order: one that landed since it read the chat is none of its to remove, and a list with no such record, a
@@ -364,14 +375,19 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     for (const id of gone) texts!.delete(id);
     for (const message of messages) if (gone.has(message.id)) saved.remove(message.index);
     const places = messages.filter(({ id }) => !gone.has(id));
+    const wrote = await chatWrote(chat);
     value.message.forEach((message, at) => {
       const held = places[at];
-      if (!held) saved.add(message.role === 'user' ? 'user' : 'char', message.data);
-      else if (message.data !== held.raw) {
-        saved.edit(held.index, message.data);
-        wrote.set(held.id, { data: message.data, time: typeof message.time === 'number' ? message.time : timed(held).time });
+      if (!held) {
+        saved.add(message.role === 'user' ? 'user' : 'char', message.data);
+        for (const key of Object.keys(message)) if (!MESSAGE_KEYS.has(key)) tell(`${name}:${path}message.${key}`);
+        return;
       }
+      if (message.data !== held.raw) saved.edit(held.index, message.data);
+      if (!same(message, messageOf(held, wrote.message.get(held.id)))) wrote.message.set(held.id, { of: hashed(message.data), as: keep(message, 'data') });
     });
+    const live = new Set(places.map(({ id }) => id));
+    for (const id of wrote.message.keys()) if (!live.has(id)) wrote.message.delete(id);
     if (value.scriptstate) {
       const read = handed.get(value.scriptstate);
       const before = read ?? new Map((await chat.variables.entries()).map(([key, held]) => [`$${key}`, held]));
@@ -389,22 +405,29 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
         read!.delete(key);
       }
     }
-    if (!value.localLore) return;
-    const lore = new Map(ownLore(await chat.lorebook(), 'chat').map((entry) => [entry.name, entry]));
-    const written = value.localLore.map(fromLore);
-    const names = new Set(written.map(({ name }) => name));
-    if ([...lore.keys()].some((name) => !names.has(name))) tell(`${name}:${path}localLore.remove`);
-    for (const entry of written) {
-      const held = lore.get(entry.name);
-      if (!held || !sameLore(entry, held)) chat.writeLore(entry);
+    if (value.localLore) {
+      const lore = new Map(ownLore(await chat.lorebook(), 'chat').map((entry) => [entry.name, entry]));
+      const names = new Set<string>();
+      for (const written of value.localLore) {
+        const entry = fromLore(written);
+        const held = lore.get(entry.name);
+        names.add(entry.name);
+        if (!held || !sameLore(entry, held)) chat.writeLore(entry);
+        if (!held || !same(written, loreRead(held, wrote.lore.get(entry.name)))) wrote.lore.set(entry.name, keep(written, 'content'));
+      }
+      if ([...lore.keys()].some((name) => !names.has(name))) tell(`${name}:${path}localLore.remove`);
+      for (const name of wrote.lore.keys()) if (!lore.has(name) && !names.has(name)) wrote.lore.delete(name);
     }
+    wrote.save((kept) => chat.data.set(WROTE, kept));
   };
   // The entries of a character's written lorebook that are new or changed. One written back as it was read is no
   // write, so the entries a card names alike or leaves unnamed stay as they are; of the rest, a name the lorebook or
   // the write holds twice names no one entry and is told to 점검, as is an entry the write left out, which stays. Keys
-  // the plugin did not touch stay as the user wrote them, where Risu's one string would split them anew.
-  const cardLore = (told: string, held: Hazelle.LoreEntry[], written: Record<string, unknown>[]) => {
-    const left = held.map((entry) => ({ entry, read: loreEntry(entry) }));
+  // the plugin did not touch stay as the user wrote them, where Risu's one string would split them anew. before: the
+  // entry of its name it is written over.
+  const cardLore = (told: string, held: Hazelle.LoreEntry[], written: Record<string, unknown>[], wrote: Map<string, Written>) => {
+    const reads = loreOf(held, wrote);
+    const left = held.map((entry, at) => ({ entry, read: reads[at]! }));
     const changed = written.filter((entry) => {
       const at = left.findIndex(({ read }) => same(read, entry));
       if (at >= 0) left.splice(at, 1);
@@ -414,7 +437,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     const writes = changed.flatMap(({ entry, next }) => {
       const before = left.find((each) => each.entry.name === next.name);
       if (changed.filter((each) => each.next.name === next.name).length > 1 || named(next.name) > (before ? 1 : 0)) { tell(`${told}.name`); return []; }
-      return [before && before.read.key === entry.key ? { ...next, keys: before.entry.keys } : next];
+      return [{ entry, before: before?.entry, next: before && before.read.key === entry.key ? { ...next, keys: before.entry.keys } : next }];
     });
     if (left.some(({ entry }) => !changed.some(({ next }) => next.name === entry.name))) tell(`${told}.remove`);
     return writes;
@@ -481,13 +504,16 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const getCharacter = async () => { const open = await opened(); return open && open.card && characterOf(open.chat, open.card, open.list); };
   // Only the keys that changed from what getCharacter reads are written, as Risu's dbWrite asks before a write: under the
   // card's one answer, a refusal skipping it. Its chat is written as setChatToIndex writes one. Of its lorebook and its
-  // assets a write adds and changes only: an asset joins by the path saveAsset answered, and one left out stays.
+  // assets a write adds and changes only: an asset joins by the path saveAsset answered, and one left out stays. An
+  // entry is kept as written once the card took it, and the card is asked only for what changes it.
   const setCharacter = (name: string) => async (characterIndex: number | null, value: Record<string, unknown>) => {
     const open = await opened();
-    if (!open?.card) throw new Error(`Risu API '${name}' found no character in the open chat`);
+    const card = open?.card;
+    if (!card) throw new Error(`Risu API '${name}' found no character in the open chat`);
     if (characterIndex !== null && characterIndex !== open.characterIndex) throw new Error(`Risu API '${name}' reaches only the open chat's character in Hazelle`);
     const lorebook = await open.chat.lorebook();
-    const read = character(open.card, lorebook);
+    const wrote = await cardWrote(card);
+    const read = character(card, lorebook, wrote.lore);
     const held: Record<string, unknown> = { ...read, chatPage: open.chatIndex };
     const { chats, ...fields } = value as { chats?: Parameters<typeof writeChat>[3][] };
     const edit: Record<string, unknown> = {};
@@ -495,8 +521,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       if (same(written, held[key])) continue;
       if (Object.hasOwn(CARD_FIELDS, key)) edit[CARD_FIELDS[key as keyof typeof CARD_FIELDS]] = written;
       else if (key === 'globalLore' && Array.isArray(written)) {
-        const lore = cardLore(`${name}:globalLore`, ownLore(lorebook, 'character'), written as Record<string, unknown>[]);
+        const taken = cardLore(`${name}:globalLore`, ownLore(lorebook, 'character'), written as Record<string, unknown>[], wrote.lore);
+        const lore = taken.flatMap(({ before, next }) => (before && sameLore(next, before) ? [] : [next]));
         if (lore.length) edit.lore = lore;
+        for (const { entry, next } of taken) wrote.lore.set(next.name, keep(entry, 'content'));
       } else if (key === 'additionalAssets' && Array.isArray(written)) {
         const among = (list: unknown[], [asset, path]: unknown[]) => list.some((each) => Array.isArray(each) && each[0] === asset && each[1] === path);
         if (read.additionalAssets.some((asset) => !among(written, asset))) tell(`${name}:additionalAssets.remove`);
@@ -508,10 +536,9 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
         if (assets.length) edit.assets = assets;
       } else tell(`${name}:${key}`);
     }
-    if (Object.keys(edit).length) {
-      const answer = await open.chat.editCard(edit);
-      if (!answer.ok && answer.reason !== 'not-allowed') throw new Error(`Risu API '${name}' failed in Hazelle: ${answer.reason}`);
-    }
+    const answer = Object.keys(edit).length ? await open.chat.editCard(edit) : { ok: true as const };
+    if (!answer.ok && answer.reason !== 'not-allowed') throw new Error(`Risu API '${name}' failed in Hazelle: ${answer.reason}`);
+    if (answer.ok) await wrote.save((kept) => api.storage.set(cardKey(card), kept));
     const written = chats?.[open.list ? open.chatIndex : 0];
     if (written) await writeChat(name, 'chats.', open, written);
   };
@@ -654,7 +681,14 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     setDatabaseLite: async (value: Record<string, unknown>) => setDatabase('setDatabaseLite')(Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'plugins'))),
     getCurrentLorebookEntries: async () => {
       const chat = await current();
-      return chat ? (await chat.lorebook()).map(loreEntry) : [];
+      if (!chat) return [];
+      const [lorebook, card, wrote] = await Promise.all([chat.lorebook(), chat.card(), chatWrote(chat)]);
+      const reads = new Map<Hazelle.LoreEntry, unknown>();
+      for (const [kind, lore] of [['chat', wrote.lore], ['character', card && (await cardWrote(card)).lore]] as const) {
+        const own = ownLore(lorebook, kind);
+        if (lore) loreOf(own, lore).forEach((read, at) => reads.set(own[at]!, read));
+      }
+      return lorebook.map((entry) => reads.get(entry) ?? loreEntry(entry));
     },
     requestPluginPermission: async () => true,
     getCharacter,
@@ -851,7 +885,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     if (!listeners.size) return;
     const card = await chat.card();
     const char = card && await characterOf(chat, card, await api.chats(card.id));
-    const arg = { char, chat: char ? char.chats[char.chatPage]! : await read(chat), characterIndex: card ? await characterAt(card.id) : -1, chatIndex: char ? char.chatPage : chatNumber(chat.id), messageIndex: reply.index };
+    const arg = { char, chat: char ? char.chats[char.chatPage]! : await read(chat), characterIndex: card ? await characterAt(card.id) : -1, chatIndex: char ? char.chatPage : hashed(chat.id), messageIndex: reply.index };
     for (const listener of [...listeners]) await listener(arg);
   });
 
