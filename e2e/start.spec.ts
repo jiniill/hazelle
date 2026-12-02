@@ -285,7 +285,7 @@ test('the room lets a visitor without a key open the app, where a chat takes the
 
 test('someone already using the app can walk it again and try it, uncounted, keeping nothing', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: '가입 없이 열기' }).click();
+  await page.getByRole('button', { name: '바로 시작하기' }).click();
   await expect(page.getByRole('heading', { level: 1, name: '내 API 키로 바로 시작하는 AI 캐릭터 챗' })).toHaveCount(0);
   await page.goto('/account');
   const counted: string[] = [];
@@ -297,7 +297,7 @@ test('someone already using the app can walk it again and try it, uncounted, kee
   const again = await opening;
   const heading = again.getByRole('heading', { level: 1, name: '내 API 키로 바로 시작하는 AI 캐릭터 챗' });
   await expect(heading).toBeVisible();
-  await expect(again.getByRole('button', { name: '가입 없이 열기' })).toHaveCount(0);
+  await expect(again.getByRole('button', { name: '바로 시작하기' })).toHaveCount(0);
   await expect(again.getByRole('button', { name: '키 없이 둘러보기' })).toHaveCount(0);
   await expect(again.getByRole('button', { name: 'OpenRouter로 무료 시작' })).toHaveCount(0);
   await fakeAnthropic(again);
