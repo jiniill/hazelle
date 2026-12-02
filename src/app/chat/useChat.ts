@@ -33,7 +33,7 @@ import { useAssetUrl, useCaptured, useChatDisplay, useChatMemory, useChatTools, 
 import { useToast } from '../toast';
 import { useChatEdits } from './ChatEdits';
 import { footPlace, storyPlace, useMenuHandle, useTimePin, useVeil, useViewport, type BotButton, type Reading } from '../ui';
-import { markedSelector } from '../../tool-api/layer-node';
+import { nodeSelector } from '../../tool-api/layer-node';
 import { useSendNotes } from './useSendNotes';
 import { displayedRows } from './exportLog';
 import { useDraft } from './useDraft';
@@ -334,7 +334,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   function placeForTool(row?: string | null, node?: Hazelle.LayerNode): Hazelle.LayerBox | null {
     const scroller = scroll.scrollRef.current;
     const message = row === null ? (greetingOf(messages) ? messages[0]!.id : null) : row;
-    return scroller && message !== null ? storyPlace(scroller, message, node && { selector: markedSelector(node), nth: node.nth, of: node.of }) : null;
+    return scroller && message !== null ? storyPlace(scroller, message, node && { selector: nodeSelector(node), nth: node.nth, of: node.of }) : null;
   }
   const composerForTool = () => { const scroller = scroll.scrollRef.current; return scroller && footPlace(scroller); };
   const toolScreen = useRef({ send: sendForTool, rendered: renderedForTool, place: placeForTool, composer: composerForTool });

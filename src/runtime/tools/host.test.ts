@@ -1313,9 +1313,9 @@ it('answers a frame tool the chat screen\'s rows in one call, each as the screen
     expect(await frame.rendered(chat, [{ index: 0, id: 'm', version: 'v' }, null])).toEqual({ css: welcome.css, rows: [null, { html: welcome.html, text: welcome.text }] });
     await expect(frame.rendered(chat, [{ index: 0 } as Hazelle.At])).rejects.toThrow('Invalid tool call');
     const chip = { tag: 'span', data: [['data-kind', 'voice']] as [string, string][], nth: 1, of: 2 };
-    expect([await frame.place(chat), await frame.place(chat, null), await frame.place(chat, 'm', chip), await frame.place(chat, 'gone')]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], null]);
+    expect([await frame.place(chat), await frame.place(chat, null), await frame.place(chat, 'm', chip), await frame.place(chat, 'm', { ...chip, data: [] }), await frame.place(chat, 'gone')]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], null]);
     expect(await frame.composer(chat)).toEqual([1, 3, 3, 4]);
-    expect(asked).toEqual([[undefined, undefined], [null, undefined], ['m', chip], ['gone', undefined]]);
+    expect(asked).toEqual([[undefined, undefined], [null, undefined], ['m', chip], ['m', { ...chip, data: [] }], ['gone', undefined]]);
     await expect(frame.place(chat, 'm', { ...chip, data: [['class', 'voice']] })).rejects.toThrow('Invalid tool call');
     await expect(frame.place(chat, 'm', { ...chip, nth: 2 })).rejects.toThrow('Invalid tool call');
     leave();

@@ -2,7 +2,7 @@
 // the chat and takes nothing from it but where its boxes are and that a pointer missed them. The chat's screen is in
 // that document too, as a copy of its rows that is read and watched, never written.
 
-import { markedSelector } from '../tool-api/layer-node';
+import { nodeSelector } from '../tool-api/layer-node';
 
 type Box = Hazelle.LayerBox;
 type Listed<T> = (items: T[]) => unknown;
@@ -178,8 +178,9 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   // that names what it holds in x-hashed, and the greeting's row at -1 after the list: Risu's Chats.svelte, read
   // 2026-12-02), in a document of its own that draws nothing, loads nothing and runs nothing. A node of it is read, marked with x- attributes and
   // watched. It is not written or listened to: those members are absent, as nothing of the app's page has them. Its
-  // place is where the app draws what it copies: the screen's, a row's, and a node's of a row that the bot's HTML
-  // marked with data- attributes, by which the app finds it; another node has none, and those members are absent too.
+  // place is where the app draws what it copies: the screen's, a row's, and a node's of a row's text, which the app
+  // finds in what it drew by its tag, the data- attributes its bot's HTML gave it and its turn among the like; a node
+  // outside a row's text (the bot's sheet, a plugin's mark on a row) has none, and those members are absent too.
   // A node of the plugin's own that shows nothing (display:none) is a mark as an x- attribute is, and is kept where it
   // was appended, to be found there again; one that would show is a write.
   const mirror = document.implementation.createHTMLDocument();
@@ -200,11 +201,12 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     const row = boxed.get(element) ?? element.closest<HTMLElement>('.risu-chat');
     if (!row) return null;
     const at = row.getAttribute('data-chat-index') === '-1' ? null : row.getAttribute('data-chat-id')!;
-    if (element === row || element === row.firstElementChild || boxed.has(element)) return () => placed(at);
+    const text = row.firstElementChild!;
+    if (element === row || element === text || boxed.has(element)) return () => placed(at);
+    if (!text.contains(element)) return null;
     const data = [...element.attributes].flatMap(({ name, value }): [string, string][] => (name.startsWith('data-') ? [[name, value]] : []));
-    if (!data.length) return null;
     return () => {
-      const like = [...row.querySelectorAll(markedSelector({ tag: element.localName, data }))];
+      const like = [...text.querySelectorAll(nodeSelector({ tag: element.localName, data }))];
       return placed(at, { tag: element.localName, data, nth: like.indexOf(element), of: like.length });
     };
   };
