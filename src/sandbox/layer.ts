@@ -200,7 +200,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     const row = boxed.get(element) ?? element.closest<HTMLElement>('.risu-chat');
     if (!row) return null;
     const at = row.getAttribute('data-chat-index') === '-1' ? null : row.getAttribute('data-chat-id')!;
-    if (element === row || element === row.firstElementChild) return () => placed(at);
+    if (element === row || element === row.firstElementChild || boxed.has(element)) return () => placed(at);
     const data = [...element.attributes].flatMap(({ name, value }): [string, string][] => (name.startsWith('data-') ? [[name, value]] : []));
     if (!data.length) return null;
     return () => {
