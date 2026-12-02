@@ -1,59 +1,63 @@
 /* A tool page's starting look (design §6.10): the app's fonts, tokens and mode, so a tool that brings no styles of
- * its own still looks like Hazelle. Tool styles override any of it. */
-@import './global.css';
+ * its own still looks like Hazelle. Tool styles override any of it: the look is one cascade layer, declared before any
+ * sheet a tool brings, so a rule of the tool's wins whatever its specificity, one in a layer of its own (Tailwind's
+ * utilities) too. */
+@import './global.css' layer(hazelle);
 @import './fonts.css';
 
-/* The frame has no box of its own: the panel or screen around it shows through. */
-body {
-  padding: var(--space-16);
-  background: transparent;
-}
+@layer hazelle {
+  /* The frame has no box of its own: the panel or screen around it shows through. */
+  body {
+    padding: var(--space-16);
+    background: transparent;
+  }
 
-h1 {
-  font-size: var(--text-xl);
-  font-weight: var(--weight-semibold);
-}
+  h1 {
+    font-size: var(--text-xl);
+    font-weight: var(--weight-semibold);
+  }
 
-h2,
-h3 {
-  font-size: var(--text-lg);
-  font-weight: var(--weight-semibold);
-}
+  h2,
+  h3 {
+    font-size: var(--text-lg);
+    font-weight: var(--weight-semibold);
+  }
 
-label {
-  display: block;
-  margin-block: var(--space-12) var(--space-4);
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
-}
+  label {
+    display: block;
+    margin-block: var(--space-12) var(--space-4);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
 
-input,
-textarea,
-select {
-  width: 100%;
-  max-width: 100%;
-  padding: var(--space-8) var(--space-12);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-}
+  input,
+  textarea,
+  select {
+    width: 100%;
+    max-width: 100%;
+    padding: var(--space-8) var(--space-12);
+    border: var(--border-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
 
-input[type='checkbox'],
-input[type='radio'] {
-  width: auto;
-}
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: auto;
+  }
 
-textarea {
-  resize: vertical;
-}
+  textarea {
+    resize: vertical;
+  }
 
-button {
-  padding: var(--space-8) var(--space-16);
-  border: var(--border-thin) solid var(--color-border);
-  border-radius: var(--radius-md);
-  background: var(--color-surface-raised);
-}
+  button {
+    padding: var(--space-8) var(--space-16);
+    border: var(--border-thin) solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+  }
 
-button:hover {
-  background: var(--color-surface-hover);
+  button:hover {
+    background: var(--color-surface-hover);
+  }
 }
