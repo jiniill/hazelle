@@ -89,7 +89,7 @@ function fakeApi({ open = true } = {}) {
   // there is another stand-in.
   const layer = {
     word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
-    show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
+    show: vi.fn(), panel: vi.fn(), wear: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
     gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null,
     of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4]) => {
       Object.assign(layer, { gap, placed });
@@ -99,7 +99,7 @@ function fakeApi({ open = true } = {}) {
           addEventListener: async () => 'listener', removeEventListener: async () => {},
         },
         screen: { show: layer.show, querySelector: () => layer.row, querySelectorAll: () => [layer.row] },
-        observer: layer.observer, lay: layer.lay, pressed: layer.pressed, close: layer.close,
+        observer: layer.observer, lay: layer.lay, panel: layer.panel, wear: layer.wear, pressed: layer.pressed, close: layer.close,
       };
     }) as unknown as typeof pageLayer,
   };
@@ -352,6 +352,22 @@ describe('the Risu adapter', () => {
     await expect(fake.fire('tool', fake.chat, 'find_note', {})).rejects.toThrow('No MCP module');
   });
 
+  it('lays a chat panel as a box of its own layer, by its id, takes it away with its part, and wears the app\'s colours where the layer shows', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    expect(await Risuai.setChatPanel!('<b>strip</b>' as never, { id: 'strip', className: 'bar' } as never)).toEqual({ id: 'strip' });
+    expect(await Risuai.setChatPanel!('<i>status</i>' as never)).toEqual({ id: 'test:default' });
+    await Risuai.setChatPanel!('' as never);
+    await Risuai.unregisterUIPart!('strip' as never);
+    expect(fake.layer.panel.mock.calls).toEqual([['strip', '<b>strip</b>', 'bar'], ['test:default', '<i>status</i>', undefined], ['test:default', null, undefined], ['strip', null]]);
+    await expect(Risuai.setChatPanel!(3 as never)).rejects.toThrow('content must be a string or null');
+    const colors = { surface: '#111' } as Hazelle.Colors;
+    fake.look.mockResolvedValue({ theme: 'dark', colors });
+    fake.layer.word(true, 'dark');
+    await vi.waitFor(() => expect(fake.layer.wear.mock.calls).toEqual([[colors]]));
+    expect(fake.missing).toEqual([]);
+  });
+
   it('asks the app where the open chat\'s screen is drawn and hands its layer a press on that screen', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
@@ -468,12 +484,12 @@ describe('the Risu adapter', () => {
     const scope = install(fake);
     const { Risuai } = scope;
     for (const name of RISU_MAPPED) expect(Risuai[name], name).toBeDefined();
-    await expect(Risuai.setChatPanel!()).rejects.toThrow("Risu API 'setChatPanel' is not available in Hazelle");
-    await expect(Risuai.setChatPanel!()).rejects.toThrow();
+    await expect(Risuai.getFetchLogs!()).rejects.toThrow("Risu API 'getFetchLogs' is not available in Hazelle");
+    await expect(Risuai.getFetchLogs!()).rejects.toThrow();
     expect(typeof Risuai.addProvider).toBe('undefined');
     await expect(Risuai.addRisuReplacer!('beforeTranslate' as never, (() => []) as never)).rejects.toThrow("'addRisuReplacer:beforeTranslate'");
     expect((Risuai as Record<string, unknown>).then).toBeUndefined();
-    expect(fake.missing).toEqual(['setChatPanel', 'addProvider', 'addRisuReplacer:beforeTranslate']);
+    expect(fake.missing).toEqual(['getFetchLogs', 'addProvider', 'addRisuReplacer:beforeTranslate']);
     expect(await Risuai.getRuntimeInfo!()).toEqual({ apiVersion: '3.0', platform: 'hazelle', saveMethod: 'account' });
     expect([Risuai.apiVersion, Risuai.apiVersionCompatibleWith]).toEqual(['3.0', ['3.0']]);
     await expect(Risuai.checkCharOrder!()).resolves.toBeUndefined();

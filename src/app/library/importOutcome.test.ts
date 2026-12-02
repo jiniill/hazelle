@@ -74,9 +74,9 @@ it('says how much of a Risu plugin works before it is saved, wording declined na
     return toolPreview(read.tool.manifest, null, null).verdict;
   };
   expect(verdict('risuai.showContainer("fullscreen")')).toEqual({ text: '이 Risu 플러그인이 사용하는 기능을 모두 지원해요.', failed: false });
-  expect(verdict('risuai.addProvider(); risuai.registerBodyIntercepter(); risuai.loadPlugins(); risuai.setChatPanel()')).toEqual({
+  expect(verdict('risuai.addProvider(); risuai.registerBodyIntercepter(); risuai.loadPlugins(); risuai.addRisuReplacer("beforeTranslate", edit)')).toEqual({
     text: '이 Risu 플러그인이 사용하는 기능 중 일부는 지원하지 않아요.', failed: true,
-    help: { label: '빠지는 기능', text: '앞으로도 지원하지 않아요: 모델 제공자 추가하기, 모델 요청 내용 바꾸기, 플러그인 새로고침. 아직 지원하지 않아요: setChatPanel.' },
+    help: { label: '빠지는 기능', text: '앞으로도 지원하지 않아요: 모델 제공자 추가하기, 모델 요청 내용 바꾸기, 플러그인 새로고침. 아직 지원하지 않아요: addRisuReplacer:beforeTranslate.' },
   });
   expect(verdict('start(risuai)')).toMatchObject({ text: '이 Risu 플러그인이 사용하는 기능을 모두 지원하는지 확인하지 못했어요.', failed: true });
   expect([...RISU_DECLINED, ...RISU_ABSENT.keys()].filter((name) => !NEVER_WORDS[name])).toEqual([]);

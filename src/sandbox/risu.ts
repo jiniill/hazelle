@@ -176,7 +176,11 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     const chat = await current();
     return chat ? frame.place(chat.id, row, node) : null;
   });
-  frame.layered((on, theme) => { if (on || layer) layered().lay(on, theme); });
+  frame.layered((on, theme) => {
+    if (!on && !layer) return;
+    layered().lay(on, theme);
+    if (on) void frame.look().then((look) => look && layered().wear(look.colors));
+  });
   frame.pressed((press) => layer?.pressed(press));
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's
   // extra call reads to fall back (Asset Maid's saveFile).
@@ -560,9 +564,17 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       settings.set(id, callback);
       return { id };
     },
+    // Risu docks a panel of the plugin's HTML over the composer; here it is a box of the plugin's own layer (layer.ts).
+    setChatPanel: async (content: string | null, options: { id?: string; className?: string } = {}) => {
+      if (content !== null && typeof content !== 'string') throw new Error('content must be a string or null');
+      const id = options.id || `${api.tool.name}:default`;
+      layered().panel(id, content || null, options.className);
+      return { id };
+    },
     unregisterUIPart: async (id: string) => {
       settings.delete(id);
       if (buttons.delete(id)) frame.menu(listedButtons());
+      layer?.panel(id, null);
     },
     registerMCP: async ({ identifier }: { identifier: string }, getToolList: Mcp['list'], callTool: Mcp['call']) => {
       if (!String(identifier).startsWith('plugin:')) throw new Error("MCP module identifier must start with 'plugin:'.");
