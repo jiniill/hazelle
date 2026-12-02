@@ -181,7 +181,8 @@ test('each Risu plugin of the corpus is taken in, leaves the chat turning, and m
   const chat = page.url();
   const items = async () => {
     await page.mouse.move(720, 10);
-    await page.getByRole('button', { name: '채팅 메뉴', exact: true }).click();
+    // By keys: a plugin's own box may lie over the header (design §6.10), as Yumi Translator's chip does at this width.
+    await page.getByRole('button', { name: '채팅 메뉴', exact: true }).press('Enter');
     return page.getByRole('menu').last().locator('[role^=menuitem]').allInnerTexts();
   };
   const usual = await items();
