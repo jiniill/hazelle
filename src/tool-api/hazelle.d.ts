@@ -490,6 +490,12 @@ declare namespace Hazelle {
     pressed(listener: (press: LayerPress) => void): void;
     // The mode and colours where it is shown now, its page or its layer; null while neither is up.
     look(): Promise<Look | null>;
+    // tell: a word to another frame tool by its name; heard: the words others send this one, each with its sender's
+    // name. A word is heard only where each of the two names the other (a RisuAI plugin's //@allowed-ipc lines), the
+    // user let both talk with other plugins, asked once per plugin, and the other is running; any other is dropped
+    // untold, as RisuAI drops it. tell throws not-allowed while the user has not let this one.
+    tell(plugin: string, channel: string, data: Json): Promise<void>;
+    heard(listener: (from: string, channel: string, data: Json) => void): void;
   }
   // A module of this tool's own making in the user's library (Api modules). file: the module as a module file holds
   // it, the JSON 모듈 가져오기 reads and 내보내기 writes, without its pictures; assets: those, each as a Card's are

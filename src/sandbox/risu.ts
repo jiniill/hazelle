@@ -255,6 +255,9 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     await frame.functions(items);
     offered = next;
   };
+  // Risu's plugin channels: a channel holds one listener, the last added.
+  const channels = new Map<string, (message: Hazelle.Json, from: { sender: string; channel: string }) => unknown>();
+  frame.heard((sender, channel, message) => press(() => channels.get(channel)?.(message, { sender, channel })));
   const settings = new Map<string, Callback>();
   const replacers = { beforeRequest: new Set<Replacer>(), afterRequest: new Set<Replacer>() };
   const handlers: Record<Mode, Set<Handler>> = { display: new Set(), output: new Set(), input: new Set(), process: new Set() };
@@ -575,6 +578,14 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       settings.delete(id);
       if (buttons.delete(id)) frame.menu(listedButtons());
       layer?.panel(id, null);
+    },
+    addPluginChannelListener: async (channel: string, callback: (message: Hazelle.Json, from: { sender: string; channel: string }) => unknown) => { channels.set(channel, callback); },
+    // Risu drops a word it does not deliver and says so on the console alone; one the user has not let out is told to 점검.
+    postPluginChannelMessage: async (plugin: string, channel: string, message: unknown) => {
+      await frame.tell(plugin, channel, message === undefined ? null : JSON.parse(JSON.stringify(message)) as Hazelle.Json).catch((error: unknown) => {
+        if (!(error instanceof Error) || error.message !== 'not-allowed') throw error;
+        tell('postPluginChannelMessage:closed');
+      });
     },
     registerMCP: async ({ identifier }: { identifier: string }, getToolList: Mcp['list'], callTool: Mcp['call']) => {
       if (!String(identifier).startsWith('plugin:')) throw new Error("MCP module identifier must start with 'plugin:'.");

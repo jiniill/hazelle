@@ -1141,6 +1141,52 @@ async function idleFrame(session: Session, connect: (open: OpenFrame) => ToolHos
   return { chat, module, host, frame: transport.frames[0]!.api!.frame! };
 }
 
+it('carries a frame tool\'s word to another only where each names the other and the user let both talk, with its sender\'s name', () => withTools(async (session, connect) => {
+  await answerable(session);
+  const chat = crypto.randomUUID();
+  await server.hold(session.store, chat);
+  await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+  const parsed = source('1', '');
+  const install = async (name: string, talks: string[]) => {
+    const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, name, uses: ['plugins'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] }, talks } });
+    if (!added.ok) throw new Error(added.error);
+    await setModuleAlways(session.store, added.data.id, true);
+    return added.data.id;
+  };
+  const modules = { libra: await install('libra', ['hayaku', 'libra']), hayaku: await install('hayaku', ['libra']), lone: await install('lone', ['libra']) };
+  const transport = inProcessRisu(() => {});
+  const host = connect(transport.open);
+  try {
+    await host.warm(chat);
+    await vi.waitFor(() => expect([...host.frames().keys()].sort()).toEqual(Object.values(modules).sort()));
+    const heard: Record<string, unknown[][]> = {};
+    const frames = Object.fromEntries(transport.frames.map(({ api }) => {
+      const { name } = api!.tool;
+      api!.frame!.heard((...word) => { (heard[name] ??= []).push(word); });
+      return [name, api!.frame!];
+    }));
+    await setGrant(session.store, modules.libra, 'plugins', false);
+    await expect(frames.libra!.tell('hayaku', 'tools', 1)).rejects.toThrow('not-allowed');
+    for (const module of [modules.libra, modules.lone]) await setGrant(session.store, module, 'plugins', true);
+    // hayaku has not been let, lone is not named by libra, and no plugin is named gone.
+    await vi.waitFor(async () => { await frames.libra!.tell('hayaku', 'tools', 2); });
+    await frames.lone!.tell('libra', 'tools', 3);
+    await frames.libra!.tell('gone', 'tools', 4);
+    await setGrant(session.store, modules.hayaku, 'plugins', true);
+    await vi.waitFor(async () => {
+      await frames.libra!.tell('hayaku', 'tools', { id: 5 });
+      expect(heard.hayaku?.at(-1)).toEqual(['libra', 'tools', { id: 5 }]);
+    });
+    await frames.hayaku!.tell('libra', 'back', 6);
+    await frames.libra!.tell('libra', 'self', 7);
+    await vi.waitFor(() => expect(heard.libra).toEqual([['hayaku', 'back', 6], ['libra', 'self', 7]]));
+    expect(heard.hayaku!.every(([, , data]) => typeof data === 'object')).toBe(true);
+    expect(heard.lone).toBeUndefined();
+  } finally {
+    host.close();
+  }
+}));
+
 it('makes a module of a tool let make them from a module file, rewrites it in place writing only what changed, and turns it on for every chat', () => withTools(async (session, connect) => {
   await answerable(session);
   const parsed = source('1', '');

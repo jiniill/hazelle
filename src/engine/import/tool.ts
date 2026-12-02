@@ -1,5 +1,5 @@
 import { isRecord } from '../../record';
-import { TOOL_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest } from '../../tool-api/manifest';
+import { HEADER_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest } from '../../tool-api/manifest';
 import type { ToolIdentity } from '../../model/tool';
 import type { ImportFailure } from './types';
 
@@ -150,7 +150,7 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
       if (!value || [...value].length > TOOL_COMPOSER_CHARS || manifest.composer) return failed('tool-composer', written);
       manifest.composer = { label: value };
     } else if (key === 'uses') {
-      const use = TOOL_USES.find((each) => each === value);
+      const use = HEADER_USES.find((each) => each === value);
       if (!use) return failed('tool-uses', written);
       if (!manifest.uses.includes(use)) manifest.uses.push(use);
     } else if (HEADER_KEYS.has(key)) header.set(key, value);

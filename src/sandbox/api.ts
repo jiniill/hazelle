@@ -59,6 +59,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
   let layered: ((on: boolean, theme: 'dark' | 'light') => void) | null = null;
   let pressed: ((press: Hazelle.LayerPress) => void) | null = null;
   let redrawn: (() => void) | null = null;
+  let heard: ((from: string, channel: string, data: Hazelle.Json) => void) | null = null;
   const send = (message: Up) => { if (!closed) port.postMessage(message); };
   const call = <T>(method: Method, args: unknown[], event?: number, signal?: AbortSignal, part?: (from: number, text: string) => void): Promise<T> => {
     if (closed) return Promise.reject(new Error('closed'));
@@ -295,6 +296,8 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           rendered: (chat, at) => call('frame.rendered', [chat, at]),
           place: (chat, row, node) => call('frame.place', [chat, row, node]),
           redrawn: (listener) => { redrawn = listener; },
+          tell: (plugin, channel, data) => call('frame.tell', [plugin, channel, data]),
+          heard: (listener) => { heard = listener; },
           look: () => call('frame.look', []),
         } : null,
       };
@@ -320,6 +323,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
     if (data.kind === 'layer') { layered?.(data.on, data.theme); return; }
     if (data.kind === 'press') { pressed?.(data.press); return; }
     if (data.kind === 'redrawn') { redrawn?.(); return; }
+    if (data.kind === 'heard') { heard?.(data.from, data.channel, data.data); return; }
     if (data.kind === 'open') { void dispatch('open', []).catch((error: unknown) => failed(0, error)); return; }
     if (data.kind === 'event') {
       const pending = buffer();

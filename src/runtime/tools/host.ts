@@ -7,7 +7,7 @@ import type { Chat } from '../../model/chat';
 import { live } from '../../model/library';
 import { toolId, type Tool, type ToolUnit } from '../../model/tool';
 import type { FileRef } from '../../vault/files';
-import type { ToolFunction } from '../../tool-api/manifest';
+import type { Json, ToolFunction } from '../../tool-api/manifest';
 import { LOG_LEVELS, type Down, type EventName } from '../../tool-api/protocol';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { aborted, noOutcome, ToolStopped, ToolStuck, until, type Binding } from '../scripts/binding';
@@ -94,6 +94,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       },
       background: (entry) => this.background(entry),
       send: (frame, message) => this.send(frame, message),
+      tell: (from, to, channel, data) => this.tell(from, to, channel, data),
       endFrame: (frame, error, closePage) => this.endFrame(frame, error, closePage),
       idle: (entry) => this.idle(entry),
     }, () => this.signal.notify());
@@ -243,6 +244,17 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       return () => {};
     }
     return () => { this.endFrame(frame, new ToolStopped()); this.idle(frame.entry); };
+  }
+
+  // A frame tool's word to another by its name (Hazelle.Frame tell), heard where each names the other, the other's
+  // user let it talk too and it is running; any other is dropped untold, as RisuAI drops it.
+  private tell(from: Entry, to: string, channel: string, data: Json) {
+    const { name, talks } = from.tool.manifest;
+    if (!talks?.includes(to)) return;
+    for (const { module, tool, background } of this.entries.values()) {
+      if (tool.manifest.name !== to || !tool.manifest.talks?.includes(name) || !background?.loaded) continue;
+      if (live(this.session.store.get('module', module))?.value.talksPlugins === true) this.send(background, { kind: 'heard', from: name, channel, data });
+    }
   }
 
   // The layer is what the frame shows while its page is not. Held by module: an entry is made anew when its tool
