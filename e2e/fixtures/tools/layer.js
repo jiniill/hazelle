@@ -37,8 +37,8 @@ await where.addEventListener('click', async () => {
   const rect = async (node) => { const { left, top, width, height } = await node.getBoundingClientRect(); return [left, top, width, height].map(Math.round); };
   const screen = await root.querySelector('.default-chat-screen');
   // Risu's tree down to a row: main, the screen, each message's row in a box of its own, the newest first.
-  const boxed = await Risuai.unwarpSafeArray(await root.querySelectorAll('main .default-chat-screen .chat-message-container[x-hashed] > .risu-chat'));
-  const order = await Promise.all(boxed.map((each) => each.getAttribute('data-chat-index')));
+  const boxed = await Risuai.unwarpSafeArray(await root.querySelectorAll('main .default-chat-screen .chat-message-container[x-hashed]'));
+  const order = await Promise.all(boxed.map(async (each) => (await each.querySelector(':scope > .risu-chat')).getAttribute('data-chat-index')));
   const row = boxed[0];
   const marks = await Risuai.unwarpSafeArray(await row.querySelectorAll('[data-probe]'));
   let unmarked = 'none';
