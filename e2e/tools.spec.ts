@@ -116,7 +116,11 @@ test('tools keep a notepad across reload and put versioned aux summaries into th
     await page.getByLabel('메시지', { exact: true }).fill('The gate is open now.');
     await page.getByRole('button', { name: '보내기', exact: true }).click();
     await expect(page.getByText('이 플러그인이 모델을 추가로 호출할 수 있어요', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '허용', exact: true }).click();
+    // A panel spread over the page would hide the question by the composer: it shows at the panel's foot instead.
+    await openNotepad(page);
+    await page.getByRole('button', { name: '넓게 보기', exact: true }).click();
+    await page.getByRole('complementary', { name: '메모장', exact: true }).getByRole('button', { name: '허용', exact: true }).click();
+    await page.getByRole('button', { name: '메모장 닫기', exact: true }).click();
     await expect(page.getByRole('article').last()).toContainText(summary(1));
     expect(aux()).toHaveLength(1);
     expect(aux()[0]!.model).toBe(FAKE_MODEL);

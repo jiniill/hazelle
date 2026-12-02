@@ -88,3 +88,13 @@
   padding: 0 var(--space-8);
   overflow: hidden;
 }
+
+/* What the page under it would show by its composer (OverPanel); it takes no room while it holds nothing. */
+.foot {
+  flex-shrink: 0;
+  padding: 0 var(--space-24) var(--space-16);
+}
+
+.foot:empty {
+  display: none;
+}
