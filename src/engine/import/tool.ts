@@ -34,7 +34,7 @@ export function fieldValue(field: ToolField, value: unknown): value is Settings[
 }
 
 // No parameters is a tool that takes none, as the providers' own empty schema says.
-function functionOf(value: unknown): ToolFunction | null {
+export function functionOf(value: unknown): ToolFunction | null {
   if (!isRecord(value) || typeof value.name !== 'string' || !FUNCTION_NAME.test(value.name) || typeof value.description !== 'string' || !value.description.trim()) return null;
   if (value.parameters !== undefined && (!isRecord(value.parameters) || value.parameters.type !== 'object')) return null;
   return { name: value.name, description: value.description, parameters: (value.parameters as { [key: string]: Json } | undefined) ?? { type: 'object', properties: {} } };

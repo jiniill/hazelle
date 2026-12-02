@@ -60,6 +60,7 @@ function fakeApi({ open = true } = {}) {
     return id;
   });
   const setModuleAlways = vi.fn<Hazelle.Api['setModuleAlways']>(async (id, on) => { made.list = made.list!.map((each) => (each.id === id ? { ...each, always: on } : each)); });
+  const functions = vi.fn<Hazelle.Frame['functions']>(async () => {});
   const screen = vi.fn<Hazelle.Frame['rendered']>(async (_chat, at) => {
     const rows = at.map(drawn);
     return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text }) };
@@ -82,7 +83,7 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), place, pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, layer: vi.fn(), missed: vi.fn(), place, pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
@@ -103,7 +104,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, made, saveModule, setModuleAlways, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, functions, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -329,6 +330,26 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual([]);
     expect([db.characters[0]!.chatPage, Array.isArray(db.characters[0]!.chats)]).toEqual([held.chatPage, false]);
     expect(fake.missing).toEqual(['character.chats']);
+  });
+
+  it('offers the chat model the tools its MCP modules list, calls the module that listed one, and hands the model its text', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    const notes = vi.fn(async (name: string, args: unknown) => [{ type: 'text', text: `${name} ${JSON.stringify(args)}` }, { type: 'image', data: 'UklG' }, { type: 'text', text: 'two found' }]);
+    await expect(Risuai.registerMCP!({ identifier: 'notes' } as never, (async () => []) as never, notes as never)).rejects.toThrow("must start with 'plugin:'");
+    await Risuai.registerMCP!({ identifier: 'plugin:notes' } as never, (async () => [{ name: 'find_note', description: 'Finds a note.', inputSchema: { type: 'object', properties: { phrase: { type: 'string' } } } }, { name: 'count_notes' }]) as never, notes as never);
+    expect(fake.functions.mock.calls.at(-1)).toEqual([[{ name: 'find_note', description: 'Finds a note.', parameters: { type: 'object', properties: { phrase: { type: 'string' } } } }, { name: 'count_notes', description: 'count_notes' }]]);
+    expect(await fake.fire('tool', fake.chat, 'find_note', { phrase: 'tide' })).toBe('find_note {"phrase":"tide"}\ntwo found');
+    expect(fake.missing).toEqual(['registerMCP:content']);
+    await Risuai.registerMCP!({ identifier: 'plugin:dice' } as never, (async () => [{ name: 'roll', description: 'Rolls.' }]) as never, (async () => [{ type: 'image', data: 'UklG' }]) as never);
+    await expect(fake.fire('tool', fake.chat, 'roll', {})).rejects.toThrow('answered no text');
+    fake.functions.mockRejectedValueOnce(new Error('refused'));
+    await expect(Risuai.registerMCP!({ identifier: 'plugin:bad' } as never, (async () => [{ name: 'no good' }]) as never, notes as never)).rejects.toThrow('refused');
+    await Risuai.unregisterMCP!('plugin:bad' as never);
+    await Risuai.unregisterMCP!('plugin:notes' as never);
+    expect(fake.functions.mock.calls.at(-1)).toEqual([[{ name: 'roll', description: 'Rolls.' }]]);
+    expect(fake.functions).toHaveBeenCalledTimes(4);
+    await expect(fake.fire('tool', fake.chat, 'find_note', {})).rejects.toThrow('No MCP module');
   });
 
   it('asks the app where the open chat\'s screen is drawn and hands its layer a press on that screen', async () => {

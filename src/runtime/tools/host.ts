@@ -7,6 +7,7 @@ import type { Chat } from '../../model/chat';
 import { live } from '../../model/library';
 import { toolId, type Tool, type ToolUnit } from '../../model/tool';
 import type { FileRef } from '../../vault/files';
+import type { ToolFunction } from '../../tool-api/manifest';
 import { LOG_LEVELS, type Down, type EventName } from '../../tool-api/protocol';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { aborted, noOutcome, ToolStopped, ToolStuck, until, type Binding } from '../scripts/binding';
@@ -33,7 +34,7 @@ const storedAt = (store: ObjectStore, kind: 'tooldata' | 'toolfile', id: string)
 };
 const blankEntry = (module: string, tool: Entry['tool'], code: EntryCode, data: Entry['data']): Entry => ({
   ...code, module, tool, settings: JSON.stringify(tool.settings), background: null, pages: new Set(), chats: new Set(), idle: null, data,
-  chat: null, menu: [], actions: [], shown: false, slot: null, leaving: false, region: { takes: [], shows: [] }, asks: null,
+  chat: null, menu: [], actions: [], functions: [], shown: false, slot: null, leaving: false, region: { takes: [], shows: [] }, asks: null,
 });
 const toolFailure = (message: unknown, line: unknown) => new ToolFailure(typeof message === 'string' ? message : 'Tool failed', Number.isSafeInteger(line) ? Number(line) : null);
 const framesOf = (entry: Entry) => [...(entry.background ? [entry.background] : []), ...entry.pages];
@@ -131,6 +132,12 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     const tool = this.session.store.get('tool', toolId(module))?.value;
     if (!tool) return [];
     return isFrameTool(tool) ? this.entries.get(module)?.actions ?? [] : tool.manifest.actions ?? [];
+  };
+
+  readonly functions = (module: string): ToolFunction[] => {
+    const tool = this.session.store.get('tool', toolId(module))?.value;
+    if (!tool) return [];
+    return isFrameTool(tool) ? this.entries.get(module)?.functions ?? [] : tool.manifest.functions ?? [];
   };
 
   readonly hears = (module: string, event: EventName): boolean | null => {
@@ -512,6 +519,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       frame.entry.background = null;
       frame.entry.menu = [];
       frame.entry.actions = [];
+      frame.entry.functions = [];
       frame.entry.shown = false;
       if (frame.entry.slot) {
         const { slot } = frame.entry;

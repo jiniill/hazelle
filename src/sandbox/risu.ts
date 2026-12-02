@@ -233,6 +233,24 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     return [...buttons].flatMap(([id, { label }]) => labels.has(label) ? [] : (labels.add(label), [{ id, label }]));
   };
   const listedActions = () => [...messageActions].map(([id, { label }]) => ({ id, label }));
+  // Risu's MCP modules of this plugin, by identifier: the tools they list are the plugin's tools for the chat model
+  // (Hazelle.Frame functions), read anew when one is registered or taken away, each called at the module that listed it.
+  type Mcp = { list(): Promise<{ name: string; description?: string; inputSchema?: { [key: string]: Hazelle.Json } }[]>; call(name: string, args: unknown): Promise<{ type: string; text?: string }[]> };
+  const mcps = new Map<string, Mcp>();
+  let offered = new Map<string, Mcp>();
+  const offer = async () => {
+    const next = new Map<string, Mcp>();
+    const items = [];
+    for (const mcp of mcps.values()) {
+      // MCP lets a tool go undescribed; the model is then told its name alone.
+      for (const { name, description, inputSchema } of await mcp.list()) {
+        items.push({ name, description: description?.trim() ? description : name, ...(inputSchema && { parameters: inputSchema }) });
+        next.set(name, mcp);
+      }
+    }
+    await frame.functions(items);
+    offered = next;
+  };
   const settings = new Map<string, Callback>();
   const replacers = { beforeRequest: new Set<Replacer>(), afterRequest: new Set<Replacer>() };
   const handlers: Record<Mode, Set<Handler>> = { display: new Set(), output: new Set(), input: new Set(), process: new Set() };
@@ -546,6 +564,20 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       settings.delete(id);
       if (buttons.delete(id)) frame.menu(listedButtons());
     },
+    registerMCP: async ({ identifier }: { identifier: string }, getToolList: Mcp['list'], callTool: Mcp['call']) => {
+      if (!String(identifier).startsWith('plugin:')) throw new Error("MCP module identifier must start with 'plugin:'.");
+      const previous = mcps.get(identifier);
+      mcps.set(identifier, { list: getToolList, call: callTool });
+      try {
+        await offer();
+      } catch (error) {
+        if (previous) mcps.set(identifier, previous);
+        else mcps.delete(identifier);
+        throw error;
+      }
+      listen('tool');
+    },
+    unregisterMCP: async (identifier: string) => { if (mcps.delete(identifier)) await offer(); },
     onUnload: async (callback: Callback) => { unloads.push(callback); },
     log: async (message: string) => console.log(message),
     pluginStorage: storage('plugin:'),
@@ -713,7 +745,18 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   };
   // The chat's own request and reply are Risu's 'model'; a script's call for the 보조 모델 is its 'otherAx', the mode
   // Lua's axLLM asks with unless told another.
-  const stages: { [E in (typeof STAGES)[Mode] | 'calling']: Hazelle.Events[E] } = {
+  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'tool']: Hazelle.Events[E] } = {
+    // What an MCP tool answers goes back to the model as its text; a part that is none (a picture, a resource) is told
+    // to 점검, and an answer with no text at all fails the call.
+    tool: (chat, name, args) => during(chat, async () => {
+      const mcp = offered.get(name);
+      if (!mcp) throw new Error(`No MCP module of this plugin lists the tool ${name}`);
+      const parts = await mcp.call(name, args);
+      const texts = parts.flatMap(({ type, text }) => (type === 'text' && typeof text === 'string' ? [text] : []));
+      if (texts.length < parts.length) tell('registerMCP:content');
+      if (!texts.length) throw new Error('The MCP tool answered no text');
+      return texts.join('\n');
+    }),
     replying: (chat, text) => during(chat, async () => {
       let content = text;
       for (const replacer of [...replacers.afterRequest]) {

@@ -286,6 +286,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           hide: () => fire('frame.hide', []),
           menu: (items) => fire('frame.menu', [items]),
           actions: (items) => call('frame.actions', [items]),
+          functions: (items) => call('frame.functions', [items]),
           missing: (name) => fire('frame.missing', [name]),
           layer: (takes, shows) => fire('frame.layer', [takes, shows]),
           missed: (what) => fire('frame.missed', [what]),

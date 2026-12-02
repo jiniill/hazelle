@@ -461,6 +461,10 @@ declare namespace Hazelle {
     // Its items in each message's ⋯, replacing the last, as a header's //@action items are; pressed: 'action'. Rejects
     // past 3 items or a label past 16 characters, as the header's limits.
     actions(items: { id: string; label: string }[]): Promise<void>;
+    // The tools the chat model may call while it writes a reply, replacing the last, each as a header's //@tool line
+    // holds one; called: 'tool'. A turn offers the ones held when it begins. Rejects a tool that line would not take,
+    // and a name twice.
+    functions(items: { name: string; description: string; parameters?: { [key: string]: Json } }[]): Promise<void>;
     missing(name: string): void;               // tells 점검 it met a name the API it was written for has and this one lacks
     // Its layer over the open chat (design §6.10), which the app shows in place of its page while that chat's screen
     // is up. layer: the layer's boxes, replacing the last: takes are the ones that take pointer input, shows the ones

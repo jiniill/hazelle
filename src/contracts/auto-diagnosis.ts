@@ -35,6 +35,7 @@ export const AUTO_PLUGIN_GAPS = [
   'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'setDatabase:modules', 'setDatabase:enabledModules',
   'getDatabase:pluginV2', 'getDatabase:plugins', 'getDatabase:pluginCustomStorage', 'getDatabase:temperature', 'getDatabase:askRemoval', 'getDatabase:frequencyPenalty', 'getDatabase:PresensePenalty', 'getDatabase:theme',
   'getDatabase:textTheme', 'getDatabase:lineHeight', 'getDatabase:seperateModelsForAxModels', 'getDatabase:seperateModels', 'getDatabase:customCSS', 'getDatabase:guiHTML', 'getDatabase:colorSchemeName', 'getDatabase:characterOrder',
+  'registerMCP:content',
   'getDatabase', 'setDatabase', 'setDatabaseLite', 'setChatToIndex', 'setCharacter', 'setChar', 'setCharacterToIndex', 'addRisuReplacer', 'addRisuScriptHandler', 'parseRisuChat',
 ] as const;
 // Why a plugin's file was not read (engine/import/tool, engine/import/risu-plugin); any other is 'other'.

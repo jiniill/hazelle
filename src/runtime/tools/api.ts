@@ -4,7 +4,7 @@ import { isRecord } from '../../record';
 import { RELAY_HEADER, RELAY_METHODS } from '../../contracts/http';
 import { Runaway } from '../../engine/cbs/evaluate';
 import { SIGNATURE } from '../../engine/assets';
-import { fieldValue, TOOL_ACTION_CHARS, TOOL_ACTIONS } from '../../engine/import/tool';
+import { fieldValue, functionOf, TOOL_ACTION_CHARS, TOOL_ACTIONS } from '../../engine/import/tool';
 import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../engine/script-api';
 import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
@@ -389,6 +389,13 @@ export class ToolApi {
         entry.actions = first.map(({ id, label }) => ({ id, label }));
         this.runtime.publish();
         return;
+      case 'frame.functions': {
+        if (!own || !Array.isArray(first)) break;
+        const made = first.flatMap((item) => functionOf(item) ?? []);
+        if (made.length < first.length || new Set(made.map(({ name }) => name)).size < made.length) throw new Error('Each tool for the model needs a name of its own that a //@tool line takes, and a description');
+        entry.functions = made;
+        return;
+      }
       case 'frame.missing': {
         if (!own || typeof first !== 'string') break;
         const from = { kind: 'module', id: entry.module } as const;

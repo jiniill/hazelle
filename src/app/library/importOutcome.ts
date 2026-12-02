@@ -153,8 +153,6 @@ export const NEVER_WORDS: Record<string, string> = {
   postPluginChannelMessage: '다른 플러그인과 신호 주고받기',
   addTTSPreprocessor: '음성 읽기 다듬기',
   addTTSPostprocessor: '음성 읽기 다듬기',
-  registerMCP: '모델에 도구 연결하기',
-  unregisterMCP: '모델에 도구 연결하기',
   getFetchLogs: '앱의 요청 기록 읽기',
   saveSecretHeader: '요청용 비밀 값 저장하기',
   installPlugin: '플러그인 설치하기',

@@ -1,5 +1,5 @@
 import type { Chat } from '../../model/chat';
-import type { ToolManifest } from '../../tool-api/manifest';
+import type { ToolFunction, ToolManifest } from '../../tool-api/manifest';
 import type { EventName } from '../../tool-api/protocol';
 
 export type ToolMenu = { module: string; manifest: ToolManifest };
@@ -34,6 +34,8 @@ export type Tools = {
   items(module: string): MenuItem[];
   // Its items in a message's ⋯, from the same source as items.
   actions(module: string): MenuItem[];
+  // Its tools for the chat model, from the same source as items.
+  functions(module: string): ToolFunction[];
   // Whether the module's running tool listens for event; null until it has loaded.
   hears(module: string, event: EventName): boolean | null;
   page(module: string, page: ToolPage): () => void;

@@ -1582,9 +1582,11 @@ it('runs the porting sample as imported: each reply gets its picture as a 삽화
   await session.store.projections.evaluate(chat);
   const reply = session.store.foldedChat(chat).messages[1]!.id;
   let slots!: { attachPicture(chatId: string, bytes: Uint8Array): Promise<void>; registerMessageAction(item: { id: string; label: string }, callback: () => void): Promise<void> };
+  let registerMCP!: (module: { identifier: string }, list: () => Promise<object[]>, call: () => Promise<object[]>) => Promise<void>;
   const transport = inProcessRisu((scope, code) => {
     Object.assign(scope, { OffscreenCanvas: Canvas, console });
     slots = scope.PluginSlots as typeof slots;
+    ({ registerMCP } = scope.Risuai as { registerMCP: typeof registerMCP });
     runInNewContext(code, scope);
   });
   const host = connect(transport.open);
@@ -1614,6 +1616,12 @@ it('runs the porting sample as imported: each reply gets its picture as a 삽화
     await expect(slots.registerMessageAction({ id: 'c', label: 'c' }, () => {})).rejects.toThrow('At most 3');
     expect(host.actions(module).map(({ id }) => id)).toEqual(['redraw', 'a', 'b']);
     await expect(slots.attachPicture(crypto.randomUUID(), new Uint8Array())).rejects.toThrow('no chat read here has message');
+    // A tool for the chat model registered while it runs is held as a header's //@tool is; one that line would not
+    // take is refused, and the ones held stay.
+    await registerMCP({ identifier: 'plugin:notes' }, async () => [{ name: 'find_note', description: 'Finds a note.' }], async () => []);
+    expect(host.functions(module)).toEqual([{ name: 'find_note', description: 'Finds a note.', parameters: { type: 'object', properties: {} } }]);
+    await expect(registerMCP({ identifier: 'plugin:bad' }, async () => [{ name: 'no good', description: 'Is none.' }], async () => [])).rejects.toThrow('a //@tool line takes');
+    expect(host.functions(module).map(({ name }) => name)).toEqual(['find_note']);
     // The user moved to another chat while it was drawn: the picture still lands on the message it was drawn for.
     const other = crypto.randomUUID();
     await server.hold(session.store, other);
