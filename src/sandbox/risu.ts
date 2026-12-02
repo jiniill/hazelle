@@ -1,6 +1,6 @@
 import { toBase64 } from '../base64';
 import type { pageLayer } from './layer';
-import { RISU_ABSENT, RISU_DATABASE_GAPS, RISU_DECLINED, RISU_NAMES, RISU_NODE_GAPS, RISU_REPLACERS } from '../tool-api/risu-methods';
+import { RISU_ABSENT, RISU_DATABASE_GAPS, RISU_DECLINED, RISU_NODE_GAPS, RISU_REPLACERS, risuHas } from '../tool-api/risu-methods';
 import { risuAsset } from '../tool-api/risu-assets';
 import { risuRegex } from '../tool-api/risu-regex';
 import { readRisuLore, risuLore } from '../tool-api/risu-lore';
@@ -8,7 +8,6 @@ import { asWritten, keep, keptOf, type Kept, type Written } from './risu-written
 
 // Risu v3 shapes stay in this adapter over `api`, never in tool-api/protocol.ts (research/risu-plugin-adapter-plan.md §3).
 // Unmapped calls throw; declined methods read as undefined for typeof guards. Both report to 점검.
-const UPSTREAM = new Set(RISU_NAMES);
 
 type Callback = () => unknown;
 type MessageAction = (message: { chatId: string; index: number }) => unknown;
@@ -204,7 +203,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // extra call reads to fall back (Asset Maid's saveFile).
   const refuse = (name: string): never => {
     tell(name);
-    if (!UPSTREAM.has(name.split(':')[0]!)) throw new Error(`API method ${name} not found`);
+    if (!risuHas(name)) throw new Error(`API method ${name} not found`);
     throw new Error(`Risu API '${name}' is not available in Hazelle${RISU_ABSENT.has(name) ? `: ${RISU_ABSENT.get(name)}` : ''}`);
   };
   // Risu's character holds every chat of it. Hazelle lists them to a plugin the user let read them (//@uses chats), each

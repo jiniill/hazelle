@@ -30,7 +30,7 @@ export const AUTO_SHARE_FAILURES = ['offline', 'server-error', 'unreadable', 'go
 // Hazelle lacks, or one it answers in part, with the part where it is listed here. Any other is its method's word, or
 // 'other': what follows a method's name can be a bot's own word.
 export const AUTO_PLUGIN_GAPS = [
-  'addPluginChannelListener', 'addProvider', 'addTTSPostprocessor', 'addTTSPreprocessor', 'changeColorScheme', 'changeTextTheme', 'getFetchLogs', 'getTextTheme',
+  'addPluginChannelListener', 'addProvider', 'addTTSPostprocessor', 'addTTSPreprocessor', 'changeColorScheme', 'changeTextTheme', 'createInlay', 'getFetchLogs', 'getTextTheme',
   'installPlugin', 'loadPlugins', 'postPluginChannelMessage', 'registerBodyIntercepter', 'registerMCP', 'saveSecretHeader', 'setChatPanel', 'setColorScheme', 'setCustomTextTheme', 'unregisterBodyIntercepter', 'unregisterMCP',
   'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'setDatabase:modules', 'setDatabase:enabledModules',
   'getDatabase:pluginV2', 'getDatabase:plugins', 'getDatabase:pluginCustomStorage', 'getDatabase:temperature', 'getDatabase:askRemoval', 'getDatabase:frequencyPenalty', 'getDatabase:PresensePenalty', 'getDatabase:theme',

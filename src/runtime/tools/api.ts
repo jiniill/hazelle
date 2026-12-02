@@ -19,7 +19,7 @@ import { isDrawRequest } from '../../engine/illustrate';
 import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
 import { called, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
-import { RISU_DECLINED } from '../../tool-api/risu-methods';
+import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
 import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
@@ -409,8 +409,9 @@ export class ToolApi {
         const from = { kind: 'module', id: entry.module } as const;
         const log = { stage: 'call', pack: from, script: entry.tool.manifest.displayName, at: Date.now(), duration: 0, logs: [], writes: [], errors: [], missing: [first], stopped: false, changed: false, handled: false, truncated: false };
         // A declined name is told when read, which a plugin's typeof guard does too: 점검 lists it, no toast, since a
-        // guard is not a failure and a call to it fails as an error anyway.
-        this.services.journal.report(entry.chat ?? '', { errors: [], missing: RISU_DECLINED.has(first) ? [] : [first], trace: { entries: [log], omitted: 0 } }, from);
+        // guard is not a failure and a call to it fails as an error anyway. A name Risu lacks too fails there as it does
+        // here, so it is listed and is no notice of a gap.
+        this.services.journal.report(entry.chat ?? '', { errors: [], missing: RISU_DECLINED.has(first) || !risuHas(first) ? [] : [first], trace: { entries: [log], omitted: 0 } }, from);
         pluginMissed(first, entry.module);
         return;
       }

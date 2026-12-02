@@ -2,7 +2,7 @@
 // so unsupported calls remain discoverable.
 export const RISU_NAMES: readonly string[] = [
   'addPluginChannelListener', 'addProvider', 'addRisuChatListener', 'addRisuReplacer', 'addRisuScriptHandler', 'addTTSPostprocessor', 'addTTSPreprocessor',
-  'alert', 'alertConfirm', 'alertError', 'apiVersion', 'apiVersionCompatibleWith', 'changeColorScheme', 'changeTextTheme', 'checkCharOrder', 'createMutationObserver', 'getArg', 'getArgument',
+  'alert', 'alertConfirm', 'alertError', 'apiVersion', 'apiVersionCompatibleWith', 'changeColorScheme', 'changeTextTheme', 'checkCharOrder', 'createInlay', 'createMutationObserver', 'getArg', 'getArgument',
   'getChar', 'getCharacter', 'getCharacterFromIndex', 'getChatFromIndex', 'getColorScheme', 'getCurrentCharacterIndex', 'getCurrentChatIndex',
   'getCurrentLorebookEntries', 'getDatabase', 'getFetchLogs', 'getLocalPluginStorage', 'getRootDocument', 'getRuntimeInfo', 'getTextTheme',
   'getTranslationCache', 'hideContainer', 'installPlugin', 'loadPlugins', 'log', 'nativeFetch', 'onUnload', 'parseRisuChat', 'pluginStorage', 'postPluginChannelMessage',
@@ -11,6 +11,9 @@ export const RISU_NAMES: readonly string[] = [
   'searchTranslationCache', 'sendChat', 'setArg', 'setArgument', 'setChar', 'setCharacter', 'setCharacterToIndex', 'setChatPanel', 'setChatToIndex', 'setColorScheme',
   'setCustomTextTheme', 'setDatabase', 'setDatabaseLite', 'showContainer', 'unregisterBodyIntercepter', 'unregisterMCP', 'unregisterUIPart', 'unwarpSafeArray',
 ];
+// Whether Risu itself answers a name (`name:part` by its name): one it lacks fails there as it does here.
+const UPSTREAM = new Set(RISU_NAMES);
+export const risuHas = (name: string) => UPSTREAM.has(name.split(':')[0]!);
 // Keep adapter mappings (src/sandbox/risu.ts) and import diagnostics in sync through this set only.
 export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'showContainer', 'hideContainer', 'registerButton', 'registerSetting', 'unregisterUIPart', 'onUnload', 'log',
