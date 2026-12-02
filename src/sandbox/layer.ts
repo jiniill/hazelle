@@ -63,6 +63,12 @@ export const wear = (element: HTMLElement, colors: Hazelle.Colors) => {
 // it is laid there anew: the app tells the layer nothing of a composer that moved (folded, a line longer, a side panel
 // opened), and a dock left behind lies over what is typed.
 const DOCK_SIDE = 16;
+// What Risu names a row's box by (x-hashed), which a plugin reads to tell a row drawn anew: its hashCode.
+function hashed(text: string) {
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = ((hash << 5) - hash + text.charCodeAt(i)) | 0;
+  return hash || 1;
+}
 const DOCK_GAP = 8;
 const DOCK_EVERY = 250;
 
@@ -167,25 +173,31 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     removeEventListener: async (_type: string, id: string) => { unlisten(id); },
   } as Safe);
 
-  // The chat's screen as a plugin finds it in its root document: Risu's rows, the greeting at -1, in a document of
-  // their own that draws nothing, loads nothing and runs nothing. A node of it is read, marked with x- attributes and
+  // The chat's screen as a plugin finds it in its root document: Risu's tree down to a row, since a plugin finds a
+  // message by any step of it (main, the screen, the list that holds the rows newest first, each in a box of its own
+  // that names what it holds in x-hashed, and the greeting's row at -1 after the list: Risu's Chats.svelte, read
+  // 2026-12-02), in a document of its own that draws nothing, loads nothing and runs nothing. A node of it is read, marked with x- attributes and
   // watched. It is not written or listened to: those members are absent, as nothing of the app's page has them. Its
   // place is where the app draws what it copies: the screen's, a row's, and a node's of a row that the bot's HTML
   // marked with data- attributes, by which the app finds it; another node has none, and those members are absent too.
   // A node of the plugin's own that shows nothing (display:none) is a mark as an x- attribute is, and is kept where it
   // was appended, to be found there again; one that would show is a write.
   const mirror = document.implementation.createHTMLDocument();
-  const screen = mirror.body.appendChild(mirror.createElement('div'));
+  const main = mirror.body.appendChild(mirror.createElement('main'));
+  const screen = main.appendChild(mirror.createElement('div'));
   screen.className = 'default-chat-screen';
+  const newest = screen.appendChild(mirror.createElement('div'));
   const sheet = mirror.createElement('style');
-  const rows = new Map<string, { row: HTMLElement; body: HTMLElement; html: string | null }>();
+  // box: the row's own box in the list, which the greeting's row has none of.
+  const rows = new Map<string, { row: HTMLElement; body: HTMLElement; box: HTMLElement | null; html: string | null }>();
+  const boxed = new WeakMap<Element, HTMLElement>();
   // The text of a row as the app reads it, which a document that draws nothing cannot tell.
   const texts = new WeakMap<Element, string>();
   const seenNodes = new WeakMap<object, Element>();
   const SEEN = ['textContent', 'setAttribute', 'getStyle', 'getStyleAttribute', 'getClassName', 'hasClass', 'getChildren', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'querySelectorAll', 'querySelector', 'getElementById', 'getElementsByClassName', 'matches'];
   const placeOf = (element: HTMLElement): (() => Promise<Box | null>) | null => {
-    if (element === screen) return () => placed();
-    const row = element.closest<HTMLElement>('.risu-chat');
+    if (element === screen || element === main || element === newest) return () => placed();
+    const row = boxed.get(element) ?? element.closest<HTMLElement>('.risu-chat');
     if (!row) return null;
     const at = row.getAttribute('data-chat-index') === '-1' ? null : row.getAttribute('data-chat-id')!;
     if (element === row || element === row.firstElementChild) return () => placed(at);
@@ -331,26 +343,35 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
             row.setAttribute('data-chat-id', id);
             const body = row.appendChild(mirror.createElement('div'));
             body.className = 'chattext';
-            rows.set(id, held = { row, body, html: null });
+            const box = index < 0 ? null : mirror.createElement('div');
+            if (box) {
+              box.className = 'chat-message-container';
+              box.append(row);
+              boxed.set(box, row);
+            }
+            rows.set(id, held = { row, body, box, html: null });
           }
           if (held.row.getAttribute('data-chat-index') !== String(index)) held.row.setAttribute('data-chat-index', String(index));
           if (held.html !== html) held.body.innerHTML = held.html = html;
-          texts.set(held.row, text);
-          texts.set(held.body, text);
-          return held.row;
+          const hash = String(hashed(`${html}${id}${index}`));
+          if (held.box && held.box.getAttribute('x-hashed') !== hash) held.box.setAttribute('x-hashed', hash);
+          for (const node of [held.row, held.body, held.box]) if (node) texts.set(node, text);
+          return held;
         });
-        let at = screen.firstElementChild;
-        for (const row of next) {
-          if (row === at) at = at.nextElementSibling;
-          else screen.insertBefore(row, at);
+        const greeting = next.find(({ box }) => !box)?.row;
+        if (greeting && greeting.previousElementSibling !== newest) newest.after(greeting);
+        let at = newest.firstElementChild;
+        for (const { box } of next.reverse()) {
+          if (!box) continue;
+          if (box === at) at = at.nextElementSibling;
+          else newest.insertBefore(box, at);
         }
         // What is left is a row no longer drawn, or a plugin's mark, which stays.
-        while (at) {
-          const gone = at;
-          at = at.nextElementSibling;
-          if (!gone.classList.contains('risu-chat')) continue;
+        const left = [...(greeting ? [] : screen.querySelectorAll(':scope > .risu-chat'))];
+        for (; at; at = at.nextElementSibling) if (boxed.has(at)) left.push(boxed.get(at)!);
+        for (const gone of left) {
           rows.delete(gone.getAttribute('data-chat-id')!);
-          gone.remove();
+          (gone.parentElement === screen ? gone : gone.parentElement!).remove();
         }
         if (sheet.textContent !== css) sheet.textContent = css;
         if (!css) sheet.remove();

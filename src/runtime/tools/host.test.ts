@@ -1123,6 +1123,30 @@ it('runs a frame tool as one frame: its registered items, a press from the chat,
   } finally { host.close(); }
 }));
 
+it('lists every name a Risu plugin missed in 점검, and files a notice only for one Risu has and Hazelle not yet', () => withTools(async (session, connect) => {
+  await answerable(session);
+  const parsed = source('1', '');
+  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  if (!added.ok) throw new Error(added.error);
+  await setModuleAlways(session.store, added.data.id, true);
+  const chat = crypto.randomUUID();
+  await server.hold(session.store, chat);
+  await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+  const noticed = vi.spyOn(session.scriptInteractions, 'report');
+  const transport = inProcessRisu((scope) => {
+    const risu = scope.Risuai as Record<string, (() => Promise<unknown>) | undefined>;
+    void risu.getFetchLogs!().catch(() => {});
+    void risu.addProvider;
+    void risu.getCurrentCharacter!().catch(() => {});
+  });
+  const host = connect(transport.open);
+  try {
+    await host.warm(chat);
+    await vi.waitFor(() => expect(noticed.mock.calls.map(([, result]) => (result as { missing: string[] }).missing)).toEqual([['getFetchLogs'], [], []]));
+    expect(session.scriptJournal.log(chat).entries.map(({ missing }) => missing)).toEqual([['getFetchLogs'], ['addProvider'], ['getCurrentCharacter']]);
+  } finally { host.close(); }
+}));
+
 // A frame tool that does nothing, on in a new chat, and its frame warmed there.
 async function idleFrame(session: Session, connect: (open: OpenFrame) => ToolHost) {
   await answerable(session);

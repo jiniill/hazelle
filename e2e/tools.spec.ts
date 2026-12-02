@@ -426,16 +426,18 @@ test('a Risu plugin draws on a layer of its own over the chat: its boxes are its
     await expect(page.getByText('layer pressed 2', { exact: true })).toBeVisible();
   });
 
-  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, hears where a press on a message was, keeps a mark of its own on the screen that shows nothing, and styles its own box from a sheet put in what it finds as head; the copy of a styled reply asked the page\'s CSP nothing, and a chat panel lies along the foot of that screen, over the composer', async () => {
+  await test.step('it is told where the app draws the chat\'s screen, a row and a node the bot marked, with no place for a node with no mark, hears where a press on a message was, keeps a mark of its own on the screen that shows nothing, and styles its own box from a sheet put in what it finds as head; the copy of a styled reply asked the page\'s CSP nothing, a chat panel lies along the foot of that screen, over the composer, and the rows stand in Risu\'s tree, the newest first', async () => {
     await page.getByRole('article').last().locator('span[data-probe="spot"]').nth(1).click();
     await page.mouse.click(...LAYER_WHERE);
     const told = page.getByText(/^layer where /);
     await expect(told).toBeVisible();
-    const [screen, row, mark, height, unmarked, kept, shown, tapped, styled, dock] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string, boolean, string, number[], number, number[]];
+    const [screen, row, mark, height, unmarked, kept, shown, tapped, styled, dock, order] = JSON.parse((await told.innerText()).slice('layer where '.length)) as [number[], number[], number[], number, string, boolean, string, number[], number, number[], string[]];
     const box = async (locator: Locator) => { const { x, y, width, height } = (await locator.boundingBox())!; return [x, y, width, height].map(Math.round); };
     const last = page.getByRole('article').last();
     expect(screen).toEqual(await box(page.locator('main > div').filter({ has: page.locator('[data-key]') })));
     expect(row).toEqual(await box(last));
+    expect(order.length).toBeGreaterThan(1);
+    expect(order).toEqual(order.map((_, at) => String(order.length - 1 - at)));
     expect(mark).toEqual(await box(last.locator('span[data-probe="spot"]').nth(1)));
     expect(height).toBe(screen[3]);
     expect(unmarked).not.toBe('function');
