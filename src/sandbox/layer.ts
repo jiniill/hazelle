@@ -55,16 +55,6 @@ export function misses(say: (what: Hazelle.LayerMiss) => void) {
   };
 }
 
-// The app's colours as custom properties of an element (--hazelle-page … --hazelle-warn), which what is under it reads.
-export const wear = (element: HTMLElement, colors: Hazelle.Colors) => {
-  for (const [name, color] of Object.entries(colors)) element.style.setProperty(`--hazelle-${name.replace(/[A-Z]/g, (upper) => `-${upper.toLowerCase()}`)}`, color);
-};
-// How far the dock of Risu's chat panels keeps from the sides and the bottom of the chat's screen, and how often it is
-// laid there anew: the app tells the layer nothing of a screen that moved (a side panel opened).
-const DOCK_SIDE = 16;
-const DOCK_GAP = 8;
-const DOCK_EVERY = 1000;
-
 // gap: told the member of Risu's SafeElement a node of the chat's screen lacks when a plugin reaches for it, or has and
 // refuses for what it was asked (risu.ts). placed: where the app draws that screen (Hazelle.Frame place, of the open
 // chat).
@@ -79,9 +69,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   const head = document.createElement('div');
   head.hidden = true;
   const base = document.createElement('style');
-  base.textContent = '.hazelle-layer-body{position:fixed;inset:0;pointer-events:none}.hazelle-layer-body>*{pointer-events:auto}'
-    + '.hazelle-layer-body>.hazelle-layer-dock{position:fixed;display:flex;flex-direction:column;gap:8px;max-height:40%;overflow:auto;pointer-events:none}'
-    + '.hazelle-layer-dock>section{pointer-events:auto;box-sizing:border-box;padding:12px;border:1px solid var(--hazelle-line);border-radius:6px;background:var(--hazelle-surface);color:var(--hazelle-text)}';
+  base.textContent = '.hazelle-layer-body{position:fixed;inset:0;pointer-events:none}.hazelle-layer-body>*{pointer-events:auto}';
   root.append(base, head, body);
   const mode = document.createElement('style');
   mode.textContent = 'html[data-hazelle-layer]>body{display:none!important}html[data-hazelle-layer]{background:transparent!important}';
@@ -271,20 +259,6 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     if (on) for (const child of body.children) walk(child);
     return regionOf(takes, shows);
   };
-  // Risu's chat panels, which it docks over the composer in its own page: here boxes of the layer, found in the root
-  // document as Risu's are (section[data-plugin-chat-panel]) and laid along the bottom of the chat's screen where the
-  // app draws it. They lie over the screen's last lines: the app's page makes a plugin no room.
-  const dock = document.createElement('div');
-  dock.className = 'hazelle-layer-dock';
-  let docking: ReturnType<typeof setInterval> | null = null;
-  const moor = async () => {
-    const box = on && dock.childElementCount ? await placed().catch(() => null) : null;
-    dock.style.display = box ? '' : 'none';
-    if (!box) return;
-    dock.style.left = `${box[0] + DOCK_SIDE}px`;
-    dock.style.width = `${box[2] - box[0] - 2 * DOCK_SIDE}px`;
-    dock.style.bottom = `${innerHeight - box[3] + DOCK_GAP}px`;
-  };
   let last = '';
   let taking: Box[] = [];
   const tell = () => {
@@ -375,25 +349,8 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     },
     // Whether the layer is what the frame shows, in place of the plugin's own page, and in which mode: a frame whose
     // scheme is not the app's is given an opaque backdrop.
-    panel(id: string, html: string | null, className = '') {
-      const held = [...dock.children].find((each) => each.getAttribute('data-plugin-chat-panel') === id);
-      if (html === null) held?.remove();
-      else {
-        const section = held ?? dock.appendChild(document.createElement('section'));
-        section.setAttribute('data-plugin-chat-panel', id);
-        section.className = className;
-        section.innerHTML = html;
-      }
-      // A plugin that emptied its body took the dock with it.
-      if (dock.childElementCount && !dock.isConnected) body.append(dock);
-      if (dock.childElementCount) docking ??= setInterval(() => { void moor(); }, DOCK_EVERY);
-      else if (docking !== null) { clearInterval(docking); docking = null; }
-      void moor();
-    },
-    wear: (colors: Hazelle.Colors) => wear(host, colors),
     lay(shown: boolean, theme: 'dark' | 'light') {
       on = shown;
-      void moor();
       pointers.laid();
       document.documentElement.toggleAttribute('data-hazelle-layer', shown);
       document.documentElement.style.colorScheme = shown ? theme : '';
@@ -413,7 +370,6 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
       if (on) root.dispatchEvent(new PointerEvent(press.type, press));
     },
     close() {
-      if (docking !== null) clearInterval(docking);
       watching.disconnect();
       for (const watcher of watchers) watcher.disconnect();
       sized.disconnect();

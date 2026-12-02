@@ -60,8 +60,6 @@ function fakeApi({ open = true } = {}) {
     return id;
   });
   const setModuleAlways = vi.fn<Hazelle.Api['setModuleAlways']>(async (id, on) => { made.list = made.list!.map((each) => (each.id === id ? { ...each, always: on } : each)); });
-  const functions = vi.fn<Hazelle.Frame['functions']>(async () => {});
-  const posted = vi.fn<Hazelle.Frame['tell']>(async () => {});
   const screen = vi.fn<Hazelle.Frame['rendered']>(async (_chat, at) => {
     const rows = at.map(drawn);
     return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text }) };
@@ -84,13 +82,13 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, layer: vi.fn(), missed: vi.fn(), place, pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
   const layer = {
-    word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, heard: (() => {}) as (from: string, channel: string, data: Hazelle.Json) => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
-    show: vi.fn(), panel: vi.fn(), wear: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
+    word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
+    show: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
     gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null,
     of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4]) => {
       Object.assign(layer, { gap, placed });
@@ -100,12 +98,12 @@ function fakeApi({ open = true } = {}) {
           addEventListener: async () => 'listener', removeEventListener: async () => {},
         },
         screen: { show: layer.show, querySelector: () => layer.row, querySelectorAll: () => [layer.row] },
-        observer: layer.observer, lay: layer.lay, panel: layer.panel, wear: layer.wear, pressed: layer.pressed, close: layer.close,
+        observer: layer.observer, lay: layer.lay, pressed: layer.pressed, close: layer.close,
       };
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, made, saveModule, setModuleAlways, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -333,63 +331,6 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual(['character.chats']);
   });
 
-  it('offers the chat model the tools its MCP modules list, calls the module that listed one, and hands the model its text', async () => {
-    const fake = fakeApi();
-    const { Risuai } = install(fake);
-    const notes = vi.fn(async (name: string, args: unknown) => [{ type: 'text', text: `${name} ${JSON.stringify(args)}` }, { type: 'image', data: 'UklG' }, { type: 'text', text: 'two found' }]);
-    await expect(Risuai.registerMCP!({ identifier: 'notes' } as never, (async () => []) as never, notes as never)).rejects.toThrow("must start with 'plugin:'");
-    await Risuai.registerMCP!({ identifier: 'plugin:notes' } as never, (async () => [{ name: 'find_note', description: 'Finds a note.', inputSchema: { type: 'object', properties: { phrase: { type: 'string' } } } }, { name: 'count_notes' }]) as never, notes as never);
-    expect(fake.functions.mock.calls.at(-1)).toEqual([[{ name: 'find_note', description: 'Finds a note.', parameters: { type: 'object', properties: { phrase: { type: 'string' } } } }, { name: 'count_notes', description: 'count_notes' }]]);
-    expect(await fake.fire('tool', fake.chat, 'find_note', { phrase: 'tide' })).toBe('find_note {"phrase":"tide"}\ntwo found');
-    expect(fake.missing).toEqual(['registerMCP:content']);
-    await Risuai.registerMCP!({ identifier: 'plugin:dice' } as never, (async () => [{ name: 'roll', description: 'Rolls.' }]) as never, (async () => [{ type: 'image', data: 'UklG' }]) as never);
-    await expect(fake.fire('tool', fake.chat, 'roll', {})).rejects.toThrow('answered no text');
-    fake.functions.mockRejectedValueOnce(new Error('refused'));
-    await expect(Risuai.registerMCP!({ identifier: 'plugin:bad' } as never, (async () => [{ name: 'no good' }]) as never, notes as never)).rejects.toThrow('refused');
-    await Risuai.unregisterMCP!('plugin:bad' as never);
-    await Risuai.unregisterMCP!('plugin:notes' as never);
-    expect(fake.functions.mock.calls.at(-1)).toEqual([[{ name: 'roll', description: 'Rolls.' }]]);
-    expect(fake.functions).toHaveBeenCalledTimes(4);
-    await expect(fake.fire('tool', fake.chat, 'find_note', {})).rejects.toThrow('No MCP module');
-  });
-
-  it('hears a channel\'s words at its last listener with their sender, sends its own as JSON, and tells 점검 of one the user has not let out', async () => {
-    const fake = fakeApi();
-    const { Risuai } = install(fake);
-    const first = vi.fn();
-    const heard = vi.fn();
-    await Risuai.addPluginChannelListener!('tools' as never, first as never);
-    await Risuai.addPluginChannelListener!('tools' as never, heard as never);
-    fake.layer.heard('libra', 'tools', { id: 1 });
-    fake.layer.heard('libra', 'other', { id: 2 });
-    await vi.waitFor(() => expect(heard.mock.calls).toEqual([[{ id: 1 }, { sender: 'libra', channel: 'tools' }]]));
-    expect(first).not.toHaveBeenCalled();
-    await Risuai.postPluginChannelMessage!('libra' as never, 'tools' as never, { id: 3, params: undefined, at: new Date(0) } as never);
-    await Risuai.postPluginChannelMessage!('libra' as never, 'tools' as never);
-    expect(fake.posted.mock.calls).toEqual([['libra', 'tools', { id: 3, at: '1970-01-01T00:00:00.000Z' }], ['libra', 'tools', null]]);
-    fake.posted.mockRejectedValueOnce(new Error('not-allowed'));
-    await expect(Risuai.postPluginChannelMessage!('libra' as never, 'tools' as never, 1 as never)).resolves.toBeUndefined();
-    expect(fake.missing).toEqual(['postPluginChannelMessage:closed']);
-    fake.posted.mockRejectedValueOnce(new Error('stopped'));
-    await expect(Risuai.postPluginChannelMessage!('libra' as never, 'tools' as never, 1 as never)).rejects.toThrow('stopped');
-  });
-
-  it('lays a chat panel as a box of its own layer, by its id, takes it away with its part, and wears the app\'s colours where the layer shows', async () => {
-    const fake = fakeApi();
-    const { Risuai } = install(fake);
-    expect(await Risuai.setChatPanel!('<b>strip</b>' as never, { id: 'strip', className: 'bar' } as never)).toEqual({ id: 'strip' });
-    expect(await Risuai.setChatPanel!('<i>status</i>' as never)).toEqual({ id: 'test:default' });
-    await Risuai.setChatPanel!('' as never);
-    await Risuai.unregisterUIPart!('strip' as never);
-    expect(fake.layer.panel.mock.calls).toEqual([['strip', '<b>strip</b>', 'bar'], ['test:default', '<i>status</i>', undefined], ['test:default', null, undefined], ['strip', null]]);
-    await expect(Risuai.setChatPanel!(3 as never)).rejects.toThrow('content must be a string or null');
-    const colors = { surface: '#111' } as Hazelle.Colors;
-    fake.look.mockResolvedValue({ theme: 'dark', colors });
-    fake.layer.word(true, 'dark');
-    await vi.waitFor(() => expect(fake.layer.wear.mock.calls).toEqual([[colors]]));
-    expect(fake.missing).toEqual([]);
-  });
-
   it('asks the app where the open chat\'s screen is drawn and hands its layer a press on that screen', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
@@ -506,12 +447,12 @@ describe('the Risu adapter', () => {
     const scope = install(fake);
     const { Risuai } = scope;
     for (const name of RISU_MAPPED) expect(Risuai[name], name).toBeDefined();
-    await expect(Risuai.getFetchLogs!()).rejects.toThrow("Risu API 'getFetchLogs' is not available in Hazelle");
-    await expect(Risuai.getFetchLogs!()).rejects.toThrow();
+    await expect(Risuai.setChatPanel!()).rejects.toThrow("Risu API 'setChatPanel' is not available in Hazelle");
+    await expect(Risuai.setChatPanel!()).rejects.toThrow();
     expect(typeof Risuai.addProvider).toBe('undefined');
     await expect(Risuai.addRisuReplacer!('beforeTranslate' as never, (() => []) as never)).rejects.toThrow("'addRisuReplacer:beforeTranslate'");
     expect((Risuai as Record<string, unknown>).then).toBeUndefined();
-    expect(fake.missing).toEqual(['getFetchLogs', 'addProvider', 'addRisuReplacer:beforeTranslate']);
+    expect(fake.missing).toEqual(['setChatPanel', 'addProvider', 'addRisuReplacer:beforeTranslate']);
     expect(await Risuai.getRuntimeInfo!()).toEqual({ apiVersion: '3.0', platform: 'hazelle', saveMethod: 'account' });
     expect([Risuai.apiVersion, Risuai.apiVersionCompatibleWith]).toEqual(['3.0', ['3.0']]);
     await expect(Risuai.checkCharOrder!()).resolves.toBeUndefined();

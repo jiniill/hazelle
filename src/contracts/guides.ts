@@ -1,12 +1,15 @@
 // The public guides (design §6.13). One text for both readers: static.ts writes it into the page for a crawler that
 // runs no script, app/guide draws it. A picture is a file under public/guide.
 
+import { RELEASE_FILES, REPOSITORY } from './installation';
+
 // A Hazelle control's name stands in 「」 and is drawn as a button's name; another app's menu stays in quotes.
 export const spans = (text: string) => text.split(/「([^」]+)」/).map((part, index) => ({ text: part, control: index % 2 === 1 }));
 
 export type GuideStep = string | { text: string; note?: string; picture?: { src: string; alt: string; caption: string } };
-export type GuideBlock = string | { steps: GuideStep[] } | { list: string[] } | { tip: string } | { warn: string } | { table: { columns: string[]; rows: string[][] } };
-export type GuideTopic = 'connect' | 'move' | 'feature';
+// code: a command to copy as it stands. link: a file or a page on another site.
+export type GuideBlock = string | { steps: GuideStep[] } | { list: string[] } | { tip: string } | { warn: string } | { table: { columns: string[]; rows: string[][] } } | { code: string } | { link: { label: string; href: string } };
+export type GuideTopic = 'connect' | 'move' | 'feature' | 'install';
 export type Guide = {
   path: string;
   topic: GuideTopic;
@@ -20,8 +23,10 @@ export type Guide = {
   end: { title: string; line: string; link: string; label: string };
 };
 
-export const GUIDE_INDEX = { path: '/guide', title: '헤이젤 가이드', line: 'API 키 연결, 백업 옮기기, 테마 바꾸기, 대화 프리셋 쓰는 법, 플러그인 공유하는 법을 모았어요.' };
-export const GUIDE_TOPICS: Record<GuideTopic, string> = { connect: '연결', move: '옮기기', feature: '기능' };
+export const GUIDE_INDEX = { path: '/guide', title: '헤이젤 가이드', line: 'API 키 연결, 백업 옮기기, 테마 바꾸기, 대화 프리셋 쓰는 법, 플러그인 공유하는 법, 내 기기에 설치하는 법을 모았어요.' };
+// The install guide as the links to it from outside the guides name it: the legal row (short), the first page, 앱 정보.
+export const INSTALL_GUIDE = { path: '/guide/install', title: '헤이젤을 내 기기에 설치하는 법', short: '내 기기에 설치' };
+export const GUIDE_TOPICS: Record<GuideTopic, string> = { connect: '연결', move: '옮기기', feature: '기능', install: '설치' };
 export const GUIDE_WORDS = { path: '가이드', contents: '목차', needs: '준비할 것', faq: '자주 묻는 질문' };
 
 export function guideMeta({ updated }: Guide): string {
@@ -437,5 +442,173 @@ export const GUIDES: Guide[] = [
       { question: '받은 플러그인의 코드를 볼 수 있나요?', answer: '네. 플러그인 화면의 「⋯」에서 「코드 편집」을 누르면 볼 수 있고, 고쳐 쓸 수도 있어요.' },
     ],
     end: { title: '플러그인을 게시해 보세요', line: '플러그인 화면의 「⋯」에서 「게시」를 누르면 링크가 만들어져요.', link: '/plugins', label: '플러그인 열기' },
+  },
+  {
+    path: INSTALL_GUIDE.path,
+    topic: 'install',
+    title: INSTALL_GUIDE.title,
+    line: '윈도우, 도커, 안드로이드(Termux)에 헤이젤을 직접 설치하고, 업데이트하고, 백업해요.',
+    updated: '2026-12-02',
+    needs: ['윈도우 PC, Docker Desktop을 설치한 컴퓨터, Termux를 설치한 안드로이드 폰 중 하나'],
+    sections: [
+      {
+        id: 'pick',
+        title: '설치 방법 고르기',
+        blocks: [
+          {
+            table: {
+              columns: ['방법', '미리 필요한 것', '설치', '업데이트'],
+              rows: [
+                ['윈도우 (도커 없이)', '없음', 'zip 풀고 더블클릭', '켤 때 물어보면 Y'],
+                ['도커', 'Docker Desktop', '명령어 한 줄', '같은 명령어 다시'],
+                ['안드로이드 (Termux)', 'Termux 앱', '명령어 한 줄', '같은 명령어 다시'],
+              ],
+            },
+          },
+          '도커를 모르면 윈도우 방법으로 시작해요. 설치 없이 바로 쓰려면 hazelle.app을 열면 돼요.',
+          '어느 방법이든 처음 열면 비밀번호를 정해요. 혼자 쓰는 동안은 회원가입도 아이디도 없이 그 비밀번호로만 열어요.',
+          { tip: '다른 사람과 함께 쓰려면 설정 › 운영에서 가입 정원을 올려요. 손님 모드와 아이디로 가입하기가 열려요.' },
+        ],
+      },
+      {
+        id: 'windows',
+        title: '윈도우에 설치하기',
+        blocks: [
+          { link: { label: 'hazelle-windows-x64.zip 받기', href: `${RELEASE_FILES}/hazelle-windows-x64.zip` } },
+          {
+            steps: [
+              '받은 zip을 원하는 곳에 풀어요. hazelle 폴더가 생겨요.',
+              { text: 'hazelle 폴더의 start-hazelle.bat을 더블클릭해요.', note: "처음 실행할 때 윈도우가 경고 창을 띄우면 '실행'(또는 '추가 정보' → '실행')을 눌러요." },
+              '브라우저에서 localhost:8080이 열리면 비밀번호를 정해요.',
+            ],
+          },
+          '검은 창이 헤이젤이에요. 창을 닫으면 헤이젤도 꺼져요. 이미 켜져 있을 때 start-hazelle.bat을 다시 실행하면 브라우저만 열려요.',
+          '데이터는 hazelle 폴더 안의 data 폴더에 쌓여요.',
+          '켤 때마다 새 버전이 있는지 확인해요. 있으면 검은 창에 현재 버전과 최신 버전이 나와요. Y를 입력하고 Enter를 누르면 새 버전을 받아서 켜요. N을 누르면 지금 버전으로 켜요. data 폴더와 start-hazelle.bat에 넣은 설정은 그대로 남아요.',
+          { tip: '8080 포트를 다른 프로그램이 쓰고 있으면 start-hazelle.bat을 메모장으로 열고 cd로 시작하는 줄 아래에 set PORT=8081을 넣어요.' },
+        ],
+      },
+      {
+        id: 'docker',
+        title: '도커로 설치하기',
+        blocks: [
+          'Docker Desktop을 설치하고 켠 다음 아래 명령어를 실행해요. 헤이젤을 설치해 켠 뒤 브라우저까지 열어 줘요.',
+          '윈도우 (PowerShell)',
+          { code: `iex ([Text.Encoding]::UTF8.GetString((iwr -useb ${RELEASE_FILES}/install-docker.ps1).Content))` },
+          'macOS, 리눅스',
+          { code: `curl -fsSL ${RELEASE_FILES}/install-docker.sh | sh` },
+          '설정 파일은 홈 폴더의 hazelle-docker에, 데이터는 도커 볼륨 hazelle_data에 있어요. 업데이트할 때는 같은 명령어를 다시 실행해요. 데이터는 그대로 남아요.',
+          '다른 곳으로 자동 백업하기, 복원, 그 밖의 설정은 README에 있어요.',
+          { link: { label: 'README의 Self-hosting (영어)', href: `${REPOSITORY}#self-hosting` } },
+        ],
+      },
+      {
+        id: 'android',
+        title: '안드로이드에 설치하기 (Termux)',
+        blocks: [
+          { steps: ['F-Droid나 GitHub에서 Termux를 받아요. 받는 곳은 termux.dev에 있어요.', 'Termux에서 아래 명령어를 실행해요. Node.js 설치부터 헤이젤 실행까지 한 번에 하고, 끝나면 브라우저가 열려요.'] },
+          { code: `curl -fsSL ${RELEASE_FILES}/install.sh | sh` },
+          '다음부터는 Termux에서 sh ~/hazelle/start로 켜요. 끌 때는 Termux에서 Ctrl + C를 눌러요. 데이터는 ~/hazelle/data에 있어요.',
+          '업데이트할 때는 헤이젤을 끄고 같은 명령어를 다시 실행해요. 데이터는 그대로 남아요.',
+          { tip: "화면이 꺼져도 헤이젤이 계속 실행되도록, 켤 때 Termux의 절전 방지(wake lock)가 함께 켜져요. 그래도 꺼지면 폰 설정에서 Termux의 배터리 사용을 '제한 없음'으로 바꿔요." },
+          'Node.js 24 이상이 설치된 리눅스나 macOS에서도 같은 명령어로 설치할 수 있어요.',
+        ],
+      },
+      {
+        id: 'differences',
+        title: 'hazelle.app과 다른 점',
+        blocks: [
+          {
+            list: [
+              '용량 한도와 하루 중계 한도가 없어요.',
+              '게시판과 헤이젤 나우는 hazelle.app에서 열려요. 새 소식과 질문은 그곳에 모여요.',
+              '공유 링크가 없어요. 캐릭터는 파일로 내보내서 주고받아요.',
+              "약관 대신, 외부로 보내는 정보는 설정 › 계정 › 앱 정보의 '밖으로 나가는 정보'에 적어 두었어요.",
+              '새 버전이 나오면 설정 › 계정 › 앱 정보에서 알려 줘요.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'backup',
+        title: '백업하기',
+        blocks: [
+          '헤이젤은 매일 모든 데이터를 백업해요. 이 백업은 data 폴더와 같은 디스크에 있어서, 디스크가 고장 나면 함께 사라져요. 다른 곳에도 복사해 두세요.',
+          {
+            list: [
+              '윈도우, Termux: 설정 › 운영의 「백업 폴더」에 폴더 경로를 넣어요. 매일 만든 백업을 그 폴더에도 복사해요. USB, 외장 디스크, OneDrive나 구글 드라이브의 동기화 폴더처럼 다른 디스크에 있는 폴더를 정해요.',
+              '도커: README의 Backups(영어)를 보고 rclone 자동 복사를 켜요.',
+              '계정 하나: 설정 › 계정 › 백업의 전체 백업으로 계정의 모든 것을 zip 하나로 저장할 수 있어요.',
+            ],
+          },
+          { tip: 'Termux에서는 termux-setup-storage를 한 번 실행한 다음 /storage/emulated/0/헤이젤 백업처럼 폰 저장소의 폴더를 넣어요.' },
+          '계정 설정에서 지난 일주일 안의 시점으로 되돌릴 수도 있어요. 이것도 같은 디스크에 있는 백업으로 되돌리는 거예요.',
+          '백업 안의 대화와 캐릭터는 암호화되어 있어요. 다른 곳에 복사해도 비밀번호나 복구 키 없이는 읽을 수 없어요.',
+        ],
+      },
+      {
+        id: 'restore',
+        title: '백업 폴더에서 복원하기',
+        blocks: [
+          {
+            steps: [
+              '헤이젤을 꺼요.',
+              'data 폴더의 이름을 data-old로 바꿔요.',
+              { text: '백업 폴더에서 이름이 숫자로 시작하는 폴더 중 숫자가 가장 큰 것을 골라요.', note: '그 폴더가 가장 최근 백업이에요.' },
+              '아래 명령어의 <백업 폴더>와 <고른 폴더>를 실제 경로와 이름으로 바꿔 실행해요.',
+              '헤이젤을 켜고 비밀번호로 다시 로그인해요.',
+            ],
+          },
+          '윈도우 (hazelle 폴더에서 연 명령 프롬프트)',
+          { code: 'node\\node.exe app\\dist\\server\\restore-cli.js "<백업 폴더>\\<고른 폴더>" data' },
+          'Termux',
+          { code: 'node ~/hazelle/app/dist/server/restore-cli.js "<백업 폴더>/<고른 폴더>" ~/hazelle/data' },
+          { warn: '복원이 끝나기 전에는 헤이젤을 켜지 마세요. 복원이 잘 되었으면 data-old는 지워도 돼요.' },
+        ],
+      },
+      {
+        id: 'models',
+        title: '로컬 모델 연결하기',
+        blocks: [
+          "Ollama, LM Studio, koboldcpp를 기본 포트로 켜 두면 「새 연결」 화면 맨 위 '이 컴퓨터의 모델 서버'에 나와요. 누르면 바로 연결돼요.",
+          '목록에 나오지 않으면 「직접 연결」에서 주소를 이렇게 넣어요.',
+          {
+            table: {
+              columns: ['모델 서버', '윈도우, Termux', '도커'],
+              rows: [
+                ['Ollama', 'http://localhost:11434/v1', 'http://host.docker.internal:11434/v1'],
+                ['LM Studio', 'http://localhost:1234/v1', 'http://host.docker.internal:1234/v1'],
+                ['koboldcpp', 'http://localhost:5001/v1', 'http://host.docker.internal:5001/v1'],
+              ],
+            },
+          },
+          '다른 포트의 모델 서버를 쓰려면, 윈도우에서는 start-hazelle.bat의 cd로 시작하는 줄 아래에 쓸 주소를 전부 적어 넣어요. 도커에서는 README의 Local models(영어)를 봐요.',
+          { code: 'set HAZELLE_LOCAL_PROVIDERS=localhost:11434,localhost:1234,localhost:5001,localhost:8000' },
+          { tip: '도커에서는 모델 서버가 같은 컴퓨터의 다른 프로그램에서 오는 접속도 받아야 해요. Ollama는 OLLAMA_HOST=0.0.0.0으로 실행하고, LM Studio는 로컬 네트워크 접속을 허용하는 스위치를 켜요.' },
+        ],
+      },
+      {
+        id: 'devices',
+        title: '폰이나 다른 기기에서 쓰기',
+        blocks: [
+          '로그인과 암호화는 https 주소이거나 같은 기기의 localhost에서만 돼요. 그래서 다른 기기에서 http://192.168.x.x:8080으로 열면 쓸 수 없어요.',
+          'Tailscale(tailscale.com)을 쓰면 https 주소를 쉽게 만들 수 있어요.',
+          {
+            steps: [
+              '헤이젤을 설치한 컴퓨터와 폰에 Tailscale을 설치하고 같은 계정으로 로그인해요.',
+              { text: '컴퓨터의 터미널에서 tailscale serve --bg 8080을 실행해요.', note: 'HTTPS를 켜라는 안내가 나오면 따라 해요.' },
+              '화면에 나온 https 주소(컴퓨터 이름.tailnet 이름.ts.net)를 폰에서 열어요.',
+            ],
+          },
+          '주소가 다르면 다른 사이트로 취급돼요. 그래서 폰에서는 처음에 한 번 다시 로그인해야 해요.',
+        ],
+      },
+    ],
+    faq: [
+      { question: '설치하지 않고도 쓸 수 있나요?', answer: '네. hazelle.app을 열면 설치 없이 바로 쓸 수 있어요.' },
+      { question: '업데이트하면 데이터가 지워지나요?', answer: '아니요. 어느 방법이든 프로그램만 새 버전으로 바뀌고 데이터는 그대로 남아요.' },
+      { question: '비밀번호를 잊어버렸어요.', answer: '처음에 받은 복구 키 파일로 다시 열 수 있어요. 비밀번호와 복구 키를 모두 잃어버리면 아무도 복구할 수 없어요.' },
+    ],
+    end: { title: '지난 버전도 받을 수 있어요', line: '윈도우 zip과 설치 스크립트는 새 버전이 나올 때마다 함께 올라와요.', link: `${REPOSITORY}/releases`, label: '버전 목록 열기' },
   },
 ];

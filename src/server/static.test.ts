@@ -69,9 +69,9 @@ describe('the client files', () => {
     expect(home).toContain('<link rel="canonical" href="https://hazelle.app/" />');
     expect(home).toContain('<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication"');
     expect(home).toMatch(/<div id="root"><main class="boot landing"><h1>내 API 키로 바로 시작하는 AI 캐릭터 챗<\/h1>.*<p role="status">불러오는 중…<\/p><\/main><\/div>$/);
-    for (const path of ['/', '/now', '/tools/calculator', '/guide', '/guide/api-key', '/guide/move-from-risu', '/guide/themes', '/guide/chat-presets', '/guide/plugin-share', '/guide/gone', '/terms', '/privacy', '/board', '/s/no-cover-share00', '/index.html']) {
+    for (const path of ['/', '/now', '/tools/calculator', '/guide', '/guide/api-key', '/guide/move-from-risu', '/guide/themes', '/guide/chat-presets', '/guide/plugin-share', '/guide/install', '/guide/gone', '/terms', '/privacy', '/board', '/s/no-cover-share00', '/index.html']) {
       const response = await client.request(path, { headers: PAGE });
-      const hidden = !['/', '/now', '/tools/calculator', '/guide', '/guide/api-key', '/guide/move-from-risu', '/guide/themes', '/guide/chat-presets', '/guide/plugin-share'].includes(path);
+      const hidden = !['/', '/now', '/tools/calculator', '/guide', '/guide/api-key', '/guide/move-from-risu', '/guide/themes', '/guide/chat-presets', '/guide/plugin-share', '/guide/install'].includes(path);
       expect([path, response.headers.get('x-robots-tag'), (await response.text()).includes(`<link rel="canonical" href="https://hazelle.app${path}" />`)]).toEqual([path, hidden ? 'noindex' : null, !hidden]);
     }
     expect(await (await client.request('/index.html', { headers: PAGE })).text()).not.toContain('landing');
@@ -80,7 +80,7 @@ describe('the client files', () => {
 
   it('lists the public pages in the sitemap and points robots.txt at it', async () => {
     expect(await (await client.request('/sitemap.xml')).text()).toBe(
-      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://hazelle.app/</loc></url><url><loc>https://hazelle.app/now</loc></url><url><loc>https://hazelle.app/tools/calculator</loc></url><url><loc>https://hazelle.app/guide</loc></url><url><loc>https://hazelle.app/guide/api-key</loc><lastmod>2026-11-06</lastmod></url><url><loc>https://hazelle.app/guide/move-from-risu</loc><lastmod>2026-11-06</lastmod></url><url><loc>https://hazelle.app/guide/themes</loc><lastmod>2026-11-14</lastmod></url><url><loc>https://hazelle.app/guide/chat-presets</loc><lastmod>2026-11-23</lastmod></url><url><loc>https://hazelle.app/guide/plugin-share</loc><lastmod>2026-11-29</lastmod></url></urlset>\n',
+      '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://hazelle.app/</loc></url><url><loc>https://hazelle.app/now</loc></url><url><loc>https://hazelle.app/tools/calculator</loc></url><url><loc>https://hazelle.app/guide</loc></url><url><loc>https://hazelle.app/guide/api-key</loc><lastmod>2026-11-06</lastmod></url><url><loc>https://hazelle.app/guide/move-from-risu</loc><lastmod>2026-11-06</lastmod></url><url><loc>https://hazelle.app/guide/themes</loc><lastmod>2026-11-14</lastmod></url><url><loc>https://hazelle.app/guide/chat-presets</loc><lastmod>2026-11-23</lastmod></url><url><loc>https://hazelle.app/guide/plugin-share</loc><lastmod>2026-11-29</lastmod></url><url><loc>https://hazelle.app/guide/install</loc><lastmod>2026-12-02</lastmod></url></urlset>\n',
     );
     expect(await (await client.request('/robots.txt')).text()).toBe('User-agent: *\nDisallow: /api/\nSitemap: https://hazelle.app/sitemap.xml\n');
   });
@@ -158,6 +158,16 @@ describe('the client files', () => {
     expect(body).toContain('<a href="/connections/new">');
     expect(body).toContain('"@type":"Article","headline":"RisuAI·포켓리스 백업 옮기는 법","description":"RisuAI와 포켓리스의 캐릭터, 채팅, 페르소나, 프롬프트, 모듈을 백업 파일로 헤이젤에 옮겨요.","dateModified":"2026-11-06"');
     expect(body).toContain('"@type":"BreadcrumbList"');
+    writeFileSync(join(dir, 'index.html'), '<!doctype html>page');
+  });
+
+  it("writes a guide's command escaped and its file as a link, and links the install guide from the first page", async () => {
+    writeFileSync(join(dir, 'index.html'), '<title>헤이젤</title><meta name="description" content="app" /></head><div id="root"><p class="boot" role="status">불러오는 중…</p></div>');
+    const body = await (await client.request('/guide/install', { headers: PAGE })).text();
+    expect(body).toContain('<pre>curl -fsSL https://github.com/jiniill/hazelle/releases/latest/download/install.sh | sh</pre>');
+    expect(body).toContain('<pre>node ~/hazelle/app/dist/server/restore-cli.js &#34;&#60;백업 폴더&#62;/&#60;고른 폴더&#62;&#34; ~/hazelle/data</pre>');
+    expect(body).toContain('<p><a href="https://github.com/jiniill/hazelle/releases/latest/download/hazelle-windows-x64.zip">hazelle-windows-x64.zip 받기</a></p>');
+    expect(await (await client.request('/', { headers: PAGE })).text()).toContain('<a href="/guide/install">헤이젤을 내 기기에 설치하는 법</a>');
     writeFileSync(join(dir, 'index.html'), '<!doctype html>page');
   });
 

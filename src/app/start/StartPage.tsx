@@ -20,7 +20,7 @@ const BEATS_COUNTED = { example: 'read', trial: 'door' } as const;
 
 // doors: a first visit, counted and with the live trial; null: START_AGAIN.
 export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: () => void } | null }) {
-  const { heading, line, example, keys, trial, features, move, finish } = START_PAGE;
+  const { heading, line, example, keys, trial, features, move, install, finish } = START_PAGE;
   const [step, setStep] = useState(0);
   const [typed, setTyped] = useState(NO_KEY);
   const [entered, setEntered] = useState<{ type: ConnectionType; secret: string } | null>(null);
@@ -59,17 +59,11 @@ export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: ()
       <Hero
         title={heading}
         line={line}
+        door={doors && <Button size="xl" onClick={enter}>바로 시작하기</Button>}
         top={
           <>
             <Brand />
-            {doors ? (
-              <Row kind="actions">
-                <Button variant="ghost" size="sm" onClick={doors.onSignIn}>로그인</Button>
-                <Button size="sm" onClick={enter}>가입 없이 열기</Button>
-              </Row>
-            ) : (
-              <Button variant="ghost" size="sm" onClick={enter}>{START_AGAIN.back}</Button>
-            )}
+            {doors ? <Button variant="ghost" size="sm" onClick={doors.onSignIn}>로그인</Button> : <Button variant="ghost" size="sm" onClick={enter}>{START_AGAIN.back}</Button>}
           </>
         }
       />
@@ -105,7 +99,10 @@ export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: ()
         <Beat title={features.title} kind="points">
           <Stack>
             <Promises points={features.points} />
-            <Link href={move.path}>{move.label}</Link>
+            <Row kind="tags">
+              <Link href={move.path}>{move.label}</Link>
+              <Link href={install.path}>{install.label}</Link>
+            </Row>
           </Stack>
         </Beat>
         <Beat title={finish.title} kind="finish" foot={<LegalNotice />}>

@@ -222,7 +222,7 @@ export function testServer() {
       const { accountId, vaultKey } = await harness.account();
       const opened = await openSession(accountId, vaultKey, 'jin', new AbortController().signal, undefined, undefined, { tools: typeof tools === 'function' ? tools : tools && (({ store }) => ({
         ...tools, warm: async () => {}, menus: () => [], menusOf: () => [], draft: () => () => {}, page: () => () => {}, attach: () => () => {}, layer: () => ({ taken: () => {}, pressed: () => {}, close: () => {} }), subscribe: () => () => {}, frames: () => new Map(), hosts: () => new Map(), trial: (_chat, _draft, _signal, use) => use(async () => null, noCalls),
-        items: (module) => store.get('tool', toolId(module))?.value.manifest.menu ?? [], actions: (module) => store.get('tool', toolId(module))?.value.manifest.actions ?? [], functions: (module) => store.get('tool', toolId(module))?.value.manifest.functions ?? [], hears: () => true,
+        items: (module) => store.get('tool', toolId(module))?.value.manifest.menu ?? [], actions: (module) => store.get('tool', toolId(module))?.value.manifest.actions ?? [], hears: () => true,
       })), lua: async () => {
         const machine = await lua;
         return { run: (chat, units, scope, event, host, lane, signal) => runEvent(machine, chat, units, scope, event, host, lane, signal), installDisplay: (...args) => machine.installDisplay(...args), display: (...args) => machine.display(...args), forgetDisplay: (...args) => machine.forgetDisplay(...args), check: (code) => machine.check(code), close: () => machine.close() };

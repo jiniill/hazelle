@@ -142,8 +142,8 @@ const withWords = (html: string, words: string) =>
 function landingPage(html: string): string {
   const facts = { '@context': 'https://schema.org', '@type': 'WebApplication', name: '헤이젤', alternateName: 'Hazelle', url: `${HOSTED}/`, description: START_PAGE.description, applicationCategory: 'EntertainmentApplication', operatingSystem: 'Web', inLanguage: 'ko', offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW' } };
   const list = (items: readonly string[], tag = 'ul') => `<${tag}>${items.map((item) => `<li>${item}</li>`).join('')}</${tag}>`;
-  const { heading, line, keys, trial, features, move } = START_PAGE;
-  const words = `<h1>${heading}</h1><p>${line}</p><h2>${keys.title}</h2><p>${keys.line}</p><h2>${trial.title}</h2>${list(trial.steps, 'ol')}<p>${trial.privacy}</p><h2>${features.title}</h2>${list(features.points)}<p><a href="${move.path}">${move.label}</a> · <a href="${GUIDE_INDEX.path}">${GUIDE_INDEX.title}</a> · <a href="${CALCULATOR_PAGE.path}">${CALCULATOR_PAGE.title}</a> · <a href="${PULSE_PAGE.path}">${PULSE_PAGE.title}</a></p>`;
+  const { heading, line, keys, trial, features, move, install } = START_PAGE;
+  const words = `<h1>${heading}</h1><p>${line}</p><h2>${keys.title}</h2><p>${keys.line}</p><h2>${trial.title}</h2>${list(trial.steps, 'ol')}<p>${trial.privacy}</p><h2>${features.title}</h2>${list(features.points)}<p><a href="${move.path}">${move.label}</a> · <a href="${install.path}">${install.label}</a> · <a href="${GUIDE_INDEX.path}">${GUIDE_INDEX.title}</a> · <a href="${CALCULATOR_PAGE.path}">${CALCULATOR_PAGE.title}</a> · <a href="${PULSE_PAGE.path}">${PULSE_PAGE.title}</a></p>`;
   return withWords(withFacts(html, facts), words);
 }
 
@@ -184,6 +184,8 @@ function guidePage(html: string, guide: Guide): string {
       if (typeof block === 'string') return `<p>${said(block)}</p>`;
       if ('steps' in block) return `<ol>${block.steps.map(stepWords).join('')}</ol>`;
       if ('list' in block) return `<ul>${block.list.map((item) => `<li>${item}</li>`).join('')}</ul>`;
+      if ('code' in block) return `<pre>${escape(block.code)}</pre>`;
+      if ('link' in block) return `<p><a href="${block.link.href}">${block.link.label}</a></p>`;
       if ('table' in block) {
         const row = (cells: string[], tag: string) => `<tr>${cells.map((cell) => `<${tag}>${cell}</${tag}>`).join('')}</tr>`;
         return `<table><thead>${row(block.table.columns, 'th')}</thead><tbody>${block.table.rows.map((cells) => row(cells, 'td')).join('')}</tbody></table>`;

@@ -11,6 +11,8 @@ What sets it apart:
 
 The project is in alpha. The UI is in Korean.
 
+한국어 설치 안내: [hazelle.app/guide/install](https://hazelle.app/guide/install)
+
 ## Features
 
 Chat
@@ -75,7 +77,7 @@ RisuAI's bugs and quirks are deliberately not reproduced, even where existing bo
 
 ## Self-hosting
 
-Hazelle runs as one container with its data in one Docker volume. You need Docker with Compose v2.24 or newer. Without Docker, see [Without Docker](#without-docker). [README.ko.md](README.ko.md) walks through every way in Korean.
+Hazelle runs as one container with its data in one Docker volume. You need Docker with Compose v2.24 or newer. Without Docker, see [Without Docker](#without-docker). [The install guide](https://hazelle.app/guide/install) walks through every way in Korean.
 
 ### Start
 

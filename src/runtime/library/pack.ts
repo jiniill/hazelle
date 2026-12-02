@@ -136,7 +136,7 @@ export const setModuleModel = (store: ObjectStore, module: string, model: ModelR
   });
 
 // What a plugin's one card answers (design §6.10), each kept in its own field, which its switch edits alone.
-export const GRANTS = { network: 'network', model: 'botModels', memory: 'takesMemory', illustrate: 'takesIllustrate', chats: 'readsChats', modules: 'makesModules', plugins: 'talksPlugins' } as const;
+export const GRANTS = { network: 'network', model: 'botModels', memory: 'takesMemory', illustrate: 'takesIllustrate', chats: 'readsChats', modules: 'makesModules' } as const;
 export type Grant = keyof typeof GRANTS;
 // What a plugin's uses ask of the card, in the card's order: the network first.
 export const grantsOf = (uses: readonly ToolUse[]): Grant[] => [
@@ -146,7 +146,6 @@ export const grantsOf = (uses: readonly ToolUse[]): Grant[] => [
   ...(uses.includes('illustrate') ? ['illustrate' as const] : []),
   ...(uses.includes('chats') ? ['chats' as const] : []),
   ...(uses.includes('modules') ? ['modules' as const] : []),
-  ...(uses.includes('plugins') ? ['plugins' as const] : []),
 ];
 
 // What a plugin's card or an install's dialog answered, a grant each.

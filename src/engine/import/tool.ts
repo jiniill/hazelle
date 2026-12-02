@@ -1,5 +1,5 @@
 import { isRecord } from '../../record';
-import { HEADER_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest } from '../../tool-api/manifest';
+import { TOOL_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest } from '../../tool-api/manifest';
 import type { ToolIdentity } from '../../model/tool';
 import type { ImportFailure } from './types';
 
@@ -34,7 +34,7 @@ export function fieldValue(field: ToolField, value: unknown): value is Settings[
 }
 
 // No parameters is a tool that takes none, as the providers' own empty schema says.
-export function functionOf(value: unknown): ToolFunction | null {
+function functionOf(value: unknown): ToolFunction | null {
   if (!isRecord(value) || typeof value.name !== 'string' || !FUNCTION_NAME.test(value.name) || typeof value.description !== 'string' || !value.description.trim()) return null;
   if (value.parameters !== undefined && (!isRecord(value.parameters) || value.parameters.type !== 'object')) return null;
   return { name: value.name, description: value.description, parameters: (value.parameters as { [key: string]: Json } | undefined) ?? { type: 'object', properties: {} } };
@@ -150,7 +150,7 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
       if (!value || [...value].length > TOOL_COMPOSER_CHARS || manifest.composer) return failed('tool-composer', written);
       manifest.composer = { label: value };
     } else if (key === 'uses') {
-      const use = HEADER_USES.find((each) => each === value);
+      const use = TOOL_USES.find((each) => each === value);
       if (!use) return failed('tool-uses', written);
       if (!manifest.uses.includes(use)) manifest.uses.push(use);
     } else if (HEADER_KEYS.has(key)) header.set(key, value);

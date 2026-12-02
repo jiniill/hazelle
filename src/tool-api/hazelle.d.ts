@@ -461,10 +461,6 @@ declare namespace Hazelle {
     // Its items in each message's ⋯, replacing the last, as a header's //@action items are; pressed: 'action'. Rejects
     // past 3 items or a label past 16 characters, as the header's limits.
     actions(items: { id: string; label: string }[]): Promise<void>;
-    // The tools the chat model may call while it writes a reply, replacing the last, each as a header's //@tool line
-    // holds one; called: 'tool'. A turn offers the ones held when it begins. Rejects a tool that line would not take,
-    // and a name twice.
-    functions(items: { name: string; description: string; parameters?: { [key: string]: Json } }[]): Promise<void>;
     missing(name: string): void;               // tells 점검 it met a name the API it was written for has and this one lacks
     // Its layer over the open chat (design §6.10), which the app shows in place of its page while that chat's screen
     // is up. layer: the layer's boxes, replacing the last: takes are the ones that take pointer input, shows the ones
@@ -490,12 +486,6 @@ declare namespace Hazelle {
     pressed(listener: (press: LayerPress) => void): void;
     // The mode and colours where it is shown now, its page or its layer; null while neither is up.
     look(): Promise<Look | null>;
-    // tell: a word to another frame tool by its name; heard: the words others send this one, each with its sender's
-    // name. A word is heard only where each of the two names the other (a RisuAI plugin's //@allowed-ipc lines), the
-    // user let both talk with other plugins, asked once per plugin, and the other is running; any other is dropped
-    // untold, as RisuAI drops it. tell throws not-allowed while the user has not let this one.
-    tell(plugin: string, channel: string, data: Json): Promise<void>;
-    heard(listener: (from: string, channel: string, data: Json) => void): void;
   }
   // A module of this tool's own making in the user's library (Api modules). file: the module as a module file holds
   // it, the JSON 모듈 가져오기 reads and 내보내기 writes, without its pictures; assets: those, each as a Card's are

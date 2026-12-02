@@ -1,3 +1,5 @@
+import { INSTALL_GUIDE } from './guides';
+
 // The first visitor's page: the server writes these words for crawlers (static.ts) and the app draws the same words
 // around its live parts (app/start), so what a search engine reads is what a person reads.
 // The one name of the way into the app from a public page.
@@ -25,6 +27,7 @@ export const START_PAGE = {
     points: ['로어북, 정규식, Lua, CBS 지원', '장기 기억, 번역, 삽화까지 한 곳에서', '대화는 브라우저에서 암호화한 뒤 저장'],
   },
   move: { label: 'RisuAI·포켓리스 백업 옮기는 법', path: '/guide/move-from-risu' },
+  install: { label: INSTALL_GUIDE.title, path: INSTALL_GUIDE.path },
   finish: { title: '지금 바로 시작할까요?' },
 } as const;
 

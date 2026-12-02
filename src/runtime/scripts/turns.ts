@@ -246,12 +246,11 @@ export class ScriptTurns {
     });
   }
 
-  // The turn's tools for its model, a header's //@tool ones and those a frame holds (Hazelle.Frame functions), each
-  // run in the chat's script queue on the turn's chat as the calls before it left it, with no deadline: the turn's
-  // stop ends it. Its state writes gather in writes, which the reply is saved with. null: no plugin of the chat has
-  // one.
+  // The turn's //@tool tools, each run in the chat's script queue on the turn's chat as the calls before it left it, with
+  // no deadline: the turn's stop ends it. Its state writes gather in writes, which the reply is saved with. null: no
+  // plugin of the chat has one.
   calling(chat: string, turn: TurnContext, signal: AbortSignal): { tools: Tool[]; writes: Writes } | null {
-    const units = this.execution.callable(turn.chat);
+    const units = toolsOf(this.session.store, turn.chat).filter(({ tool }) => tool.manifest.functions?.length);
     if (units.length === 0) return null;
     const writes: Writes = [];
     const run = (unit: ToolUnit, name: string) => (args: ToolArgs) => this.schedule.queued(chat, async () => {
@@ -262,7 +261,7 @@ export class ScriptTurns {
       const [error] = outcome.errors;
       return error ? `The tool failed: ${'message' in error ? error.message : 'it ran too long'}` : outcome.handled ? 'The tool answered nothing.' : 'The tool did not run: its plugin has no tool handler.';
     });
-    const tools = units.flatMap(({ unit, functions }, at) => functions.map(({ name, description, parameters }) => ({ def: { name: toolWire(at, name), description, parameters }, run: run(unit, name) })));
+    const tools = units.flatMap((unit, at) => unit.tool.manifest.functions!.map(({ name, description, parameters }) => ({ def: { name: toolWire(at, name), description, parameters }, run: run(unit, name) })));
     return { tools, writes };
   }
 
