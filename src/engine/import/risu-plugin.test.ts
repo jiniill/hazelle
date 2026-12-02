@@ -54,6 +54,13 @@ describe('a .js file', () => {
     expect(uses('const db = await risuai.getDatabase(["modules", "enabledModules"]); await risuai.setDatabase({ modules, enabledModules });')).toEqual(['modules']);
     expect(uses('await risuai.setDatabase({ personas });')).toEqual([]);
   });
+
+  it('reads the plugins its //@allowed-ipc lines name as those it talks with, which is a use the user answers', () => {
+    const result = read('//@name libra\n//@api 3.0\n//@allowed-ipc flashback_memory libra\n//@allowed-ipc  hayaku\n//@allowed-ipc flashback_memory\n');
+    expect(result.ok && [result.tool.manifest.talks, result.tool.manifest.uses]).toEqual([['flashback_memory', 'libra', 'hayaku'], ['plugins']]);
+    const none = read('//@name solo\n//@api 3.0\nawait risuai.addPluginChannelListener("a", hear);');
+    expect(none.ok && [none.tool.manifest.talks, none.tool.manifest.uses, none.tool.manifest.risu]).toEqual([undefined, [], { verdict: 'all', missing: [], hosts: [] }]);
+  });
 });
 
 describe('the Risu scan', () => {

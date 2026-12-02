@@ -21,15 +21,17 @@ export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'unwarpSafeArray', 'nativeFetch', 'risuFetch', 'getRuntimeInfo', 'saveAsset', 'readImage', 'sendChat', 'getRootDocument',
   'apiVersion', 'apiVersionCompatibleWith', 'checkCharOrder', 'setCharacter', 'setChar', 'setCharacterToIndex', 'setDatabase', 'setDatabaseLite',
   'readInlay', 'parseRisuChat', 'getTranslationCache', 'searchTranslationCache', 'alert', 'alertConfirm', 'alertError', 'createMutationObserver', 'getColorScheme',
+  'registerMCP', 'unregisterMCP', 'setChatPanel', 'addPluginChannelListener', 'postPluginChannelMessage',
 ]);
 // addRisuReplacer kinds the adapter runs; another kind is missing as `addRisuReplacer:<kind>`.
 export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'afterRequest']);
 // Permanently declined names return undefined, distinct from not-yet-mapped names (design §6.10).
 // getRootDocument:place, :write and :listen are RISU_NODE_GAPS's, the app's own page past the chat's screen as a copy; character.chats
 // a character's chats, while the user has not let the plugin read them (//@uses chats), and character.chats:whole more of
-// one of them than the list holds, which getChatFromIndex reads.
+// one of them than the list holds, which getChatFromIndex reads; postPluginChannelMessage:closed a word to another plugin
+// while the user has not let this one talk with others.
 export const RISU_DECLINED: ReadonlySet<string> = new Set([
-  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'addPluginChannelListener', 'postPluginChannelMessage',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'postPluginChannelMessage:closed',
 ]);
 // The members of Risu's SafeElement that a node of the chat's screen lacks (src/sandbox/layer.ts), each by the declined
 // name it is told to 점검 by: it would place the app's page, write it or listen on it. Those of place only a node the
@@ -50,7 +52,6 @@ export const RISU_DATABASE_GAPS: ReadonlySet<string> = new Set([
 // Names Hazelle will never have, each with why, said by the error a call throws (src/sandbox/risu.ts).
 export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
   'Hazelle\'s 음성 gives a plugin no step in a reading': ['addTTSPreprocessor', 'addTTSPostprocessor'],
-  'Hazelle registers no tools for the chat model at run time': ['registerMCP', 'unregisterMCP'],
   'Hazelle shows no plugin the app\'s own requests': ['getFetchLogs'],
   'Hazelle has no write-only secret store': ['saveSecretHeader'],
   'a plugin does not install or reload plugins in Hazelle': ['installPlugin', 'loadPlugins'],

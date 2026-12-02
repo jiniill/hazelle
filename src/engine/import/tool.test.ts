@@ -67,6 +67,8 @@ describe('tool header', () => {
     expect(read(`${header}//@uses model\n//@use memory`)).toMatchObject({ ok: false, failure: { detail: 'tool-unknown', line: '//@use memory' } });
     expect(read('//@name risu-plugin\n//@api 3.0\n//@arg chunk int Chunk size')).toMatchObject({ ok: false, failure: { detail: 'tool-api' } });
     expect(read(`${header}//@uses memroy`)).toMatchObject({ ok: false, failure: { detail: 'tool-uses', line: '//@uses memroy' } });
+    // A RisuAI plugin's use, which no header of Hazelle's own names.
+    expect(read(`${header}//@uses plugins`)).toMatchObject({ ok: false, failure: { detail: 'tool-uses' } });
   });
 
   it('reads a text setting\'s lines, and refuses them on another type or outside 2 to 12', () => {

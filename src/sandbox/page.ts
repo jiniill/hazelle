@@ -1,6 +1,6 @@
 import { sweepChecks } from '../check-sweep';
 import { connectApi, sourced } from './api';
-import { pageLayer } from './layer';
+import { pageLayer, wear } from './layer';
 import { installRisu, risuScript } from './risu';
 
 declare const BACKGROUND_SOURCE: string;
@@ -37,7 +37,7 @@ addEventListener('message', (event: MessageEvent) => {
     Object.defineProperty(globalThis, 'hazelle', { value: api });
     sweepChecks(document);
     if (api.page?.theme === 'light') document.documentElement.dataset.mode = 'light';
-    for (const [name, color] of Object.entries(api.page?.colors ?? {})) document.documentElement.style.setProperty(`--hazelle-${name.replace(/[A-Z]/g, (upper) => `-${upper.toLowerCase()}`)}`, color);
+    if (api.page) wear(document.documentElement, api.page.colors);
     return (0, eval)(sourced(code)) as void | Promise<void>;
   });
 });
