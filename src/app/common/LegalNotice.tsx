@@ -1,8 +1,8 @@
 import { Link, Row, Stack, Text } from '../ui';
-import { GUIDE_INDEX } from '../../contracts/guides';
-import { HOSTED } from '../../contracts/installation';
+import { GUIDE_INDEX, INSTALL_GUIDE } from '../../contracts/guides';
+import { HOSTED, REPOSITORY } from '../../contracts/installation';
 import { selfHost } from '../../runtime/installation';
-import { INSTALL_GUIDE, OPERATOR, OUTBOUND, PRIVACY, REPOSITORY, TERMS } from './legal';
+import { OPERATOR, OUTBOUND, PRIVACY, TERMS } from './legal';
 import { BUILT_VERSION } from '../../runtime/installation';
 import { PULSE } from './words';
 
@@ -31,7 +31,7 @@ export function LegalNotice({ here }: { here?: string }) {
       <Row kind="tags">
         {place(GUIDE_INDEX)}
         <Link href={source}>GitHub</Link>
-        <Link href={INSTALL_GUIDE}>내 기기에 설치</Link>
+        {place({ path: INSTALL_GUIDE.path, title: INSTALL_GUIDE.short })}
         <Link href="/source.tar.gz" download="hazelle-source.tar.gz">
           소스 코드 받기
         </Link>

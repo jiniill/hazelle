@@ -5,7 +5,7 @@ import { grantReturn } from '../../runtime/account/grant';
 import { countFirstPage } from '../../runtime/service/first-page';
 import { KEY_OFFERED, KeyForm, keyTypeOf, NO_KEY } from '../common/KeyForm';
 import { LegalNotice } from '../common/LegalNotice';
-import { Beat, Brand, Button, ExampleTalk, Hero, Indoors, KeyPlaces, Link, NightScene, PanelBody, Progress, Promises, Said, SayChoices, Stack, Text, TrialSteps, Upcoming, WalkOnHint } from '../ui';
+import { Beat, Brand, Button, ExampleTalk, Hero, Indoors, KeyPlaces, Link, NightScene, PanelBody, Progress, Promises, Row, Said, SayChoices, Stack, Text, TrialSteps, Upcoming, WalkOnHint } from '../ui';
 import { EXAMPLE, type ExampleLine, type ExampleStrand } from './example';
 import { LOADING_TITLE } from '../common/words';
 
@@ -20,7 +20,7 @@ const BEATS_COUNTED = { example: 'read', trial: 'door' } as const;
 
 // doors: a first visit, counted and with the live trial; null: START_AGAIN.
 export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: () => void } | null }) {
-  const { heading, line, example, keys, trial, features, move, finish } = START_PAGE;
+  const { heading, line, example, keys, trial, features, move, install, finish } = START_PAGE;
   const [step, setStep] = useState(0);
   const [typed, setTyped] = useState(NO_KEY);
   const [entered, setEntered] = useState<{ type: ConnectionType; secret: string } | null>(null);
@@ -99,7 +99,10 @@ export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: ()
         <Beat title={features.title} kind="points">
           <Stack>
             <Promises points={features.points} />
-            <Link href={move.path}>{move.label}</Link>
+            <Row kind="tags">
+              <Link href={move.path}>{move.label}</Link>
+              <Link href={install.path}>{install.label}</Link>
+            </Row>
           </Stack>
         </Beat>
         <Beat title={finish.title} kind="finish" foot={<LegalNotice />}>

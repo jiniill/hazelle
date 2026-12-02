@@ -1,5 +1,5 @@
 import { Fragment } from 'react';
-import { Bullets, Button, Callout, Contents, ControlName, Disclosure, Figure, HowTo, Intro, List, ListItem, PathBar, Section, Stack, Table, Text } from '../ui';
+import { Bullets, Button, Callout, CodeBlock, Contents, ControlName, Disclosure, Figure, HowTo, Intro, Link, List, ListItem, PathBar, Section, Stack, Table, Text } from '../ui';
 import { GUIDE_INDEX, GUIDE_TOPICS, GUIDE_WORDS, GUIDES, guideMeta, spans, type Guide, type GuideBlock, type GuideStep, type GuideTopic } from '../../contracts/guides';
 import { PublicScreen } from '../common/PublicScreen';
 
@@ -47,6 +47,8 @@ function Block({ block }: { block: GuideBlock }) {
   if (typeof block === 'string') return <Text><Said text={block} /></Text>;
   if ('steps' in block) return <HowTo steps={block.steps.map(step)} />;
   if ('list' in block) return <Bullets items={block.list} />;
+  if ('code' in block) return <CodeBlock>{block.code}</CodeBlock>;
+  if ('link' in block) return <Link href={block.link.href}>{block.link.label}</Link>;
   if ('table' in block) {
     const { columns, rows } = block.table;
     return <Table variant="read" label={columns[0]!} columns={columns.map((label, index) => (index === 0 ? { label, track: 'name' } : { label, track: 'fill', keep: true }))} rows={rows.map((cells) => ({ key: cells[0]!, cells }))} />;

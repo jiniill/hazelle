@@ -2,11 +2,11 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 
 // Run the image-extracted app without Docker, with adjacent data/ and loopback binding.
-// Other devices still need HTTPS for the vault secure context (README.ko.md).
+// Other devices still need HTTPS for the vault secure context (the install guide, contracts/guides.ts).
 const app = join(import.meta.dirname, '..', '..');
 const port = process.env.PORT || '8080';
 const url = `http://localhost:${port}`;
-// Defaults: a value the operator sets before the start, as README.ko.md shows for PORT, wins.
+// Defaults: a value the operator sets before the start, as the install guide shows for PORT, wins.
 const defaults = {
   NODE_ENV: 'production',
   HAZELLE_DATA: join(app, '..', 'data'),
