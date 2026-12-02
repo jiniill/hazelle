@@ -133,14 +133,15 @@ test('the HypaPlus port summarizes chunks, holds the memory slot, recalls after 
 
 // The corpus's Risu plugins as published, unchanged. A row is the Risu calls that plugin makes which Hazelle does not
 // answer, with the network closed to it: a name that leaves a row is a gain to write down here, one that joins it a
-// regression. null: an API 2.x plugin, which is not taken in.
+// regression. null: an API 2.x plugin, which is not taken in. The Nexus plugins' getRootDocument:listen is the scroll
+// of the chat's list, which they find and ask to hear since the screen's copy stands in Risu's tree.
 const PORTS = fileURLToPath(new URL('../docs/research/ports/', import.meta.url));
 const BOARD: Record<string, string[] | null> = {
   'diarylog/DiaryLog.min.js': [],
-  'inlay-nexus/inlaynexus2.5.60.js': [],
+  'inlay-nexus/inlaynexus2.5.60.js': ['getRootDocument:listen'],
   'kakao-chat/plugin-kakao-chat2.21.js': null,
   'novelistic/novelistic1_7_1(최신).js': ['getRootDocument:place', 'getRootDocument:write'],
-  'omni-nexus/omninexus.js': [],
+  'omni-nexus/omninexus.js': ['getRootDocument:listen'],
   'risu-fishing/risu_fishing.js': [],
   'risuai-side-phone/Side_Phone.js': [],
   'risupot/risupot_v2_0_2.js': [],
