@@ -24,6 +24,17 @@ describe('ElevenLabs', () => {
     expect(speaks.most(v3!)).toBe(5000);
   });
 
+  it('keeps Eleven v3 the first, and gives each model its own most', () => {
+    expect(speaks.models.map((model) => [model.id, speaks.most(model)])).toEqual([
+      ['eleven_v3', 5_000],
+      ['eleven_v4', 100_000],
+      ['eleven_v4_turbo', 100_000],
+      ['eleven_v3_conversational', 5_000],
+      ['eleven_multilingual_v2', 10_000],
+      ['eleven_flash_v2_5', 40_000],
+    ]);
+  });
+
   it("takes an audio answer as MP3 and anything else as no audio", () => {
     const bytes = new Uint8Array([1, 2, 3]);
     expect(speaks.parse(bytes, 'audio/mpeg')).toEqual({ bytes, type: 'audio/mpeg' });

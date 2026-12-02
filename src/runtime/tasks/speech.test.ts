@@ -63,7 +63,7 @@ async function replied(session: Session, reply = REPLY, character: string | null
 it('lists the speaking models by connection name, as 연결 does, so the first is one wherever it is read', () => {
   const stored = (id: string, type: string, label: string) => ({ id, kind: 'connection' as const, parent: null, rev: 1, value: { type, label, baseUrl: null, protocol: null, accounts: [], turns: null, starred: [] } });
   const routes = speakingModels([stored('a', 'google', 'Google'), stored('b', 'elevenlabs', 'ElevenLabs')]);
-  expect(routes.map(({ connection }) => connection.id)).toEqual(['b', 'b', 'b', 'a', 'a']);
+  expect([...new Set(routes.map(({ connection }) => connection.id))]).toEqual(['b', 'a']);
 });
 
 describe('Speaker', () => {

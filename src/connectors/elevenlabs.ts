@@ -9,8 +9,15 @@ const API = 'https://api.elevenlabs.io';
 const speaking = (id: string, name: string): Model => ({ ...bareModel(id), name, input: ['text'], output: ['audio'] });
 const MODELS: Model[] = CONNECTOR_MODELS.elevenlabs.map(({ id, name }) => speaking(id, name));
 
-// Characters per request, as the models page states them (elevenlabs.io/docs/models, 2026-11-25).
-const MOST: Partial<Record<string, number>> = { eleven_v3: 5_000, eleven_multilingual_v2: 10_000, eleven_flash_v2_5: 40_000 };
+// Characters per request, as its GET /v1/models states them (maximum_text_length_per_request, 2026-12-02).
+const MOST: Partial<Record<string, number>> = {
+  eleven_v3: 5_000,
+  eleven_v4: 100_000,
+  eleven_v4_turbo: 100_000,
+  eleven_v3_conversational: 5_000,
+  eleven_multilingual_v2: 10_000,
+  eleven_flash_v2_5: 40_000,
+};
 
 const key = (secret: string) => ({ 'xi-api-key': secret });
 
