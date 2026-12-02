@@ -4,7 +4,7 @@ import { isRecord } from '../../record';
 import { RELAY_HEADER, RELAY_METHODS } from '../../contracts/http';
 import { Runaway } from '../../engine/cbs/evaluate';
 import { SIGNATURE } from '../../engine/assets';
-import { fieldValue, TOOL_ACTION_CHARS, TOOL_ACTIONS } from '../../engine/import/tool';
+import { fieldValue, functionOf, TOOL_ACTION_CHARS, TOOL_ACTIONS } from '../../engine/import/tool';
 import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../engine/script-api';
 import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
@@ -266,6 +266,7 @@ type FrameRuntime = {
   look(entry: Entry): Hazelle.Look | null;
   background(entry: Entry): Promise<Frame>;
   send(frame: Frame, message: Down): void;
+  tell(from: Entry, to: string, channel: string, data: Json): void;
   endFrame(frame: Frame, error: Error, closePage?: boolean): void;
   idle(entry: Entry): void;
 };
@@ -324,9 +325,9 @@ export class ToolApi {
     }
   }
 
-  // Whether the tool may read chats past the one open, or make modules: its plugin card's answer, waited for where a
-  // chat is up to ask on.
-  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'modules'): Promise<boolean> {
+  // Whether the tool may read chats past the one open, make modules or talk with other plugins: its plugin card's
+  // answer, waited for where a chat is up to ask on.
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'modules' | 'plugins'): Promise<boolean> {
     const { entry } = frame;
     if (!entry.tool.manifest.uses.includes(use)) return false;
     const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
@@ -389,6 +390,20 @@ export class ToolApi {
         entry.actions = first.map(({ id, label }) => ({ id, label }));
         this.runtime.publish();
         return;
+      case 'frame.functions': {
+        if (!own || !Array.isArray(first)) break;
+        const made = first.flatMap((item) => functionOf(item) ?? []);
+        if (made.length < first.length || new Set(made.map(({ name }) => name)).size < made.length) throw new Error('Each tool for the model needs a name of its own that a //@tool line takes, and a description');
+        entry.functions = made;
+        return;
+      }
+      case 'frame.tell': {
+        const data = args[2];
+        if (!own || typeof first !== 'string' || typeof second !== 'string' || !isJson(data)) break;
+        if (!(await this.granted(frame, event, cancel, 'plugins'))) throw new Error('not-allowed');
+        this.runtime.tell(entry, first, second, data);
+        return;
+      }
       case 'frame.missing': {
         if (!own || typeof first !== 'string') break;
         const from = { kind: 'module', id: entry.module } as const;

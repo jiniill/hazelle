@@ -1,7 +1,7 @@
 import type { ToolEvent, ToolReach } from '../../engine/script-api';
 import type { ChatScope } from '../../engine/render';
 import type { Tool } from '../../model/tool';
-import type { Json } from '../../tool-api/manifest';
+import type { Json, ToolFunction } from '../../tool-api/manifest';
 import type { EventName, Message } from '../../tool-api/protocol';
 import type { FileRef } from '../../vault/files';
 import type { ToolState } from '../evaluation/evaluation-core';
@@ -46,7 +46,7 @@ export type EntryTrial = { code: string; chat: string; installed: string | null;
 export type EntryCode = { file: FileRef; trial: null } | { file: null; trial: EntryTrial };
 export type Entry = EntryCode & {
   module: string; tool: Pick<Tool, 'manifest' | 'settings'>; settings: string; background: Frame | null; pages: Set<Frame>; chats: Set<string>; idle: ReturnType<typeof setTimeout> | null; data: Map<string, { key: string; json: string }>;
-  chat: string | null; menu: MenuItem[]; actions: MenuItem[]; shown: boolean; slot: ToolSlot | null; leaving: boolean;
+  chat: string | null; menu: MenuItem[]; actions: MenuItem[]; functions: ToolFunction[]; shown: boolean; slot: ToolSlot | null; leaving: boolean;
   region: LayerRegion;
   // The chat a page tool's background asked its page for (Hazelle.Chat openPage), until that page comes up.
   asks: string | null;

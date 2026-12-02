@@ -3,7 +3,7 @@
 //@api 3.0
 //@version 1.0.0
 
-/* global Risuai, document */
+/* global Risuai, document, setTimeout */
 
 const root = await Risuai.getRootDocument();
 const body = await root.querySelector('body');
@@ -51,7 +51,16 @@ await where.addEventListener('click', async () => {
   await screen.appendChild(mark);
   const kept = (await screen.querySelector('[x-probe-mark]')) !== null;
   const shown = await screen.appendChild(await root.createElement('span')).then(() => 'taken', () => 'refused');
-  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown, tapped, await styled.clientHeight()])}`);
+  // A chat panel is a box of its layer along the bottom of the chat's screen, found as Risu's is, until it is taken away.
+  await Risuai.setChatPanel('<b>probe dock</b>', { id: 'probe-dock' });
+  const docked = await root.querySelector('section[data-plugin-chat-panel="probe-dock"]');
+  let dock = await rect(docked);
+  for (let tries = 0; tries < 40 && dock[2] === 0; tries++) {
+    await new Promise((resolve) => { setTimeout(resolve, 50); });
+    dock = await rect(docked);
+  }
+  await Risuai.setChatPanel(null, { id: 'probe-dock' });
+  void Risuai.alert(`layer where ${JSON.stringify([await rect(screen), await rect(row), await rect(marks[1]), await screen.clientHeight(), unmarked, kept, shown, tapped, await styled.clientHeight(), dock])}`);
 });
 await panel.appendChild(where);
 await root.addEventListener('click', async ({ clientX, clientY }) => {
