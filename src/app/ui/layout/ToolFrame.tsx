@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { ROWS_RESIZED } from '../collections/Viewport';
 import { roomPlaces } from '../story/place';
 import { Held } from './Shell';
@@ -120,9 +120,17 @@ const HEARD: Record<string, Exclude<Heard['on'], 'missed'>> = { pointermove: 'mo
 // - The frame stands in the body, over a LayerWindow too: it is not laid while one holds the page.
 // - Its owner's rooms under the messages (MessageRoom) are measured here, never taken from the frame: the part of each
 //   in the story's view takes input as a box the frame asked for would, and the frame is told where each is whole
-//   (roomed), once a frame and only when that changed. A scroll over a room passes as any other.
-export function FrameLayer({ owner, scrollRef, onMount }: { owner: string; scrollRef: RefObject<HTMLElement | null>; onMount: (layer: Layer) => Laid }) {
+//   (roomed), once a frame and only when that changed. A scroll over a room passes as any other. The story's own
+//   motion is measured only while the owner keeps a room (keeps): a layer with none follows its column alone, so a
+//   chat's scroll pays nothing for it.
+export function FrameLayer({ owner, keeps, scrollRef, onMount }: { owner: string; keeps: boolean; scrollRef: RefObject<HTMLElement | null>; onMount: (layer: Layer) => Laid }) {
   const held = useContext(Held);
+  const keeping = useRef(keeps);
+  const refit = useRef(() => {});
+  useLayoutEffect(() => {
+    keeping.current = keeps;
+    refit.current();
+  }, [keeps]);
   useEffect(() => {
     if (held) return;
     let laid: HTMLIFrameElement | null = null;
@@ -218,24 +226,27 @@ export function FrameLayer({ owner, scrollRef, onMount }: { owner: string; scrol
       draw(laid, asked);
     };
     const fit = () => { measuring ||= requestAnimationFrame(measure); };
+    const moved = () => { if (keeping.current) fit(); };
+    refit.current = fit;
     const observer = new ResizeObserver(fit);
     const column = scrollRef.current?.closest('main');
     if (column) observer.observe(column);
     const scroll = scrollRef.current;
-    const rows = new MutationObserver(fit);
+    const rows = new MutationObserver(moved);
     if (scroll) rows.observe(scroll, { childList: true, subtree: true });
-    scroll?.addEventListener('scroll', fit, { passive: true });
-    scroll?.addEventListener(ROWS_RESIZED, fit);
+    scroll?.addEventListener('scroll', moved, { passive: true });
+    scroll?.addEventListener(ROWS_RESIZED, moved);
     window.addEventListener('resize', fit);
     const handle = onMount({ draw, missed: (what) => hear({ on: 'missed', what }), colors: () => colorsOf(getComputedStyle(scrollRef.current ?? document.documentElement)) });
     fit();
     return () => {
       handle.close();
+      refit.current = () => {};
       cancelAnimationFrame(measuring);
       observer.disconnect();
       rows.disconnect();
-      scroll?.removeEventListener('scroll', fit);
-      scroll?.removeEventListener(ROWS_RESIZED, fit);
+      scroll?.removeEventListener('scroll', moved);
+      scroll?.removeEventListener(ROWS_RESIZED, moved);
       window.removeEventListener('resize', fit);
       draw(null, { takes: [], shows: [] });
       for (const type of Object.keys(HEARD)) window.removeEventListener(type, pointed, { capture: true });

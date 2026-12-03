@@ -19,9 +19,6 @@ export function footPlace(scroll: HTMLElement): Box {
   return [left, bottom - (parseFloat(getComputedStyle(scroll).getPropertyValue('--footer-height')) || 0), right, bottom];
 }
 
-// Where the chat's screen is drawn, in the window: the scroller itself, the message of an id, or inside it the nth of
-// the of nodes of its stories a selector finds. null: the message is not drawn now, or its stories hold another number
-// of such nodes than of, so which one is meant cannot be told.
 // An owner's rooms drawn now, in the window: each whole, under its message by id, and the part of it in the story's
 // view (shown), between what floats over the scroller's ends and above its message's foot, which may be stuck over
 // it; null where none of it is.
@@ -41,6 +38,9 @@ export function between([left, top, right, bottom]: Box, from: number, to: numbe
   return shown[3] > shown[1] ? shown : null;
 }
 
+// Where the chat's screen is drawn, in the window: the scroller itself, the message of an id, or inside it the nth of
+// the of nodes of its stories a selector finds. null: the message is not drawn now, or its stories hold another number
+// of such nodes than of, so which one is meant cannot be told.
 export function storyPlace(scroll: HTMLElement, message?: string, inside?: { selector: string; nth: number; of: number }): Box | null {
   if (message === undefined) return boxOf(scroll);
   const row = scroll.querySelector(`[${MESSAGE}="${CSS.escape(message)}"]`);
