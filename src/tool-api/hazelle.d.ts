@@ -530,7 +530,8 @@ declare namespace Hazelle {
     // screen's height), and the layer is shown over the part of it in view as the app measures it, whatever the tool's
     // own boxes say: what it draws past the room is cut. Rejects for a chat that is not the frame's open chat, a
     // message that chat does not hold, or a height that is not a finite number of 0 or more. The rooms are kept
-    // while the frame restarts and given back when the tool is off in the chat or the chat's screen leaves.
+    // while the frame restarts and given back when the tool is off in the chat or the chat's screen leaves. A RisuAI
+    // plugin's adapter asks one for the boxes the plugin writes on a message's row, as tall as they lie there.
     // roomed: where its rooms are drawn now, in the layer's own coordinates, told whenever one came, went or moved
     // (the chat scrolled, the window changed, a row grew), at most once a frame. A room of a row not drawn now, or one
     // the user folded or hid in the chat, is left out.

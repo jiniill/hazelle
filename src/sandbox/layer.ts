@@ -1,6 +1,7 @@
 // A Risu plugin's root document as a layer of its own, inside its frame (design §6.10). The app lays the frame over
 // the chat and takes nothing from it but where its boxes are and that a pointer missed them. The chat's screen is in
-// that document too, as a copy of its rows that is read and watched, never written.
+// that document too, as a copy of its rows that is read and watched; what the plugin writes on a row is drawn in that
+// row's room under the message (Hazelle.Frame room).
 
 import { nodeSelector } from '../tool-api/layer-node';
 
@@ -74,8 +75,9 @@ const DOCK_EVERY = 250;
 
 // gap: told the member of Risu's SafeElement a node of the chat's screen lacks when a plugin reaches for it, or has and
 // refuses for what it was asked (risu.ts). placed: where the app draws that screen (Hazelle.Frame place, of the open
-// chat); composer: where it draws that chat's composer.
-export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, gap: (member: string) => void, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>, composer: () => Promise<Box | null>) {
+// chat); composer: where it draws that chat's composer; ask: asks a room this tall under a row of that chat
+// (Hazelle.Frame room), rejecting for a row it does not hold or with no chat open.
+export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: Box[]) => void, missed: (what: Hazelle.LayerMiss) => void, gap: (member: string) => void, placed: (row?: string | null, node?: Hazelle.LayerNode) => Promise<Box | null>, composer: () => Promise<Box | null>, ask: (row: string | null, height: number) => Promise<void>) {
   const host = document.createElement('div');
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
   const root = host.attachShadow({ mode: 'closed' });
@@ -89,7 +91,11 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   base.textContent = '.hazelle-layer-body{position:fixed;inset:0;pointer-events:none}.hazelle-layer-body>*{pointer-events:auto}'
     + '.hazelle-layer-body>.hazelle-layer-dock{position:fixed;display:flex;flex-direction:column;gap:8px;max-height:40%;overflow:auto;pointer-events:none}'
     + '.hazelle-layer-dock>section{pointer-events:auto;box-sizing:border-box;padding:12px;border:1px solid var(--hazelle-line);border-radius:6px;background:var(--hazelle-surface);color:var(--hazelle-text)}';
-  root.append(base, head, body);
+  // Where the rooms under the messages are laid (Room), apart from body, so a plugin's look at its body finds only what it
+  // put there; under it, so a box a plugin floats lies over them.
+  const under = document.createElement('div');
+  under.className = 'hazelle-layer-body';
+  root.append(base, head, under, body);
   const mode = document.createElement('style');
   mode.textContent = 'html[data-hazelle-layer]>body{display:none!important}html[data-hazelle-layer]{background:transparent!important}';
   document.head.append(mode);
@@ -98,13 +104,23 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
 
   const listeners = new Map<string, { target: EventTarget; type: string; run: EventListener; options?: boolean | AddEventListenerOptions }>();
   const wraps = new WeakMap<Element, Safe>();
+  // A shell of a node of the copy in a room (Room), by that node: never answered itself, a look up from what was written
+  // in it finds the node.
+  const shellOf = new WeakMap<Element, Element>();
+  const unshelled = (node: Element) => !shellOf.has(node);
   const safe = (node: Element | null | undefined): Safe | null => {
     if (!node) return null;
+    const copied = shellOf.get(node);
+    if (copied) return safe(copied);
     let wrapped = wraps.get(node);
     if (!wrapped) wraps.set(node, wrapped = node.ownerDocument === mirror ? seen(node as HTMLElement) : wrap(node as HTMLElement));
     return wrapped;
   };
-  const all = (nodes: Iterable<Element>) => list([...nodes].map(safe));
+  const all = (nodes: Iterable<Element>) => list([...nodes].filter(unshelled).map(safe));
+  const first = (scope: ParentNode, selector: string) => {
+    const hit = scope.querySelector(selector);
+    return hit && shellOf.has(hit) ? [...scope.querySelectorAll(selector)].find(unshelled) ?? null : hit;
+  };
   const own = (name: string) => { if (!name.startsWith('x-')) throw new Error("Can only set attributes starting with 'x-' for security reasons. for other attributes, use dedicated methods."); };
   const listen = (target: EventTarget, type: string, listener: (event: Trimmed) => void, options?: boolean | AddEventListenerOptions) => {
     const id = crypto.randomUUID();
@@ -121,7 +137,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   };
   const find = (scope: ParentNode, selector: string) => {
     const whole = scope === root ? selector.trim().toLowerCase() : '';
-    return whole === 'head' ? head : whole === 'html' || whole === 'body' ? body : scope.querySelector(selector);
+    return whole === 'head' ? head : whole === 'html' || whole === 'body' ? body : first(scope, selector);
   };
 
   const wrap = (element: HTMLElement, scope: ParentNode = element): Safe => ({
@@ -177,12 +193,14 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   // message by any step of it (main, the screen, the list that holds the rows newest first, each in a box of its own
   // that names what it holds in x-hashed, and the greeting's row at -1 after the list: Risu's Chats.svelte, read
   // 2026-12-02), in a document of its own that draws nothing, loads nothing and runs nothing. A node of it is read, marked with x- attributes and
-  // watched. It is not written or listened to: those members are absent, as nothing of the app's page has them. Its
+  // watched. It is not changed or listened to: those members are absent, as nothing of the app's page has them. Its
   // place is where the app draws what it copies: the screen's, a row's, and a node's of a row's text, which the app
   // finds in what it drew by its tag, the data- attributes its bot's HTML gave it and its turn among the like; a node
   // outside a row's text (the bot's sheet, a plugin's mark on a row) has none, and those members are absent too.
-  // A node of the plugin's own that shows nothing (display:none) is a mark as an x- attribute is, and is kept where it
-  // was appended, to be found there again; one that would show is a write.
+  // A node of the plugin's own appended or prepended to it: one that shows nothing (display:none) is a mark as an x-
+  // attribute is, kept where it was put to be found there again; one that would show, put on a row (the row, its box,
+  // its text or a node in that text), is the plugin's box under that message, drawn in the row's room (Room). Put
+  // anywhere else (the screen, the list, main) it is a write, refused.
   const mirror = document.implementation.createHTMLDocument();
   const main = mirror.body.appendChild(mirror.createElement('main'));
   const screen = main.appendChild(mirror.createElement('div'));
@@ -195,38 +213,130 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
   // The text of a row as the app reads it, which a document that draws nothing cannot tell.
   const texts = new WeakMap<Element, string>();
   const seenNodes = new WeakMap<object, Element>();
-  const SEEN = ['textContent', 'setAttribute', 'getStyle', 'getStyleAttribute', 'getClassName', 'hasClass', 'getChildren', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'querySelectorAll', 'querySelector', 'getElementById', 'getElementsByClassName', 'matches'];
+  const SEEN = ['textContent', 'getStyle', 'getStyleAttribute', 'getClassName', 'hasClass', 'getParent', 'getInnerHTML', 'getOuterHTML', 'nodeName', 'nodeType', 'matches'];
+  // The row a node of the copy is of, as the row itself, its box, its text or a node in that text; null for any other.
+  const rowOf = (element: Element) => {
+    const row = boxed.get(element) ?? element.closest<HTMLElement>('.risu-chat');
+    return row && (element === row || boxed.has(element) || row.firstElementChild!.contains(element)) ? row : null;
+  };
+  // The row's name in Hazelle.Frame place and room: its message's id, null for the greeting's.
+  const atOf = (row: Element) => (row.getAttribute('data-chat-index') === '-1' ? null : row.getAttribute('data-chat-id')!);
   const placeOf = (element: HTMLElement): (() => Promise<Box | null>) | null => {
     if (element === screen || element === main || element === newest) return () => placed();
-    const row = boxed.get(element) ?? element.closest<HTMLElement>('.risu-chat');
+    const row = rowOf(element);
     if (!row) return null;
-    const at = row.getAttribute('data-chat-index') === '-1' ? null : row.getAttribute('data-chat-id')!;
+    const at = atOf(row);
     const text = row.firstElementChild!;
-    if (element === row || element === text || boxed.has(element)) return () => placed(at);
-    if (!text.contains(element)) return null;
+    if (element === text || !text.contains(element)) return () => placed(at);
     const data = [...element.attributes].flatMap(({ name, value }): [string, string][] => (name.startsWith('data-') ? [[name, value]] : []));
     return () => {
       const like = [...text.querySelectorAll(nodeSelector({ tag: element.localName, data }))];
       return placed(at, { tag: element.localName, data, nth: like.indexOf(element), of: like.length });
     };
   };
+  // A row's room under its message, made at the first box written on the row: a holder laid where the app says the room
+  // is (roomed) and hidden while it is not told, around shells that stand for the row's nodes down from main (their tag,
+  // classes, data-chat- and x- attributes; display: contents), so a box stands in Risu's tree for the plugin's sheet and
+  // selectors as in Risu's page. Its height asked is what its boxes take up at the room's width (the row's until told);
+  // none left gives the room back. It lives as long as the row reads as before: Risu draws a row that reads otherwise
+  // anew, without what a plugin wrote on it.
+  type Room = { at: string | null; holder: HTMLElement; inner: HTMLElement; shells: Map<Element, HTMLElement>; asked: number; box: Box | null };
+  const rooms = new Map<Element, Room>();
+  // Where the app said the rooms are last, which a room made since is laid by: it is told again only when one moves.
+  let told: { row: string | null; box: Box }[] = [];
+  const lay = (room: Room) => {
+    room.box = told.find(({ row }) => row === room.at)?.box ?? null;
+    const { style } = room.holder;
+    style.visibility = room.box ? '' : 'hidden';
+    if (!room.box) return;
+    const [left, top, right, bottom] = room.box;
+    Object.assign(style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
+  };
+  const dress = (shell: Element, element: Element) => {
+    for (const { name, value } of element.attributes) if (name === 'class' || name.startsWith('data-chat-') || name.startsWith('x-')) shell.setAttribute(name, value);
+  };
+  const shellIn = (room: Room, element: Element): HTMLElement => {
+    let shell = room.shells.get(element);
+    if (shell) return shell;
+    const parent = element.parentElement!;
+    shell = (parent === mirror.body ? room.inner : shellIn(room, parent)).appendChild(document.createElement(REFUSED.has(element.localName) ? 'div' : element.localName));
+    shell.style.setProperty('display', 'contents', 'important');
+    dress(shell, element);
+    room.shells.set(element, shell);
+    shellOf.set(shell, element);
+    return shell;
+  };
+  // A node of the copy and the shells that stand for it, where what was written on it is.
+  const standing = (element: Element): Element[] => [element, ...[...rooms.values()].flatMap(({ shells }) => shells.get(element) ?? [])];
+  const fit = (room: Room) => {
+    const height = Math.ceil(room.inner.getBoundingClientRect().height);
+    if (height === room.asked) return;
+    room.asked = height;
+    ask(room.at, height).catch((error: unknown) => console.error(error));
+  };
+  // A layer not laid draws nothing to measure, and its rooms keep what they asked.
+  const measured = new ResizeObserver(() => { if (on) for (const room of rooms.values()) fit(room); });
+  const open = (row: Element, at: string | null, width: Box | null) => {
+    const holder = under.appendChild(document.createElement('div'));
+    holder.style.cssText = `position:fixed;overflow:hidden${width ? `;width:${width[2] - width[0]}px` : ''}`;
+    const inner = holder.appendChild(document.createElement('div'));
+    inner.style.display = 'flow-root';
+    const room: Room = { at, holder, inner, shells: new Map(), asked: 0, box: null };
+    rooms.set(row, room);
+    lay(room);
+    measured.observe(inner);
+    return room;
+  };
+  const drop = (row: Element) => {
+    const room = rooms.get(row);
+    if (!room) return;
+    rooms.delete(row);
+    measured.unobserve(room.inner);
+    room.holder.remove();
+    // Refused only for a chat no longer open, whose screen gave its rooms back as it left.
+    if (room.asked) ask(room.at, 0).catch(() => {});
+  };
+  const write = async (element: HTMLElement, child: Safe, member: string, first: boolean) => {
+    const node = child[NODE] as HTMLElement | undefined;
+    const put = (into: Element) => { if (first) into.prepend(node!); else into.append(node!); };
+    const refused = () => {
+      gap(member);
+      return new Error(`Risu API '${member}' cannot write the chat's screen in Hazelle`);
+    };
+    const made = node?.ownerDocument === document;
+    // A mark stays where it was put, and so does a node put on one the copy no longer holds, which Risu's page would
+    // not show either.
+    if (made && (node.style.display === 'none' || !element.isConnected)) return put(element);
+    const row = made ? rowOf(element) : null;
+    if (!row) throw refused();
+    const at = atOf(row);
+    const width = rooms.has(row) ? null : await placed(at).catch(() => null);
+    if (!element.isConnected) return put(element);
+    const room = rooms.get(row) ?? open(row, at, width);
+    put(shellIn(room, element));
+    const before = room.asked;
+    if (on) room.asked = Math.ceil(room.inner.getBoundingClientRect().height);
+    try {
+      await ask(at, room.asked);
+    } catch {
+      node!.remove();
+      room.asked = before;
+      throw refused();
+    }
+  };
   const seen = (element: HTMLElement): Safe => {
     const whole = wrap(element);
     const place = placeOf(element);
+    const every = (selector: string) => standing(element).flatMap((scope) => [...scope.querySelectorAll(selector)]);
+    const one = (selector: string) => safe(element.querySelector(selector) ?? every(selector).find(unshelled));
     // A rect as a DOMRect reads as JSON; one with no size where the app draws nothing.
     const rect = async () => {
       const [left, top, right, bottom] = (await place!()) ?? [0, 0, 0, 0];
       return new DOMRect(left, top, right - left, bottom - top).toJSON() as DOMRect;
     };
     const found = {
-      appendChild: async (child: Safe) => {
-        const mark = child[NODE] as HTMLElement;
-        if (mark.style.display !== 'none') {
-          gap('appendChild');
-          throw new Error("Risu API 'appendChild' cannot write the chat's screen in Hazelle");
-        }
-        element.appendChild(mark);
-      },
+      appendChild: (child: Safe) => write(element, child, 'appendChild', false),
+      prepend: (child: Safe) => write(element, child, 'prepend', true),
       ...(place && {
         getBoundingClientRect: rect,
         getClientRects: async () => { const box = await rect(); return box.width || box.height ? [box] : []; },
@@ -236,6 +346,16 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
         clientLeft: async () => 0,
       }),
       ...Object.fromEntries(SEEN.map((name) => [name, whole[name]])),
+      setAttribute: async (name: string, value: string) => {
+        own(name);
+        element.setAttribute(name, value);
+        for (const shell of standing(element).slice(1)) dress(shell, element);
+      },
+      querySelectorAll: async (selector: string) => all(every(selector)),
+      querySelector: async (selector: string) => one(selector),
+      getElementById: async (id: string) => one(`#${CSS.escape(id)}`),
+      getElementsByClassName: async (name: string) => all(every(`.${CSS.escape(name)}`)),
+      getChildren: async () => all(standing(element).flatMap((scope) => [...scope.children])),
       innerText: async () => texts.get(element) ?? element.textContent,
       // Risu answers x- names alone; a row's place is read by plugins that cannot measure it here (Inlay Nexus).
       getAttribute: async (name: string) => { if (!name.startsWith('data-chat-')) own(name); return element.getAttribute(name); },
@@ -310,7 +430,9 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     taking = takes;
     report(takes, shows);
   };
-  const ours = (event: PointerEvent) => taking.some(([left, top, right, bottom]) => event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom);
+  // The rooms are the app's to cut and to take input in, so they are no part of the region told, but a pointer there is
+  // on a box of the layer's.
+  const ours = (event: PointerEvent) => [...taking, ...[...rooms.values()].flatMap(({ box }) => (box ? [box] : []))].some(([left, top, right, bottom]) => event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom);
   const pointers = misses(missed);
   const pressed = (event: PointerEvent) => { if (on) pointers.pressed(event.pointerType === 'mouse', ours(event)); };
   const moved = (event: PointerEvent) => { if (on) pointers.moved(event.pointerType === 'mouse', ours(event)); };
@@ -335,7 +457,8 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
     },
     screen: {
       // The chat's rows as the app draws them now, css the sheet they share. A row that reads as before stays the
-      // node it was, with the marks a plugin left on it and whoever watches it.
+      // node it was, with the marks a plugin left on it, whoever watches it and its room; one that reads otherwise (its
+      // x-hashed changed) or is gone loses its room.
       show(drawn: ScreenRow[], css: string) {
         const next = drawn.map(({ index, id, html, text }) => {
           let held = rows.get(id);
@@ -353,6 +476,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
             }
             rows.set(id, held = { row, body, box, html: null });
           }
+          if (held.html !== null && (held.html !== html || held.row.getAttribute('data-chat-index') !== String(index))) drop(held.row);
           if (held.row.getAttribute('data-chat-index') !== String(index)) held.row.setAttribute('data-chat-index', String(index));
           if (held.html !== html) held.body.innerHTML = held.html = html;
           const hash = String(hashed(`${html}${id}${index}`));
@@ -372,6 +496,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
         const left = [...(greeting ? [] : screen.querySelectorAll(':scope > .risu-chat'))];
         for (; at; at = at.nextElementSibling) if (boxed.has(at)) left.push(boxed.get(at)!);
         for (const gone of left) {
+          drop(gone);
           rows.delete(gone.getAttribute('data-chat-id')!);
           (gone.parentElement === screen ? gone : gone.parentElement!).remove();
         }
@@ -431,6 +556,11 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
       }
       tell();
     },
+    // Where the app draws the rooms now, by row (Hazelle.Frame roomed): each is laid there, one left out is hidden.
+    roomed(now: { row: string | null; box: Box }[]) {
+      told = now;
+      for (const room of rooms.values()) lay(room);
+    },
     // A press on the chat's messages, which the app tells of: heard by whoever listens on the document, as one on the
     // layer's own boxes is. It leaves the layer's root for no one, the frame's own listeners least of all.
     pressed(press: Hazelle.LayerPress) {
@@ -441,6 +571,7 @@ export function pageLayer(list: Listed<unknown>, report: (takes: Box[], shows: B
       watching.disconnect();
       for (const watcher of watchers) watcher.disconnect();
       sized.disconnect();
+      measured.disconnect();
       for (const id of [...listeners.keys()]) unlisten(id);
       for (const [type, listener] of heard) document.removeEventListener(type, listener, { capture: true });
       host.remove();
