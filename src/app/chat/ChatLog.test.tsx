@@ -50,7 +50,7 @@ const frame = (messages: OpenChat['messages'], item: OpenChat['item'] = null, tr
   agents: { pre: false, post: true }, features: { translate: true, illustrate: true, mascot: false }, translate: { original: false },
   awaited: () => false, flipped: new Set(),
   pictures: new Map([['old', [picture]]]), placed: new Map(), illustrating: new Map(), pictureSizes: pictureSizes({}), readings: new Map(), keptOf: () => false,
-  remarks: new Map(), polishing: new Map(), badges: new Map([['old', ['badge']]]), messageTools,
+  remarks: new Map(), polishing: new Map(), badges: new Map([['old', ['badge']]]), messageTools, rooms: new Map(),
   hosted: (index: number) => index === 0 ? [{ id: 'status', script: 0, html: status, at: 'top', message: 0 }] : [],
   offered: () => [{ id: 'status', name: 'Status', marked: true }],
   bookmarked, states: [], busy: true, branching: false, editing: null, timePin: null, scroll: { seek: null }, modelMenu,

@@ -12,7 +12,7 @@ function ChatToolLayer({ module, chat, scrollRef }: { module: string; chat: stri
   const { tools } = useSession();
   const { display: { mode } } = useDisplay();
   const mount = useCallback((layer: Pick<ToolLayer, 'draw' | 'missed' | 'colors'>) => tools.layer(module, { chat, theme: mode, ...layer }), [tools, module, chat, mode]);
-  return <FrameLayer scrollRef={scrollRef} onMount={mount} />;
+  return <FrameLayer owner={module} scrollRef={scrollRef} onMount={mount} />;
 }
 
 // The frame tools whose layers lie over chat (design §6.10). None while the chat asks for a consent, whoever asks: a box that only

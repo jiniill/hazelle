@@ -14,3 +14,4 @@ export { inlaid } from './inlay';
 export { LogExport, type LogRow } from './LogExport';
 export { snapshotPage } from './snapshot';
 export { footPlace, storyPlace } from './place';
+export { MessageRoom } from './MessageRoom';

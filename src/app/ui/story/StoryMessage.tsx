@@ -11,6 +11,7 @@ import { QuoteShapeContext } from '../foundation/quotes';
 import { useHover } from '../foundation/media';
 import { RowMemoryContext } from '../collections/row-memory';
 import { SlackContext, WordsContext, type Words } from './Story';
+import { FOOT } from './place';
 import { MESSAGE, RAIL } from './readingRail';
 import styles from './StoryMessage.module.css';
 
@@ -57,6 +58,8 @@ type Props = {
   writing?: boolean;
   // Read aloud now: the live mark by the name, still while held, and its note.
   sound?: { still: boolean; note?: string };
+  // The plugins' rooms under the words (MessageRoom), above the foot and never stuck with it.
+  rooms?: ReactNode;
 };
 
 // prose: the words on the ground under a name, mine in a box, the time shown when asked for, the tools on a line of
@@ -90,7 +93,7 @@ export const useSplitsReplies = () => SHAPES[useShape('message')].words(false, t
 type Tools = 'stand' | 'shy' | 'float';
 export const toolsShown = (shape: Shapes['message'], mine: boolean, hover: boolean, stay: boolean): Tools => (hover && !stay ? SHAPES[shape].tools(mine) : 'stand');
 
-export function StoryMessage({ avatar, name, time, mine, mark, badges = [], children, after, tools, stay = false, plain = false, id, found = 0, marked = false, writing = false, sound }: Props) {
+export function StoryMessage({ avatar, name, time, mine, mark, badges = [], children, after, tools, stay = false, plain = false, id, found = 0, marked = false, writing = false, sound, rooms }: Props) {
   const hover = useHover();
   const drawn = useShape('message');
   const shape = SHAPES[drawn];
@@ -147,8 +150,9 @@ export function StoryMessage({ avatar, name, time, mine, mark, badges = [], chil
         >
           {children}
         </Speech>
+        {rooms}
         {/* The foot keeps its height while the tools are absent, as while a reply streams, so nothing moves when they come. */}
-        <div className={classNames(styles.foot, floating && styles.loose, follows && styles.follows)}>
+        <div className={classNames(styles.foot, floating && styles.loose, follows && styles.follows)} {...{ [FOOT]: '' }}>
           <div className={styles.after}>{after}</div>
           {tools && <div className={classNames(styles.tools, shown !== 'stand' && styles.shy, floating && styles.float)}>{tools}</div>}
           {at === 'foot' && stamp}

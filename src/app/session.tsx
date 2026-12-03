@@ -1,6 +1,6 @@
 import { toolId } from '../model/tool';
 import { autoDiagnose, openFailure } from '../runtime/diagnostics/auto-diagnosis';
-import type { ToolFrames, ToolMenu } from '../runtime/tools/facade';
+import type { ToolFrames, ToolMenu, ToolRooms } from '../runtime/tools/facade';
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { PictureUrl } from '../engine/assets';
 import type { ChatScope } from '../engine/render';
@@ -379,6 +379,11 @@ export const useTools = () => useKind('tool');
 export function useToolFrames(): ToolFrames {
   const { tools } = useSession();
   return useSyncExternalStore(tools.subscribe, tools.frames);
+}
+
+export function useToolRooms(): ToolRooms {
+  const { tools } = useSession();
+  return useSyncExternalStore(tools.subscribe, tools.rooms);
 }
 
 export function useToolHosts(module: string): ReadonlyMap<string, number> | undefined {

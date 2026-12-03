@@ -54,6 +54,15 @@ describe('the state a 문제 진단 reports', () => {
     }));
 });
 
+it("counts the rooms plugins keep under the chat's messages and the plugins keeping them, never another chat's", () =>
+  server.withSession(async (session) => {
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    const rooms = new Map([['maid', { chat, rows: new Map([['a', 40], ['b', 80]]) }], ['memo', { chat, rows: new Map([['a', 20]]) }], ['other', { chat: 'elsewhere', rows: new Map([['c', 10]]) }]]);
+    expect(autoChat({ ...session, tools: { ...session.tools, rooms: () => rooms } }, chat, null, session.memory.snapshot())?.rooms).toEqual({ kept: 3, plugins: 2 });
+  }));
+
 it('names a failed turn by its api code, or by the kind of its step\'s own failure', () => {
   expect(turnFacts({ kind: 'unsent', failure: { ok: false, error: 'conflict' } })).toEqual({ reason: 'conflict', tokens: null, budget: null });
   expect(turnFacts({ kind: 'untranslated', failure: { kind: 'tokenizer' } })).toEqual({ reason: 'tokenizer', tokens: null, budget: null });

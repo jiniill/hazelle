@@ -2,7 +2,7 @@ import type { Cost } from '../../connectors/types';
 import type { RisuChat } from '../../engine/import/types';
 import { memoryThrough } from '../../engine/memory';
 import { VARIABLE_LIMITS } from '../../engine/render';
-import { CAST_MAX, foldTree, shown, standing, translationOutdated, translationPurpose, type StatusWrite, type AgentRun, type Bookmark, type Chat, type Entry, type Message, type Receipt, type Translation, type Version, type Writes } from '../../model/chat';
+import { CAST_MAX, foldTree, shown, standing, translationOutdated, translationPurpose, type StatusWrite, type AgentRun, type Bookmark, type Chat, type Entry, type Message, type Receipt, type RoomShown, type Translation, type Version, type Writes } from '../../model/chat';
 import { cachePrintId } from '../../model/cache';
 import { isChatFolderOf } from '../../model/folders';
 import type { Illustration } from '../../model/illustration';
@@ -313,6 +313,16 @@ export const starChat = (store: ObjectStore, id: string, starred: boolean) => st
 export const withWebSearch = <T extends Pick<Chat, 'webSearch'>>(chat: T, on: boolean): T => (on ? { ...chat, webSearch: true } : without(chat, 'webSearch'));
 
 export const setWebSearch = (store: ObjectStore, id: string, on: boolean) => store.update('chat', id, (current) => withWebSearch(current, on));
+
+// null opens a plugin's rooms in the chat again.
+export function withRoomShown<T extends Pick<Chat, 'rooms'>>(chat: T, module: string, shown: RoomShown | null): T {
+  const rooms = { ...chat.rooms };
+  if (shown) rooms[module] = shown;
+  else delete rooms[module];
+  return Object.keys(rooms).length ? { ...chat, rooms } : without(chat, 'rooms');
+}
+
+export const setRoomShown = (store: ObjectStore, id: string, module: string, shown: RoomShown | null) => store.update('chat', id, (current) => withRoomShown(current, module, shown));
 
 // Drops the 분기됨 divider and the branch title fallback; the chat reads as one of its own from then on.
 export const forgetOrigin = (store: ObjectStore, id: string) => store.update('chat', id, (current) => without(current, 'origin'));

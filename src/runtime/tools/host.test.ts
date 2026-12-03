@@ -1374,6 +1374,39 @@ it('lays a frame tool\'s layer: its boxes are drawn without telling it, its word
   } finally { host.close(); }
 }));
 
+it('keeps a frame tool\'s rooms under its chat\'s messages, replaced and given back, tells it where the screen draws them by its own rows, and gives them back when the screen leaves or the tool is off', () => withTools(async (session, connect) => {
+  const { chat, module, host, frame } = await idleFrame(session, connect);
+  try {
+    const message = crypto.randomUUID();
+    await appendUserMessage(session.store, chat, { id: message, text: 'hello' });
+    const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: () => null, place: () => null, composer: () => null });
+    await frame.room(chat, message, 120);
+    await frame.room(chat, message, 80);
+    expect(host.rooms().get(module)).toEqual({ chat, rows: new Map([[message, 80]]) });
+    await expect(frame.room(chat, null, 10)).rejects.toThrow('no greeting');
+    await expect(frame.room(chat, 'gone', 10)).rejects.toThrow('holds no message');
+    await expect(frame.room(crypto.randomUUID(), message, 10)).rejects.toThrow('open for the frame');
+    for (const height of [-1, Infinity, NaN]) await expect(frame.room(chat, message, height)).rejects.toThrow('Invalid tool call');
+    const roomed = vi.fn();
+    frame.roomed(roomed);
+    frame.layered(() => {});
+    const laid = host.layer(module, { chat, theme: 'light', colors: () => LOOK.colors, draw: vi.fn(), missed: vi.fn() });
+    laid.roomed([{ message, box: [0, 10, 100, 90] }, { message: 'unkept', box: [0, 0, 1, 1] }]);
+    await vi.waitFor(() => expect(roomed).toHaveBeenLastCalledWith([{ row: message, box: [0, 10, 100, 90] }]));
+    await frame.room(chat, message, 0);
+    expect(host.rooms().has(module)).toBe(false);
+    await frame.room(chat, message, 40);
+    leave();
+    expect(host.rooms().has(module)).toBe(false);
+    const again = session.scriptPages.screen(chat, { send: async () => null, rendered: () => null, place: () => null, composer: () => null });
+    await frame.room(chat, message, 40);
+    await setModuleAlways(session.store, module, false);
+    await vi.waitFor(() => expect(host.rooms().has(module)).toBe(false));
+    again();
+    laid.close();
+  } finally { host.close(); }
+}));
+
 it('writes a tool\'s own settings field and refuses a value the field cannot hold', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const transport = inProcessTools(() => {});

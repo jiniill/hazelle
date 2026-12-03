@@ -265,7 +265,7 @@ export class Rememberer {
   private readonly stop: () => void;
 
   constructor(
-    private readonly session: Pick<Session, 'store' | 'read' | 'credentials' | 'log' | 'costs' | 'scriptTurns' | 'tokens' | 'additions'>,
+    private readonly session: Pick<Session, 'store' | 'read' | 'tools' | 'credentials' | 'log' | 'costs' | 'scriptTurns' | 'tokens' | 'additions'>,
     // The calls this page reads (runtime/models/streams).
     private readonly reading: Set<string>,
   ) {

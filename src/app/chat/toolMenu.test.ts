@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import type { ToolChatData } from '../../model/tool';
 import type { ToolManifest } from '../../tool-api/manifest';
-import { badgesByVersion, behindMenu, inToolOrder, pressOf, standing, toolActions, toolComposer, toolMenu } from './toolMenu';
+import { badgesByVersion, behindMenu, inToolOrder, pressOf, roomsByMessage, standing, toolActions, toolComposer, toolMenu } from './toolMenu';
 
 const manifest = (displayName: string, page: ToolManifest['page'], menu: ToolManifest['menu']): ToolManifest => ({ api: 1, name: displayName, author: 'author', displayName, version: '1', description: '', uses: [], page, menu, settings: [] });
 
@@ -20,11 +20,24 @@ it('lists declared pages and actions in pack order, each under its own module id
   expect(toolMenu([], () => [])).toEqual([]);
 });
 
-it('groups message actions by tool and lists composer items with their own fields only', () => {
+it('groups message actions by tool, a tool with none too for the room it may keep, and lists composer items with their own fields only', () => {
   const memory: ToolManifest = { ...manifest('기억', { label: '열기' }, []), actions: [{ id: 'redo', label: '다시 정리' }], composer: { label: '기억' }, settings: [{ key: 'auto', type: 'switch', label: '자동', composer: true }, { key: 'size', type: 'number', label: '단위' }] };
   const tools = [{ module: 'plain', manifest: manifest('메모', null, []) }, { module: 'memory', manifest: memory }];
-  expect(toolActions(tools, (module) => tools.find((tool) => tool.module === module)!.manifest.actions ?? [])).toEqual([{ module: 'memory', name: '기억', items: [{ id: 'redo', label: '다시 정리' }] }]);
+  expect(toolActions(tools, (module) => tools.find((tool) => tool.module === module)!.manifest.actions ?? [])).toEqual([{ module: 'plain', name: '메모', items: [] }, { module: 'memory', name: '기억', items: [{ id: 'redo', label: '다시 정리' }] }]);
   expect(toolComposer(tools)).toEqual([{ module: 'memory', name: '기억', label: '기억', inputs: [], fields: [{ key: 'auto', type: 'switch', label: '자동', composer: true }], page: true }]);
+});
+
+it("lays each message's rooms in pack order with how the chat shows them, of the chat's own tools alone", () => {
+  const tools = [{ module: 'maid', manifest: manifest('메이드', null, []) }, { module: 'memo', manifest: manifest('메모', null, []) }];
+  const rooms = new Map([
+    ['memo', { chat: 'c', rows: new Map([['m1', 40]]) }],
+    ['maid', { chat: 'c', rows: new Map([['m1', 120], ['m2', 80]]) }],
+    ['gone', { chat: 'c', rows: new Map([['m1', 10]]) }],
+    ['elsewhere', { chat: 'd', rows: new Map([['m1', 10]]) }],
+  ]);
+  const laid = roomsByMessage(tools, rooms, 'c', { memo: 'hidden' });
+  expect(laid.get('m1')).toEqual([{ module: 'maid', name: '메이드', height: 120, shown: null }, { module: 'memo', name: '메모', height: 40, shown: 'hidden' }]);
+  expect(laid.get('m2')).toEqual([{ module: 'maid', name: '메이드', height: 80, shown: null }]);
 });
 
 it('runs the one input item, or opens the page, on the button\'s press only when the button holds nothing else', () => {

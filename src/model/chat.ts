@@ -57,7 +57,12 @@ export type Chat = Mark & {
   // says to a search engine and may be charged for. Only its reader turns it on: no card, character, preset or 공용
   // layer holds one, and a chat file's is dropped (runtime/chat/chat-log importChat).
   webSearch?: true;
+  // The plugins' rooms under its messages (a frame tool's, Hazelle.Frame room) as the user left them here, by module:
+  // folded keeps the name line alone, hidden keeps nothing. One absent is open.
+  rooms?: Record<string, RoomShown>;
 };
+
+export type RoomShown = 'folded' | 'hidden';
 
 // Risu's 유틸리티 봇: a card made for a task, not a role, keeps the prompt's blocks and the persona out, and so does a chat
 // with no character until one is picked in it (engine/pipeline UTILITY).

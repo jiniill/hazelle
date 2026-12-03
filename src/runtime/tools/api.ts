@@ -276,6 +276,10 @@ type FrameRuntime = {
   background(entry: Entry): Promise<Frame>;
   send(frame: Frame, message: Down): void;
   tell(from: Entry, to: string, channel: string, data: Json): void;
+  // A room the tool asked under a message of its chat, by the message's id and the row the tool named it by.
+  room(entry: Entry, chat: string, message: string, row: string | null, height: number): void;
+  // The chat's screen left: the rooms under it are given back.
+  left(chat: string): void;
   endFrame(frame: Frame, error: Error, closePage?: boolean): void;
   idle(entry: Entry): void;
 };
@@ -288,10 +292,11 @@ export class ToolApi {
 
   constructor(private readonly session: Pick<Session, 'store' | 'files' | 'log'>, private readonly services: ToolServices, private readonly runtime: FrameRuntime, private readonly notify: () => void) {
     this.storage = new ToolStorage(session);
-    services.pages.onRedrawn((chat) => {
+    services.pages.onRedrawn((chat, left) => {
       const frames = this.readers.get(chat);
       this.readers.delete(chat);
       for (const frame of frames ?? []) this.runtime.send(frame, { kind: 'redrawn' });
+      if (left) this.runtime.left(chat);
     });
   }
 
@@ -432,6 +437,18 @@ export class ToolApi {
         if (!own || typeof first !== 'string' || (second !== undefined && second !== null && typeof second !== 'string') || (node !== undefined && !isLayerNode(node))) break;
         if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
         return this.services.pages.place(first, second, node);
+      }
+      case 'frame.room': {
+        const height = args[2];
+        if (!own || typeof first !== 'string' || (second !== null && typeof second !== 'string') || typeof height !== 'number' || !Number.isFinite(height) || height < 0) break;
+        if (first !== this.chatOf(frame)) throw new Error('A room is kept only in the chat open for the frame');
+        const context = this.services.pages.pageContext(first, entry.module, frame.closing.signal);
+        if (!context) throw new ToolStopped();
+        const { messages, greeting } = context.scope;
+        const message = second === null ? (greeting === null ? undefined : messages[0]!.message) : messages.slice(greeting === null ? 0 : 1).find((each) => each.message === second)?.message;
+        if (message === undefined) throw new Error(second === null ? 'This chat has no greeting' : `This chat holds no message ${second}`);
+        this.runtime.room(entry, first, message, second, height);
+        return;
       }
       case 'frame.composer':
         if (!own || typeof first !== 'string') break;
