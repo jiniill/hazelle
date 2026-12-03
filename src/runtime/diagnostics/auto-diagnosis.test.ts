@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { EMPTY_SETTINGS } from '../../model/settings';
 import { holdAccount } from '../api';
-import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, pluginMissed, shareFailed, sharesDiagnosis, toolUnread } from './auto-diagnosis';
+import { autoDiagnose, deviceFacts, errorFacts, holdDiagnosis, noteChat, noteStep, openFailure, pluginMissed, shareFailed, sharesDiagnosis, tallyStep, toolUnread } from './auto-diagnosis';
 import { AUTO_PLUGIN_GAPS } from '../../contracts/auto-diagnosis';
 import { RISU_DATABASE_GAPS, RISU_DECLINED, RISU_MAPPED, RISU_NAMES } from '../../tool-api/risu-methods';
 import { markSelfHost } from '../installation';
@@ -42,6 +42,17 @@ it('tells what the page did before, in closed words, and reads the chat on scree
   expect(body).toMatchObject({ errors: 1, dpr: 2, dom: 0, shadow: 0, stalls: null, heapMb: null });
   expect(read).toHaveBeenCalledOnce();
   expect(JSON.stringify(body)).not.toContain('on-screen');
+});
+
+it('keeps a tallied step as one entry of the trail, last, with how many times on the page', () => {
+  holdDiagnosis(true);
+  tallyStep('translated:remove');
+  noteStep('turn:start');
+  tallyStep('translated:remove');
+  autoDiagnose({ event: 'page-slow', id: 'tally' });
+  const body = JSON.parse(sent.mock.calls[0]![1].body as string) as { trail: { word: string; n: number | null }[] };
+  expect(body.trail.filter(({ word }) => word === 'translated:remove')).toHaveLength(1);
+  expect(body.trail.slice(-2)).toMatchObject([{ word: 'turn:start' }, { word: 'translated:remove', n: 2 }]);
 });
 
 it('says nothing of the account: no cookie, no account header', () => {

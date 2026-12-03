@@ -6,6 +6,7 @@ import { legalPage } from './common/LegalPage';
 import { applyStoredScheme } from './common/reading';
 import { ScreenLoad, screenChunk } from './common/ScreenLoad';
 import { watchProblems } from '../runtime/diagnostics/diagnostics';
+import { tolerateTranslation } from '../runtime/diagnostics/translation';
 import { markSelfHost } from '../runtime/installation';
 import { sweepChecks } from '../check-sweep';
 import { START_AGAIN } from '../contracts/start';
@@ -22,6 +23,7 @@ if (!root) throw new Error('index.html has no #root element');
 
 markSelfHost(document.documentElement.hasAttribute('data-self-host'));
 watchProblems();
+tolerateTranslation();
 adoptThemes(Object.values(THEMES));
 applyStoredScheme();
 markScrollbars();

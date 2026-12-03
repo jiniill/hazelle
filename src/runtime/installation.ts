@@ -1,5 +1,5 @@
 import type { Release } from '../contracts/installation';
-import { api } from './api';
+import { api, servedBuild } from './api';
 
 // Written on <html> by the server (static.ts PageStamp), never compiled in: a tag in the chunks would rename most of them
 // each release, and a tab left open would lose them with no change to the page. A server without a tag (dev, tests, a
@@ -23,3 +23,14 @@ export function ownScript(url: string): string | null {
 }
 
 export const readRelease = () => api<Release>('GET', 'release');
+
+// A deploy that changed the page: the server serves another build than this page's. A page with no build stamped
+// compares with none.
+export const movedOn = (served: string) => PAGE_BUILD !== null && served !== PAGE_BUILD;
+
+// Asked of the server now: the build it serves when it moved on from this page's, null when it has not or the ask failed.
+export async function releaseMoved(): Promise<string | null> {
+  const asked = await readRelease();
+  const served = servedBuild();
+  return asked.ok && served !== null && movedOn(served) ? served : null;
+}

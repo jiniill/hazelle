@@ -45,6 +45,20 @@ export function noteStep(word: string, n: number | null = null) {
   if (trail.length > TRAIL) trail.shift();
 }
 
+const tallies = new Map<string, number>();
+// A step that can come in a flood, kept as one entry of the trail so it pushes no other out: its last time, and n how
+// many times on this page.
+export function tallyStep(word: string) {
+  const n = (tallies.get(word) ?? 0) + 1;
+  tallies.set(word, n);
+  const at = trail.findIndex((step) => step.word === closedWord(word));
+  if (at !== -1) trail.splice(at, 1);
+  noteStep(word, n);
+}
+
+// Chrome marks <html> while its translation has the page.
+export const pageTranslated = () => ['translated-ltr', 'translated-rtl'].some((mark) => document.documentElement.classList.contains(mark));
+
 let errors = 0;
 const NETS = ['slow-2g', '2g', '3g', '4g'] as const;
 const ENTERED = ['navigate', 'reload', 'back_forward', 'prerender'] as const;
@@ -111,8 +125,7 @@ function pageFacts(): Pick<AutoReport, 'screen' | 'page' | 'online' | 'visible' 
     saveData: nav.connection?.saveData ?? null,
     discarded: (document as Document & { wasDiscarded?: boolean }).wasDiscarded === true,
     entered: ENTERED.find((known) => known === entry?.type) ?? null,
-    // Chrome marks <html> while its translation has the page.
-    translated: ['translated-ltr', 'translated-rtl'].some((mark) => document.documentElement.classList.contains(mark)),
+    translated: pageTranslated(),
     dom: document.querySelectorAll('*').length,
     shadow: shadowed(document),
     errors,

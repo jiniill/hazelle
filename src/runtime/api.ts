@@ -65,6 +65,7 @@ export function hearServedBuild(listener: ((build: string) => void) | null) {
   hearServed = listener;
   if (listener && served !== null) listener(served);
 }
+export const servedBuild = () => served;
 
 // Every request to this app's server leaves through here (api, and runtime/models/relay's raw ones).
 // pulse: a provider call's label, which marks the account active too and so settles an owed seen.

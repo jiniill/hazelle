@@ -5,7 +5,7 @@ import { hearServedBuild, serverWork } from '../../runtime/api';
 import { markSeen } from '../../runtime/chat/chat-context';
 import type { AccountFacts } from '../../runtime/account/account';
 import { Drafts } from '../../runtime/device/drafts';
-import { BUILT_VERSION, PAGE_BUILD, readRelease, selfHost } from '../../runtime/installation';
+import { BUILT_VERSION, movedOn, PAGE_BUILD, readRelease, selfHost } from '../../runtime/installation';
 import { openGuestSession, openSession, type Session } from '../../runtime/session';
 import type { ObjectStore, PullProgress, Rewound } from '../../runtime/store/store';
 import type { Unlocked } from '../account/AccountFlow';
@@ -94,7 +94,7 @@ function Stale() {
   useEffect(() => {
     if (PAGE_BUILD === null) return;
     hearServedBuild((served) => {
-      if (served !== PAGE_BUILD) toast.show('새 버전이 나왔어요', { rank: 'must', action: { label: '새로고침', onClick: () => location.reload() } });
+      if (movedOn(served)) toast.show('새 버전이 나왔어요', { rank: 'must', action: { label: '새로고침', onClick: () => location.reload() } });
     });
     // A page the browser kept whole (back, forward) hears nothing before its next screen asks for a chunk that may be
     // gone, so it asks the server at once.
