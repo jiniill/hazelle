@@ -65,7 +65,7 @@ function cause(cause: CacheCause): { line: string; shown?: ReactNode; help: stri
     case 'request':
       return { line: '봇 스크립트가 보내기 직전에 이 메시지를 바꿨어요.', help: '봇 스크립트가 매번 내용을 다르게 바꾸면 그 뒤부터 캐시를 읽지 못해요.' };
     case 'plugin':
-      return { line: `플러그인(${cause.plugins.join(', ')})이 보내기 직전에 요청 본문을 바꿨어요.`, help: '앱이 계산한 캐시는 바뀌기 전 본문 기준이에요. 실제로 보낸 본문은 응답 정보의 요청 원문에서 볼 수 있어요.' };
+      return { line: `'${cause.plugins.join("', '")}' 플러그인이 보내기 직전에 요청 원문을 바꿨어요.`, help: '앱이 계산한 캐시는 바뀌기 전 기준이에요. 실제로 보낸 내용은 응답 정보의 요청 원문에서 볼 수 있어요.' };
     case 'unknown':
       return { line: '정확한 원인을 찾지 못했어요.', help: '스크립트나 토큰 절약이 보낼 내용을 바꿨거나, 여러 항목이 합쳐진 부분일 수 있어요.' };
   }

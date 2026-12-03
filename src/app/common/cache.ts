@@ -13,6 +13,6 @@ export const breakWord = (broken: CacheBreak) => ('from' in broken && broken.fro
 
 export const PROVIDER_MISSED = '제공자가 놓침';
 // A call whose body a plugin rewrote (wiring), which the app's own view of the request does not show.
-export const BODY_REWRITTEN = '플러그인이 요청 본문을 바꿈';
+export const BODY_REWRITTEN = '플러그인이 요청 원문을 바꿈';
 // What became of a stretch of a request, as a legend names it.
 export const FATES: Record<SendFate, string> = { read: CACHE_READ, again: '다시 보냄', fresh: '새로 보냄', missed: PROVIDER_MISSED };

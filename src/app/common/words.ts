@@ -78,14 +78,14 @@ const ILLUSTRATE_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채
 const MEMORY_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서는 기본 장기 기억이 일시 중지돼요. 기존 기록은 삭제되지 않아요.';
 export const CHATS_READ = '다른 채팅 읽기';
 const CHATS_READ_HELP = '채팅 목록과 내용을 읽기만 하고 바꾸지는 못해요.';
-const REQUESTS_READ = '요청 기록 읽기';
-const REQUESTS_READ_HELP = '이 기기에서 보낸 모델 요청과 응답 원문을 읽기만 해요. 연결한 키는 읽지 못해요.';
-const BODY_REWRITE = '요청 본문 바꾸기';
-const BODY_REWRITE_HELP = '채팅이 모델에 보내는 요청 본문을 바꿀 수 있어요. 캐시 지점과 샘플링 값도 바뀔 수 있어요. 바뀐 본문은 응답 정보의 요청 원문에서 볼 수 있어요.';
+const REQUESTS_READ = '요청·응답 기록 읽기';
+const REQUESTS_READ_HELP = '이 기기에서 모델에 보낸 요청 원문과 받은 응답 원문만 읽어요. 연결한 키는 읽지 못해요.';
+const BODY_REWRITE = '요청 원문 바꾸기';
+const BODY_REWRITE_HELP = '모델에 보내기 직전에 캐시 위치나 온도 같은 샘플링 값까지 바꿀 수 있어요. 실제로 보낸 내용은 응답 정보의 요청 원문에서 볼 수 있어요.';
 export const MODULES_MADE = '모듈 만들고 켜기';
 const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보여요. 이 플러그인이 만든 모듈만 고치거나 모든 채팅에 켤 수 있어요.';
-const PLUGINS_TALK = '다른 플러그인과 주고받기';
-const PLUGINS_TALK_HELP = '이 플러그인이 코드에 적어 둔 플러그인하고만 주고받아요. 받은 쪽은 그 내용을 자기 권한으로 쓸 수 있어요.';
+const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
+const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
 const NETWORK_HELP = '켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. 외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.';
 // A plugin's one card (design §6.10). The ruling is that it says plainly what it allows, so its line names each grant,
@@ -96,8 +96,8 @@ const GRANT_CLAUSES = {
   memory: ['장기 기억을 대신 맡고', '기본 장기 기억 대신 기억을 관리할 수 있어요'],
   illustrate: ['삽화를 대신 맡고', '기본 삽화 대신 삽화를 만들 수 있어요'],
   chats: ['다른 채팅을 읽고', '열려 있는 채팅 말고 다른 채팅도 읽을 수 있어요'],
-  requests: ['모델 요청 기록을 읽고', '채팅의 모델 요청과 응답 원문을 읽을 수 있어요'],
-  body: ['모델 요청 본문을 바꾸고', '채팅이 모델에 보내는 요청 본문을 바꿀 수 있어요'],
+  requests: ['요청·응답 기록을 읽고', '채팅의 요청 원문과 응답 원문을 읽을 수 있어요'],
+  body: ['요청 원문을 바꾸고', '모델에 보내는 요청 원문을 바꿀 수 있어요'],
   modules: ['모듈을 만들어 모든 채팅에 켜고', '모듈을 만들어 모든 채팅에 켤 수 있어요'],
   plugins: ['다른 플러그인과 내용을 주고받고', '다른 플러그인과 내용을 주고받을 수 있어요'],
 } as const;
