@@ -222,6 +222,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   }, async () => {
     const chat = await current();
     return chat ? frame.composer(chat.id) : null;
+  }, async (row, height) => {
+    const chat = await current();
+    if (!chat) throw new Error('No chat is open');
+    await frame.room(chat.id, row, height);
   });
   frame.layered((on, theme) => {
     if (!on && !layer) return;
@@ -229,6 +233,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     if (on) void frame.look().then((look) => look && layered().wear(look.colors));
   });
   frame.pressed((press) => layer?.pressed(press));
+  frame.roomed((rooms) => layer?.roomed(rooms));
   // A name Risu itself lacks fails in Risu's own words (its apiV3/factory.ts), which a plugin written for a fork's
   // extra call reads to fall back (Asset Maid's saveFile).
   const refuse = (name: string): never => {

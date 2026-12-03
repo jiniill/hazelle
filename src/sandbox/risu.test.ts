@@ -54,6 +54,7 @@ function fakeApi({ open = true } = {}) {
   const rendered = vi.fn<Hazelle.Chat['rendered']>(async (at) => drawn(at));
   const look = vi.fn<Hazelle.Frame['look']>(async () => null);
   const place = vi.fn<Hazelle.Frame['place']>(async () => [1, 2, 3, 4]);
+  const room = vi.fn<Hazelle.Frame['room']>(async () => {});
   const chats = vi.fn<Hazelle.Api['chats']>(async () => null);
   const read = vi.fn<Hazelle.Api['read']>();
   const requests = vi.fn<Hazelle.Chat['requests']>(async () => null);
@@ -90,28 +91,29 @@ function fakeApi({ open = true } = {}) {
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
+    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look, room, roomed: (listener: typeof layer.told) => { layer.told = listener; } },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
   const layer = {
     word: (() => {}) as (on: boolean, theme: 'dark' | 'light') => void, press: (() => {}) as (press: Hazelle.LayerPress) => void, pressed: vi.fn(), redrawn: (() => {}) as () => void, heard: (() => {}) as (from: string, channel: string, data: Hazelle.Json) => void, lay: vi.fn(), close: vi.fn(), body: { nodeName: async () => 'DIV' }, row: { nodeName: async () => 'DIV' },
+    told: (() => {}) as (rooms: { row: string | null; box: Hazelle.LayerBox }[]) => void, roomed: vi.fn(),
     show: vi.fn(), panel: vi.fn(), wear: vi.fn(), watcher: { observe: async () => {}, disconnect: async () => {} }, observer: vi.fn(() => layer.watcher),
-    gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null, composer: null as Parameters<typeof pageLayer>[5] | null,
-    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4], composer: Parameters<typeof pageLayer>[5]) => {
-      Object.assign(layer, { gap, placed, composer });
+    gap: null as Parameters<typeof pageLayer>[3] | null, placed: null as Parameters<typeof pageLayer>[4] | null, composer: null as Parameters<typeof pageLayer>[5] | null, ask: null as Parameters<typeof pageLayer>[6] | null,
+    of: ((list: (items: unknown[]) => unknown, _report: unknown, _missed: unknown, gap: Parameters<typeof pageLayer>[3], placed: Parameters<typeof pageLayer>[4], composer: Parameters<typeof pageLayer>[5], ask: Parameters<typeof pageLayer>[6]) => {
+      Object.assign(layer, { gap, placed, composer, ask });
       return {
         document: {
           querySelector: async (selector: string) => (selector === 'body' ? layer.body : null), querySelectorAll: async () => list([layer.body]), createElement: async () => standIn(),
           addEventListener: async () => 'listener', removeEventListener: async () => {},
         },
         screen: { show: layer.show, querySelector: () => layer.row, querySelectorAll: () => [layer.row] },
-        observer: layer.observer, lay: layer.lay, panel: layer.panel, wear: layer.wear, pressed: layer.pressed, close: layer.close,
+        observer: layer.observer, lay: layer.lay, panel: layer.panel, wear: layer.wear, pressed: layer.pressed, roomed: layer.roomed, close: layer.close,
       };
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, requests, made, saveModule, setModuleAlways, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, room, chats, read, requests, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -457,6 +459,20 @@ describe('the Risu adapter', () => {
     const press = { type: 'click' as const, clientX: 10, clientY: 20, button: 0, buttons: 0, altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
     fake.layer.press(press);
     expect(fake.layer.pressed.mock.calls).toEqual([[press]]);
+  });
+
+  it('asks the open chat for the room its layer measured under a row, which fails with no chat open, and lays the rooms where the app says they are', async () => {
+    const fake = fakeApi();
+    await install(fake).Risuai.getRootDocument!();
+    await fake.layer.ask!('m1', 64);
+    expect(fake.room.mock.calls).toEqual([['chat-1', 'm1', 64]]);
+    const rooms = [{ row: 'm1', box: [0, 10, 100, 74] as Hazelle.LayerBox }];
+    fake.layer.told(rooms);
+    expect(fake.layer.roomed.mock.calls).toEqual([[rooms]]);
+    const closed = fakeApi({ open: false });
+    await install(closed).Risuai.getRootDocument!();
+    await expect(closed.layer.ask!(null, 10)).rejects.toThrow('No chat is open');
+    expect(closed.room).not.toHaveBeenCalled();
   });
 
   it('takes back the database as getDatabase read it, and fails a key that changed, told to 점검', async () => {

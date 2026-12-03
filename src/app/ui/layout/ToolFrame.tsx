@@ -1,4 +1,6 @@
-import { useCallback, useContext, useEffect, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { ROWS_RESIZED } from '../collections/Viewport';
+import { roomPlaces } from '../story/place';
 import { Held } from './Shell';
 import styles from './ToolFrame.module.css';
 
@@ -66,7 +68,7 @@ type Layer = { draw(frame: HTMLIFrameElement | null, region: Region): void; miss
 // A press on the messages under the layer, as the frame is told of it: where and with what.
 type Press = { type: 'click' | 'pointerdown' | 'pointerup'; clientX: number; clientY: number; button: number; buttons: number; altKey: boolean; ctrlKey: boolean; shiftKey: boolean; metaKey: boolean };
 const PRESSES: ReadonlySet<string> = new Set<Press['type']>(['click', 'pointerdown', 'pointerup']);
-type Laid = { taken(): void; pressed(press: Press): void; close(): void };
+type Laid = { taken(): void; pressed(press: Press): void; roomed(rooms: { message: string; box: Box }[]): void; close(): void };
 // How long after a touch that was not the frame's the frame stays let go: a tap's click is aimed anew when the touch
 // ends, and must not land on the frame.
 const HOLD_MS = 350;
@@ -116,8 +118,19 @@ const HEARD: Record<string, Exclude<Heard['on'], 'missed'>> = { pointermove: 'mo
 //   or until the mouse is over no such box; it is told when it has its input back (holdAfter).
 // - A press on the chat's messages is the app's, and the frame is told where it was (pressed).
 // - The frame stands in the body, over a LayerWindow too: it is not laid while one holds the page.
-export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLElement | null>; onMount: (layer: Layer) => Laid }) {
+// - Its owner's rooms under the messages (MessageRoom) are measured here, never taken from the frame: the part of each
+//   in the story's view takes input as a box the frame asked for would, and the frame is told where each is whole
+//   (roomed), once a frame and only when that changed. A scroll over a room passes as any other. The story's own
+//   motion is measured only while the owner keeps a room (keeps): a layer with none follows its column alone, so a
+//   chat's scroll pays nothing for it.
+export function FrameLayer({ owner, keeps, scrollRef, onMount }: { owner: string; keeps: boolean; scrollRef: RefObject<HTMLElement | null>; onMount: (layer: Layer) => Laid }) {
   const held = useContext(Held);
+  const keeping = useRef(keeps);
+  const refit = useRef(() => {});
+  useLayoutEffect(() => {
+    keeping.current = keeps;
+    refit.current();
+  }, [keeps]);
   useEffect(() => {
     if (held) return;
     let laid: HTMLIFrameElement | null = null;
@@ -127,6 +140,9 @@ export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLEl
     let again = 0;
     let rest = 0;
     let at = 0;
+    let rooms: ReturnType<typeof roomPlaces> = [];
+    let told = '[]';
+    let measuring = 0;
     const set = (next: Hold) => {
       const back = !hold.held && next.held;
       hold = next;
@@ -180,7 +196,8 @@ export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLEl
       laid = frame;
       asked = next;
       const column = scrollRef.current?.closest('main');
-      region = column ? clipped(next, column.getBoundingClientRect()) : { takes: [], shows: [] };
+      const roomed = rooms.flatMap(({ shown }) => (shown ? [shown] : []));
+      region = column ? clipped({ takes: [...next.takes, ...roomed], shows: next.shows }, column.getBoundingClientRect()) : { takes: [], shows: [] };
       if (!frame) return;
       const holder = frame.parentElement!;
       const seen = [...region.takes, ...region.shows];
@@ -196,20 +213,44 @@ export function FrameLayer({ scrollRef, onMount }: { scrollRef: RefObject<HTMLEl
       holder.addEventListener('scroll', scrolled, { passive: true });
       centre(holder);
     };
-    // The column moves as the window or a panel beside it does.
-    const fit = () => draw(laid, asked);
+    // The column moves as the window or a panel beside it does, and the rooms as the story scrolls, its rows come and
+    // go (a room comes with its row) or grow.
+    const measure = () => {
+      measuring = 0;
+      rooms = scrollRef.current ? roomPlaces(scrollRef.current, owner) : [];
+      const now = JSON.stringify(rooms.map(({ message, box }) => [message, box]));
+      if (now !== told) {
+        told = now;
+        handle.roomed(rooms.map(({ message, box }) => ({ message, box })));
+      }
+      draw(laid, asked);
+    };
+    const fit = () => { measuring ||= requestAnimationFrame(measure); };
+    const moved = () => { if (keeping.current) fit(); };
+    refit.current = fit;
     const observer = new ResizeObserver(fit);
     const column = scrollRef.current?.closest('main');
     if (column) observer.observe(column);
+    const scroll = scrollRef.current;
+    const rows = new MutationObserver(moved);
+    if (scroll) rows.observe(scroll, { childList: true, subtree: true });
+    scroll?.addEventListener('scroll', moved, { passive: true });
+    scroll?.addEventListener(ROWS_RESIZED, moved);
     window.addEventListener('resize', fit);
     const handle = onMount({ draw, missed: (what) => hear({ on: 'missed', what }), colors: () => colorsOf(getComputedStyle(scrollRef.current ?? document.documentElement)) });
+    fit();
     return () => {
       handle.close();
+      refit.current = () => {};
+      cancelAnimationFrame(measuring);
       observer.disconnect();
+      rows.disconnect();
+      scroll?.removeEventListener('scroll', moved);
+      scroll?.removeEventListener(ROWS_RESIZED, moved);
       window.removeEventListener('resize', fit);
       draw(null, { takes: [], shows: [] });
       for (const type of Object.keys(HEARD)) window.removeEventListener(type, pointed, { capture: true });
     };
-  }, [scrollRef, onMount, held]);
+  }, [owner, scrollRef, onMount, held]);
   return null;
 }

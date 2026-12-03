@@ -524,6 +524,19 @@ declare namespace Hazelle {
     place(chat: string, row?: string | null, node?: LayerNode): Promise<LayerBox | null>;
     // Where that chat's composer is drawn now, which lies over the foot of its screen; null while the screen is not up.
     composer(chat: string): Promise<LayerBox | null>;
+    // room: asks the app to keep a room this tall (CSS px) under a message of the frame's open chat, by its id or the
+    // greeting's (null), replacing its last there; 0 gives it back. The app draws it between the message's words and
+    // its tools, under a line with the plugin's name the user may fold, at most as tall as a pinned 상태창 (45% of the
+    // screen's height), and the layer is shown over the part of it in view as the app measures it, whatever the tool's
+    // own boxes say: what it draws past the room is cut. Rejects for a chat that is not the frame's open chat, a
+    // message that chat does not hold, or a height that is not a finite number of 0 or more. The rooms are kept
+    // while the frame restarts and given back when the tool is off in the chat or the chat's screen leaves. A RisuAI
+    // plugin's adapter asks one for the boxes the plugin writes on a message's row, as tall as they lie there.
+    // roomed: where its rooms are drawn now, in the layer's own coordinates, told whenever one came, went or moved
+    // (the chat scrolled, the window changed, a row grew), at most once a frame. A room of a row not drawn now, or one
+    // the user folded or hid in the chat, is left out.
+    room(chat: string, row: string | null, height: number): Promise<void>;
+    roomed(listener: (rooms: { row: string | null; box: LayerBox }[]) => void): void;
     // pressed: told of a press on the chat's screen under the layer, where and with what, never on what: a pointer
     // down, up or a click on the messages, which is the app's and stays the app's. With place it tells a plugin
     // whether a node its bot marked was pressed.

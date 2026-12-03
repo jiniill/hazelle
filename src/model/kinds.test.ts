@@ -84,6 +84,13 @@ it("reads a chat's 웹 검색 as absent or on, and refuses any other, so a chat 
   expect(isValue('chat', { ...chat, webSearch: 'on' })).toBe(false);
 });
 
+it("reads a chat's plugin rooms as absent or folded and hidden by module, and refuses any other, so a chat written before them reads every room open", () => {
+  const chat = { title: null, character: null, models: {} };
+  expect(isValue('chat', { ...chat, rooms: { maid: 'folded', memo: 'hidden' } })).toBe(true);
+  expect(isValue('chat', { ...chat, rooms: { maid: 'open' } })).toBe(false);
+  expect(isValue('chat', { ...chat, rooms: ['maid'] })).toBe(false);
+});
+
 it("reads a chat's bookmarks and cast as absent or well formed, and refuses a malformed list", () => {
   const chat = { title: null, character: null, models: {} };
   expect(isValue('chat', chat)).toBe(true);

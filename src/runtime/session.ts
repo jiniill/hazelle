@@ -196,7 +196,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     scriptJournal.prune();
     scriptTurns.prune();
   });
-  const memory = new Rememberer({ store, read, credentials, log, costs, scriptTurns, tokens, additions }, reading);
+  const memory = new Rememberer({ store, read, tools, credentials, log, costs, scriptTurns, tokens, additions }, reading);
   const talk = new Talk(
     store,
     credentials,

@@ -5,7 +5,7 @@ import type { StatusChange } from '../../model/status';
 import { memoryId, type MemoryRecord } from '../../model/memory';
 import { chatPrint } from '../diagnostics/cache';
 import { chatFile, readChatFile } from '../export/chat-file';
-import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
+import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setRoomShown, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
 import { setChatModel, withMainModel } from '../models/assignment';
 import type { Files } from '../files/files';
 import { summaryId } from '../store/summary';
@@ -268,6 +268,21 @@ describe('웹 검색', () => {
 
     await setWebSearch(store, id, false);
     expect('webSearch' in store.get('chat', id)!.value).toBe(false);
+  });
+});
+
+describe("a plugin's rooms", () => {
+  it('are folded or hidden per plugin in the chat, and opening the last leaves no field behind', async () => {
+    const { store } = await server.account();
+    const id = crypto.randomUUID();
+    await server.hold(store, id);
+    await startChat(store, id, { title: '등대', character: null, models: {} }, null);
+    await setRoomShown(store, id, 'maid', 'folded');
+    await setRoomShown(store, id, 'memo', 'hidden');
+    expect(store.get('chat', id)!.value.rooms).toEqual({ maid: 'folded', memo: 'hidden' });
+    await setRoomShown(store, id, 'maid', null);
+    await setRoomShown(store, id, 'memo', null);
+    expect('rooms' in store.get('chat', id)!.value).toBe(false);
   });
 });
 

@@ -2,7 +2,7 @@ import { useCallback, type RefObject } from 'react';
 import type { ScriptQuestion } from '../../runtime/scripts/interactions';
 import type { ToolFrames, ToolLayer } from '../../runtime/tools/facade';
 import { useDisplay } from '../display';
-import { useScripts, useSession, useToolFrames } from '../session';
+import { useScripts, useSession, useToolFrames, useToolRooms } from '../session';
 import { FrameLayer } from '../ui';
 import { isConsent } from './ask';
 
@@ -11,8 +11,9 @@ type Scroll = RefObject<HTMLElement | null>;
 function ChatToolLayer({ module, chat, scrollRef }: { module: string; chat: string; scrollRef: Scroll }) {
   const { tools } = useSession();
   const { display: { mode } } = useDisplay();
+  const kept = useToolRooms().get(module);
   const mount = useCallback((layer: Pick<ToolLayer, 'draw' | 'missed' | 'colors'>) => tools.layer(module, { chat, theme: mode, ...layer }), [tools, module, chat, mode]);
-  return <FrameLayer scrollRef={scrollRef} onMount={mount} />;
+  return <FrameLayer owner={module} keeps={kept?.chat === chat && kept.rows.size > 0} scrollRef={scrollRef} onMount={mount} />;
 }
 
 // The frame tools whose layers lie over chat (design §6.10). None while the chat asks for a consent, whoever asks: a box that only

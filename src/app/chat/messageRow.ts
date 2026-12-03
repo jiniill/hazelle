@@ -3,10 +3,12 @@ import type { Stored } from '../../model/kinds';
 import { foldTerm } from '../../model/search';
 import { madeOf, translatable } from '../../runtime/chat/chat-context';
 import { rowPart, sameFields, sameItems } from './rowPart';
+import type { ToolRoom } from './toolMenu';
 import type { OpenChat } from './useChat';
 
 const NO_PICTURES: Stored<'illustration'>[] = [];
 const NO_BADGES: string[] = [];
+const NO_ROOMS: ToolRoom[] = [];
 
 export type MessageRow = ReturnType<typeof messageRow>;
 
@@ -71,7 +73,9 @@ export function messageRow(chat: OpenChat, index: number) {
       // What the chat's tools put on the shown version, and the actions they offer on a message.
       badges: chat.badges.get(version) ?? NO_BADGES,
       toolActions: chat.messageTools,
-    }, { badges: sameItems(Object.is), toolActions: Object.is }),
+      // The rooms the chat's frame tools keep under it.
+      rooms: chat.rooms.get(message.id) ?? NO_ROOMS,
+    }, { badges: sameItems(Object.is), toolActions: Object.is, rooms: sameItems(sameFields) }),
     status: rowPart({ hosted: chat.hosted(index), offered: chat.offered(index) }, { hosted: sameItems(sameFields), offered: sameItems(sameFields) }),
     agents: rowPart({
       // The post agent rewriting the reply shown now (runtime/tasks/agents Polisher), null while none is.

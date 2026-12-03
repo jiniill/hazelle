@@ -373,6 +373,65 @@ test('words a plugin says of itself with a reply are filed in 알림함 with no 
   await expect(page.getByRole('status').filter({ hasText: '눌러서 나온 말이에요.' })).toBeVisible();
 });
 
+// The fixture's box under a message, as tall as its sheet makes it, its button at its start.
+const ROOM_HEIGHT = 64;
+
+test('a Risu plugin\'s box written on a message\'s row stands in that message\'s room, under the plugin\'s name, which the user folds and hides', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await fakeProvider(() => ['The gate swings open.']);
+  await assign(page, ['대화 모델']);
+  await page.goto('/');
+  const report = await importFile(page, pickBot, CARD);
+  await report.getByRole('button', { name: '새 채팅', exact: true }).click();
+  const chat = page.url();
+  await importPlugin(page, 'room');
+  await page.goto(chat);
+  await page.getByLabel('메시지', { exact: true }).fill('Open it.');
+  await page.getByRole('button', { name: '보내기', exact: true }).click();
+  const last = page.getByRole('article').last();
+  await expect(last).toContainText('The gate swings open.');
+  await expect(last.getByRole('button', { name: '다시 생성', exact: true })).toBeAttached();
+  const named = last.getByRole('region', { name: '상자 시험', exact: true });
+  const space = last.locator('[data-message-room]');
+  const press = async (count: number) => {
+    const at = (await space.boundingBox())!;
+    await page.mouse.click(at.x + 24, at.y + ROOM_HEIGHT / 2);
+    await expect(page.getByText(`room pressed ${count}`, { exact: true })).toBeVisible();
+  };
+
+  await test.step('its box asks a room as tall as it lies there, under a line with the plugin\'s name', async () => {
+    await expect(named).toBeVisible();
+    await expect.poll(async () => (await space.boundingBox())?.height).toBe(ROOM_HEIGHT);
+  });
+
+  await test.step('a press on its button reaches the plugin, which finds the button by Risu\'s tree and where it is drawn', async () => {
+    await press(1);
+  });
+
+  await test.step('folded, the room goes and the line stays; open again, the box is there to press', async () => {
+    await named.getByRole('button', { name: '상자 접기', exact: true }).click();
+    await expect(space).toHaveCount(0);
+    await expect(named).toBeVisible();
+    await named.getByRole('button', { name: '상자 펼치기', exact: true }).click();
+    await expect.poll(async () => (await space.boundingBox())?.height).toBe(ROOM_HEIGHT);
+    await press(2);
+  });
+
+  await test.step('hidden in this chat from the message\'s menu, the line and the room go, and the plugin is turned off for the specs after', async () => {
+    await last.hover();
+    await last.getByRole('button', { name: '메시지 메뉴', exact: true }).click();
+    await page.getByRole('menuitem', { name: '이 채팅에서 상자 숨기기', exact: true }).click();
+    await expect(named).toHaveCount(0);
+    await expect(space).toHaveCount(0);
+    await page.goto('/plugins');
+    await page.getByRole('button', { name: /상자 시험/ }).click();
+    const saved = saving(page);
+    await page.getByRole('switch', { name: '항상 켜기', exact: true }).click();
+    await saved;
+    await expect(page.getByRole('switch', { name: '항상 켜기', exact: true })).not.toBeChecked();
+  });
+});
+
 // The fixture's boxes, in a 1440 by 900 window: a button at the right, and a band that only shows over the composer.
 const LAYER_BUTTON = [1326, 184] as const;
 const LAYER_WHERE = [1326, 232] as const;

@@ -15,12 +15,17 @@ export type ToolSlot = { chat: string | null; place(frame: HTMLIFrameElement | n
 export type LayerRegion = { takes: Hazelle.LayerBox[]; shows: Hazelle.LayerBox[] };
 export type ToolLayer = { chat: string; theme: 'dark' | 'light'; colors(): Hazelle.Colors; draw(frame: HTMLIFrameElement | null, region: LayerRegion): void; missed(what: Hazelle.LayerMiss): void };
 // taken: the screen took the frame's pointer input back after letting go of it, which the frame is told. pressed: a
-// press on the chat's messages, which the frame is told of too (Hazelle.Frame pressed).
-export type LaidLayer = { taken(): void; pressed(press: Hazelle.LayerPress): void; close(): void };
+// press on the chat's messages, which the frame is told of too (Hazelle.Frame pressed). roomed: where the screen draws
+// the tool's rooms now, each under its message by id, which the frame is told by its own row names (Hazelle.Frame
+// roomed).
+export type LaidLayer = { taken(): void; pressed(press: Hazelle.LayerPress): void; roomed(rooms: { message: string; box: Hazelle.LayerBox }[]): void; close(): void };
 // Each running frame tool: its ⋯ items, its message actions, the chat it runs for, and whether it asks to be shown with
 // no slot to show it. page: a page tool instead, whose background asks for its page in that chat; it lays no layer.
 export type ToolShown = { menu: MenuItem[]; actions: MenuItem[]; chat: string | null; asking: boolean; page?: true };
 export type ToolFrames = ReadonlyMap<string, ToolShown>;
+// By module, the rooms a frame tool keeps under its chat's messages (Hazelle.Frame room): each message's id, the
+// greeting's too, with the height asked.
+export type ToolRooms = ReadonlyMap<string, { chat: string; rows: ReadonlyMap<string, number> }>;
 // By module, the hosts its tool's fetches went to in this page session and how many times; nothing they sent is kept.
 export type ToolHosts = ReadonlyMap<string, ReadonlyMap<string, number>>;
 export type Tools = {
@@ -43,5 +48,6 @@ export type Tools = {
   layer(module: string, layer: ToolLayer): LaidLayer;
   subscribe(listener: () => void): () => void;
   frames(): ToolFrames;
+  rooms(): ToolRooms;
   hosts(): ToolHosts;
 };

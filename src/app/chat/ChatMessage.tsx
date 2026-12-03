@@ -8,7 +8,7 @@ import type { Stored } from '../../model/kinds';
 import { runs } from '../../runtime/tasks/illustrate';
 import { ACTS, newOf } from '../common/acts';
 import { MASCOT_PICTURES } from '../common/mascots';
-import { BOOKMARK, TURN_FAILED, REPLY_INFO, RETRANSLATE, STOP, TRANSLATE_FAILED } from '../common/words';
+import { BOOKMARK, TURN_FAILED, REPLY_INFO, RETRANSLATE, ROOM_FOLD, ROOM_SHOWN, STOP, TRANSLATE_FAILED } from '../common/words';
 import { describeFailedReply, describeTranslateFailure } from '../common/failure';
 import { languageLabel } from '../common/languages';
 import { withParticle } from '../common/particles';
@@ -22,7 +22,7 @@ import type { Reading } from '../../runtime/chat/talk';
 import type { Preparing } from '../../runtime/chat/turn-steps';
 import { SHORTCUTS } from '../shortcuts';
 import { MASCOTS } from '../../model/mascot';
-import { Avatar, Button, Divider, EditBox, Failure, IconButton, Marker, MascotRemark, Menu, MenuHeading, MenuItem, MoreMenu, pressed, SelectionButton, Story, StoryMessage, Switcher, Text, titled, Usage, useMenuOpener, useWide, Waiting, type MenuHandle } from '../ui';
+import { Avatar, Button, Divider, EditBox, Failure, IconButton, Marker, MascotRemark, Menu, MenuHeading, MessageRoom, MenuItem, MoreMenu, pressed, SelectionButton, Story, StoryMessage, Switcher, Text, titled, Usage, useMenuOpener, useWide, Waiting, type MenuHandle } from '../ui';
 import { useNow } from './ChatCache';
 import { ChatPicture } from './ChatPicture';
 import { linesOf, markPart, PART_MARK, partOf } from './editPart';
@@ -57,7 +57,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const { placed, pictures, drawing, canIllustrate, pictureSizes, holder } = row.illustration.value;
   const { remark, fresh } = row.mascot.value;
   const { canSpeak, reading, kept } = row.speech.value;
-  const { badges, toolActions } = row.tools.value;
+  const { badges, toolActions, rooms } = row.tools.value;
   const { hosted, offered } = row.status.value;
   const { polishing, agents } = row.agents.value;
   const { character, me, modelName } = row.speakers.value;
@@ -362,10 +362,17 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
           {offered.map((script) => (
             <MenuItem key={script.id} label={script.name} checked={script.marked} multiple onClick={() => actions.markStatus(script, !script.marked)} />
           ))}
-          {toolActions.map((tool) => [
-            <MenuHeading key={tool.module}>{tool.name}</MenuHeading>,
-            ...tool.items.map((item) => <MenuItem key={`${tool.module}:${item.id}`} label={item.label} onClick={() => actions.toolAction(tool.module, item.id, message.id)} />),
-          ])}
+          {toolActions.map((tool) => {
+            const room = rooms.find((each) => each.module === tool.module);
+            if (!tool.items.length && !room) return null;
+            return [
+              <MenuHeading key={tool.module}>{tool.name}</MenuHeading>,
+              ...tool.items.map((item) => <MenuItem key={`${tool.module}:${item.id}`} label={item.label} onClick={() => actions.toolAction(tool.module, item.id, message.id)} />),
+              room && (room.shown === 'hidden'
+                ? <MenuItem key={`${tool.module}:room`} label={ROOM_SHOWN.show} onClick={() => actions.showRoom(tool.module, null)} />
+                : <MenuItem key={`${tool.module}:room`} label={ROOM_SHOWN.hide} onClick={() => actions.showRoom(tool.module, 'hidden')} />),
+            ];
+          })}
         </MoreMenu>
       ) : (
         !mine && <IconButton icon={Info} size="sm" label={REPLY_INFO} onClick={() => actions.info(message.id)} />
@@ -399,6 +406,9 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
       marked={marked}
       writing={live || reveal.revealing}
       sound={listening && reading.playing ? { still: reading.paused, note: reading.paused ? ACTS.pause.label : undefined } : undefined}
+      rooms={rooms.map((room) => room.shown !== 'hidden' && (
+        <MessageRoom key={room.module} name={room.name} owner={room.module} height={room.height} folded={room.shown === 'folded'} labels={ROOM_FOLD} onFold={(folded) => actions.showRoom(room.module, folded ? 'folded' : null)} />
+      ))}
     >
       {body}
       {/* The wait's line goes on under the text as it comes, the same clock, and 사용량 표시's capsule takes its place once the receipt lands. */}

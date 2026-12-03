@@ -31,8 +31,9 @@ export type ChatScreen = {
 export class ScriptPages {
   // The open chat screens, by chat (useChat).
   private readonly screens = new Map<string, ChatScreen>();
-  // Who is told that a chat's screen drew its rows anew, or left (the tool host, for the frames that read them).
-  private told: (chat: string) => void = () => {};
+  // Who is told that a chat's screen drew its rows anew, or left (the tool host, for the frames that read them and the
+  // rooms kept under them).
+  private told: (chat: string, left: boolean) => void = () => {};
   // Every character's chats of a list as it was read: a plugin asks for each character's in turn.
   private readonly listed = new WeakMap<object, Map<string | null, { id: string; name: string }[]>>();
 
@@ -74,15 +75,15 @@ export class ScriptPages {
     return () => {
       if (this.screens.get(chat) !== screen) return;
       this.screens.delete(chat);
-      this.redrawn(chat);
+      this.told(chat, true);
     };
   }
 
   redrawn(chat: string) {
-    this.told(chat);
+    this.told(chat, false);
   }
 
-  onRedrawn(tell: (chat: string) => void) {
+  onRedrawn(tell: (chat: string, left: boolean) => void) {
     this.told = tell;
   }
 

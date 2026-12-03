@@ -16,7 +16,7 @@ import type { StoreChange } from '../store/object-index';
 import type { ObjectStore } from '../store/store';
 import { Heartbeat } from '../worker';
 import { ToolApi, header, logged, type ToolServices } from './api';
-import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, ToolShown, ToolSlot, Tools } from './facade';
+import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, ToolRooms, ToolShown, ToolSlot, Tools } from './facade';
 import { toolFrame, type OpenFrame } from './frame';
 import type { DraftTrial } from './drafts';
 import { isFrameTool, noCalls, ToolFailure, type Entry, type EntryCode, type EntryTrial, type Frame, type TrialCalls, type TrialWrite } from './frame-state';
@@ -81,6 +81,12 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
   // A new chat's settings until its first save (useChat): its tools run and list their items before it exists.
   private readonly drafts = new Map<string, Chat>();
   private shownFrames: ToolFrames = new Map();
+  // The rooms each frame tool keeps under its chat's messages (Hazelle.Frame room), by module and then by the message's
+  // id, with the row the tool named it by. Held by module, as the layers are, so a restart of its frame keeps them.
+  private readonly kept = new Map<string, { chat: string; rows: Map<string, { row: string | null; height: number }> }>();
+  private shownRooms: ToolRooms = new Map();
+  // Where the screen last drew each tool's rooms, by message id (LaidLayer roomed), told again to a frame that starts.
+  private readonly placed = new Map<string, { message: string; box: Hazelle.LayerBox }[]>();
   private ids = 0;
 
   constructor(private readonly session: Pick<Session, 'store' | 'files' | 'log'>, private readonly services: ToolServices, private readonly open: OpenFrame = toolFrame) {
@@ -98,6 +104,16 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       background: (entry) => this.background(entry),
       send: (frame, message) => this.send(frame, message),
       tell: (from, to, channel, data) => this.tell(from, to, channel, data),
+      room: (entry, chat, message, row, height) => {
+        const held = this.kept.get(entry.module);
+        const rows = held?.chat === chat ? held.rows : new Map<string, { row: string | null; height: number }>();
+        if (height) rows.set(message, { row, height });
+        else rows.delete(message);
+        if (rows.size) this.kept.set(entry.module, { chat, rows });
+        else this.kept.delete(entry.module);
+        this.publishRooms();
+      },
+      left: (chat) => this.giveBack((held) => held.chat === chat),
       endFrame: (frame, error, closePage) => this.endFrame(frame, error, closePage),
       idle: (entry) => this.idle(entry),
     }, () => this.signal.notify());
@@ -152,6 +168,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
 
   readonly subscribe = (listener: () => void) => this.signal.subscribe(listener);
   readonly frames = () => this.shownFrames;
+  readonly rooms = () => this.shownRooms;
   readonly hosts = () => this.api.hosts();
 
   private publish() {
@@ -159,6 +176,26 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       isFrameTool(entry.tool) ? [[entry.module, { menu: entry.menu, actions: entry.actions, chat: entry.chat, asking: entry.shown && !entry.slot }]]
         : entry.asks === null ? [] : [[entry.module, { menu: [], actions: [], chat: entry.asks, asking: true, page: true }]]));
     this.signal.notify();
+  }
+
+  private publishRooms() {
+    this.shownRooms = new Map([...this.kept].map(([module, { chat, rows }]) => [module, { chat, rows: new Map([...rows].map(([message, { height }]) => [message, height])) }]));
+    this.signal.notify();
+  }
+
+  private giveBack(which: (held: { chat: string }, module: string) => boolean) {
+    const modules = [...this.kept].filter(([module, held]) => which(held, module)).map(([module]) => module);
+    for (const module of modules) this.kept.delete(module);
+    if (modules.length) this.publishRooms();
+  }
+
+  // The rooms the screen last drew for a tool, by the rows the tool named them by.
+  private roomsAt(module: string) {
+    const rows = this.kept.get(module)?.rows;
+    return (this.placed.get(module) ?? []).flatMap(({ message, box }) => {
+      const at = rows?.get(message);
+      return at ? [{ row: at.row, box }] : [];
+    });
   }
 
   async warm(chat: string): Promise<void> {
@@ -271,6 +308,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     // With no screen to lay it on, the frame shows its own page again: its slot may be a page with no chat open.
     const on = layer !== undefined && !(entry.shown && entry.slot);
     if (tell) this.send(frame, { kind: 'layer', on, theme: layer?.theme ?? 'dark' });
+    if (tell && on && this.placed.has(entry.module)) this.send(frame, { kind: 'roomed', rooms: this.roomsAt(entry.module) });
     layer?.draw(on ? frame.connection.frame : null, entry.region);
   }
 
@@ -288,9 +326,16 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
         const frame = this.entries.get(module)?.background;
         if (this.layers.get(module) === layer && frame?.loaded) this.send(frame, { kind: 'press', press });
       },
+      roomed: (rooms) => {
+        if (this.layers.get(module) !== layer) return;
+        this.placed.set(module, rooms);
+        const frame = this.entries.get(module)?.background;
+        if (frame?.loaded) this.send(frame, { kind: 'roomed', rooms: this.roomsAt(module) });
+      },
       close: () => {
         if (this.layers.get(module) !== layer) return;
         this.layers.delete(module);
+        this.placed.delete(module);
         layer.draw(null, { takes: [], shows: [] });
         again();
       },
@@ -515,6 +560,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     const error = new ToolStuck(this.disabled(frame.entry.module));
     if (frame.loaded && !frame.entry.trial && !framesOf(frame.entry).some((each) => each.pending.size)) this.services.journal.report([...frame.entry.chats].at(-1) ?? '', error, { kind: 'module', id: frame.entry.module });
     this.end(frame.entry, error);
+    if (error.disabled) this.giveBack((_, module) => module === frame.entry.module);
   }
 
   private endFrame(frame: Frame, error: Error, closePage = false) {
@@ -596,6 +642,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       if (entry.chat !== null && !this.allowed(entry.chat, entry.module)) { entry.chat = null; this.publish(); }
       if (entry.chats.size && !entry.pages.size && !entry.slot && ![...entry.chats].some((chat) => this.allowed(chat, entry.module))) this.end(entry, new ToolStopped());
     }
+    this.giveBack(({ chat }, module) => !this.allowed(chat, module));
   }
 }
 

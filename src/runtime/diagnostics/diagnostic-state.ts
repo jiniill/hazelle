@@ -271,7 +271,7 @@ function botFacts(store: Reader['store'], id: string, chat: Chat): AutoChat['bot
   };
 }
 
-export function autoChat({ store, read }: Pick<Session, 'store' | 'read'>, id: string, sending: Sending | null, { running, failed, chapterFailed, indexFailed }: Remembering, more: Partial<Pick<AutoChat, 'gap' | 'turn' | 'cache'>> = {}): AutoChat | null {
+export function autoChat({ store, read, tools }: Pick<Session, 'store' | 'read' | 'tools'>, id: string, sending: Sending | null, { running, failed, chapterFailed, indexFailed }: Remembering, more: Partial<Pick<AutoChat, 'gap' | 'turn' | 'cache'>> = {}): AutoChat | null {
   const chat = live(store.get('chat', id))?.value;
   if (!chat) return null;
   const route = chatModel(store, chat, 'main');
@@ -282,6 +282,7 @@ export function autoChat({ store, read }: Pick<Session, 'store' | 'read'>, id: s
   const messages = screen?.messages;
   const latest = messages?.at(-1);
   const receipt = latest && shown(latest).receipt;
+  const rooms = [...tools.rooms().values()].filter((kept) => kept.chat === id);
   return {
     type: 'kind' in route ? null : labelledType(route.connection.value),
     calls: callRoute(accountSettings(store)),
@@ -292,6 +293,7 @@ export function autoChat({ store, read }: Pick<Session, 'store' | 'read'>, id: s
     messages: messages?.length ?? null,
     character: chat.character !== null,
     webSearch: chat.webSearch === true,
+    rooms: { kept: rooms.reduce((sum, kept) => sum + kept.rows.size, 0), plugins: rooms.length },
     bot: botFacts(store, id, chat),
     shown: screen
       ? { texts: screen.display.texts.length, chars: screen.display.texts.reduce((sum, text) => sum + text.length, 0), longest: screen.display.texts.reduce((most, text) => Math.max(most, text.length), 0), css: screen.display.css.length, boxes: screen.display.boxes.flat().length, stuck: store.projections.verdict(id) !== null }

@@ -1,0 +1,27 @@
+.room {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--color-text-muted);
+}
+
+.name {
+  composes: detail from '../foundation/type.module.css';
+  composes: ellipsis from '../foundation/a11y.module.css';
+  flex-grow: 1;
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+
+/* Past a pinned 상태창's share of the story the room cuts what it holds, so one plugin cannot push the story away. */
+.space {
+  height: var(--room-height);
+  max-height: var(--story-pinned-most);
+  overflow: hidden;
+}

@@ -11,7 +11,7 @@ import { chatTranslate, featuresOf } from '../../runtime/tasks/features';
 import { replyMessage, restoreRaw } from '../../runtime/chat/chat-log';
 import { keepAttachments } from '../../runtime/files/attachments';
 import { pickVersion } from '../../runtime/chat/message-acts';
-import { badgesByVersion, toolActions, toolComposer } from './toolMenu';
+import { badgesByVersion, roomsByMessage, toolActions, toolComposer } from './toolMenu';
 import type { ScreenAt } from '../../runtime/scripts/pages';
 import { triggersOf } from '../../runtime/scripts/selection';
 import { greetingOf } from '../../runtime/chat/greetings';
@@ -29,7 +29,7 @@ import { NO_PERSONA_SLOT } from '../common/prompt-words';
 import { describeUnused } from '../common/unused';
 import { useCopy } from '../common/useCopy';
 import { LORE_BUDGET_LABEL, CHAT_SHOW_FAILED } from '../common/words';
-import { useAssetUrl, useCaptured, useChatDisplay, useChatMemory, useChatTools, useChildren, useSession, useToolFrames, useReplying } from '../session';
+import { useAssetUrl, useCaptured, useChatDisplay, useChatMemory, useChatTools, useChildren, useSession, useToolFrames, useToolRooms, useReplying } from '../session';
 import { useToast } from '../toast';
 import { useChatEdits } from './ChatEdits';
 import { footPlace, storyPlace, useMenuHandle, useTimePin, useVeil, useViewport, type BotButton, type Reading } from '../ui';
@@ -147,6 +147,8 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const badges = useMemo(() => badgesByVersion(toolData, tools), [toolData, tools]);
   const frames = useToolFrames();
   const messageTools = useMemo(() => toolActions(tools, session.tools.actions), [tools, frames]);
+  const keptRooms = useToolRooms();
+  const rooms = useMemo(() => roomsByMessage(tools, keptRooms, id, chat.rooms), [tools, keptRooms, id, chat.rooms]);
   const composerTools = useMemo(() => toolComposer(tools), [tools]);
   const busy = replying !== null;
   const { actions: stateActions, states, stateShown } = useChatState(chatId, id, chat, messages, busy);
@@ -436,6 +438,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     polishing,
     badges,
     messageTools,
+    rooms,
     composerTools,
     toolInput: toolInput.running,
     placed,

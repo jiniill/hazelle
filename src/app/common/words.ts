@@ -396,6 +396,9 @@ export const STATUS_REWRITE = '상태 다시 쓰기';
 export const STATUS_WRITING = '쓰는 중…';
 export const STATUS_MISSED = '이번 턴 갱신 안 됨';
 export const STATUS_FOLD = { open: '상태창 펼치기', close: '상태창 접기' };
+// A plugin's room under a message (MessageRoom): its fold, and the message menu's switch for the chat.
+export const ROOM_FOLD = { open: '상자 펼치기', close: '상자 접기' };
+export const ROOM_SHOWN = { hide: '이 채팅에서 상자 숨기기', show: '이 채팅에서 상자 보이기' };
 export const STATUS_NEXT_VIEW = '다른 보기';
 export const STATUS_PIN = '위에 고정';
 export const STATUS_DETAIL = '상태 상세';
