@@ -39,6 +39,11 @@ function fakeApi({ open = true } = {}) {
   const account: Hazelle.Account = {
     personas: [{ id: 'p0', name: 'Jin', description: 'A reader', picture: null, current: true }, { id: 'p1', name: 'Rook', description: 'A sailor too', picture: 'data:image/webp;base64,UklG', current: false }],
     characters: [{ id: 'character-1', name: 'Mira' }],
+    shelf: { folders: [{ id: 'folder-1', name: 'Sea', folders: [{ id: 'folder-2', name: 'Deep', folders: [], characters: [] }], characters: ['character-1'] }], loose: [] },
+    plugins: [
+      { id: 'module-1', name: 'harbor', displayName: 'Harbor', version: '1.2', always: true, risu: true, talks: ['test'] },
+      { id: 'module-2', name: 'tally', displayName: 'Tally', version: '', always: false, risu: false, talks: [] },
+    ],
   };
   const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }] };
   const settings: Hazelle.Settings = { image_base: 'none' };
@@ -459,8 +464,8 @@ describe('the Risu adapter', () => {
     const db = await Risuai.getDatabase!() as Record<string, unknown>;
     await Risuai.setDatabase!(db as never);
     await Risuai.setDatabaseLite!({ ...db, plugins: [{ name: 'other' }] } as never);
-    await expect(Risuai.setDatabase!({ ...db, username: 'Ann', temperature: 70 } as never)).rejects.toThrow("Risu API 'setDatabase' cannot write username, temperature in Hazelle");
-    expect(fake.missing).toEqual(['setDatabase:username', 'setDatabase:temperature']);
+    await expect(Risuai.setDatabase!({ ...db, username: 'Ann', temperature: 70, characterOrder: [] } as never)).rejects.toThrow("Risu API 'setDatabase' cannot write username, characterOrder, temperature in Hazelle");
+    expect(fake.missing).toEqual(['setDatabase:username', 'setDatabase:characterOrder', 'setDatabase:temperature']);
   });
 
   it('writes of the database the modules a plugin let make them made, and which of them are on for every chat, and fails a change to another, told to 점검', async () => {
@@ -806,7 +811,7 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual(['getDatabase:temperature']);
     expect(await Risuai.getDatabase!()).toEqual({
       username: 'Rook', personaPrompt: 'A sailor too', personas: expect.any(Array), selectedPersona: 1, characters: [expect.objectContaining({ chaId: 'character-1', type: 'character', name: 'Mira', firstMessage: expect.any(String) })],
-      maxContext: 8000, enabledModules: ['module-1'], moduleIntergration: '',
+      characterOrder: expect.any(Array), plugins: expect.any(Array), maxContext: 8000, enabledModules: ['module-1'], moduleIntergration: '',
       modules: [{
         id: 'module-1', name: 'Harbor', lorebook: [{ comment: 'Ships', key: 'ship', content: 'Many ships.', alwaysActive: false, secondkey: '', insertorder: 100, selective: false, useRegex: false, mode: 'normal', disabled: true }],
         regex: [{ comment: 'bold', in: '\\*(.+?)\\*', out: '<b>$1</b>', type: 'editdisplay', ableFlag: false, flag: '' }],
@@ -814,6 +819,24 @@ describe('the Risu adapter', () => {
     });
     const closed = install(fakeApi({ open: false })).Risuai;
     expect(await closed.getDatabase!(['selectedPersona', 'maxContext', 'modules', 'moduleIntergration'] as never)).toEqual({ selectedPersona: 0 });
+  });
+
+  it('builds characterOrder from the library\'s own order, a folder another holds following it as one of its own', async () => {
+    const { Risuai } = install(fakeApi());
+    expect(await Risuai.getDatabase!(['characterOrder'] as never)).toEqual({ characterOrder: [{ id: 'folder-1', name: 'Sea', data: ['character-1'] }, { id: 'folder-2', name: 'Deep', data: [] }] });
+  });
+
+  it('lists the installed plugins, on where they run in the open chat, and withholds their code and settings, told once each when read', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    const { plugins } = await Risuai.getDatabase!(['plugins'] as never) as { plugins: Record<string, unknown>[] };
+    expect(plugins).toEqual([
+      { name: 'harbor', displayName: 'Harbor', versionOfPlugin: '1.2', version: '3.0', enabled: true, allowedIPC: ['test'] },
+      { name: 'tally', displayName: 'Tally', enabled: false, allowedIPC: [] },
+    ]);
+    expect(fake.missing).toEqual([]);
+    expect([plugins[0]!.script, plugins[1]!.script, plugins[0]!.realArg, plugins[1]!.arguments]).toEqual([undefined, undefined, undefined, undefined]);
+    expect(fake.missing).toEqual(['getDatabase:plugins.script', 'getDatabase:plugins.realArg', 'getDatabase:plugins.arguments']);
   });
 
   it('reads the open chat\'s lorebook entries in Risu shape and its character by the current index only', async () => {

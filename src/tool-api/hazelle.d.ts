@@ -164,8 +164,20 @@ declare namespace Hazelle {
   // left open. All empty in a chat the app's memory has written nothing of, one whose memory a plugin keeps among them.
   interface Memory { records: MemoryRecord[]; chapters: (MemoryRecord & { records: string[] })[]; facts: { about: string; field: string; value: string }[]; threads: string[] }
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
-  // none) and characters, read only; their chats are Api chats'.
-  interface Account { personas: { id: string; name: string; description: string; picture: string | null; current: boolean }[]; characters: { id: string; name: string }[] }
+  // none), characters and plugins, read only; their chats are Api chats'.
+  // shelf: the characters as the library lists them in its own order (직접): its folders, each with the folders it
+  // holds and then its characters, and then the characters in none, each by its id among characters.
+  // plugins: those installed, as 설정 › 플러그인 lists them. name and version: as its header gives them; displayName:
+  // as the library names it; id: its module's, as Setup modules names it where it is on; always: on for every chat
+  // (항상 켜기); risu: a RisuAI plugin, run through the adapter; talks: the plugins it lets talk with it (Frame tell).
+  // Their code, settings and data are their own and told to none.
+  interface ShelfFolder { id: string; name: string; folders: ShelfFolder[]; characters: string[] }
+  interface Account {
+    personas: { id: string; name: string; description: string; picture: string | null; current: boolean }[];
+    characters: { id: string; name: string }[];
+    shelf: { folders: ShelfFolder[]; loose: string[] };
+    plugins: { id: string; name: string; displayName: string; version: string; always: boolean; risu: boolean; talks: string[] }[];
+  }
   // A regex script as written. flags: the custom flag string, <…> meta blocks included; null runs the default g.
   // translation: over a message's translation.
   interface Script { name: string; find: string; replace: string; stage: 'input' | 'output' | 'process' | 'display' | 'translation'; flags: string | null }

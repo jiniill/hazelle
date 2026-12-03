@@ -140,6 +140,7 @@ export const toolOutcome = (file: string, title: string, saved: ToolImport, plac
 // Keyed by every name risuNever answers.
 const DISPLAY_READ = `${PAGES.display} 설정 읽기`;
 const DISPLAY_CHANGE = `${PAGES.display} 설정 바꾸기`;
+const PLUGIN_SETTINGS = `${PAGES.plugins} 목록에서 설정 읽기`;
 export const NEVER_WORDS: Record<string, string> = {
   'getRootDocument:write': '채팅 화면 직접 바꾸기',
   'getRootDocument:place': '채팅 화면에서 표시 위치 확인하기',
@@ -150,6 +151,9 @@ export const NEVER_WORDS: Record<string, string> = {
   registerBodyIntercepter: '모델 요청 내용 바꾸기',
   unregisterBodyIntercepter: '모델 요청 내용 바꾸기',
   'postPluginChannelMessage:closed': '권한 없이 다른 플러그인과 주고받기',
+  'getDatabase:plugins.script': `${PAGES.plugins} 목록에서 코드 읽기`,
+  'getDatabase:plugins.arguments': PLUGIN_SETTINGS,
+  'getDatabase:plugins.realArg': PLUGIN_SETTINGS,
   addTTSPreprocessor: '음성 읽기 다듬기',
   addTTSPostprocessor: '음성 읽기 다듬기',
   getFetchLogs: '앱의 요청 기록 읽기',

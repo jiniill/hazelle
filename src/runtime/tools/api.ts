@@ -9,7 +9,9 @@ import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../e
 import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
 import { unsetValue } from '../../engine/cbs/tags';
-import { live } from '../../model/library';
+import { live, ownOrder } from '../../model/library';
+import { nest, type FolderTree } from '../../model/folders';
+import { ORDER_ID } from '../../model/order';
 import { isToggle } from '../../model/prompt';
 import { accountSettings } from '../account-settings';
 import { toolId } from '../../model/tool';
@@ -40,6 +42,7 @@ import type { ScriptOutcome } from '../scripts/lua/event';
 import { cardAssets } from '../library/characters';
 import { loreFoldersOf, toolLore } from '../library/lore';
 import { GRANTS } from '../library/pack';
+import { modulesAndPlugins } from '../library/modules';
 import { chatPersona } from '../library/personas';
 import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
@@ -499,10 +502,17 @@ export class ToolApi {
       }
       case 'account': {
         const { store } = this.session;
-        const current = accountSettings(store).persona;
+        const { persona: current, modules: always = [] } = accountSettings(store);
+        const characters = store.list('character').filter((each) => live(each));
+        const shelved = ownOrder(store.get('order', ORDER_ID)?.value.ids ?? [], characters, nest(store.list('folder'), 'character'), ({ value }) => value);
+        const folderOf = ({ id, value, children }: FolderTree): Hazelle.ShelfFolder => ({ id, name: value.name, folders: children.map(folderOf), characters: shelved.byFolder.get(id)!.direct.map((each) => each.id) });
         return {
           personas: store.list('persona').flatMap((each) => live(each) ? [{ id: each.id, name: each.value.name, description: each.value.description, picture: each.value.picture, current: each.id === current }] : []),
-          characters: store.list('character').flatMap((each) => live(each) ? [{ id: each.id, name: each.value.card.name }] : []),
+          characters: characters.map(({ id, value }) => ({ id, name: value.card.name })),
+          shelf: { folders: shelved.folders.map(folderOf), loose: shelved.loose.map((each) => each.id) },
+          plugins: modulesAndPlugins(store).plugins.map(({ module: { id, value }, manifest }) => ({
+            id, name: manifest.name, displayName: value.name, version: manifest.version, always: always.includes(id), risu: manifest.risu !== undefined, talks: manifest.talks ?? [],
+          })),
         } satisfies Hazelle.Account;
       }
       case 'chats':

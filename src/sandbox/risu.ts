@@ -121,9 +121,17 @@ const persona = async (read: Reads) => {
   const id = setup ? setup.persona : personas.find(({ current }) => current)?.id;
   return personas.find((each) => each.id === id);
 };
+const API_VERSION = '3.0';
+// Risu's folders are one level deep, so a folder another holds follows it as one of its own. Risu's colour and picture
+// of a folder are left out: Hazelle's folder has neither.
+const folderOrder = ({ id, name, folders, characters }: Hazelle.ShelfFolder): unknown[] => [{ id, name, data: characters }, ...folders.flatMap(folderOrder)];
+// Of Risu's plugin, what holds its code and settings, which Hazelle tells no plugin (Account plugins), the plugin's own
+// entry too, whose settings are getArgument's: each reads undefined, told when read, and is not enumerable, so no copy
+// handed back carries it (as chatless).
+const PLUGIN_WITHHELD = ['script', 'arguments', 'realArg'];
 // The keys of Risu's database getDatabase builds; any other is left out, so a plugin's guard on it holds, and told to
 // 점검 where Risu answers it (RISU_DATABASE_GAPS).
-const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
+const DATABASE: Record<string, (read: Reads, tell: (name: string) => void) => Promise<unknown>> = {
   username: async (read) => (await persona(read))?.name,
   personaPrompt: async (read) => (await persona(read))?.description,
   personas: async (read) => (await read.account()).personas.map(({ id, name, description, picture }) => ({ id, name, personaPrompt: description, icon: picture ?? '' })),
@@ -132,6 +140,19 @@ const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
     return selected && (await read.account()).personas.indexOf(selected);
   },
   characters: (read) => read.characters(),
+  // As the library lists them in its own order, each character by its chaId.
+  characterOrder: async (read) => {
+    const { shelf } = await read.account();
+    return [...shelf.folders.flatMap(folderOrder), ...shelf.loose];
+  },
+  // version: the API Risu runs one by, which is 3.0 for every one the adapter runs. enabled: it runs in the open chat,
+  // and with none open, it is on for every chat.
+  plugins: async (read, tell) => {
+    const [{ plugins }, setup] = await Promise.all([read.account(), read.setup()]);
+    return plugins.map(({ id, name, displayName, version, always, risu, talks }) => Object.defineProperties({
+      name, displayName, ...(version && { versionOfPlugin: version }), ...(risu && { version: API_VERSION }), enabled: setup ? setup.modules.some((module) => module.id === id) : always, allowedIPC: talks,
+    }, Object.fromEntries(PLUGIN_WITHHELD.map((key) => [key, { get: () => { tell(`getDatabase:plugins.${key}`); return undefined; } }]))));
+  },
   maxContext: async (read) => (await read.setup())?.limits.context ?? undefined,
   maxResponse: async (read) => (await read.setup())?.limits.reply ?? undefined,
   // The modules on in the chat, and whole, by the id its file gave each, every one the plugin made (//@uses modules).
@@ -164,7 +185,6 @@ const once = <T>(read: () => Promise<T>) => {
 const ITEMS = Symbol('items');
 const safeArray = <T>(items: T[]) => ({ [ITEMS]: items, at: async (index: number) => items.at(index), length: async () => items.length, push: async (item: T) => { items.push(item); } });
 
-const API_VERSION = '3.0';
 // How long a watched chat screen waits to be shown anew, so a run of redraws is one.
 const REDRAWN_EVERY = 100;
 
@@ -498,7 +518,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const database = async (keys: string[], reads: Reads) => {
     const built: Record<string, unknown> = {};
     for (const key of keys.filter((each) => Object.hasOwn(DATABASE, each))) {
-      const value = await DATABASE[key]!(reads);
+      const value = await DATABASE[key]!(reads, tell);
       if (value !== undefined) built[key] = value;
     }
     return built;

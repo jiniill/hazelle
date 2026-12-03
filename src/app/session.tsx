@@ -7,7 +7,6 @@ import type { ChatScope } from '../engine/render';
 import { nest, type FolderSet } from '../model/folders';
 import { binned, live } from '../model/library';
 import type { Kind, Stored } from '../model/kinds';
-import type { ToolManifest } from '../tool-api/manifest';
 import type { AccountFacts, Standing } from '../runtime/account/account';
 import type { Memory } from '../model/memory';
 import type { Files } from '../runtime/files/files';
@@ -18,7 +17,7 @@ import type { StatusWriting } from '../runtime/tasks/status';
 import type { Polishing } from '../runtime/tasks/agents';
 import type { Likenesses, LikenessRuns } from '../runtime/tasks/likeness';
 import type { Remembering } from '../runtime/tasks/memory';
-import { modulesOf } from '../runtime/library/modules';
+import { modulesAndPlugins, modulesOf } from '../runtime/library/modules';
 import { draftsOf } from '../runtime/tools/drafts';
 import type { Session } from '../runtime/session';
 import { CapturedRead, type ChatScopeRead, type Opening } from '../runtime/store/read-model';
@@ -207,21 +206,11 @@ export function useModules() {
   const all = useKind('module');
   return useMemo(() => modulesOf(store), [store, all]);
 }
-// A plugin is a module that holds a tool. 설정 lists the two on pages of their own; everything else treats both as modules.
 export function useModulesAndPlugins() {
-  const modules = useModules();
+  const store = useStore();
+  const modules = useKind('module');
   const tools = useTools();
-  return useMemo(() => {
-    const manifests = new Map(tools.map(({ id, value }) => [id, value.manifest]));
-    const plain: Stored<'module'>[] = [];
-    const plugins: { module: Stored<'module'>; manifest: ToolManifest }[] = [];
-    for (const module of modules) {
-      const manifest = manifests.get(toolId(module.id));
-      if (manifest) plugins.push({ module, manifest });
-      else plain.push(module);
-    }
-    return { modules: plain, plugins };
-  }, [modules, tools]);
+  return useMemo(() => modulesAndPlugins(store), [store, modules, tools]);
 }
 // 설정 › 플러그인's 만드는 중: the studio's drafts, last edited first.
 export function usePluginDrafts() {

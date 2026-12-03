@@ -12,7 +12,9 @@ import { type Receipt, shown } from '../../model/chat';
 import { SIGNATURE } from '../../engine/assets';
 import { keepAttachments } from '../files/attachments';
 import { appendReply, appendScripted, appendTranslation, appendUserMessage, editMessage, startChat } from '../chat/chat-log';
-import { setModuleAlways, setModuleDeleted } from '../library/modules';
+import { editModule, setModuleAlways, setModuleDeleted } from '../library/modules';
+import { setOrder } from '../library/characters';
+import { createFolder } from '../library/folders';
 import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
@@ -1408,6 +1410,31 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
     expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
+  } finally { close(); host.close(); }
+}));
+
+it('tells the account\'s shelf as the library lists it in its own order, and its plugins as 설정 lists them', () => withTools(async (session, connect) => {
+  const f = await fixture(session, undefined, 'Hello.');
+  const mira = session.store.get('chat', f.chat)!.value.character!;
+  const made = async (result: Promise<{ ok: true; data: { id: string } } | { ok: false; error: string }>) => {
+    const saved = await result;
+    if (!saved.ok) throw new Error(saved.error);
+    return saved.data.id;
+  };
+  const sea = await made(createFolder(session.store, 'character', 'Sea', null));
+  const deep = await made(createFolder(session.store, 'character', 'Deep', sea));
+  const character = (name: string, folder: string | null) => made(session.store.create('character', { card: blankCard(name), folder, loreFolders: [] }));
+  const [ann, bo, cy] = [await character('Ann', null), await character('Bo', sea), await character('Cy', deep)];
+  await setOrder(session.store, [mira, ann]);
+  await editModule(session.store, f.module, { name: 'Renamed' });
+  const transport = inProcessTools(() => {});
+  const host = connect(transport.open);
+  const close = host.page(f.module, page(f.chat));
+  try {
+    await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
+    const { shelf, plugins } = await transport.frames[0]!.api!.account();
+    expect(shelf).toEqual({ folders: [{ id: sea, name: 'Sea', folders: [{ id: deep, name: 'Deep', folders: [], characters: [cy] }], characters: [bo] }], loose: [mira, ann] });
+    expect(plugins).toEqual([{ id: f.module, name: 'test', displayName: 'Renamed', version: '1', always: true, risu: false, talks: [] }]);
   } finally { close(); host.close(); }
 }));
 
