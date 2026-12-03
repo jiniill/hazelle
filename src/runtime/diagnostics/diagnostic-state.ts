@@ -57,6 +57,7 @@ function moduleFacts(store: Reader['store'], id: string): Facts {
     network: module.network === true,
     readsChats: module.readsChats === true,
     readsRequests: module.readsRequests === true,
+    rewritesBodies: module.rewritesBodies === true,
     makesModules: module.makesModules === true,
     talksPlugins: module.talksPlugins === true,
     made: module.madeBy !== undefined,

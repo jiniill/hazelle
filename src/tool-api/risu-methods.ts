@@ -26,6 +26,7 @@ export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'apiVersion', 'apiVersionCompatibleWith', 'checkCharOrder', 'setCharacter', 'setChar', 'setCharacterToIndex', 'setDatabase', 'setDatabaseLite',
   'readInlay', 'parseRisuChat', 'getTranslationCache', 'searchTranslationCache', 'alert', 'alertConfirm', 'alertError', 'createMutationObserver', 'getColorScheme',
   'registerMCP', 'unregisterMCP', 'setChatPanel', 'addPluginChannelListener', 'postPluginChannelMessage', 'getFetchLogs',
+  'registerBodyIntercepter', 'unregisterBodyIntercepter',
 ]);
 // addRisuReplacer kinds the adapter runs; another kind is missing as `addRisuReplacer:<kind>`.
 export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'afterRequest']);
@@ -36,7 +37,7 @@ export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'af
 // while the user has not let this one talk with others; getDatabase:plugins.script, .arguments and .realArg a plugin's
 // code and settings, read off the database's list of plugins.
 export const RISU_DECLINED: ReadonlySet<string> = new Set([
-  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'postPluginChannelMessage:closed',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'postPluginChannelMessage:closed',
   'getDatabase:plugins.script', 'getDatabase:plugins.arguments', 'getDatabase:plugins.realArg',
 ]);
 // The members of Risu's SafeElement that a node of the chat's screen lacks (src/sandbox/layer.ts), each by the declined

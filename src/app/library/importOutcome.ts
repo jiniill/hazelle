@@ -148,8 +148,6 @@ export const NEVER_WORDS: Record<string, string> = {
   'character.chats': '권한 없이 채팅 목록 읽기',
   'character.chats:whole': '채팅 목록에서 다른 채팅 내용 바로 읽기',
   addProvider: '모델 제공자 추가하기',
-  registerBodyIntercepter: '모델 요청 내용 바꾸기',
-  unregisterBodyIntercepter: '모델 요청 내용 바꾸기',
   'postPluginChannelMessage:closed': '권한 없이 다른 플러그인과 주고받기',
   'getDatabase:plugins.script': `${PAGES.plugins} 목록에서 코드 읽기`,
   'getDatabase:plugins.arguments': PLUGIN_SETTINGS,

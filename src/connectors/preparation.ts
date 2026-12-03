@@ -5,7 +5,15 @@ import { list } from './values';
 import { isRecord } from '../record';
 
 type WireText = { segments: { role: string; text: string }[]; messages: number; pictures: number };
-export type PreparedChat = { request: HttpRequest; wire: WireText; identity: string; pdf: boolean };
+// stream: whether the reply is asked for as a stream (ModelSettings streaming, as fitted to the model).
+export type PreparedChat = { request: HttpRequest; wire: WireText; identity: string; pdf: boolean; stream: boolean };
+
+// The body fields the app reads a reply by: the model asked (its receipt and its price), whether it streams (how it is
+// read) and what a stream reports its usage with (its cost). A body rewritten past its codec (a plugin's wiring) keeps
+// them as built; the first it changes is named, null for none.
+const HELD = ['model', 'stream', 'stream_options'] as const;
+export const heldChange = (built: Record<string, unknown>, next: Record<string, unknown>) =>
+  HELD.find((key) => JSON.stringify(built[key]) !== JSON.stringify(next[key])) ?? null;
 
 export function prepareChat(route: Route, asked: ChatRequest): PreparedChat {
   const prepared = sending(route, asked);
@@ -47,7 +55,7 @@ export function prepareChat(route: Route, asked: ChatRequest): PreparedChat {
   // Text and cache routing keys vary per prompt. Everything else describes the actual request regime.
   const variable = new Set(['messages', 'system', 'systemInstruction', 'contents', 'input', 'prompt_cache_key', 'stream']);
   const regime = Object.fromEntries(Object.entries(body).filter(([key]) => !variable.has(key)).sort(([a], [b]) => a.localeCompare(b)));
-  return { request, wire, pdf: documents.length > 0, identity: JSON.stringify([route.endpoint.baseUrl, route.endpoint.protocol, asked.model.id, settings.systemAsUser === true, settings.cache ?? null, regime]) };
+  return { request, wire, pdf: documents.length > 0, stream: settings.streaming !== false, identity: JSON.stringify([route.endpoint.baseUrl, route.endpoint.protocol, asked.model.id, settings.systemAsUser === true, settings.cache ?? null, regime]) };
 }
 
 export type ContextRefusal = { actual: number | null; maximum: number | null };

@@ -80,6 +80,8 @@ export const CHATS_READ = '다른 채팅 읽기';
 const CHATS_READ_HELP = '채팅 목록과 내용을 읽기만 하고 바꾸지는 못해요.';
 const REQUESTS_READ = '요청 기록 읽기';
 const REQUESTS_READ_HELP = '이 기기에서 보낸 모델 요청과 응답 원문을 읽기만 해요. 연결한 키는 읽지 못해요.';
+const BODY_REWRITE = '요청 본문 바꾸기';
+const BODY_REWRITE_HELP = '채팅이 모델에 보내는 요청 본문을 바꿀 수 있어요. 캐시 지점과 샘플링 값도 바뀔 수 있어요. 바뀐 본문은 응답 정보의 요청 원문에서 볼 수 있어요.';
 export const MODULES_MADE = '모듈 만들고 켜기';
 const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보여요. 이 플러그인이 만든 모듈만 고치거나 모든 채팅에 켤 수 있어요.';
 const PLUGINS_TALK = '다른 플러그인과 주고받기';
@@ -95,6 +97,7 @@ const GRANT_CLAUSES = {
   illustrate: ['삽화를 대신 맡고', '기본 삽화 대신 삽화를 만들 수 있어요'],
   chats: ['다른 채팅을 읽고', '열려 있는 채팅 말고 다른 채팅도 읽을 수 있어요'],
   requests: ['모델 요청 기록을 읽고', '채팅의 모델 요청과 응답 원문을 읽을 수 있어요'],
+  body: ['모델 요청 본문을 바꾸고', '채팅이 모델에 보내는 요청 본문을 바꿀 수 있어요'],
   modules: ['모듈을 만들어 모든 채팅에 켜고', '모듈을 만들어 모든 채팅에 켤 수 있어요'],
   plugins: ['다른 플러그인과 내용을 주고받고', '다른 플러그인과 내용을 주고받을 수 있어요'],
 } as const;
@@ -105,6 +108,7 @@ const GRANT_HELP = {
   illustrate: ILLUSTRATE_CLAIM_HELP,
   chats: CHATS_READ_HELP,
   requests: REQUESTS_READ_HELP,
+  body: BODY_REWRITE_HELP,
   modules: MODULES_MADE_HELP,
   plugins: PLUGINS_TALK_HELP,
 };
@@ -120,7 +124,7 @@ export const MEMORY_CLAIM_LABEL = '장기 기억 맡기기';
 export const SET_LATER = `설정 › ${TOOL}에서 바꿀 수 있어요.`;
 // A grant's switch by its name, at an install and on the plugin's page.
 export const grantLabel = (grant: keyof typeof GRANT_CLAUSES) =>
-  ({ network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL, chats: CHATS_READ, requests: REQUESTS_READ, modules: MODULES_MADE, plugins: PLUGINS_TALK })[grant];
+  ({ network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL, chats: CHATS_READ, requests: REQUESTS_READ, body: BODY_REWRITE, modules: MODULES_MADE, plugins: PLUGINS_TALK })[grant];
 // A grant's row where an install asks it: its switch's name, what it allows as the card says it, and the card's help.
 export const grantRow = (grant: keyof typeof GRANT_CLAUSES, hosts: string[]) => ({
   label: grantLabel(grant),
@@ -410,7 +414,7 @@ export const STATUS_DONE = '끝낸 것';
 export const STATUS_HELP = '봇이나 프롬프트가 정해 둔 상태(호감도, 장소 등)를 응답마다 기록해요. 만드는 중인 기능이라 아직 일부만 동작해요.';
 export const FEATURE_NAMES: Record<Feature, string> = { translate: '번역', illustrate: '삽화', speech: '음성', memory: '장기 기억', mascot: '마스코트', preread: PRE_READ, agents: AGENTS, status: STATUS };
 // A plugin's uses, as its header declares them, wherever they are listed.
-export const USE_TAGS: Record<ToolUse, string> = { model: MODULE_MODELS, embed: ROLE_TAGS.embed, decide: ROLE_TAGS.decide, draw: PLUGIN_DRAWS, speak: PLUGIN_SPEAKS, memory: FEATURE_NAMES.memory, illustrate: FEATURE_NAMES.illustrate, network: NETWORK, chats: CHATS_READ, requests: REQUESTS_READ, modules: MODULES_MADE, plugins: PLUGINS_TALK };
+export const USE_TAGS: Record<ToolUse, string> = { model: MODULE_MODELS, embed: ROLE_TAGS.embed, decide: ROLE_TAGS.decide, draw: PLUGIN_DRAWS, speak: PLUGIN_SPEAKS, memory: FEATURE_NAMES.memory, illustrate: FEATURE_NAMES.illustrate, network: NETWORK, chats: CHATS_READ, requests: REQUESTS_READ, body: BODY_REWRITE, modules: MODULES_MADE, plugins: PLUGINS_TALK };
 // A feature's own model row; an agent's model is its prompt's.
 export const TASK_MODELS = { translate: '번역 모델', illustrate: '장면 모델', memory: '기억 모델', mascot: '대사 모델', preread: `${PRE_READ} 모델`, status: `${STATUS} 모델` } as const satisfies Partial<Record<Feature, string>>;
 

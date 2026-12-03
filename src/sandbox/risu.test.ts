@@ -57,6 +57,7 @@ function fakeApi({ open = true } = {}) {
   const chats = vi.fn<Hazelle.Api['chats']>(async () => null);
   const read = vi.fn<Hazelle.Api['read']>();
   const requests = vi.fn<Hazelle.Chat['requests']>(async () => null);
+  const allowed = vi.fn<Hazelle.Api['allowed']>(async () => true);
   // null: the plugin is not let make modules.
   const made: { list: Hazelle.MadeModule[] | null } = { list: null };
   const saveModule = vi.fn<Hazelle.Api['saveModule']>(async (file, pictures = []) => {
@@ -89,7 +90,7 @@ function fakeApi({ open = true } = {}) {
       get: async (key: string) => storage.get(key), set: async (key: string, value: Hazelle.Json) => { storage.set(key, value); },
       delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
     },
-    settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
+    settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, allowed, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
     frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
@@ -111,7 +112,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, requests, made, saveModule, setModuleAlways, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, requests, allowed, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -730,6 +731,34 @@ describe('the Risu adapter', () => {
     fake.model.mockResolvedValueOnce({ ok: false, reason: 'not-allowed' });
     expect(await Risuai.runLLMModel!({ messages: [], mode: 'model' } as never)).toEqual({ type: 'fail', result: 'not-allowed' });
     expect(fake.model).toHaveBeenLastCalledWith('main', []);
+  });
+
+  it('runs body intercepters in the order registered on the reply request\'s body, as Risu\'s fetch hands it, a falsy answer keeping it', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    const seen: unknown[] = [];
+    const first = await Risuai.registerBodyIntercepter!(((body: { model: string; cached?: boolean }, type: string) => {
+      seen.push(body, type);
+      return typeof body === 'string' ? JSON.stringify({ ...JSON.parse(body), cached: true }) : { ...body, cached: true };
+    }) as never) as { id: string };
+    await Risuai.registerBodyIntercepter!(((body: unknown, type: string) => { seen.push(body, type); }) as never);
+    const body = { model: 'm', messages: [] };
+    expect(await fake.fire('wiring', fake.chat, body, { format: 'chat-completions', stream: false })).toEqual({ ...body, cached: true });
+    expect(seen).toEqual([body, 'openai_basic', { ...body, cached: true }, 'openai_basic']);
+    seen.length = 0;
+    expect(await fake.fire('wiring', fake.chat, body, { format: 'anthropic-messages', stream: true })).toEqual({ ...body, cached: true });
+    expect(seen).toEqual([JSON.stringify(body), 'anthropic_streaming', JSON.stringify({ ...body, cached: true }), 'anthropic_streaming']);
+    seen.length = 0;
+    await fake.fire('wiring', fake.chat, body, { format: 'gemini', stream: false });
+    expect(seen[0]).toBe(JSON.stringify(body));
+    expect(seen[1]).toBe('gemini_base');
+    await Risuai.unregisterBodyIntercepter!(first.id as never);
+    seen.length = 0;
+    expect(await fake.fire('wiring', fake.chat, body, { format: 'responses', stream: true })).toEqual(body);
+    expect(seen).toEqual([JSON.stringify(body), 'openai_response_api_streaming']);
+    fake.allowed.mockResolvedValueOnce(false);
+    expect(await Risuai.registerBodyIntercepter!((() => ({})) as never)).toBeNull();
+    expect(fake.allowed).toHaveBeenLastCalledWith('body');
   });
 
   it('keeps pluginStorage, the local plugin storage and safeLocalStorage apart in the one tool storage', async () => {

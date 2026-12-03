@@ -22,7 +22,7 @@ import type { DraftTrial } from './drafts';
 import { isFrameTool, noCalls, ToolFailure, type Entry, type EntryCode, type EntryTrial, type Frame, type TrialCalls, type TrialWrite } from './frame-state';
 import { rereadTool, toolsOf } from './store';
 
-const EVENTS = new Set<EventName>(['reply', 'opened', 'writing', 'replying', 'sending', 'requesting', 'calling', 'showing', 'prompt', 'change', 'branch', 'menu', 'action', 'illustrate', 'illustrating', 'input', 'tool', 'settings', 'open', 'message']);
+const EVENTS = new Set<EventName>(['reply', 'opened', 'writing', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'prompt', 'change', 'branch', 'menu', 'action', 'illustrate', 'illustrating', 'input', 'tool', 'settings', 'open', 'message']);
 const IDLE_MS = 10 * 60_000;
 const STUCK_MS = 8000;
 const STALLS = 3;
@@ -47,6 +47,7 @@ const eventFields = (event: ToolEvent): Partial<Extract<Down, { kind: 'event' }>
     case 'writing': return { writing: event.writing };
     case 'replying': case 'sending': return { text: event.text };
     case 'requesting': return { messages: event.messages };
+    case 'wiring': return { body: event.body, wire: event.wire };
     case 'calling': return { messages: event.messages, role: event.role };
     case 'showing': return { shown: event.shown };
     case 'prompt': return { turn: event.turn };

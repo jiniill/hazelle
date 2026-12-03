@@ -122,6 +122,7 @@ export function cacheDiagnosis({ forecast, before, after }: CacheComparison, sco
     const why = row.kind === 'removed' && from.kind === 'block' && from.slot === 'chat' && oldPart ? left(scope, after.prompt, oldPart.origin) : null;
     if (why) causes.push({ kind: why });
     if (!causes.length && nextWire && after.rewritten?.includes(nextWire.index)) causes.push({ kind: 'request' });
+    if (!causes.length && after.plugins) causes.push({ kind: 'plugin', plugins: after.plugins });
     if (!causes.length && known) causes.push({ kind: 'unknown' });
     return { ...row, diff: known ? cacheDiff(oldText, nextText) : null, causes };
   });

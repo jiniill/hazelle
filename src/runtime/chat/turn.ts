@@ -242,7 +242,7 @@ async function prepare(session: Session, chat: string, gathered: TurnContext, si
   const scripted = prompt.messages.length === sent.messages.length && prompt.messages.length === requested.messages.length
     ? prompt.messages.flatMap((message, index) => (JSON.stringify(message) === JSON.stringify(requested.messages[index]) ? [] : [index]))
     : [];
-  const diagnose: Ask['diagnose'] = predicted && needsDiagnosis(predicted) ? (prompt, wire) => diagnoseCache(session.store.evaluation, chat, scope, predicted, last ? session.log.entry(chat, last.print.call) : null, prompt, wire, undefined, scripted) : undefined;
+  const diagnose: Ask['diagnose'] = predicted && needsDiagnosis(predicted) ? (prompt, wire, plugins) => diagnoseCache(session.store.evaluation, chat, scope, predicted, last ? session.log.entry(chat, last.print.call) : null, prompt, wire, undefined, scripted, plugins) : undefined;
   const refit: Ask['refit'] = async (refusal, measurement) => {
     const decision = calibration.refused(refusal, measurement);
     if (!decision) return null;
@@ -252,7 +252,8 @@ async function prepare(session: Session, chat: string, gathered: TurnContext, si
   };
   // A model whose catalog says it takes no tools is offered none; its plugins' other moments run as ever.
   const calling = route.model.tools === false ? null : session.scriptTurns.calling(chat, turn, signal);
-  return { route, settings, prompt: pictured.data, ...(calling && { tools: calling }), ...(turn.chat.webSearch && { webSearch: true as const }), ...(diagnose && { diagnose }), calibration: { fit: calibration.fit, retries: [] }, refit, said, ...(before.length > 0 && { before }), ...(against && { forecast: against }), ...(shortened.preread && { preread: shortened.preread }), ...(agents.runs.length > 0 && { agents: agents.runs }) };
+  const wiring = session.scriptTurns.wiring(chat, turn, toolRunning);
+  return { route, settings, prompt: pictured.data, ...(calling && { tools: calling }), ...(wiring && { wiring }), ...(turn.chat.webSearch && { webSearch: true as const }), ...(diagnose && { diagnose }), calibration: { fit: calibration.fit, retries: [] }, refit, said, ...(before.length > 0 && { before }), ...(against && { forecast: against }), ...(shortened.preread && { preread: shortened.preread }), ...(agents.runs.length > 0 && { agents: agents.runs }) };
 }
 
 // The reply's message's other versions, the one it takes the place of first, are where its pre notes are found again.

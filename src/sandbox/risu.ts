@@ -12,6 +12,7 @@ import { asWritten, keep, keptOf, type Kept, type Written } from './risu-written
 type Callback = () => unknown;
 type MessageAction = (message: { chatId: string; index: number }) => unknown;
 type Replacer = (content: never, type: string) => unknown;
+type Intercepter = (body: unknown, type: string) => unknown;
 type Handler = (content: string) => unknown;
 type Listener = (arg: { char: unknown; chat: unknown; characterIndex: number; chatIndex: number; messageIndex: number }) => unknown;
 type Scope = Record<string, unknown>;
@@ -105,6 +106,15 @@ const NULL_BODY = new Set([204, 205, 304]);
 // display per message shown, output on the reply, input on the message sent, process on each chat message of the request.
 const STAGES = { display: 'showing', output: 'replying', input: 'sending', process: 'requesting' } as const;
 type Mode = keyof typeof STAGES;
+// Risu's word for a request's wire, as its fetch hands it to a body intercepter: unstreamed, then streamed. A later round
+// of a tool exchange and a batch go by the same words here. Risu's own fetch hands a streamed body, and Gemini's every
+// body, as JSON text, and any other as an object.
+const INTERCEPTED: Record<Hazelle.Wire['format'], [string, string]> = {
+  'chat-completions': ['openai_basic', 'openai_streaming'],
+  responses: ['openai_response_api', 'openai_response_api_streaming'],
+  'anthropic-messages': ['anthropic_http', 'anthropic_streaming'],
+  gemini: ['gemini_base', 'gemini_base_stream'],
+};
 
 // setup: null with no chat open, which leaves out the keys built from it; the selected persona is then the account's.
 type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]>; characters(): Promise<unknown[]>; made: Hazelle.Api['modules'] };
@@ -300,6 +310,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   frame.heard((sender, channel, message) => press(() => channels.get(channel)?.(message, { sender, channel })));
   const settings = new Map<string, Callback>();
   const replacers = { beforeRequest: new Set<Replacer>(), afterRequest: new Set<Replacer>() };
+  const intercepters = new Map<string, Intercepter>();
   const handlers: Record<Mode, Set<Handler>> = { display: new Set(), output: new Set(), input: new Set(), process: new Set() };
   const listeners = new Set<Listener>();
   const unloads: Callback[] = [];
@@ -771,6 +782,16 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       for (const stage of type === 'beforeRequest' ? ['requesting', 'calling'] as const : ['replying'] as const) listen(stage);
     },
     removeRisuReplacer: async (type: string, replacer: Replacer) => { replacers[type as keyof typeof replacers]?.delete(replacer); },
+    // Run in the order registered on the body of each round of the chat's own reply request (wiring). null while the
+    // user has not let the plugin rewrite request bodies (//@uses body), as Risu answers a refused permission.
+    registerBodyIntercepter: async (callback: Intercepter) => {
+      if (!(await api.allowed('body'))) return null;
+      const id = crypto.randomUUID();
+      intercepters.set(id, callback);
+      listen('wiring');
+      return { id };
+    },
+    unregisterBodyIntercepter: async (id: string) => { intercepters.delete(id); },
     addRisuScriptHandler: async (mode: string, handler: Handler) => {
       if (!Object.hasOwn(STAGES, mode)) refuse(`addRisuScriptHandler:${mode}`);
       handlers[mode as Mode].add(handler);
@@ -846,7 +867,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   };
   // The chat's own request and reply are Risu's 'model'; a script's call for the 보조 모델 is its 'otherAx', the mode
   // Lua's axLLM asks with unless told another.
-  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'tool']: Hazelle.Events[E] } = {
+  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'wiring' | 'tool']: Hazelle.Events[E] } = {
     // What an MCP tool answers goes back to the model as its text; a part that is none (a picture, a resource) is told
     // to 점검, and an answer with no text at all fails the call.
     tool: (chat, name, args) => during(chat, async () => {
@@ -879,6 +900,14 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       let risu: unknown = messages;
       for (const replacer of [...replacers.beforeRequest]) risu = await replacer(risu as never, role === 'main' ? 'model' : 'otherAx');
       return fromRisu(risu, new Set()).map(({ role, content }) => ({ role, content }));
+    }),
+    // Each intercepter as Risu's fetch runs it: a falsy answer keeps the body. A throw fails the stage, which sends the
+    // body as it came, as a replacer's does.
+    wiring: (chat, body, { format, stream }) => during(chat, async () => {
+      const text = stream || format === 'gemini';
+      let sent: unknown = text ? JSON.stringify(body) : body;
+      for (const callback of [...intercepters.values()]) sent = (await callback(sent, INTERCEPTED[format][stream ? 1 : 0])) || sent;
+      return (typeof sent === 'string' ? JSON.parse(sent) : sent) as { [key: string]: Hazelle.Json };
     }),
     showing: async (_chat, shown) => {
       const texts: string[] = [];

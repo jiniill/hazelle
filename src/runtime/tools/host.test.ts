@@ -1478,6 +1478,30 @@ it('reads the open chat\'s model calls as 응답 정보 shows them, oldest first
   } finally { close(); host.close(); }
 }));
 
+it('hands a tool the reply request\'s body, takes the object it answers, refuses any other answer, saves nothing in it, and tells whether it is let', () => withTools(async (session, connect) => {
+  const f = await fixture(session, '//@uses body\n');
+  let wrote = '';
+  let bad = false;
+  const transport = inProcessTools((api) => api.on('wiring', (chat, body, wire) => {
+    try { chat.data.set('seen', true); } catch (error) { wrote = (error as Error).message; }
+    return bad ? ['not', 'a', 'body'] as never : { ...body, format: wire.format };
+  }));
+  const host = connect(transport.open);
+  try {
+    const context = f.context();
+    const run = () => host.run(f.chat, f.tool(), context.scope, { kind: 'wiring', body: { model: 'm' }, wire: { format: 'gemini', stream: false } }, context.host);
+    expect((await run()).value).toEqual({ model: 'm', format: 'gemini' });
+    expect(wrote).toBe('Nothing is saved in this event');
+    bad = true;
+    await expect(run()).rejects.toThrow('Invalid tool outcome');
+    const api = transport.frames[0]!.api!;
+    await setGrant(session.store, f.module, 'body', false);
+    expect(await api.allowed('body')).toBe(false);
+    await setGrant(session.store, f.module, 'body', true);
+    expect(await api.allowed('body')).toBe(true);
+  } finally { host.close(); }
+}));
+
 it('reads a text\'s CBS after the chat with the variables it leaves, setting none', () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const transport = inProcessTools(() => {});

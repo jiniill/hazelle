@@ -57,7 +57,7 @@ import { madeModules, saveMadeModule, setMadeAlways } from './made';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 
 // The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
-const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'calling', 'showing']);
+const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing']);
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
 const screenAt = (value: unknown): ScreenAt | undefined => value === null ? null : isRecord(value) && typeof value.id === 'string' && typeof value.version === 'string' ? { id: value.id, version: value.version } : undefined;
@@ -125,6 +125,7 @@ const answers = (event: ToolEvent['kind'] | undefined, value: unknown) => {
     case 'prompt': return isAnswer(value);
     case 'replying': case 'sending': case 'input': case 'tool': return typeof value === 'string';
     case 'requesting': return isRequestMessages(value);
+    case 'wiring': return isRecord(value) && isJson(value);
     case 'calling': return isModelMessages(value);
     case 'showing': return Array.isArray(value) && value.every((text) => typeof text === 'string');
     default: return false;
@@ -333,9 +334,9 @@ export class ToolApi {
     }
   }
 
-  // Whether the tool may read chats past the one open or the chat's model calls, make modules or talk with other
-  // plugins: its plugin card's answer, waited for where a chat is up to ask on.
-  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'modules' | 'plugins'): Promise<boolean> {
+  // Whether the tool may read chats past the one open or the chat's model calls, rewrite its request bodies, make
+  // modules or talk with other plugins: its plugin card's answer, waited for where a chat is up to ask on.
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'body' | 'modules' | 'plugins'): Promise<boolean> {
     const { entry } = frame;
     if (!entry.tool.manifest.uses.includes(use)) return false;
     const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
@@ -534,6 +535,9 @@ export class ToolApi {
       }
       case 'modules':
         return await this.granted(frame, event, cancel, 'modules') ? madeModules(this.session.store, entry.module) : null;
+      case 'allowed':
+        if (first !== 'body') break;
+        return this.granted(frame, event, cancel, 'body');
       case 'module.save': {
         if (!isRecord(first) || !isJson(first) || !isSaved(second)) break;
         if (!(await this.granted(frame, event, cancel, 'modules'))) throw new Error('not-allowed');

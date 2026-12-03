@@ -52,6 +52,7 @@ describe('a .js file', () => {
     expect(uses('await risuai.runLLMModel({ messages, mode: "model" });')).toEqual(['model']);
     expect(uses('for (const chat of character.chats) seen.add(chat.id);')).toEqual(['chats']);
     expect(uses('const logs = await risuai.getFetchLogs(); if (logs === null) return;')).toEqual(['requests']);
+    expect(uses('if (typeof risuai.registerBodyIntercepter === "function") await risuai.registerBodyIntercepter(cache);')).toEqual(['body']);
     expect(uses('const db = await risuai.getDatabase(["modules", "enabledModules"]); await risuai.setDatabase({ modules, enabledModules });')).toEqual(['modules']);
     expect(uses('await risuai.setDatabase({ personas });')).toEqual([]);
   });

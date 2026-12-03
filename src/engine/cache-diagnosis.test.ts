@@ -142,3 +142,9 @@ it('names the bot\'s scripts where they rewrote the changed message as it was se
   expect(cacheDiagnosis(input, scope).parts[0]!.causes).toEqual([{ kind: 'unknown' }]);
   expect(cacheDiagnosis({ ...input, after: { ...input.after, rewritten: [0] } }, scope).parts[0]!.causes).toEqual([{ kind: 'request' }]);
 });
+
+it('names the plugins that rewrote the body where nothing the app sees explains the change', () => {
+  const input = comparison(prompt('Old text.'), prompt('New text.'));
+  expect(cacheDiagnosis({ ...input, after: { ...input.after, plugins: ['Cache Helper'] } }, scope).parts[0]!.causes).toEqual([{ kind: 'plugin', plugins: ['Cache Helper'] }]);
+  expect(cacheDiagnosis({ ...input, after: { ...input.after, rewritten: [0], plugins: ['Cache Helper'] } }, scope).parts[0]!.causes).toEqual([{ kind: 'request' }]);
+});

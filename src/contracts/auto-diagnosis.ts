@@ -45,7 +45,7 @@ const FAILURES = ['unsent', 'unsaved', 'too-long', 'runaway', 'tokenizer', 'unst
 const GAP_CAUSES = ['working', 'failed', 'tool', 'off', 'no-slot', 'stale', 'over', 'forgotten', 'unrecorded', 'no-room', 'unknown'] as const;
 export type GapCause = (typeof GAP_CAUSES)[number];
 // The first cause a cache break proves, or the break's own kind without one.
-const CACHE_CAUSES = ['tag', 'lore', 'moved', 'edited', 'deleted', 'budget', 'source', 'written', 'memory', 'request', 'model', 'account', 'reasoning', 'far', 'changed', 'added', 'removed'] as const;
+const CACHE_CAUSES = ['tag', 'lore', 'moved', 'edited', 'deleted', 'budget', 'source', 'written', 'memory', 'request', 'plugin', 'model', 'account', 'reasoning', 'far', 'changed', 'added', 'removed'] as const;
 export type CacheCauseWord = (typeof CACHE_CAUSES)[number];
 // Who asks the evaluation worker for a job, and the kinds of job it runs: runtime/evaluation/evaluation holds its lanes and its
 // jobs to these, so a word neither list has cannot be reported.
@@ -217,7 +217,7 @@ const JOB = {
 
 // On script-stuck from the Lua worker: the job last posted to it, what waited on it and for how long. Null from a
 // plugin's frame.
-export const SCRIPT_EVENTS = ['input', 'start', 'output', 'button', 'form', 'call', 'edit', 'reply', 'replying', 'sending', 'requesting', 'calling', 'showing', 'prompt'] as const;
+export const SCRIPT_EVENTS = ['input', 'start', 'output', 'button', 'form', 'call', 'edit', 'reply', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'prompt'] as const;
 const SCRIPT = {
   job: ['run', 'install-display', 'display', 'check'],
   event: orNull(SCRIPT_EVENTS),

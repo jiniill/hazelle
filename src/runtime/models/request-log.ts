@@ -19,8 +19,9 @@ export type SentRequest = Pick<HttpRequest, 'url' | 'body'>;
 export type LoggedAgent = { name: string; stage: AgentStage; sent: Pick<Assembled, 'messages' | 'parts'> };
 
 // picked calls lack request/response after reload; pre-build refusals also lack request.
-// diagnosis undefined means queued/running, null means unavailable or unneeded.
-export type LogEntry = Omit<Logged, 'call'> & { at: number; picked: boolean; receipt: Receipt; request: SentRequest | null; response: string | null; prompt?: Assembled; agent?: LoggedAgent; wire?: CacheText; diagnosis?: CacheDiagnosis | null };
+// diagnosis undefined means queued/running, null means unavailable or unneeded. rewritten: the plugins whose wiring
+// changed the body, which request holds as sent.
+export type LogEntry = Omit<Logged, 'call'> & { at: number; picked: boolean; receipt: Receipt; request: SentRequest | null; response: string | null; rewritten?: string[]; prompt?: Assembled; agent?: LoggedAgent; wire?: CacheText; diagnosis?: CacheDiagnosis | null };
 
 export type ChatLog = { entries: readonly LogEntry[]; omitted: number };
 

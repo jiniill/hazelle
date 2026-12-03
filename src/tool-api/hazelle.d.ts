@@ -395,10 +395,13 @@ declare namespace Hazelle {
   // A reply being written (Events.writing). message: where it will stand, as in Illustrating. text: all of it so far,
   // as the screen shows it written.
   type Writing = { message: At; text: string };
+  // The wire of a request's body (Events.wiring): the provider's format, as the connection speaks it, and whether the
+  // reply streams. A batched reply goes unstreamed.
+  type Wire = { format: 'chat-completions' | 'responses' | 'anthropic-messages' | 'gemini'; stream: boolean };
   type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' };
   type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string> };   // old id → new
   // reply, opened, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
-  // events of a turn (sending, requesting, prompt, tool, replying, writing, illustrating) do not wait for them: the next turn's
+  // events of a turn (sending, requesting, prompt, wiring, tool, replying, writing, illustrating) do not wait for them: the next turn's
   // may run while a reply's handler is still under way.
   interface Events {
     reply(chat: Chat, reply: At): void | Promise<void>;                     // a reply was saved
@@ -424,6 +427,15 @@ declare namespace Hazelle {
     // answered replaces; role: the model it asks for. Never a tool's own call (Chat.model). 5 s deadline, past which
     // it goes as it came, and nothing is saved in it, as in showing.
     calling(chat: Chat, messages: ModelMessage[], role: 'main' | 'aux'): ModelMessage[] | void | Promise<ModelMessage[] | void>;
+    // needs //@uses body, which the user allows once per plugin: reaches no other tool. The body of the chat's own reply
+    // request as its provider gets it, before each round of the reply (a model's tool calls make more than one), in
+    // the wire's own fields: a JSON object answered is sent instead and kept as sent in 요청 원문 (응답 정보), with this
+    // tool named on the cache tab as having rewritten it. It is not handed a tool's own model calls (Chat.model), the
+    // bot's scripts' (calling), a feature's (번역, 장기 기억, 삽화…), nor a batch's later asks after its answer. The
+    // fields the app reads the reply by stay as built: an answer that changes model, stream or stream_options is not
+    // sent, and the request goes as the one before left it. It waits as requesting does, a stop ending it, in pack
+    // order after requesting; nothing is saved in it, so its writes throw.
+    wiring(chat: Chat, body: { [key: string]: Json }, wire: Wire): { [key: string]: Json } | void | Promise<{ [key: string]: Json } | void>;
     // This turn's slots, asked before the request is built. It waits as replying does, a stop ending the turn, so what a
     // turn needs made first (a recall, a summary, a note for the reply, by a model call if need be) is made here and
     // answered as tool: the app places it in the prompt's tool slot, after the history where the prompt has none, so
@@ -556,6 +568,9 @@ declare namespace Hazelle {
     modules(): Promise<MadeModule[] | null>;
     saveModule(file: { [key: string]: Json }, pictures?: SavedAsset[]): Promise<string>;
     setModuleAlways(id: string, on: boolean): Promise<void>;
+    // Whether the user lets this tool rewrite the chat's request bodies (//@uses body, Events.wiring), asked where it is
+    // not answered yet and a chat is up to ask on; false for a tool that does not declare it.
+    allowed(use: 'body'): Promise<boolean>;
     post(data: Json): void;
     readonly page: Page | null;                  // null in background and frame
     readonly frame: Frame | null;                // only in frame
