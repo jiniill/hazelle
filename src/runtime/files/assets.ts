@@ -17,6 +17,18 @@ type AssetWatch = { snapshot: () => number; view: () => AssetView };
 
 const KINDS = new Set<string>(['asset', 'inlay', 'illustration', 'avatar'] satisfies PictureKind[]);
 
+// The store refuses to read a picture of a chat it does not hold open: a released chat's, which it still reports (a
+// deletion, a row the feed sent without its body), or one a text names that no chat here holds. Such a picture shows
+// nothing.
+function held(store: Pick<ObjectStore, 'get'>, kind: PictureKind, id: string) {
+  try {
+    return store.get(kind, id)?.value;
+  } catch (error) {
+    if (error instanceof ScopeUnavailable) return undefined;
+    throw error;
+  }
+}
+
 // Mounted views pin their pictures. Only inactive URLs compete for the byte-bounded LRU; a large currently visible
 // picture must never disappear just because another picture was read.
 export class AssetUrls {
@@ -71,15 +83,8 @@ export class AssetUrls {
     });
   }
 
-  // The store still reports a released chat's pictures (a deletion, a row the feed sent without its body), and
-  // refuses to read them: such a picture shows nothing.
   private shows(kind: PictureKind, id: string, file: string) {
-    try {
-      return this.store.get(kind, id)?.value.file.id === file;
-    } catch (error) {
-      if (error instanceof ScopeUnavailable) return false;
-      throw error;
-    }
+    return held(this.store, kind, id)?.file.id === file;
   }
 
   readonly subscribe = this.changes.subscribe;
@@ -135,7 +140,7 @@ export class AssetUrls {
 
   private lookup(kind: PictureKind, id: string, named: (file: string, stamp: number) => void): string | undefined {
     if (this.closed) return undefined;
-    const picture = this.store.get(kind, id)?.value;
+    const picture = held(this.store, kind, id);
     if (!picture) return undefined;
     const { file, type } = picture;
     const ref = pictureRef(kind, id);
@@ -240,8 +245,8 @@ export class UnfoundAssets {
 export async function assetDataUrls(store: Pick<ObjectStore, 'get'>, files: Pick<Files, 'read'>, pictures: Iterable<{ kind: PictureKind; id: string }>): Promise<{ urls: Map<string, string>; missing: number }> {
   const urls = new Map<string, string>();
   let missing = 0;
-  const held = [...pictures].map(({ kind, id }) => ({ ref: pictureRef(kind, id), picture: store.get(kind, id)?.value }));
-  for await (const [{ ref, picture }, read] of inOrder(held, ({ picture }) => (picture ? files.read(picture.file) : Promise.resolve(null)), { size: ({ picture }) => picture?.size ?? 0 })) {
+  const named = [...pictures].map(({ kind, id }) => ({ ref: pictureRef(kind, id), picture: held(store, kind, id) }));
+  for await (const [{ ref, picture }, read] of inOrder(named, ({ picture }) => (picture ? files.read(picture.file) : Promise.resolve(null)), { size: ({ picture }) => picture?.size ?? 0 })) {
     if (picture && read?.ok) urls.set(ref, `data:${picture.type};base64,${toBase64(read.data)}`);
     else missing++;
   }

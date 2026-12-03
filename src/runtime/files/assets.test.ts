@@ -127,6 +127,13 @@ it('lets a picture go when a change reports it in a chat no longer held', async 
   }
 });
 
+it('shows nothing for a picture a text names in a chat not held', async () => {
+  const store = { get: () => { throw new ScopeUnavailable(null); }, subscribe: () => () => {} } as unknown as ObjectStore;
+  const files = { read: vi.fn() } as unknown as Files;
+  expect(new AssetUrls(store, files).watch().view().url('inlay', 'x')).toBeUndefined();
+  expect(await assetDataUrls(store, files, [{ kind: 'inlay', id: 'x' }])).toEqual({ urls: new Map(), missing: 1 });
+});
+
 it('keeps a loaded picture pinned through StrictMode hold-release-hold with no inactive budget', async () => {
   const urls = new AssetUrls(store, { read: async () => ({ ok: true, data: new Uint8Array(1) }) }, 0);
   const view = urls.watch().view();
