@@ -14,7 +14,8 @@ export const RISU_NAMES: readonly string[] = [
 // Whether Risu itself answers a name (`name:part` by its name): one it lacks fails there as it does here.
 const UPSTREAM = new Set(RISU_NAMES);
 export const risuHas = (name: string) => UPSTREAM.has(name.split(':')[0]!);
-// Keep adapter mappings (src/sandbox/risu.ts) and import diagnostics in sync through this set only.
+// Keep adapter mappings (src/sandbox/risu.ts) and import diagnostics in sync through this set only. A name added changes
+// how an installed plugin reads: raise TOOL_READER (engine/import/risu-plugin).
 export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'showContainer', 'hideContainer', 'registerButton', 'registerSetting', 'unregisterUIPart', 'onUnload', 'log',
   'pluginStorage', 'getLocalPluginStorage', 'safeLocalStorage', 'getArgument', 'getArg', 'requestPluginPermission',

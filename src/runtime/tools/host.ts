@@ -20,7 +20,7 @@ import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, To
 import { toolFrame, type OpenFrame } from './frame';
 import type { DraftTrial } from './drafts';
 import { isFrameTool, noCalls, ToolFailure, type Entry, type EntryCode, type EntryTrial, type Frame, type TrialCalls, type TrialWrite } from './frame-state';
-import { toolsOf } from './store';
+import { rereadTool, toolsOf } from './store';
 
 const EVENTS = new Set<EventName>(['reply', 'opened', 'writing', 'replying', 'sending', 'requesting', 'calling', 'showing', 'prompt', 'change', 'branch', 'menu', 'action', 'illustrate', 'illustrating', 'input', 'tool', 'settings', 'open', 'message']);
 const IDLE_MS = 10 * 60_000;
@@ -38,6 +38,8 @@ const blankEntry = (module: string, tool: Entry['tool'], code: EntryCode, data: 
 });
 const toolFailure = (message: unknown, line: unknown) => new ToolFailure(typeof message === 'string' ? message : 'Tool failed', Number.isSafeInteger(line) ? Number(line) : null);
 const framesOf = (entry: Entry) => [...(entry.background ? [entry.background] : []), ...entry.pages];
+// Whether a frame was sent the code, which runs on the manifest it was sent with.
+const loadedOn = (entry: Entry) => framesOf(entry).some((frame) => frame.loaded || frame.loadTimer !== null);
 const eventFields = (event: ToolEvent): Partial<Extract<Down, { kind: 'event' }>> => {
   switch (event.kind) {
     case 'reply': return { reply: event.reply };
@@ -395,7 +397,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     };
     connection.port.onmessage = ({ data }: MessageEvent<unknown>) => this.receive(frame, data);
     connection.port.start();
-    void Promise.all([connection.ready, entry.trial ? entry.trial.code : this.source(entry.file), lease?.ready]).then(([, code, failure]) => {
+    void Promise.all([connection.ready, entry.trial ? entry.trial.code : this.source(entry.module, entry.file), lease?.ready]).then(([, code, failure]) => {
       if (failure) throw new Error(failure.error);
       if (frame.closing.signal.aborted) return;
       const context = page?.chat ? this.services.pages.pageContext(page.chat, entry.module, frame.closing.signal) : null;
@@ -407,11 +409,14 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     return frame;
   }
 
-  private source(file: FileRef): Promise<string> {
+  // Read once per file, by today's reader too before its code loads (rereadTool): a reading saved reaches the entry
+  // before any frame holds its code, so nothing restarts, and one that could not be saved is tried again next session.
+  private source(module: string, file: FileRef): Promise<string> {
     const held = this.code.get(file.id);
     if (held) return held;
-    const reading = this.session.files.read(file, { signal: this.closing.signal }).then((read) => {
+    const reading = this.session.files.read(file, { signal: this.closing.signal }).then(async (read) => {
       if (!read.ok) throw new Error(`Tool file: ${read.error}`);
+      await rereadTool(this.session.store, module, file, read.data);
       return new TextDecoder('utf-8', { fatal: true }).decode(read.data);
     }).catch((error: unknown) => { this.code.delete(file.id); throw error; });
     this.code.set(file.id, reading);
@@ -556,7 +561,9 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     for (const entry of [...this.entries.values()]) {
       for (const frame of framesOf(entry)) frame.outside.clear();
       const tool = this.session.store.get('tool', toolId(entry.module))?.value;
-      if (!tool || !live(this.session.store.get('module', entry.module)) || tool.file.id !== entry.file?.id || (tool.manifest !== entry.tool.manifest && JSON.stringify(tool.manifest) !== JSON.stringify(entry.tool.manifest))) { this.end(entry, new ToolStopped()); continue; }
+      // A manifest changed once a frame holds the code restarts the tool; before, the entry takes it (rereadTool's).
+      if (!tool || !live(this.session.store.get('module', entry.module)) || tool.file.id !== entry.file?.id || (loadedOn(entry) && tool.manifest !== entry.tool.manifest && JSON.stringify(tool.manifest) !== JSON.stringify(entry.tool.manifest))) { this.end(entry, new ToolStopped()); continue; }
+      this.settingsChanged(entry, tool);
       // A withdrawn network answer cannot wait for the frame's next start: its CSP still lets pictures out.
       if (framesOf(entry).some((frame) => frame.network) && !this.api.networkOn(entry)) { this.end(entry, new ToolStopped()); continue; }
       // A consent given while it runs restarts a frame no slot shows, for its pictures from outside; one shown keeps its
@@ -567,7 +574,6 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
         if (chat) void this.warm(chat);
         continue;
       }
-      this.settingsChanged(entry, tool);
       const keys = new Set<string>();
       for (const change of changes) {
         if ((change.kind !== 'tooldata' && change.kind !== 'toolfile') || change.parent !== entry.module) continue;

@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
+import { readToolFile, TOOL_READER } from '../../engine/import/risu-plugin';
 import { readTool } from '../../engine/import/tool';
+import { without } from '../../model/fields';
 import { toolId } from '../../model/tool';
 import { setModuleDeleted } from '../library/modules';
 import { purgeNow } from '../library/removal';
 import { exportBackup, readBackup, restoreBackup } from '../testing/backup';
 import { testServer } from '../testing';
 import { TOOL_KEY_CHARS, TOOL_ROW_BYTES } from '../../tool-api/manifest';
-import { deleteToolData, exportTool, importTool, readToolAsset, saveToolAsset, saveToolChat, setToolData, setToolSettings, toolBadges, toolChatData, toolChatKeys, toolData, toolDataId, toolKeys, TOOL_CHAT_BYTES, TOOL_DATA_BYTES, TOOL_VALUE_BYTES, ToolStorage, undoToolImport } from './store';
+import { deleteToolData, exportTool, importTool, readToolAsset, rereadTool, saveToolAsset, saveToolChat, setToolData, setToolSettings, toolBadges, toolChatData, toolChatKeys, toolData, toolDataId, toolKeys, TOOL_CHAT_BYTES, TOOL_DATA_BYTES, TOOL_VALUE_BYTES, ToolStorage, undoToolImport } from './store';
 import { CLAIM_SETTLE_MS } from '../../contracts/files';
 import type { Files } from '../files/files';
 
@@ -110,6 +112,34 @@ describe('tool storage', () => {
     await store.update('module', module, (current) => ({ ...current, description: '내 메모' }));
     await undoToolImport(store, module, third.data.previous!, third.data.answered);
     expect(store.get('module', module)!.value).toMatchObject({ name: '내 이름', description: '내 메모' });
+  });
+
+  it('saves a reading of the stored file that differs as an update of that file, asking the grants it adds, and writes nothing for the same reading or over a later reader\'s', async () => {
+    const { store, files } = await server.account();
+    const bytes = new TextEncoder().encode('//@api 3.0\n//@name logs\n//@arg note string 메모\nconst logs = await Risuai.getFetchLogs();');
+    const read = readToolFile(bytes);
+    if (!read.ok) throw new Error('fixture');
+    expect(read.tool.manifest.uses).toEqual(['requests']);
+    const added = await importTool(store, files, read.tool);
+    if (!added.ok) throw new Error(added.error);
+    const module = added.data.id;
+    const row = () => store.get('tool', toolId(module))!;
+    const { file } = row().value;
+    // As a release before the reader knew getFetchLogs left it, its settings and a stale answer since.
+    const earlier = (reader?: number) => store.update('tool', toolId(module), (current) => ({ ...without(current, 'reader'), manifest: { ...current.manifest, uses: [] }, settings: { note: 'mine' }, ...(reader !== undefined && { reader }) }));
+    await earlier();
+    await store.update('module', module, (current) => ({ ...current, readsRequests: true }));
+    expect((await rereadTool(store, module, file, bytes)).ok).toBe(true);
+    expect(row().value).toMatchObject({ manifest: read.tool.manifest, file, reader: TOOL_READER, settings: { note: 'mine' } });
+    expect(store.get('module', module)!.value.readsRequests).toBeUndefined();
+    const { rev } = row();
+    await rereadTool(store, module, file, bytes);
+    expect(row().rev).toBe(rev);
+    await earlier(TOOL_READER + 1);
+    const later = row().rev;
+    await rereadTool(store, module, file, bytes);
+    expect(row().rev).toBe(later);
+    expect(row().value.manifest.uses).toEqual([]);
   });
 
   it('exports the file as imported, without its settings, and reads back as the same plugin', async () => {

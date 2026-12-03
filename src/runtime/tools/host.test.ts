@@ -5,6 +5,7 @@ import portingSample from '../../engine/import/fixtures/porting-sample.js.txt?ra
 import { readToolFile } from '../../engine/import/risu-plugin';
 import { readTool } from '../../engine/import/tool';
 import type { Host, ToolEvent, ToolReach } from '../../engine/script-api';
+import { without } from '../../model/fields';
 import { toolId } from '../../model/tool';
 import { memoryId } from '../../model/memory';
 import type { Down, Up } from '../../tool-api/protocol';
@@ -42,6 +43,12 @@ function withTools(test: (session: Session, connect: (open: OpenFrame) => ToolHo
 }
 const source = (version = '1', uses = '//@uses model\n') => {
   const result = readTool(new TextEncoder().encode(`//@api 1\n//@name test\n//@author jin\n//@version ${version}\n${uses}//@page Open\n//@menu now Now\n//@setting {"key":"title","type":"text","label":"Title","default":"A"}`));
+  if (!result.ok) throw new Error('fixture');
+  return result.tool;
+};
+// A Risu plugin's file as it imports, its uses read from its code.
+const risuPlugin = (name = 'test', code = '') => {
+  const result = readToolFile(new TextEncoder().encode(`//@api 3.0\n//@name ${name}\n${code}`));
   if (!result.ok) throw new Error('fixture');
   return result.tool;
 };
@@ -648,8 +655,7 @@ it('keeps a switch answered while its plugin card waited', () => withTools(async
 
 it('opens a Risu frame with the sandbox network variant only under its module consent, and restarts it when given or withdrawn', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '//@uses network\n');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin('test', 'nativeFetch;'));
   if (!added.ok) throw new Error(added.error);
   const module = added.data.id;
   await setModuleAlways(session.store, module, true);
@@ -1047,8 +1053,7 @@ it('shares the write budget with forged page outcomes and bounds tool notices ac
 
 it('runs a new chat\'s frame tool from its draft before the first save, and lets go of a draft once it is left', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin());
   if (!added.ok) throw new Error(added.error);
   await setModuleAlways(session.store, added.data.id, true);
   const module = added.data.id;
@@ -1081,8 +1086,7 @@ it('runs a new chat\'s frame tool from its draft before the first save, and lets
 
 it('runs a frame tool as one frame: its registered items, a press from the chat, a remounted slot, its page and the chat it reads', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin());
   if (!added.ok) throw new Error(added.error);
   await setModuleAlways(session.store, added.data.id, true);
   const chat = crypto.randomUUID();
@@ -1127,8 +1131,7 @@ it('runs a frame tool as one frame: its registered items, a press from the chat,
 
 it('lists every name a Risu plugin missed in 점검, and files a notice only for one Risu has and Hazelle not yet', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin());
   if (!added.ok) throw new Error(added.error);
   await setModuleAlways(session.store, added.data.id, true);
   const chat = crypto.randomUUID();
@@ -1152,8 +1155,7 @@ it('lists every name a Risu plugin missed in 점검, and files a notice only for
 // A frame tool that does nothing, on in a new chat, and its frame warmed there.
 async function idleFrame(session: Session, connect: (open: OpenFrame) => ToolHost) {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin());
   if (!added.ok) throw new Error(added.error);
   await setModuleAlways(session.store, added.data.id, true);
   const chat = crypto.randomUUID();
@@ -1172,9 +1174,8 @@ it('carries a frame tool\'s word to another only where each names the other and 
   const chat = crypto.randomUUID();
   await server.hold(session.store, chat);
   await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
-  const parsed = source('1', '');
   const install = async (name: string, talks: string[]) => {
-    const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, name, uses: ['plugins'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] }, talks } });
+    const added = await importTool(session.store, session.files, risuPlugin(name, `//@allowed-ipc ${talks.join(' ')}`));
     if (!added.ok) throw new Error(added.error);
     await setModuleAlways(session.store, added.data.id, true);
     return added.data.id;
@@ -1215,8 +1216,7 @@ it('carries a frame tool\'s word to another only where each names the other and 
 
 it('makes a module of a tool let make them from a module file, rewrites it in place writing only what changed, and turns it on for every chat', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, uses: ['modules'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin('test', 'setDatabase(enabledModules);'));
   if (!added.ok) throw new Error(added.error);
   const module = added.data.id;
   await setModuleAlways(session.store, module, true);
@@ -1271,8 +1271,7 @@ it('makes a module of a tool let make them from a module file, rewrites it in pl
 
 it('lists a character\'s chats to a tool let read them and reads another of them whole, and neither while it is not let', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, uses: ['chats'], page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin('test', 'character.chats;'));
   if (!added.ok) throw new Error(added.error);
   const module = added.data.id;
   await setModuleAlways(session.store, module, true);
@@ -1410,6 +1409,24 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
     expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
+  } finally { close(); host.close(); }
+}));
+
+it('takes today\'s reading of the installed file before its code loads, asking the grants it adds, with no restart', () => withTools(async (session, connect) => {
+  const f = await fixture(session);
+  // As an earlier reader left it, with a stale answer since.
+  await session.store.update('tool', toolId(f.module), (current) => ({ ...without(current, 'reader'), manifest: { ...current.manifest, uses: [] } }));
+  await session.store.update('module', f.module, (current) => ({ ...current, botModels: true }));
+  const transport = inProcessTools(() => {});
+  const host = connect(transport.open);
+  const opened = page(f.chat);
+  const close = host.page(f.module, opened);
+  try {
+    await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
+    expect(f.tool().tool.manifest.uses).toEqual(['model']);
+    expect(session.store.get('module', f.module)!.value.botModels).toBeUndefined();
+    expect(transport.frames).toHaveLength(1);
+    expect(opened.close).not.toHaveBeenCalled();
   } finally { close(); host.close(); }
 }));
 
@@ -1643,8 +1660,7 @@ it('writes the character\'s 삽화 프로필 under its card\'s answer, over the 
 
 it('answers a frame tool\'s unload callbacks while its port stays open, then closes it', () => withTools(async (session, connect) => {
   await answerable(session);
-  const parsed = source('1', '');
-  const added = await importTool(session.store, session.files, { ...parsed, manifest: { ...parsed.manifest, page: null, menu: [], risu: { verdict: 'all', missing: [], hosts: [] } } });
+  const added = await importTool(session.store, session.files, risuPlugin());
   if (!added.ok) throw new Error(added.error);
   const module = added.data.id;
   await setModuleAlways(session.store, module, true);

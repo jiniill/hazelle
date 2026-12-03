@@ -3,6 +3,7 @@ import type { Chat } from '../../model/chat';
 import type { ToolUnit } from '../../model/tool';
 import { packsOf } from '../chat/chat-context';
 import { assetType } from '../../engine/import/card';
+import { readToolFile, TOOL_READER } from '../../engine/import/risu-plugin';
 import { fieldValue, type ImportedTool } from '../../engine/import/tool';
 import { sha256Hex, sha256Id } from '../../hex';
 import { without } from '../../model/fields';
@@ -14,6 +15,7 @@ import { answerGrants, grantFields, GRANTS, grantsOf, type Answers, type Grant }
 import type { ApiResult } from '../api';
 import type { BackupOutput } from '../export/backup-zip';
 import { writeWhole } from '../export/export-file';
+import type { FileRef } from '../../vault/files';
 import type { Files } from '../files/files';
 import type { Session } from '../session';
 import type { ObjectStore } from '../store/store';
@@ -80,38 +82,57 @@ export async function importTool(store: ObjectStore, files: Files, { manifest, b
   if (!uploaded.ok) return uploaded;
   const file = uploaded.data[0];
   if (!file) return { ok: false, error: 'tool-file-refused' };
-  const id = existing?.parent ?? crypto.randomUUID();
   const previous = existing?.value ?? null;
   const source = from ? { ...from, file: file.id } : previous?.source;
-  const value: Tool = { manifest, file, size: bytes.byteLength, settings: toolSettings(manifest, previous?.settings ?? {}), ...(source && { source }) };
-  const answered = Object.keys(answers) as Grant[];
-  if (existing) {
-    // Reset new-use consent before exposing code; failed saves may re-ask but must never grant silently.
-    // Re-ask only affected uses: adding memory must preserve model consent.
-    const asks = asksOf(existing.value.manifest, manifest).map((grant) => GRANTS[grant]);
-    // A pick for a model the new version no longer declares goes with it.
-    const held = store.get('module', id)!.value;
-    const dropped = Object.keys(held.models ?? {}).filter((picked) => !manifest.models?.some((each) => each.id === picked));
-    const copy = manifestCopy(held, existing.value.manifest, manifest);
-    if (asks.length || dropped.length || Object.keys(copy).length) {
-      const reset = await store.update('module', id, (current) =>
-        current.deleted === undefined ? {
-          ...asks.reduce((module, asked) => without(module, asked), current),
-          ...(current.models && { models: dropped.reduce((models, picked) => without(models, picked), current.models) }),
-          ...copy,
-        } : null);
-      if (!reset.ok) return reset;
-    }
-    const saved = await store.update('tool', existing.id, (current) => live(store.get('module', id)) ? { ...value, settings: toolSettings(manifest, current.settings) } : null);
-    if (!saved.ok) return saved;
-    if (answered.length) await answerGrants(store, id, answers);
-    return { ok: true, data: { id, previous, answered } };
-  }
+  const value: Tool = { manifest, file, size: bytes.byteLength, reader: TOOL_READER, settings: toolSettings(manifest, previous?.settings ?? {}), ...(source && { source }) };
+  if (existing) return updateTool(store, existing, manifest, () => value, answers);
+  const id = crypto.randomUUID();
   const saved = await store.batch([
     { type: 'create', kind: 'module', id, parent: null, value: { name: manifest.displayName, description: manifest.description, namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], ...grantFields(answers) } },
     { type: 'create', kind: 'tool', id: toolId(id), parent: id, value },
   ]);
-  return saved.ok ? { ok: true, data: { id, previous: null, answered } } : saved;
+  return saved.ok ? { ok: true, data: { id, previous: null, answered: Object.keys(answers) as Grant[] } } : saved;
+}
+
+// An update of existing to the reading manifest. next makes the new row of the row as it is then; null leaves it.
+async function updateTool(store: ObjectStore, existing: Stored<'tool'>, manifest: ToolManifest, next: (current: Tool) => Tool | null, answers: Answers): Promise<ApiResult<ToolImport>> {
+  const id = existing.parent!;
+  // Reset new-use consent before exposing code; failed saves may re-ask but must never grant silently.
+  // Re-ask only affected uses: adding memory must preserve model consent.
+  const asks = asksOf(existing.value.manifest, manifest).map((grant) => GRANTS[grant]);
+  // A pick for a model the new version no longer declares goes with it.
+  const held = store.get('module', id)!.value;
+  const dropped = Object.keys(held.models ?? {}).filter((picked) => !manifest.models?.some((each) => each.id === picked));
+  const copy = manifestCopy(held, existing.value.manifest, manifest);
+  if (asks.length || dropped.length || Object.keys(copy).length) {
+    const reset = await store.update('module', id, (current) =>
+      current.deleted === undefined ? {
+        ...asks.reduce((module, asked) => without(module, asked), current),
+        ...(current.models && { models: dropped.reduce((models, picked) => without(models, picked), current.models) }),
+        ...copy,
+      } : null);
+    if (!reset.ok) return reset;
+  }
+  const saved = await store.update('tool', existing.id, (current) => {
+    const value = live(store.get('module', id)) ? next(current) : null;
+    return value && { ...value, settings: toolSettings(manifest, current.settings) };
+  });
+  if (!saved.ok) return saved;
+  const answered = Object.keys(answers) as Grant[];
+  if (answered.length) await answerGrants(store, id, answers);
+  return { ok: true, data: { id, previous: existing.value, answered } };
+}
+
+// A stored manifest is today's reading of the stored file (design §6.10). bytes, the file's, that read otherwise are
+// saved as an update of the same file is, unless a later reader made the stored one, whose reading an earlier reader
+// never takes back. A file today's reader refuses keeps the reading it was installed with.
+export async function rereadTool(store: ObjectStore, module: string, file: FileRef, bytes: Uint8Array<ArrayBuffer>): Promise<ApiResult<unknown>> {
+  const stored = store.get('tool', toolId(module));
+  const read = readToolFile(bytes);
+  if (!stored || stored.value.file.id !== file.id || (stored.value.reader ?? 0) > TOOL_READER || !read.ok || JSON.stringify(read.tool.manifest) === JSON.stringify(stored.value.manifest)) return { ok: true, data: null };
+  const { manifest } = read.tool;
+  // Over the file read only: an update that lands meanwhile is not taken back.
+  return updateTool(store, stored, manifest, (current) => (current.file.id === file.id ? { ...current, manifest, reader: TOOL_READER } : null), {});
 }
 
 // The file as it was imported, which imports again as the same plugin; its settings and data stay in the account.

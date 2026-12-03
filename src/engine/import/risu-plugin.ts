@@ -6,6 +6,10 @@ import { failed, headerLine, identity, readTool, toolText, type HeaderLine, type
 export const RISU_AUTHOR = 'risu';
 const RISU_ONLY = new Set(['arg', 'link', 'update-url']);
 
+// Raised with each release that reads some file otherwise (a Risu name mapped, a header line learned): an installed
+// tool keeps the revision that read it, so its file is read again by a later one only (runtime/tools/store rereadTool).
+export const TOOL_READER = 1;
+
 // Distinguish Hazelle tools by //@author. Risu //@api may list multiple versions; missing api is legacy, not Hazelle.
 // Risu reads a header line wherever a line of the file starts with it (its importPlugin), so a plugin's may stand
 // behind a banner comment or after its code began: a file whose top names no api is read so, and a Risu plugin's
