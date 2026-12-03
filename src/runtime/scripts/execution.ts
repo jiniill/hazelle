@@ -26,17 +26,17 @@ type Units = { lua: ScriptUnit[]; event: Event } | { tool: ToolUnit; event: Tool
 
 const ownerOf = (units: Units): PackOwner | null => 'tool' in units ? { kind: 'module', id: units.tool.module } : null;
 // What an event hands a tool to rewrite, in the shape of its answer; an event that hands nothing is answered an addition.
-const handed = (event: ToolEvent) => 'text' in event ? event.text : event.kind === 'requesting' || event.kind === 'calling' ? event.messages : event.kind === 'showing' ? event.shown.map(({ text }) => text) : undefined;
+const handed = (event: ToolEvent) => 'text' in event ? event.text : event.kind === 'requesting' || event.kind === 'calling' ? event.messages : event.kind === 'showing' ? event.shown.map(({ text }) => text) : event.kind === 'wiring' ? event.body : undefined;
 
 // A tool's answer where nothing can stop the wait (showing, calling); one that misses it is cut off and the stage goes
 // on. The stages of a turn (sending, prompt, requesting, replying) have none, as Risu's hooks have none.
 export const TOOL_DEADLINE_MS = 5000;
 
 // A step of the tools' chain (ScriptExecution.chained). scope: the chat as the step sees it, after the writes of the tools
-// before it. answer: what a tool answered makes of the value, an Error when it cannot. quiet: nothing it does is saved.
+// before it. answer: what a tool (unit) answered makes of the value, an Error when it cannot. quiet: nothing it does is saved.
 // turn: a step the turn waits on as on its pre agents, with no deadline: ended by 멈추기, which passes the value on as
 // it came, told each tool's name as it starts and null once past them all, and free to ask for a card.
-type Chained<T> = { event(value: T): ToolEvent; scope(writes: Writes): ChatScope; answer(answered: unknown, value: T): T | Error; quiet?: true; turn?: { signal: AbortSignal; running: ToolWait } };
+type Chained<T> = { event(value: T): ToolEvent; scope(writes: Writes): ChatScope; answer(answered: unknown, value: T, unit: ToolUnit): T | Error; quiet?: true; turn?: { signal: AbortSignal; running: ToolWait } };
 
 export class ScriptExecution {
   constructor(
@@ -90,7 +90,7 @@ export class ScriptExecution {
         const outcome = step.quiet ? await this.run(chat, run, step.scope(writes), stop, true).finally(ended) : (await this.dispatch(chat, run, step.scope(writes), null, stop, ended)).outcome;
         if (stop.aborted) continue;
         writes = [...writes, ...outcome.writes];
-        const next = outcome.value === undefined ? value : step.answer(outcome.value, value);
+        const next = outcome.value === undefined ? value : step.answer(outcome.value, value, unit);
         if (next instanceof Error) this.journal.report(chat, next, { kind: 'module', id: unit.module });
         else value = next;
       } finally { clearTimeout(timer); }

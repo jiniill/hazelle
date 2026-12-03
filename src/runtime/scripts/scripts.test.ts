@@ -16,7 +16,7 @@ import { Lua } from '../../engine/lua/run';
 import type { ModelResult, ToolEvent, ToolReach } from '../../engine/script-api';
 import { bareModel } from '../../connectors/chat-completions';
 import { addModel, removeModel } from '../models/connections';
-import { setModels, setModuleModel } from '../library/pack';
+import { setGrant, setModels, setModuleModel } from '../library/pack';
 import { calls, fold, shown } from '../../model/chat';
 import { Usage } from '../models/usage';
 import { modelUsage } from '../../model/usage';
@@ -613,6 +613,17 @@ async function notesTool(session: Session) {
   if (!added.ok) throw new Error(added.error);
   await setModuleAlways(session.store, added.data.id, true);
   return { parsed, added };
+}
+
+// A tool that rewrites request bodies (//@uses body), the user's answer given.
+async function bodyTool(session: Session, name: string, allowed: boolean) {
+  const parsed = readTool(new TextEncoder().encode(`//@api 1\n//@name ${name}\n//@author jin\n//@uses body`));
+  if (!parsed.ok) throw new Error('fixture');
+  const added = await importTool(session.store, session.files, parsed.tool);
+  if (!added.ok) throw new Error(added.error);
+  await setModuleAlways(session.store, added.data.id, true);
+  await setGrant(session.store, added.data.id, 'body', allowed);
+  return added.data.id;
 }
 
 async function toolChat(session: Session) {
@@ -1231,6 +1242,46 @@ describe('tool events through Scripts', () => {
       const prompt = { messages: [{ role: 'user' as const, content: 'hello' }], parts: [{ from: { kind: 'script' as const }, tokens: 1, origin: 'message' }] };
       for (let at = 0; at < 2; at++) await session.scriptTurns.requesting(f.chat, turn, prompt, new AbortController().signal, () => {});
       expect(session.scriptJournal.log(f.chat).entries.filter(({ stage }) => stage === 'requesting').map(({ changed }) => changed)).toEqual([false, true]);
+    }, { run, close: () => {} });
+  });
+
+  it('hands the reply request\'s body to each tool let rewrite it, in pack order, and sends and logs what they made of it', async () => {
+    const order: string[] = [];
+    const handed: Record<string, object> = {};
+    const run = vi.fn<Binding<ToolUnit>['run']>(async (_chat, unit, _scope, event) => {
+      if (event.kind !== 'wiring') return noOutcome();
+      const { name } = unit.tool.manifest;
+      order.push(name);
+      handed[name] = event.body;
+      return { ...noOutcome(), value: { ...event.body, [name]: event.wire.format } };
+    });
+    await server.withSession(async (session) => {
+      const { chat } = await chatWith(session, '');
+      await notesTool(session);
+      await bodyTool(session, 'first', true);
+      await bodyTool(session, 'second', true);
+      await bodyTool(session, 'refused', false);
+      const log = stubRelay(() => saying('응'));
+      expect(await takeTurn(session, chat, { kind: 'send', text: '안녕' })).toBeNull();
+      await expect.poll(() => log.length).toBe(1);
+      expect([...order].sort()).toEqual(['first', 'second']);
+      expect(handed[order[1]!]).toMatchObject({ [order[0]!]: 'chat-completions' });
+      expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ first: 'chat-completions', second: 'chat-completions' });
+      await expect.poll(() => session.log.of(chat).entries[0]?.rewritten).toEqual(order);
+    }, { run, close: () => {} });
+  });
+
+  it('sends the body as built where a tool\'s answer changes a field the reply is read by, telling its journal', async () => {
+    const run = vi.fn<Binding<ToolUnit>['run']>(async (_chat, _unit, _scope, event) => event.kind !== 'wiring' ? noOutcome() : { ...noOutcome(), value: { ...event.body, stream: false, temperature: 2 } });
+    await server.withSession(async (session) => {
+      const { chat } = await chatWith(session, '');
+      const module = await bodyTool(session, 'first', true);
+      const log = stubRelay(() => saying('응'));
+      expect(await takeTurn(session, chat, { kind: 'send', text: '안녕' })).toBeNull();
+      await expect.poll(() => log.length).toBe(1);
+      expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ stream: true });
+      expect(JSON.parse(log[0]!.sent.body!)).not.toHaveProperty('temperature');
+      expect(session.scriptInteractions.snapshot().notes).toContainEqual(expect.objectContaining({ kind: 'failed', from: { kind: 'module', id: module }, message: expect.stringContaining('stream') }));
     }, { run, close: () => {} });
   });
 

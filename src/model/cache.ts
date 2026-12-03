@@ -58,7 +58,9 @@ export type CacheCause =
   // request: the bot's scripts rewrote the message as it was sent (editRequest). deleted, budget: a chat message left,
   // gone from the chat or dropped to fit the model. source: the part's own text was edited. written: the part is one
   // written anew for each send (a 상태, the agents' notes, a tool's text, 토큰 절약's brief, retrieval).
-  | { kind: 'edited' | 'deleted' | 'budget' | 'source' | 'written' | 'memory' | 'request' | 'unknown' };
+  | { kind: 'edited' | 'deleted' | 'budget' | 'source' | 'written' | 'memory' | 'request' | 'unknown' }
+  // plugins: those whose wiring rewrote the request's body as it was sent, which the app's own view of it does not show.
+  | { kind: 'plugin'; plugins: string[] };
 export type CacheLore = { fired: true; why: Fired['why'] } | { fired: false; why: Silent['why'] };
 // Positions address wire order. A null diff lacks text; an empty causes list lacks even a provable cause.
 // unknown is reserved for text we compared but cannot attribute. missing counts the null diffs.
@@ -101,8 +103,9 @@ export type CacheShortfall = { expected: number; actual: number; ratio: number |
 // Page memory only, alongside the request log; index is the prompt position, not the wire position.
 export type CacheText = { content: string; index: number }[];
 
-// rewritten: the prompt positions whose message the bot's scripts rewrote as it was sent.
-export type CacheComparison = { forecast: Forecast; before: { prompt?: Assembled; wire?: CacheText } | null; after: { prompt: Assembled; wire: CacheText; rewritten?: number[] } };
+// rewritten: the prompt positions whose message the bot's scripts rewrote as it was sent. plugins: those whose wiring
+// rewrote its body.
+export type CacheComparison = { forecast: Forecast; before: { prompt?: Assembled; wire?: CacheText } | null; after: { prompt: Assembled; wire: CacheText; rewritten?: number[]; plugins?: string[] } };
 
 // Diagnosis replays source, matching rendered to actual wire text; no per-send trace is stored.
 // place pairs renders across sends by part id or `${id}:…` for split parts.

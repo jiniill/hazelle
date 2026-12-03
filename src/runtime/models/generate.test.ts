@@ -5,7 +5,7 @@ import { RETRIES } from '../../connectors/registry';
 import { bareModel } from '../../connectors/chat-completions';
 import type { Connection, Model, Starred } from '../../connectors/types';
 import { Credentials } from './credential';
-import { gather, generate, resume, type GenerateInput } from './generate';
+import { gather, generate, resume, type GenerateInput, type Wiring } from './generate';
 import type { ObjectStore } from '../store/store';
 import type { Stored } from '../../model/kinds';
 import { firstTurns } from '../../model/turns';
@@ -118,6 +118,34 @@ describe('generate', () => {
     await run(openRouter, listed, undefined, { temperature: 0.7, topP: 0.9 });
     expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ temperature: 0.7 });
     expect(JSON.parse(log[0]!.sent.body!)).not.toHaveProperty('top_p');
+  });
+});
+
+describe('a chat reply\'s request through its plugins (wiring)', () => {
+  async function wired(wiring: Wiring) {
+    const log = testLog();
+    const key = await streamKey();
+    const call = { id: crypto.randomUUID(), key: key.private, public: key.public, logged: { ...LOGGED, chat: 'chat' } };
+    const reply = await generate({ credentials: new Credentials(), log, connection: openRouter, model, settings: {}, retries: RETRIES, messages: [{ role: 'user', content: '안녕' }], call, signal: new AbortController().signal, onText: { text: () => {}, takeBack: () => {} }, wiring });
+    return { reply, entry: log.entry('chat', call.id) };
+  }
+
+  it('hands the built body with its wire, then sends and logs the body they made, naming the plugins that changed it', async () => {
+    const sent = stubRelay(() => saying('네'));
+    const wires: Hazelle.Wire[] = [];
+    const { reply, entry } = await wired(async (body, wire) => { wires.push(wire); return { body: { ...body, temperature: 0.3 }, by: ['Cache Helper'] }; });
+    expect(wires).toEqual([{ format: 'chat-completions', stream: true }]);
+    expect(JSON.parse(sent[0]!.sent.body!)).toMatchObject({ model: 'm', stream: true, temperature: 0.3 });
+    expect(reply).toMatchObject({ state: 'done', rewritten: ['Cache Helper'] });
+    expect(JSON.parse(entry!.request!.body!)).toMatchObject({ temperature: 0.3 });
+    expect(entry!.rewritten).toEqual(['Cache Helper']);
+  });
+
+  it('sends the body as built and names no plugin where none changed it', async () => {
+    const sent = stubRelay(() => saying('네'));
+    const { reply, entry } = await wired(async (body) => ({ body, by: [] }));
+    expect(JSON.parse(sent[0]!.sent.body!)).not.toHaveProperty('temperature');
+    expect([reply.rewritten, entry!.rewritten]).toEqual([undefined, undefined]);
   });
 });
 

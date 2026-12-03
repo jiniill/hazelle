@@ -6,6 +6,10 @@ import { failed, headerLine, identity, readTool, toolText, type HeaderLine, type
 export const RISU_AUTHOR = 'risu';
 const RISU_ONLY = new Set(['arg', 'link', 'update-url']);
 
+// Raised with each release that reads some file otherwise (a Risu name mapped, a header line learned): an installed
+// tool keeps the revision that read it, so its file is read again by a later one only (runtime/tools/store rereadTool).
+export const TOOL_READER = 1;
+
 // Distinguish Hazelle tools by //@author. Risu //@api may list multiple versions; missing api is legacy, not Hazelle.
 // Risu reads a header line wherever a line of the file starts with it (its importPlugin), so a plugin's may stand
 // behind a banner comment or after its code began: a file whose top names no api is read so, and a Risu plugin's
@@ -53,7 +57,7 @@ function readRisuPlugin(header: HeaderLine[], body: string, bytes: Uint8Array<Ar
   const network = /\b(?:nativeFetch|risuFetch)\b/.test(body) || risu.hosts.length > 0;
   const manifest: ToolManifest = {
     api: 1, name, author: RISU_AUTHOR, displayName: last('display-name') || name, version: last('version') ?? '', description: about.join('\n'),
-    uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : []), ...(talks.length ? ['plugins' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu, ...(talks.length > 0 && { talks }),
+    uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bgetFetchLogs\b/.test(body) ? ['requests' as const] : []), ...(/\bregisterBodyIntercepter\b/.test(body) ? ['body' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : []), ...(talks.length ? ['plugins' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu, ...(talks.length > 0 && { talks }),
   };
   return { ok: true, tool: { manifest, bytes } };
 }

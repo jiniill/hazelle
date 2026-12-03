@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import { indexFolders } from '../../model/folders';
-import { arrange, arrangeFolders, ORDER_ID, placeBefore } from '../../model/order';
+import { ownOrder } from '../../model/library';
+import { ORDER_ID, placeBefore } from '../../model/order';
 import { setOrder } from '../../runtime/library/characters';
 import type { Library } from '../../runtime/store/read-model';
 import { useLibrary, useStore, useStored } from '../session';
@@ -16,11 +16,7 @@ export const useCharacterSort = () => usePersisted<CharacterSort>('risu-alpha:ch
 export function useSortedLibrary(sort: CharacterSort): Library {
   const library = useLibrary();
   const order = useStored('order', ORDER_ID)?.value.ids;
-  return useMemo(() => {
-    if (sort === 'recent') return library;
-    const characters = arrange(order ?? [], library.characters, ({ id }) => id, ({ character }) => character.card.name);
-    return { ...library, characters, ...indexFolders(characters, arrangeFolders(order ?? [], library.folders), ({ character }) => character.folder) };
-  }, [library, order, sort]);
+  return useMemo(() => (sort === 'recent' ? library : { ...library, ...ownOrder(order ?? [], library.characters, library.folders, ({ character }) => character) }), [library, order, sort]);
 }
 
 // shown: the ids of one place's characters, or its folders, as they stand. A move made in 최근 starts from what was

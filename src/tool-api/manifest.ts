@@ -34,7 +34,7 @@ export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: st
 export const PICTURE_SLOTS = 8;
 // The most pictures one model call carries (Chat.model).
 export const MODEL_PICTURES = 6;
-export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'modules', 'plugins'] as const;
+export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'requests', 'body', 'modules', 'plugins'] as const;
 export type ToolUse = (typeof TOOL_USES)[number];
 // The uses a //@uses line may name. plugins is a RisuAI plugin's alone, read from its //@allowed-ipc lines: the words
 // between plugins are Hazelle.Frame's, which no other tool has.

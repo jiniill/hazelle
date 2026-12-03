@@ -4,6 +4,8 @@ export type LoreOwner = { kind: PackOwner['kind'] | 'chat'; id: string };
 import type { ModelRef } from '../connectors/assignment';
 import type { FileRef } from '../vault/files';
 import { grouped } from './fields';
+import { indexFolders, type FolderIndex, type FolderTree } from './folders';
+import { arrange, arrangeFolders } from './order';
 import type { AssetUse } from '../engine/assets';
 import type { Card, LoreEntry, Pack } from '../engine/import/types';
 import type { Translation, TranslateSwitches } from './chat';
@@ -76,7 +78,9 @@ export type Character = Mark & {
 
 // Lore/assets remain owned children. namespace serves {{moduleenabled}}; risu keeps exported identity for move/charx pairing.
 // takesMemory replaces built-in memory; takesIllustrate hands its chats' 삽화 to its plugin; network covers relay fetches and frame pictures/fonts;
-// readsChats lets its plugin read the account's chats past the one open; makesModules lets it make modules of its own;
+// readsChats lets its plugin read the account's chats past the one open; readsRequests the model calls the app made in a
+// chat it is on, as 요청 원문 shows them; rewritesBodies lets it rewrite the body of a chat's reply request (wiring);
+// makesModules lets it make modules of its own;
 // talksPlugins lets it send words to the plugins it names and hear theirs.
 // madeBy: the module whose plugin made this one (runtime/tools/made), which alone rewrites it; risu is then the id the
 // plugin's file gave it.
@@ -89,6 +93,8 @@ export type Module = Pack & Mark & {
   takesIllustrate?: boolean;
   network?: boolean;
   readsChats?: boolean;
+  readsRequests?: boolean;
+  rewritesBodies?: boolean;
   makesModules?: boolean;
   talksPlugins?: boolean;
   madeBy?: string;
@@ -182,6 +188,13 @@ export type CharacterShelf<C> = Shelf<C> & { id: string; character: Character };
 export const isUntouchedStarter = <C>({ id, chats }: Pick<Shelf<C>, 'id' | 'chats'>) => id === STARTER_CHARACTER_ID && chats.length === 0;
 
 type ChatLike = { chat: { character: string | null } & Mark; order: number; at: number | null };
+
+// The shelf in the user's own order (직접): characters and folders each where the order places them (arrange), the
+// folders nested as the library nests them. of: the character an item is.
+export function ownOrder<T extends { id: string }>(order: readonly string[], items: readonly T[], folders: readonly FolderTree[], of: (item: T) => Character): { characters: T[] } & FolderIndex<T> {
+  const characters = arrange(order, items, ({ id }) => id, (item) => of(item).card.name);
+  return { characters, ...indexFolders(characters, arrangeFolders(order, folders), (item) => of(item).folder) };
+}
 
 // chats must arrive newest first. Rank characters by the latest of their chats' times and their own changed, never by
 // a rev, which any write moves; those with neither follow by name (user rulings, 2026-10-08 and 2026-11-03). Purging

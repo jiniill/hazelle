@@ -14,7 +14,8 @@ export const RISU_NAMES: readonly string[] = [
 // Whether Risu itself answers a name (`name:part` by its name): one it lacks fails there as it does here.
 const UPSTREAM = new Set(RISU_NAMES);
 export const risuHas = (name: string) => UPSTREAM.has(name.split(':')[0]!);
-// Keep adapter mappings (src/sandbox/risu.ts) and import diagnostics in sync through this set only.
+// Keep adapter mappings (src/sandbox/risu.ts) and import diagnostics in sync through this set only. A name added changes
+// how an installed plugin reads: raise TOOL_READER (engine/import/risu-plugin).
 export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'showContainer', 'hideContainer', 'registerButton', 'registerSetting', 'unregisterUIPart', 'onUnload', 'log',
   'pluginStorage', 'getLocalPluginStorage', 'safeLocalStorage', 'getArgument', 'getArg', 'requestPluginPermission',
@@ -24,7 +25,8 @@ export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'unwarpSafeArray', 'nativeFetch', 'risuFetch', 'getRuntimeInfo', 'saveAsset', 'readImage', 'sendChat', 'getRootDocument',
   'apiVersion', 'apiVersionCompatibleWith', 'checkCharOrder', 'setCharacter', 'setChar', 'setCharacterToIndex', 'setDatabase', 'setDatabaseLite',
   'readInlay', 'parseRisuChat', 'getTranslationCache', 'searchTranslationCache', 'alert', 'alertConfirm', 'alertError', 'createMutationObserver', 'getColorScheme',
-  'registerMCP', 'unregisterMCP', 'setChatPanel', 'addPluginChannelListener', 'postPluginChannelMessage',
+  'registerMCP', 'unregisterMCP', 'setChatPanel', 'addPluginChannelListener', 'postPluginChannelMessage', 'getFetchLogs',
+  'registerBodyIntercepter', 'unregisterBodyIntercepter',
 ]);
 // addRisuReplacer kinds the adapter runs; another kind is missing as `addRisuReplacer:<kind>`.
 export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'afterRequest']);
@@ -32,9 +34,11 @@ export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'af
 // getRootDocument:place, :write and :listen are RISU_NODE_GAPS's, the app's own page past the chat's screen as a copy; character.chats
 // a character's chats, while the user has not let the plugin read them (//@uses chats), and character.chats:whole more of
 // one of them than the list holds, which getChatFromIndex reads; postPluginChannelMessage:closed a word to another plugin
-// while the user has not let this one talk with others.
+// while the user has not let this one talk with others; getDatabase:plugins.script, .arguments and .realArg a plugin's
+// code and settings, read off the database's list of plugins.
 export const RISU_DECLINED: ReadonlySet<string> = new Set([
-  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'registerBodyIntercepter', 'unregisterBodyIntercepter', 'postPluginChannelMessage:closed',
+  'getRootDocument:place', 'getRootDocument:write', 'getRootDocument:listen', 'character.chats', 'character.chats:whole', 'addProvider', 'postPluginChannelMessage:closed',
+  'getDatabase:plugins.script', 'getDatabase:plugins.arguments', 'getDatabase:plugins.realArg',
 ]);
 // The members of Risu's SafeElement that a node of the chat's screen lacks (src/sandbox/layer.ts), each by the declined
 // name it is told to 점검 by: it would place the app's page, write it or listen on it. Those of place only a node the
@@ -49,13 +53,12 @@ export const RISU_NODE_GAPS: ReadonlyMap<string, string> = new Map(Object.entrie
 // src/sandbox/risu.ts), each told to 점검 as `getDatabase:<key>` when asked for. Any other key Risu leaves out too, so it
 // is no gap of Hazelle's and is told nowhere.
 export const RISU_DATABASE_GAPS: ReadonlySet<string> = new Set([
-  'pluginV2', 'plugins', 'pluginCustomStorage', 'temperature', 'askRemoval', 'frequencyPenalty', 'PresensePenalty', 'theme',
-  'textTheme', 'lineHeight', 'seperateModelsForAxModels', 'seperateModels', 'customCSS', 'guiHTML', 'colorSchemeName', 'characterOrder',
+  'pluginV2', 'pluginCustomStorage', 'temperature', 'askRemoval', 'frequencyPenalty', 'PresensePenalty', 'theme',
+  'textTheme', 'lineHeight', 'seperateModelsForAxModels', 'seperateModels', 'customCSS', 'guiHTML', 'colorSchemeName',
 ]);
 // Names Hazelle will never have, each with why, said by the error a call throws (src/sandbox/risu.ts).
 export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
   'Hazelle\'s 음성 gives a plugin no step in a reading': ['addTTSPreprocessor', 'addTTSPostprocessor'],
-  'Hazelle shows no plugin the app\'s own requests': ['getFetchLogs'],
   'Hazelle has no write-only secret store': ['saveSecretHeader'],
   'a plugin does not install or reload plugins in Hazelle': ['installPlugin', 'loadPlugins'],
   'Hazelle tells a plugin the app\'s colors (getColorScheme), not those of each kind of its prose': ['getTextTheme'],

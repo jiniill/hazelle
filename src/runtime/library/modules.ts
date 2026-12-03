@@ -3,6 +3,8 @@ import type { ImportedModule, Profiles, Unsupported } from '../../engine/import/
 import { likenessId } from '../../model/likeness';
 import type { Stored } from '../../model/kinds';
 import { live, type Asset, type Module } from '../../model/library';
+import { toolId } from '../../model/tool';
+import type { ToolManifest } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import { without } from '../../model/fields';
 import { markDeleted } from './removal';
@@ -42,6 +44,18 @@ export const modulesOf = (store: Pick<ObjectStore, 'list'>): Stored<'module'>[] 
     .list('module')
     .filter(({ value }) => value.deleted === undefined)
     .sort((a, b) => a.value.name.localeCompare(b.value.name, 'ko'));
+
+// A plugin is a module that holds a tool. 설정 lists the two on pages of their own; everything else treats both as modules.
+export function modulesAndPlugins(store: Pick<ObjectStore, 'list' | 'get'>) {
+  const plain: Stored<'module'>[] = [];
+  const plugins: { module: Stored<'module'>; manifest: ToolManifest }[] = [];
+  for (const module of modulesOf(store)) {
+    const manifest = store.get('tool', toolId(module.id))?.value.manifest;
+    if (manifest) plugins.push({ module, manifest });
+    else plain.push(module);
+  }
+  return { modules: plain, plugins };
+}
 
 export const switched = (ids: string[] | undefined, id: string, on: boolean) => [...(ids ?? []).filter((each) => each !== id), ...(on ? [id] : [])];
 

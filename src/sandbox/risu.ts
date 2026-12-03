@@ -12,6 +12,7 @@ import { asWritten, keep, keptOf, type Kept, type Written } from './risu-written
 type Callback = () => unknown;
 type MessageAction = (message: { chatId: string; index: number }) => unknown;
 type Replacer = (content: never, type: string) => unknown;
+type Intercepter = (body: unknown, type: string) => unknown;
 type Handler = (content: string) => unknown;
 type Listener = (arg: { char: unknown; chat: unknown; characterIndex: number; chatIndex: number; messageIndex: number }) => unknown;
 type Scope = Record<string, unknown>;
@@ -105,6 +106,15 @@ const NULL_BODY = new Set([204, 205, 304]);
 // display per message shown, output on the reply, input on the message sent, process on each chat message of the request.
 const STAGES = { display: 'showing', output: 'replying', input: 'sending', process: 'requesting' } as const;
 type Mode = keyof typeof STAGES;
+// Risu's word for a request's wire, as its fetch hands it to a body intercepter: unstreamed, then streamed. A later round
+// of a tool exchange and a batch go by the same words here. Risu's own fetch hands a streamed body, and Gemini's every
+// body, as JSON text, and any other as an object.
+const INTERCEPTED: Record<Hazelle.Wire['format'], [string, string]> = {
+  'chat-completions': ['openai_basic', 'openai_streaming'],
+  responses: ['openai_response_api', 'openai_response_api_streaming'],
+  'anthropic-messages': ['anthropic_http', 'anthropic_streaming'],
+  gemini: ['gemini_base', 'gemini_base_stream'],
+};
 
 // setup: null with no chat open, which leaves out the keys built from it; the selected persona is then the account's.
 type Reads = { account(): Promise<Hazelle.Account>; setup(): Promise<Hazelle.Setup | null>; lorebook(): Promise<Hazelle.LoreEntry[]>; characters(): Promise<unknown[]>; made: Hazelle.Api['modules'] };
@@ -121,9 +131,17 @@ const persona = async (read: Reads) => {
   const id = setup ? setup.persona : personas.find(({ current }) => current)?.id;
   return personas.find((each) => each.id === id);
 };
+const API_VERSION = '3.0';
+// Risu's folders are one level deep, so a folder another holds follows it as one of its own. Risu's colour and picture
+// of a folder are left out: Hazelle's folder has neither.
+const folderOrder = ({ id, name, folders, characters }: Hazelle.ShelfFolder): unknown[] => [{ id, name, data: characters }, ...folders.flatMap(folderOrder)];
+// Of Risu's plugin, what holds its code and settings, which Hazelle tells no plugin (Account plugins), the plugin's own
+// entry too, whose settings are getArgument's: each reads undefined, told when read, and is not enumerable, so no copy
+// handed back carries it (as chatless).
+const PLUGIN_WITHHELD = ['script', 'arguments', 'realArg'];
 // The keys of Risu's database getDatabase builds; any other is left out, so a plugin's guard on it holds, and told to
 // 점검 where Risu answers it (RISU_DATABASE_GAPS).
-const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
+const DATABASE: Record<string, (read: Reads, tell: (name: string) => void) => Promise<unknown>> = {
   username: async (read) => (await persona(read))?.name,
   personaPrompt: async (read) => (await persona(read))?.description,
   personas: async (read) => (await read.account()).personas.map(({ id, name, description, picture }) => ({ id, name, personaPrompt: description, icon: picture ?? '' })),
@@ -132,6 +150,19 @@ const DATABASE: Record<string, (read: Reads) => Promise<unknown>> = {
     return selected && (await read.account()).personas.indexOf(selected);
   },
   characters: (read) => read.characters(),
+  // As the library lists them in its own order, each character by its chaId.
+  characterOrder: async (read) => {
+    const { shelf } = await read.account();
+    return [...shelf.folders.flatMap(folderOrder), ...shelf.loose];
+  },
+  // version: the API Risu runs one by, which is 3.0 for every one the adapter runs. enabled: it runs in the open chat,
+  // and with none open, it is on for every chat.
+  plugins: async (read, tell) => {
+    const [{ plugins }, setup] = await Promise.all([read.account(), read.setup()]);
+    return plugins.map(({ id, name, displayName, version, always, risu, talks }) => Object.defineProperties({
+      name, displayName, ...(version && { versionOfPlugin: version }), ...(risu && { version: API_VERSION }), enabled: setup ? setup.modules.some((module) => module.id === id) : always, allowedIPC: talks,
+    }, Object.fromEntries(PLUGIN_WITHHELD.map((key) => [key, { get: () => { tell(`getDatabase:plugins.${key}`); return undefined; } }]))));
+  },
   maxContext: async (read) => (await read.setup())?.limits.context ?? undefined,
   maxResponse: async (read) => (await read.setup())?.limits.reply ?? undefined,
   // The modules on in the chat, and whole, by the id its file gave each, every one the plugin made (//@uses modules).
@@ -164,7 +195,6 @@ const once = <T>(read: () => Promise<T>) => {
 const ITEMS = Symbol('items');
 const safeArray = <T>(items: T[]) => ({ [ITEMS]: items, at: async (index: number) => items.at(index), length: async () => items.length, push: async (item: T) => { items.push(item); } });
 
-const API_VERSION = '3.0';
 // How long a watched chat screen waits to be shown anew, so a run of redraws is one.
 const REDRAWN_EVERY = 100;
 
@@ -280,6 +310,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   frame.heard((sender, channel, message) => press(() => channels.get(channel)?.(message, { sender, channel })));
   const settings = new Map<string, Callback>();
   const replacers = { beforeRequest: new Set<Replacer>(), afterRequest: new Set<Replacer>() };
+  const intercepters = new Map<string, Intercepter>();
   const handlers: Record<Mode, Set<Handler>> = { display: new Set(), output: new Set(), input: new Set(), process: new Set() };
   const listeners = new Set<Listener>();
   const unloads: Callback[] = [];
@@ -498,7 +529,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const database = async (keys: string[], reads: Reads) => {
     const built: Record<string, unknown> = {};
     for (const key of keys.filter((each) => Object.hasOwn(DATABASE, each))) {
-      const value = await DATABASE[key]!(reads);
+      const value = await DATABASE[key]!(reads, tell);
       if (value !== undefined) built[key] = value;
     }
     return built;
@@ -693,6 +724,17 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       return lorebook.map((entry) => reads.get(entry) ?? loreEntry(entry));
     },
     requestPluginPermission: async () => true,
+    // Risu's log of its requests, the newest first, each url cut to its origin and path: here the model calls the app
+    // made in the open chat (Chat requests). null while the user has not let the plugin read them, as Risu answers a
+    // refused permission. response and status are left out where the app kept none.
+    getFetchLogs: async () => {
+      const chat = await current();
+      const made = chat ? await chat.requests() : [];
+      return made && made.toReversed().map(({ at, url, body, response, status }) => {
+        const { origin, pathname } = new URL(url);
+        return { url: origin + pathname, body, ...(response !== null && { response }), ...(status !== null && { status }), timestamp: at };
+      });
+    },
     getCharacter,
     getChar: getCharacter,
     setCharacter: async (value: Record<string, unknown>) => setCharacter('setCharacter')(null, value),
@@ -740,6 +782,16 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       for (const stage of type === 'beforeRequest' ? ['requesting', 'calling'] as const : ['replying'] as const) listen(stage);
     },
     removeRisuReplacer: async (type: string, replacer: Replacer) => { replacers[type as keyof typeof replacers]?.delete(replacer); },
+    // Run in the order registered on the body of each round of the chat's own reply request (wiring). null while the
+    // user has not let the plugin rewrite request bodies (//@uses body), as Risu answers a refused permission.
+    registerBodyIntercepter: async (callback: Intercepter) => {
+      if (!(await api.allowed('body'))) return null;
+      const id = crypto.randomUUID();
+      intercepters.set(id, callback);
+      listen('wiring');
+      return { id };
+    },
+    unregisterBodyIntercepter: async (id: string) => { intercepters.delete(id); },
     addRisuScriptHandler: async (mode: string, handler: Handler) => {
       if (!Object.hasOwn(STAGES, mode)) refuse(`addRisuScriptHandler:${mode}`);
       handlers[mode as Mode].add(handler);
@@ -815,7 +867,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   };
   // The chat's own request and reply are Risu's 'model'; a script's call for the 보조 모델 is its 'otherAx', the mode
   // Lua's axLLM asks with unless told another.
-  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'tool']: Hazelle.Events[E] } = {
+  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'wiring' | 'tool']: Hazelle.Events[E] } = {
     // What an MCP tool answers goes back to the model as its text; a part that is none (a picture, a resource) is told
     // to 점검, and an answer with no text at all fails the call.
     tool: (chat, name, args) => during(chat, async () => {
@@ -848,6 +900,14 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       let risu: unknown = messages;
       for (const replacer of [...replacers.beforeRequest]) risu = await replacer(risu as never, role === 'main' ? 'model' : 'otherAx');
       return fromRisu(risu, new Set()).map(({ role, content }) => ({ role, content }));
+    }),
+    // Each intercepter as Risu's fetch runs it: a falsy answer keeps the body. A throw fails the stage, which sends the
+    // body as it came, as a replacer's does.
+    wiring: (chat, body, { format, stream }) => during(chat, async () => {
+      const text = stream || format === 'gemini';
+      let sent: unknown = text ? JSON.stringify(body) : body;
+      for (const callback of [...intercepters.values()]) sent = (await callback(sent, INTERCEPTED[format][stream ? 1 : 0])) || sent;
+      return (typeof sent === 'string' ? JSON.parse(sent) : sent) as { [key: string]: Hazelle.Json };
     }),
     showing: async (_chat, shown) => {
       const texts: string[] = [];

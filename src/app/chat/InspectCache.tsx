@@ -12,7 +12,7 @@ import { CacheNoteRow } from '../common/CacheNoteRow';
 import { ago } from '../common/time';
 import { useShown } from '../common/useLoaded';
 import { CACHE_GUARD, COUNTING, MODEL_SETTINGS, opens, UNKNOWN, CACHE_BROKEN, CACHE_READ } from '../common/words';
-import { FATES, PROVIDER_MISSED } from '../common/cache';
+import { BODY_REWRITTEN, FATES, PROVIDER_MISSED } from '../common/cache';
 import { useLab } from '../common/labs';
 import { useCaptured, useSession } from '../session';
 import { navigate } from '../shell/router';
@@ -87,7 +87,7 @@ function PastReply({ at, receipt, entry, open, onToggle }: { at: number; receipt
       title={receipt.modelName}
       badge={share === null ? undefined : `${share}% 읽음`}
       description={broken ? [`${CACHE_BROKEN}: ${why(broken, null)}`, breakCauses(entry?.diagnosis, broken)].filter(Boolean).join(' ') : undefined}
-      tags={share === null ? [`읽은 양 ${UNKNOWN}`] : undefined}
+      tags={[...(share === null ? [`읽은 양 ${UNKNOWN}`] : []), ...(entry?.rewritten ? [`${BODY_REWRITTEN}: ${entry.rewritten.join(', ')}`] : [])]}
       note={ago(at)}
       {...(parts.length > 0 && { expanded: open, onClick: onToggle })}
       detail={

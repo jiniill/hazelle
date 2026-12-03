@@ -25,7 +25,7 @@ import { refuseTools, routeFields } from '../models/connections';
 import { TOOL_ROUNDS, toolLoop, type Tool } from '../models/tool-loop';
 import type { Costs } from '../models/cost';
 import type { Credentials } from '../models/credential';
-import { generate, receiptOf, resume, type Reply, type TextSink } from '../models/generate';
+import { generate, receiptOf, resume, type Reply, type TextSink, type Wiring } from '../models/generate';
 import { stopStream } from '../models/relay';
 import type { RequestLog } from '../models/request-log';
 import type { ObjectStore } from '../store/store';
@@ -64,8 +64,9 @@ export type Shown = Message & { live: string | null; whole?: true; batch?: true;
 
 // Reply id seeds the prompt; fit stored settings for sending. said is saved text, null if prepare saved it.
 // Receipt keeps forecast, pre-agent calls and preread savings measured from the reply itself.
-// webSearch: the chat's 웹 검색 is on, so every call of the turn goes with the provider's own search.
-export type Ask = { diagnose?: (prompt: Assembled, wire: CacheText) => Promise<CacheDiagnosis | null>; calibration?: Pick<CallCalibration, 'fit' | 'retries'>; refit?: (refusal: ContextRefusal, measurement: InputMeasurement) => Promise<{ prompt: Assembled; fit: TokenFit; retries: CallCalibration['retries'] } | null>; route: Route; settings: ModelSettings; prompt: Assembled; said: Said | null; before?: Writes; forecast?: CacheForecast; preread?: Settle; agents?: AgentRun[]; tools?: TurnTools; webSearch?: true };
+// webSearch: the chat's 웹 검색 is on, so every call of the turn goes with the provider's own search. wiring: the chat's
+// plugins on each round's request body. diagnose's plugins: those that rewrote the body of the call diagnosed.
+export type Ask = { diagnose?: (prompt: Assembled, wire: CacheText, plugins?: string[]) => Promise<CacheDiagnosis | null>; calibration?: Pick<CallCalibration, 'fit' | 'retries'>; refit?: (refusal: ContextRefusal, measurement: InputMeasurement) => Promise<{ prompt: Assembled; fit: TokenFit; retries: CallCalibration['retries'] } | null>; route: Route; settings: ModelSettings; prompt: Assembled; said: Said | null; before?: Writes; forecast?: CacheForecast; preread?: Settle; agents?: AgentRun[]; tools?: TurnTools; webSearch?: true; wiring?: Wiring };
 // The plugins' //@tool tools the model is offered (ScriptTurns.calling); writes: what their calls wrote to the chat's state.
 type TurnTools = { tools: Tool[]; writes: Writes };
 
@@ -342,7 +343,7 @@ export class Talk {
         this.change(held, { ...held.turn, reading: { at: Date.now(), text: held.turn.text.length, reasoning: held.turn.reasoning.length } });
         // A batched reply answers whole and later, so no round could follow a call: a turn that offers tools goes unbatched.
         // So does one that searches: no provider's batch is documented to run its search.
-        const replying = generate({ credentials: this.credentials, log: this.log, ...routeFields(this.store, route, settings), messages: [...prompt.messages, ...exchange], ...(tools && { tools }), ...(ready.webSearch && { webSearch: true as const }), call, signal: abort.signal, onText, keep: this.keeps(held), ...(!tools && !ready.webSearch && { batching }) });
+        const replying = generate({ credentials: this.credentials, log: this.log, ...routeFields(this.store, route, settings), messages: [...prompt.messages, ...exchange], ...(tools && { tools }), ...(ready.webSearch && { webSearch: true as const }), call, signal: abort.signal, onText, keep: this.keeps(held), ...(!tools && !ready.webSearch && { batching }), ...(ready.wiring && { wiring: ready.wiring }) });
         const sent = await sending;
         if (sent && !sent.ok) {
           held.cancel.abort();
@@ -352,6 +353,7 @@ export class Talk {
           return { kind: 'unsent' as const, failure: sent };
         }
         answer = await replying;
+        if (answer.rewritten) noteStep('turn:wired', answer.rewritten.length);
         if (answer.webSearch) noteStep('turn:web-searched', answer.webSearch.sources.length);
         last = { answer, call: call.id };
         // A model the catalogs say nothing of may refuse the tools outright: asked once more without them.
@@ -394,7 +396,7 @@ export class Talk {
     const diagnose = forecast && wire && ready.diagnose;
     this.log.attach(chat, first.call, { prompt, forecast, wire, diagnosis: diagnose ? undefined : null });
     if (diagnose) {
-      void diagnose(prompt, wire!).then((diagnosis) => {
+      void diagnose(prompt, wire!, opening.rewritten).then((diagnosis) => {
         this.log.attach(chat, first!.call, { diagnosis });
         const causes = diagnosis ? causesKept(diagnosis) : [];
         if (causes.length) void keepCauses(this.store, first!.call, causes);

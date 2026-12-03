@@ -46,7 +46,13 @@ export type Reply = Omit<Outcome, 'error'> & {
   response: string | null;
   cache: CacheView | null;
   pdf?: true;
+  // The plugins whose wiring answer changed the body request holds; absent where none did.
+  rewritten?: string[];
 };
+
+// The chat's plugins on the body of its own reply request (ScriptTurns wiring), handed it as built: the body to send,
+// and the plugins whose answer changed it.
+export type Wiring = (body: { [key: string]: Hazelle.Json }, wire: Hazelle.Wire, signal: AbortSignal) => Promise<{ body: { [key: string]: Hazelle.Json }; by: string[] }>;
 
 export type GenerateInput = {
   credentials: Credentials;
@@ -70,11 +76,14 @@ export type GenerateInput = {
   // Chat replies only, never auxiliary tasks (design §6.7). waiting marks provider acceptance;
   // cancel stops the provider batch, while signal only stops waiting and leaves the marker resumable.
   batching?: { waiting: () => void; cancel: AbortSignal };
+  // A chat reply's own request, never a task's: its body passes the plugins before it is logged and sent, the body a
+  // batch is made of too. A call picked up after a reload (resume) has none.
+  wiring?: Wiring;
 };
 
 export type Caller = { store: ObjectStore; credentials: Credentials; log: RequestLog };
 
-export async function generate({ credentials, log, connection, model, settings, retries, messages, tools, webSearch, call, signal, onText, keep, batching }: GenerateInput): Promise<Reply> {
+export async function generate({ credentials, log, connection, model, settings, retries, messages, tools, webSearch, call, signal, onText, keep, batching, wiring }: GenerateInput): Promise<Reply> {
   const at = Date.now();
   const started = performance.now();
   let firstText: number | null = null;
@@ -82,6 +91,7 @@ export async function generate({ credentials, log, connection, model, settings, 
   let built: Reply['request'] = null;
   let cached: CacheView | null = null;
   let pdf = false;
+  let rewritten: string[] | null = null;
   let account: Account | null = null;
   let tries: number | null = null;
   let protocol = "";
@@ -99,6 +109,7 @@ export async function generate({ credentials, log, connection, model, settings, 
     response: answered?.() ?? null,
     cache: cached,
     ...(pdf && { pdf: true as const }),
+    ...(rewritten && { rewritten }),
   });
 
   // Refusals the connector can see coming are made here, before anything is sent.
@@ -129,6 +140,14 @@ export async function generate({ credentials, log, connection, model, settings, 
     if (calibration?.fit) {
       if (calibration.measurement.kind !== 'measured') return reply(...failedWith({ kind: 'refused', code: 'tokenizer' }));
       if (calibration.fit.allowance !== null && calibration.measurement.o200k > calibration.fit.allowance) return reply(...failedWith({ kind: 'refused', code: 'context-fit' }));
+    }
+    if (wiring) {
+      const wired = await wiring(JSON.parse(request.body!) as { [key: string]: Hazelle.Json }, { format: route.endpoint.protocol, stream: prepared.stream }, signal);
+      if (signal.aborted) return reply(...STOPPED);
+      if (wired.by.length) {
+        request = { ...request, body: JSON.stringify(wired.body) };
+        rewritten = wired.by;
+      }
     }
     built = redacted(request, connection);
     pdf = prepared.pdf;
@@ -205,7 +224,7 @@ export async function generate({ credentials, log, connection, model, settings, 
 
 // Every way out of generate and resume passes here, so no model call goes unrecorded.
 function logReply(log: RequestLog, { chat, purpose, call }: Logged, at: number, picked: boolean, reply: Reply): Reply {
-  log.record({ chat, purpose, at, picked, receipt: receiptOf(call, reply), request: reply.request, response: reply.response });
+  log.record({ chat, purpose, at, picked, receipt: receiptOf(call, reply), request: reply.request, response: reply.response, ...(reply.rewritten && { rewritten: reply.rewritten }) });
   return reply;
 }
 

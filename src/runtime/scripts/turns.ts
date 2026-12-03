@@ -20,6 +20,8 @@ import { scriptsOf, triggersOf } from './selection';
 import { startStages } from './start';
 import type { ObjectStore } from '../store/store';
 import type { Tool, ToolArgs } from '../models/tool-loop';
+import type { Wiring } from '../models/generate';
+import { heldChange } from '../../connectors/preparation';
 import { toolsOf } from '../tools/store';
 import type { Blocked, TurnContext } from '../chat/turn-context';
 import type { ToolWait } from '../chat/turn-steps';
@@ -141,6 +143,34 @@ export class ScriptTurns {
         turn: { signal, running },
       });
       return { messages: tooled.value.map(({ message }) => message), writes: [...writes, ...tooled.writes] };
+    });
+  }
+
+  // Each tool of the chat that hears wiring and that the user let rewrite request bodies (//@uses body), in pack order,
+  // handed the body of each round of the reply as its provider gets it, each the body the one before left; null: none
+  // does. Only the chat's own reply requests pass here (Talk); a tool's or a script's model call, a feature's and a
+  // batch's later asks do not. An answer that changes a field the app reads the reply by is told to the tool's journal
+  // and not sent. Nothing they do is saved. running: told each tool's name as it starts.
+  wiring(chat: string, turn: TurnContext, running: ToolWait): Wiring | null {
+    const { store } = this.session;
+    const units = this.execution.listening(turn.chat, 'wiring').filter(({ module, tool }) => tool.manifest.uses.includes('body') && store.get('module', module)?.value.rewritesBodies === true);
+    if (units.length === 0) return null;
+    return (body, wire, signal) => this.schedule.queued(chat, async () => {
+      const by: string[] = [];
+      const { value } = await this.execution.chained(chat, units, body, {
+        event: (body) => ({ kind: 'wiring', body, wire }),
+        scope: () => turn.scope,
+        answer: (answered, body, unit) => {
+          const next = answered as typeof body;
+          const held = heldChange(body, next);
+          if (held !== null) return new Error(`wiring answered a body that changes ${held}, which the app reads the reply by: it was not sent`);
+          if (JSON.stringify(next) !== JSON.stringify(body)) by.push(unit.tool.manifest.displayName);
+          return next;
+        },
+        quiet: true,
+        turn: { signal, running },
+      });
+      return { body: value, by };
     });
   }
 

@@ -9,7 +9,9 @@ import { firstInverted } from './memory';
 // is told from it.
 // removed: the operator blocked the link, and the plugin was put in 휴지통 for it once.
 export type ToolSource = { share: string; key: string; version: number; file: string; removed?: true };
-export type Tool = { manifest: ToolManifest; file: FileRef; size: number; settings: Settings; source?: ToolSource };
+// reader: the reader revision (engine/import/risu-plugin TOOL_READER) whose reading of file manifest is; absent, one
+// before revisions were kept.
+export type Tool = { manifest: ToolManifest; file: FileRef; size: number; settings: Settings; source?: ToolSource; reader?: number };
 export type DraftAsk = { ask: string; note: string; model: ModelRef; cost: Cost | null; at: number };
 export type ToolIdentity = { name: string; author: string; displayName: string; version: string; description: string };
 // applied: the whole file as last applied, identity lines included.

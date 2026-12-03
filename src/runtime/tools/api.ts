@@ -9,7 +9,9 @@ import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../e
 import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
 import { unsetValue } from '../../engine/cbs/tags';
-import { live } from '../../model/library';
+import { live, ownOrder } from '../../model/library';
+import { nest, type FolderTree } from '../../model/folders';
+import { ORDER_ID } from '../../model/order';
 import { isToggle } from '../../model/prompt';
 import { accountSettings } from '../account-settings';
 import { toolId } from '../../model/tool';
@@ -37,9 +39,11 @@ import { calls, type Version } from '../../model/chat';
 import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
+import type { ChatLog } from '../models/request-log';
 import { cardAssets } from '../library/characters';
 import { loreFoldersOf, toolLore } from '../library/lore';
 import { GRANTS } from '../library/pack';
+import { modulesAndPlugins } from '../library/modules';
 import { chatPersona } from '../library/personas';
 import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
@@ -53,7 +57,7 @@ import { madeModules, saveMadeModule, setMadeAlways } from './made';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 
 // The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
-const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'calling', 'showing']);
+const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing']);
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
 const screenAt = (value: unknown): ScreenAt | undefined => value === null ? null : isRecord(value) && typeof value.id === 'string' && typeof value.version === 'string' ? { id: value.id, version: value.version } : undefined;
@@ -121,6 +125,7 @@ const answers = (event: ToolEvent['kind'] | undefined, value: unknown) => {
     case 'prompt': return isAnswer(value);
     case 'replying': case 'sending': case 'input': case 'tool': return typeof value === 'string';
     case 'requesting': return isRequestMessages(value);
+    case 'wiring': return isRecord(value) && isJson(value);
     case 'calling': return isModelMessages(value);
     case 'showing': return Array.isArray(value) && value.every((text) => typeof text === 'string');
     default: return false;
@@ -250,6 +255,10 @@ const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory
   facts: state.map(({ about, field, value }) => ({ about, field, value })),
   threads: threads.map(({ text }) => text),
 });
+// The chat's model calls as 응답 정보 shows them, oldest first; one with no request (refused before it was built, picked up
+// after a reload) is left out. A receipt keeps a status only for a provider's refusal.
+const requestsOf = ({ entries }: ChatLog): Hazelle.Requested[] => entries.flatMap(({ at, purpose, request, response, receipt: { error } }) =>
+  request ? [{ at, purpose, url: request.url, body: request.body, response, status: error?.kind === 'provider' && 'status' in error ? error.status : null }] : []).sort((a, b) => a.at - b.at);
 // What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
 const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys'] satisfies Method[]);
 
@@ -277,7 +286,7 @@ export class ToolApi {
   // The frames that read a chat's rows as its screen drew them (frame.rendered), each told once when it draws anew.
   private readonly readers = new Map<string, Set<Frame>>();
 
-  constructor(private readonly session: Pick<Session, 'store' | 'files'>, private readonly services: ToolServices, private readonly runtime: FrameRuntime, private readonly notify: () => void) {
+  constructor(private readonly session: Pick<Session, 'store' | 'files' | 'log'>, private readonly services: ToolServices, private readonly runtime: FrameRuntime, private readonly notify: () => void) {
     this.storage = new ToolStorage(session);
     services.pages.onRedrawn((chat) => {
       const frames = this.readers.get(chat);
@@ -325,9 +334,9 @@ export class ToolApi {
     }
   }
 
-  // Whether the tool may read chats past the one open, make modules or talk with other plugins: its plugin card's
-  // answer, waited for where a chat is up to ask on.
-  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'modules' | 'plugins'): Promise<boolean> {
+  // Whether the tool may read chats past the one open or the chat's model calls, rewrite its request bodies, make
+  // modules or talk with other plugins: its plugin card's answer, waited for where a chat is up to ask on.
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'body' | 'modules' | 'plugins'): Promise<boolean> {
     const { entry } = frame;
     if (!entry.tool.manifest.uses.includes(use)) return false;
     const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
@@ -499,10 +508,17 @@ export class ToolApi {
       }
       case 'account': {
         const { store } = this.session;
-        const current = accountSettings(store).persona;
+        const { persona: current, modules: always = [] } = accountSettings(store);
+        const characters = store.list('character').filter((each) => live(each));
+        const shelved = ownOrder(store.get('order', ORDER_ID)?.value.ids ?? [], characters, nest(store.list('folder'), 'character'), ({ value }) => value);
+        const folderOf = ({ id, value, children }: FolderTree): Hazelle.ShelfFolder => ({ id, name: value.name, folders: children.map(folderOf), characters: shelved.byFolder.get(id)!.direct.map((each) => each.id) });
         return {
           personas: store.list('persona').flatMap((each) => live(each) ? [{ id: each.id, name: each.value.name, description: each.value.description, picture: each.value.picture, current: each.id === current }] : []),
-          characters: store.list('character').flatMap((each) => live(each) ? [{ id: each.id, name: each.value.card.name }] : []),
+          characters: characters.map(({ id, value }) => ({ id, name: value.card.name })),
+          shelf: { folders: shelved.folders.map(folderOf), loose: shelved.loose.map((each) => each.id) },
+          plugins: modulesAndPlugins(store).plugins.map(({ module: { id, value }, manifest }) => ({
+            id, name: manifest.name, displayName: value.name, version: manifest.version, always: always.includes(id), risu: manifest.risu !== undefined, talks: manifest.talks ?? [],
+          })),
         } satisfies Hazelle.Account;
       }
       case 'chats':
@@ -519,6 +535,9 @@ export class ToolApi {
       }
       case 'modules':
         return await this.granted(frame, event, cancel, 'modules') ? madeModules(this.session.store, entry.module) : null;
+      case 'allowed':
+        if (first !== 'body') break;
+        return this.granted(frame, event, cancel, 'body');
       case 'module.save': {
         if (!isRecord(first) || !isJson(first) || !isSaved(second)) break;
         if (!(await this.granted(frame, event, cancel, 'modules'))) throw new Error('not-allowed');
@@ -578,6 +597,7 @@ export class ToolApi {
           return { type: asset.value.type, bytes: read.data };
         }
         if (method === 'chat.memory') return memoryOf(chatMemory(this.session.store, context.chat));
+        if (method === 'chat.requests') return await this.granted(frame, event, cancel, 'requests') ? requestsOf(this.session.log.of(context.chat)) : null;
         if (method === 'chat.lorebook') return lorebookOf(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
