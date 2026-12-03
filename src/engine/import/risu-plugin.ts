@@ -53,7 +53,7 @@ function readRisuPlugin(header: HeaderLine[], body: string, bytes: Uint8Array<Ar
   const network = /\b(?:nativeFetch|risuFetch)\b/.test(body) || risu.hosts.length > 0;
   const manifest: ToolManifest = {
     api: 1, name, author: RISU_AUTHOR, displayName: last('display-name') || name, version: last('version') ?? '', description: about.join('\n'),
-    uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : []), ...(talks.length ? ['plugins' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu, ...(talks.length > 0 && { talks }),
+    uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bgetFetchLogs\b/.test(body) ? ['requests' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : []), ...(talks.length ? ['plugins' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu, ...(talks.length > 0 && { talks }),
   };
   return { ok: true, tool: { manifest, bytes } };
 }

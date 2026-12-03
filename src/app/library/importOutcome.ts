@@ -156,7 +156,6 @@ export const NEVER_WORDS: Record<string, string> = {
   'getDatabase:plugins.realArg': PLUGIN_SETTINGS,
   addTTSPreprocessor: '음성 읽기 다듬기',
   addTTSPostprocessor: '음성 읽기 다듬기',
-  getFetchLogs: '앱의 요청 기록 읽기',
   saveSecretHeader: '요청용 비밀 값 저장하기',
   installPlugin: '플러그인 설치하기',
   loadPlugins: '플러그인 새로고침',

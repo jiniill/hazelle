@@ -163,6 +163,15 @@ declare namespace Hazelle {
   // request. facts: what holds now of someone or something (about), a field at a time. threads: what the story has
   // left open. All empty in a chat the app's memory has written nothing of, one whose memory a plugin keeps among them.
   interface Memory { records: MemoryRecord[]; chapters: (MemoryRecord & { records: string[] })[]; facts: { about: string; field: string; value: string }[]; threads: string[] }
+  // What a model call was for: a reply, a translation (of a message, of the text typed, of the 번역가의 노트), 장기
+  // 기억, a bot's or a plugin's own call, a feature's (삽화, 삽화 프로필, 마스코트, 미리 읽기, 에이전트, 상태창), an
+  // embedding or 배역's decision for 음성.
+  type RequestPurpose = 'reply' | 'translation' | 'input' | 'note' | 'memory' | 'script' | 'illustration' | 'likeness' | 'mascot' | 'preread' | 'agent' | 'status' | 'embedding' | 'speech';
+  // A model call the app made in a chat, as 응답 정보 shows its 요청 원문 and 응답 원문. at: when it was made. url and
+  // body: the request as sent, with every key taken out and no header; body null where it had none. response: the
+  // provider's answer as text, null where none was kept. status: the HTTP status a provider refused it with, null
+  // otherwise: a call answered keeps none.
+  interface Requested { at: number; purpose: RequestPurpose; url: string; body: string | null; response: string | null; status: number | null }
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
   // none), characters and plugins, read only; their chats are Api chats'.
   // shelf: the characters as the library lists them in its own order (직접): its folders, each with the folders it
@@ -296,6 +305,10 @@ declare namespace Hazelle {
     lore(reserve?: number): Promise<{ role: 'system' | 'user' | 'assistant'; text: string }[]>;
     lorebook(): Promise<LoreEntry[]>;           // every entry the chat's lorebooks hold, as written, in the prompt's order
     memory(): Promise<Memory>;                  // the chat's 장기 기억 as the app keeps it, read only; empty where it keeps none
+    // needs //@uses requests, which the user allows once per plugin. The model calls the app made in this chat, kept on
+    // this device, oldest first; one with no request (refused before it was built, picked up after a reload) is left
+    // out. null while the user has not allowed it.
+    requests(): Promise<Requested[] | null>;
     // A picture the chat holds, by the name a message's raw text gives it in {{inlay::name}}: its MIME type and bytes.
     // null when the chat holds no picture by that name; throws when its file cannot be read.
     inlay(name: string): Promise<{ type: string; bytes: Uint8Array } | null>;

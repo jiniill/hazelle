@@ -186,7 +186,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const additions: Additions = new Map();
   const scriptEffects = new ScriptEffects({ store, read }, scriptInteractions);
   const scriptPages = new ScriptPages({ store, read }, scriptInteractions, scriptSchedule, scriptReach, scriptEffects, scriptClosing.signal);
-  const tools = (bindings.tools ?? createTools)({ store, files }, { pages: scriptPages, journal: scriptJournal, turn: (chat) => talk.snapshot(chat) });
+  const tools = (bindings.tools ?? createTools)({ store, files, log }, { pages: scriptPages, journal: scriptJournal, turn: (chat) => talk.snapshot(chat) });
   const scriptExecution: ScriptExecution = new ScriptExecution({ store, read }, { lua: machine, tools }, scriptSchedule, scriptReach, scriptEffects, scriptJournal, scriptClosing.signal);
   const display = new ScriptDisplay(store, machine, (chat, result) => scriptJournal.report(chat, result), unfound, scriptExecution, scriptEffects);
   const scriptTurns = new ScriptTurns({ store, read }, scriptInteractions, scriptSchedule, scriptExecution, scriptClosing.signal);

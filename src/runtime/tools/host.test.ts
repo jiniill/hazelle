@@ -18,7 +18,7 @@ import { createFolder } from '../library/folders';
 import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
-import { answerable, stubRelay, testServer } from '../testing';
+import { answerable, stubRelay, testLog, testServer } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
 import { setGrant, setModels } from '../library/pack';
 import { blankCard } from '../../engine/import/card';
@@ -879,7 +879,7 @@ it('notifies a running tool after pulling a data change written on another devic
   await startChat(account.store, chat, { title: null, character: null, models: {} }, null);
   const changes = vi.fn();
   const transport = inProcessTools((api) => { api.storage.onChange(changes); });
-  const host = new ToolHost(account, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, place: () => null, composer: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
+  const host = new ToolHost({ ...account, log: testLog() }, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, place: () => null, composer: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
   try {
     await host.warm(chat);
     const peer = await account.open();
@@ -1137,15 +1137,15 @@ it('lists every name a Risu plugin missed in 점검, and files a notice only for
   const noticed = vi.spyOn(session.scriptInteractions, 'report');
   const transport = inProcessRisu((scope) => {
     const risu = scope.Risuai as Record<string, (() => Promise<unknown>) | undefined>;
-    void risu.getFetchLogs!().catch(() => {});
+    void risu.saveSecretHeader!().catch(() => {});
     void risu.addProvider;
     void risu.getCurrentCharacter!().catch(() => {});
   });
   const host = connect(transport.open);
   try {
     await host.warm(chat);
-    await vi.waitFor(() => expect(noticed.mock.calls.map(([, result]) => (result as { missing: string[] }).missing)).toEqual([['getFetchLogs'], [], []]));
-    expect(session.scriptJournal.log(chat).entries.map(({ missing }) => missing)).toEqual([['getFetchLogs'], ['addProvider'], ['getCurrentCharacter']]);
+    await vi.waitFor(() => expect(noticed.mock.calls.map(([, result]) => (result as { missing: string[] }).missing)).toEqual([['saveSecretHeader'], [], []]));
+    expect(session.scriptJournal.log(chat).entries.map(({ missing }) => missing)).toEqual([['saveSecretHeader'], ['addProvider'], ['getCurrentCharacter']]);
   } finally { host.close(); }
 }));
 
@@ -1435,6 +1435,29 @@ it('tells the account\'s shelf as the library lists it in its own order, and its
     const { shelf, plugins } = await transport.frames[0]!.api!.account();
     expect(shelf).toEqual({ folders: [{ id: sea, name: 'Sea', folders: [{ id: deep, name: 'Deep', folders: [], characters: [cy] }], characters: [bo] }], loose: [mira, ann] });
     expect(plugins).toEqual([{ id: f.module, name: 'test', displayName: 'Renamed', version: '1', always: true, risu: false, talks: [] }]);
+  } finally { close(); host.close(); }
+}));
+
+it('reads the open chat\'s model calls as 응답 정보 shows them, oldest first and only those with a request, while it is let', () => withTools(async (session, connect) => {
+  const f = await fixture(session, '//@uses requests\n');
+  const receipt = (error: Receipt['error']): Receipt => ({ id: crypto.randomUUID(), connection: 'c1', source: 'OpenRouter', model: 'm1', modelName: 'Model One', state: error ? 'failed' : 'done', cut: null, error, finishReason: null, usage: null, cost: null, replyId: null, firstTextMs: null, totalMs: 900, cache: null });
+  const url = 'https://openrouter.ai/api/v1/chat/completions';
+  session.log.record({ chat: f.chat, purpose: 'reply', at: 20, picked: false, receipt: receipt(null), request: { url, body: '{"model":"m1"}' }, response: 'data: hi' });
+  session.log.record({ chat: f.chat, purpose: 'translation', at: 10, picked: false, receipt: receipt({ kind: 'provider', status: 429, detail: 'slow down' }), request: { url, body: '{}' }, response: null });
+  session.log.record({ chat: f.chat, purpose: 'reply', at: 30, picked: true, receipt: receipt(null), request: null, response: null });
+  const transport = inProcessTools(() => {});
+  const host = connect(transport.open);
+  const close = host.page(f.module, page(f.chat));
+  try {
+    await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
+    const chat = transport.frames[0]!.api!.page!.chat!;
+    await setGrant(session.store, f.module, 'requests', false);
+    expect(await chat.requests()).toBeNull();
+    await setGrant(session.store, f.module, 'requests', true);
+    expect(await chat.requests()).toEqual([
+      { at: 10, purpose: 'translation', url, body: '{}', response: null, status: 429 },
+      { at: 20, purpose: 'reply', url, body: '{"model":"m1"}', response: 'data: hi', status: null },
+    ]);
   } finally { close(); host.close(); }
 }));
 

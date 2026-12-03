@@ -713,6 +713,17 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       return lorebook.map((entry) => reads.get(entry) ?? loreEntry(entry));
     },
     requestPluginPermission: async () => true,
+    // Risu's log of its requests, the newest first, each url cut to its origin and path: here the model calls the app
+    // made in the open chat (Chat requests). null while the user has not let the plugin read them, as Risu answers a
+    // refused permission. response and status are left out where the app kept none.
+    getFetchLogs: async () => {
+      const chat = await current();
+      const made = chat ? await chat.requests() : [];
+      return made && made.toReversed().map(({ at, url, body, response, status }) => {
+        const { origin, pathname } = new URL(url);
+        return { url: origin + pathname, body, ...(response !== null && { response }), ...(status !== null && { status }), timestamp: at };
+      });
+    },
     getCharacter,
     getChar: getCharacter,
     setCharacter: async (value: Record<string, unknown>) => setCharacter('setCharacter')(null, value),

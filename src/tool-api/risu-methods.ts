@@ -24,7 +24,7 @@ export const RISU_MAPPED: ReadonlySet<string> = new Set([
   'unwarpSafeArray', 'nativeFetch', 'risuFetch', 'getRuntimeInfo', 'saveAsset', 'readImage', 'sendChat', 'getRootDocument',
   'apiVersion', 'apiVersionCompatibleWith', 'checkCharOrder', 'setCharacter', 'setChar', 'setCharacterToIndex', 'setDatabase', 'setDatabaseLite',
   'readInlay', 'parseRisuChat', 'getTranslationCache', 'searchTranslationCache', 'alert', 'alertConfirm', 'alertError', 'createMutationObserver', 'getColorScheme',
-  'registerMCP', 'unregisterMCP', 'setChatPanel', 'addPluginChannelListener', 'postPluginChannelMessage',
+  'registerMCP', 'unregisterMCP', 'setChatPanel', 'addPluginChannelListener', 'postPluginChannelMessage', 'getFetchLogs',
 ]);
 // addRisuReplacer kinds the adapter runs; another kind is missing as `addRisuReplacer:<kind>`.
 export const RISU_REPLACERS: ReadonlySet<string> = new Set(['beforeRequest', 'afterRequest']);
@@ -57,7 +57,6 @@ export const RISU_DATABASE_GAPS: ReadonlySet<string> = new Set([
 // Names Hazelle will never have, each with why, said by the error a call throws (src/sandbox/risu.ts).
 export const RISU_ABSENT: ReadonlyMap<string, string> = new Map(Object.entries({
   'Hazelle\'s 음성 gives a plugin no step in a reading': ['addTTSPreprocessor', 'addTTSPostprocessor'],
-  'Hazelle shows no plugin the app\'s own requests': ['getFetchLogs'],
   'Hazelle has no write-only secret store': ['saveSecretHeader'],
   'a plugin does not install or reload plugins in Hazelle': ['installPlugin', 'loadPlugins'],
   'Hazelle tells a plugin the app\'s colors (getColorScheme), not those of each kind of its prose': ['getTextTheme'],

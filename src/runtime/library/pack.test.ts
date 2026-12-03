@@ -86,6 +86,6 @@ describe('pack scripts', () => {
 });
 
 it("asks a plugin's uses as the card's grants, every model use as one and the network first", () => {
-  expect(grantsOf(['plugins', 'modules', 'chats', 'memory', 'draw', 'embed', 'network'])).toEqual(['network', 'model', 'memory', 'chats', 'modules', 'plugins']);
+  expect(grantsOf(['plugins', 'modules', 'requests', 'chats', 'memory', 'draw', 'embed', 'network'])).toEqual(['network', 'model', 'memory', 'chats', 'requests', 'modules', 'plugins']);
   expect(grantsOf([])).toEqual([]);
 });

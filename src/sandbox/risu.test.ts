@@ -56,6 +56,7 @@ function fakeApi({ open = true } = {}) {
   const place = vi.fn<Hazelle.Frame['place']>(async () => [1, 2, 3, 4]);
   const chats = vi.fn<Hazelle.Api['chats']>(async () => null);
   const read = vi.fn<Hazelle.Api['read']>();
+  const requests = vi.fn<Hazelle.Chat['requests']>(async () => null);
   // null: the plugin is not let make modules.
   const made: { list: Hazelle.MadeModule[] | null } = { list: null };
   const saveModule = vi.fn<Hazelle.Api['saveModule']>(async (file, pictures = []) => {
@@ -78,7 +79,7 @@ function fakeApi({ open = true } = {}) {
     data: { get: async (key: string) => data.get(key), set: (key: string, value: Hazelle.Json) => { data.set(key, value); } },
     writeLore: (entry: Omit<Hazelle.LoreEntry, 'owner'>) => { lore.push(entry); },
     variables: { set: (name: string, value: string) => { variables.push([name, value]); }, entries: async () => [...held], delete: (name: string) => { removed.push(name); } },
-    model, send, editCard, say: (text: string, tone = 'normal') => { said.push(text); tones.push(tone); },
+    model, send, editCard, requests, say: (text: string, tone = 'normal') => { said.push(text); tones.push(tone); },
     rendered,
   } as unknown as Hazelle.Chat;
   const api = {
@@ -110,7 +111,7 @@ function fakeApi({ open = true } = {}) {
     }) as unknown as typeof pageLayer,
   };
   const fire = (event: string, ...args: unknown[]) => (handlers.get(event) as (...args: unknown[]) => unknown)(...args);
-  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, made, saveModule, setModuleAlways, settings, fire };
+  return { api, chat, card, layer, handlers, storage, menus, functions, posted, missing, edits, added, said, tones, lore, variables, held, removed, cut, data, model, send, editCard, rendered, screen, look, place, chats, read, requests, made, saveModule, setModuleAlways, settings, fire };
 }
 const install = (fake: ReturnType<typeof fakeApi>, scope: Record<string, unknown> = {}) => {
   installRisu(fake.api, scope, fake.layer.of);
@@ -562,12 +563,12 @@ describe('the Risu adapter', () => {
     const scope = install(fake);
     const { Risuai } = scope;
     for (const name of RISU_MAPPED) expect(Risuai[name], name).toBeDefined();
-    await expect(Risuai.getFetchLogs!()).rejects.toThrow("Risu API 'getFetchLogs' is not available in Hazelle");
-    await expect(Risuai.getFetchLogs!()).rejects.toThrow();
+    await expect(Risuai.saveSecretHeader!()).rejects.toThrow("Risu API 'saveSecretHeader' is not available in Hazelle");
+    await expect(Risuai.saveSecretHeader!()).rejects.toThrow();
     expect(typeof Risuai.addProvider).toBe('undefined');
     await expect(Risuai.addRisuReplacer!('beforeTranslate' as never, (() => []) as never)).rejects.toThrow("'addRisuReplacer:beforeTranslate'");
     expect((Risuai as Record<string, unknown>).then).toBeUndefined();
-    expect(fake.missing).toEqual(['getFetchLogs', 'addProvider', 'addRisuReplacer:beforeTranslate']);
+    expect(fake.missing).toEqual(['saveSecretHeader', 'addProvider', 'addRisuReplacer:beforeTranslate']);
     expect(await Risuai.getRuntimeInfo!()).toEqual({ apiVersion: '3.0', platform: 'hazelle', saveMethod: 'account' });
     expect([Risuai.apiVersion, Risuai.apiVersionCompatibleWith]).toEqual(['3.0', ['3.0']]);
     await expect(Risuai.checkCharOrder!()).resolves.toBeUndefined();
@@ -837,6 +838,22 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual([]);
     expect([plugins[0]!.script, plugins[1]!.script, plugins[0]!.realArg, plugins[1]!.arguments]).toEqual([undefined, undefined, undefined, undefined]);
     expect(fake.missing).toEqual(['getDatabase:plugins.script', 'getDatabase:plugins.realArg', 'getDatabase:plugins.arguments']);
+  });
+
+  it('answers the open chat\'s model calls as Risu\'s fetch logs, newest first and cut to origin and path, null while not let and none with no chat', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    expect(await Risuai.getFetchLogs!()).toBeNull();
+    fake.requests.mockResolvedValue([
+      { at: 10, purpose: 'reply', url: 'https://openrouter.ai/api/v1/chat/completions?key=REDACTED', body: '{"model":"m1"}', response: 'data: hi', status: null },
+      { at: 20, purpose: 'translation', url: 'https://generativelanguage.googleapis.com/v1beta/models/g1:streamGenerateContent', body: '{}', response: null, status: 429 },
+    ]);
+    expect(await Risuai.getFetchLogs!()).toEqual([
+      { url: 'https://generativelanguage.googleapis.com/v1beta/models/g1:streamGenerateContent', body: '{}', status: 429, timestamp: 20 },
+      { url: 'https://openrouter.ai/api/v1/chat/completions', body: '{"model":"m1"}', response: 'data: hi', timestamp: 10 },
+    ]);
+    expect(await install(fakeApi({ open: false })).Risuai.getFetchLogs!()).toEqual([]);
+    expect(fake.missing).toEqual([]);
   });
 
   it('reads the open chat\'s lorebook entries in Risu shape and its character by the current index only', async () => {

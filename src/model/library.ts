@@ -78,7 +78,8 @@ export type Character = Mark & {
 
 // Lore/assets remain owned children. namespace serves {{moduleenabled}}; risu keeps exported identity for move/charx pairing.
 // takesMemory replaces built-in memory; takesIllustrate hands its chats' 삽화 to its plugin; network covers relay fetches and frame pictures/fonts;
-// readsChats lets its plugin read the account's chats past the one open; makesModules lets it make modules of its own;
+// readsChats lets its plugin read the account's chats past the one open; readsRequests the model calls the app made in a
+// chat it is on, as 요청 원문 shows them; makesModules lets it make modules of its own;
 // talksPlugins lets it send words to the plugins it names and hear theirs.
 // madeBy: the module whose plugin made this one (runtime/tools/made), which alone rewrites it; risu is then the id the
 // plugin's file gave it.
@@ -91,6 +92,7 @@ export type Module = Pack & Mark & {
   takesIllustrate?: boolean;
   network?: boolean;
   readsChats?: boolean;
+  readsRequests?: boolean;
   makesModules?: boolean;
   talksPlugins?: boolean;
   madeBy?: string;

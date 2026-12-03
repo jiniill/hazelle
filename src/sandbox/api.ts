@@ -173,6 +173,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       lore: (reserve) => call('lore', [reserve ?? null], event),
       lorebook: () => call('chat.lorebook', [], event),
       memory: () => call('chat.memory', [], event),
+      requests: () => call('chat.requests', [], event),
       inlay: (name) => call('chat.inlay', [name], event),
       asset: (id) => call('chat.asset', [id], event),
       send: async (text) => { await landed(); return call('chat.send', [header.id, text]); },

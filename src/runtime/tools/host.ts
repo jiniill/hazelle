@@ -80,7 +80,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
   private shownFrames: ToolFrames = new Map();
   private ids = 0;
 
-  constructor(private readonly session: Pick<Session, 'store' | 'files'>, private readonly services: ToolServices, private readonly open: OpenFrame = toolFrame) {
+  constructor(private readonly session: Pick<Session, 'store' | 'files' | 'log'>, private readonly services: ToolServices, private readonly open: OpenFrame = toolFrame) {
     this.api = new ToolApi(session, services, {
       allowed: (chat, module) => this.allowed(chat, module),
       publish: () => this.publish(),
@@ -593,4 +593,4 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
 }
 
 export type ToolRunner = Tools & Binding<ToolUnit, ToolEvent, ToolReach> & Pick<ToolHost, 'trial'>;
-export const createTools = (session: Pick<Session, 'store' | 'files'>, services: ToolServices): ToolRunner => new ToolHost(session, services);
+export const createTools = (session: Pick<Session, 'store' | 'files' | 'log'>, services: ToolServices): ToolRunner => new ToolHost(session, services);

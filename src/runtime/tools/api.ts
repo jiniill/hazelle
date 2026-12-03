@@ -39,6 +39,7 @@ import { calls, type Version } from '../../model/chat';
 import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
+import type { ChatLog } from '../models/request-log';
 import { cardAssets } from '../library/characters';
 import { loreFoldersOf, toolLore } from '../library/lore';
 import { GRANTS } from '../library/pack';
@@ -253,6 +254,10 @@ const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory
   facts: state.map(({ about, field, value }) => ({ about, field, value })),
   threads: threads.map(({ text }) => text),
 });
+// The chat's model calls as 응답 정보 shows them, oldest first; one with no request (refused before it was built, picked up
+// after a reload) is left out. A receipt keeps a status only for a provider's refusal.
+const requestsOf = ({ entries }: ChatLog): Hazelle.Requested[] => entries.flatMap(({ at, purpose, request, response, receipt: { error } }) =>
+  request ? [{ at, purpose, url: request.url, body: request.body, response, status: error?.kind === 'provider' && 'status' in error ? error.status : null }] : []).sort((a, b) => a.at - b.at);
 // What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
 const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys'] satisfies Method[]);
 
@@ -280,7 +285,7 @@ export class ToolApi {
   // The frames that read a chat's rows as its screen drew them (frame.rendered), each told once when it draws anew.
   private readonly readers = new Map<string, Set<Frame>>();
 
-  constructor(private readonly session: Pick<Session, 'store' | 'files'>, private readonly services: ToolServices, private readonly runtime: FrameRuntime, private readonly notify: () => void) {
+  constructor(private readonly session: Pick<Session, 'store' | 'files' | 'log'>, private readonly services: ToolServices, private readonly runtime: FrameRuntime, private readonly notify: () => void) {
     this.storage = new ToolStorage(session);
     services.pages.onRedrawn((chat) => {
       const frames = this.readers.get(chat);
@@ -328,9 +333,9 @@ export class ToolApi {
     }
   }
 
-  // Whether the tool may read chats past the one open, make modules or talk with other plugins: its plugin card's
-  // answer, waited for where a chat is up to ask on.
-  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'modules' | 'plugins'): Promise<boolean> {
+  // Whether the tool may read chats past the one open or the chat's model calls, make modules or talk with other
+  // plugins: its plugin card's answer, waited for where a chat is up to ask on.
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'modules' | 'plugins'): Promise<boolean> {
     const { entry } = frame;
     if (!entry.tool.manifest.uses.includes(use)) return false;
     const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
@@ -588,6 +593,7 @@ export class ToolApi {
           return { type: asset.value.type, bytes: read.data };
         }
         if (method === 'chat.memory') return memoryOf(chatMemory(this.session.store, context.chat));
+        if (method === 'chat.requests') return await this.granted(frame, event, cancel, 'requests') ? requestsOf(this.session.log.of(context.chat)) : null;
         if (method === 'chat.lorebook') return lorebookOf(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
