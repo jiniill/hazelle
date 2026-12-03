@@ -1,5 +1,7 @@
 import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { noteStep } from '../../runtime/diagnostics/auto-diagnosis';
 import { noteThrown } from '../../runtime/diagnostics/diagnostics';
+import { releaseMoved } from '../../runtime/installation';
 import { Button, Intro, Progress, Screen } from '../ui';
 import { RELOAD_RETRY } from './failure';
 
@@ -28,6 +30,22 @@ export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (
   return { Screen: drawn, start: () => fetch().then(() => {}, () => {}) };
 }
 
+// A tab left open across a deploy asks for chunks the new release no longer serves. A screen that failed reloads the
+// page when the server has moved on to another release, once for each, so a reload that lands on the same failure
+// shows it; a tab that cannot keep that mark does not reload.
+const RELOADED = 'hazelle:reloaded-for';
+async function reloadsForRelease(): Promise<boolean> {
+  const served = await releaseMoved();
+  if (served === null) return false;
+  try {
+    if (sessionStorage.getItem(RELOADED) === served) return false;
+    sessionStorage.setItem(RELOADED, served);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // at: the place the screen stands for. A failure is that place's, so another place is tried anew.
 export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -37,7 +55,12 @@ export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, 
   }
 
   componentDidCatch(error: unknown) {
-    noteThrown(error, 'screen');
+    // Told once the answer is in, so the report says whether the page reloaded.
+    void reloadsForRelease().then((reloads) => {
+      if (reloads) noteStep('release:reload');
+      noteThrown(error, 'screen');
+      if (reloads) location.reload();
+    });
   }
 
   componentDidUpdate(previous: { at?: string }) {
