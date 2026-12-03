@@ -1478,7 +1478,7 @@ it('reads the open chat\'s model calls as 응답 정보 shows them, oldest first
   } finally { close(); host.close(); }
 }));
 
-it('hands a tool the reply request\'s body, takes the object it answers, refuses any other answer, saves nothing in it, and tells whether it is let', () => withTools(async (session, connect) => {
+it('hands a tool the reply request\'s body, takes the object it answers, refuses any other answer and saves nothing in it', () => withTools(async (session, connect) => {
   const f = await fixture(session, '//@uses body\n');
   let wrote = '';
   let bad = false;
@@ -1494,11 +1494,6 @@ it('hands a tool the reply request\'s body, takes the object it answers, refuses
     expect(wrote).toBe('Nothing is saved in this event');
     bad = true;
     await expect(run()).rejects.toThrow('Invalid tool outcome');
-    const api = transport.frames[0]!.api!;
-    await setGrant(session.store, f.module, 'body', false);
-    expect(await api.allowed('body')).toBe(false);
-    await setGrant(session.store, f.module, 'body', true);
-    expect(await api.allowed('body')).toBe(true);
   } finally { host.close(); }
 }));
 

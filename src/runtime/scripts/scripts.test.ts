@@ -615,14 +615,14 @@ async function notesTool(session: Session) {
   return { parsed, added };
 }
 
-// A tool that rewrites request bodies (//@uses body), the user's answer given.
-async function bodyTool(session: Session, name: string, allowed: boolean) {
+// A tool that rewrites request bodies (//@uses body), with the user's answer where one is given.
+async function bodyTool(session: Session, name: string, allowed?: boolean) {
   const parsed = readTool(new TextEncoder().encode(`//@api 1\n//@name ${name}\n//@author jin\n//@uses body`));
   if (!parsed.ok) throw new Error('fixture');
   const added = await importTool(session.store, session.files, parsed.tool);
   if (!added.ok) throw new Error(added.error);
   await setModuleAlways(session.store, added.data.id, true);
-  await setGrant(session.store, added.data.id, 'body', allowed);
+  if (allowed !== undefined) await setGrant(session.store, added.data.id, 'body', allowed);
   return added.data.id;
 }
 
@@ -1268,6 +1268,27 @@ describe('tool events through Scripts', () => {
       expect(handed[order[1]!]).toMatchObject({ [order[0]!]: 'chat-completions' });
       expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ first: 'chat-completions', second: 'chat-completions' });
       await expect.poll(() => session.log.of(chat).entries[0]?.rewritten).toEqual(order);
+    }, { run, close: () => {} });
+  });
+
+  it('skips a tool the user has not answered for rewriting bodies, and reaches it on the next request once they allow it', async () => {
+    const handed: string[] = [];
+    const run = vi.fn<Binding<ToolUnit>['run']>(async (_chat, unit, _scope, event) => {
+      if (event.kind !== 'wiring') return noOutcome();
+      handed.push(unit.tool.manifest.name);
+      return { ...noOutcome(), value: { ...event.body, seen: true } };
+    });
+    await server.withSession(async (session) => {
+      const { chat } = await chatWith(session, '');
+      const module = await bodyTool(session, 'first');
+      const log = stubRelay(() => saying('응'));
+      expect(await takeTurn(session, chat, { kind: 'send', text: '안녕' })).toBeNull();
+      await expect.poll(() => log.length).toBe(1);
+      expect([handed, JSON.parse(log[0]!.sent.body!).seen]).toEqual([[], undefined]);
+      await setGrant(session.store, module, 'body', true);
+      expect(await takeTurn(session, chat, { kind: 'send', text: '또' })).toBeNull();
+      await expect.poll(() => log.length).toBe(2);
+      expect([handed, JSON.parse(log[1]!.sent.body!).seen]).toEqual([['first'], true]);
     }, { run, close: () => {} });
   });
 

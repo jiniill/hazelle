@@ -280,7 +280,6 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         modules: () => call('modules', []),
         saveModule: (file, pictures = []) => call('module.save', [file, pictures]),
         setModuleAlways: (id, on) => call('module.always', [id, on]),
-        allowed: (use) => call('allowed', [use]),
         post: (data) => fire('post', [data]),
         page: data.role === 'page' ? { chat: data.chat && chatOf(data.chat), theme: data.theme, colors: data.colors!, close: () => fire('page.close', []) } : null,
         frame: data.role === 'frame' ? {
