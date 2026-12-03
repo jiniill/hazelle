@@ -427,7 +427,8 @@ declare namespace Hazelle {
     // answered replaces; role: the model it asks for. Never a tool's own call (Chat.model). 5 s deadline, past which
     // it goes as it came, and nothing is saved in it, as in showing.
     calling(chat: Chat, messages: ModelMessage[], role: 'main' | 'aux'): ModelMessage[] | void | Promise<ModelMessage[] | void>;
-    // needs //@uses body, which the user allows once per plugin: reaches no other tool. The body of the chat's own reply
+    // needs //@uses body, which the user allows once per plugin: reaches no other tool, and reaches this one from the
+    // next request after the user allows it, until they take it back. The body of the chat's own reply
     // request as its provider gets it, before each round of the reply (a model's tool calls make more than one), in
     // the wire's own fields: a JSON object answered is sent instead and kept as sent in 요청 원문 (응답 정보), with this
     // tool named on the cache tab as having rewritten it. It is not handed a tool's own model calls (Chat.model), the
@@ -568,9 +569,6 @@ declare namespace Hazelle {
     modules(): Promise<MadeModule[] | null>;
     saveModule(file: { [key: string]: Json }, pictures?: SavedAsset[]): Promise<string>;
     setModuleAlways(id: string, on: boolean): Promise<void>;
-    // Whether the user lets this tool rewrite the chat's request bodies (//@uses body, Events.wiring), asked where it is
-    // not answered yet and a chat is up to ask on; false for a tool that does not declare it.
-    allowed(use: 'body'): Promise<boolean>;
     post(data: Json): void;
     readonly page: Page | null;                  // null in background and frame
     readonly frame: Frame | null;                // only in frame

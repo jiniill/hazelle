@@ -53,9 +53,9 @@ export type ToolReach = Omit<Host, 'model'> & {
   speak(text: string, spender: PackOwner, signal?: AbortSignal): Promise<SpeakResult>;
   // Through the relay, under module's one answer for the network; the upstream's answer whatever its status.
   fetch(request: HttpRequest, module: string, signal?: AbortSignal): Promise<FetchResult>;
-  // Whether module's tool may read the account's chats past this one or the chat's model calls, rewrite its request
-  // bodies, or make modules of its own, under its module's one answer for each.
-  granted(use: 'chats' | 'requests' | 'body' | 'modules' | 'plugins', module: string, signal?: AbortSignal): Promise<boolean>;
+  // Whether module's tool may read the account's chats past this one or the chat's model calls, or make modules of its
+  // own, under its module's one answer for each.
+  granted(use: 'chats' | 'requests' | 'modules' | 'plugins', module: string, signal?: AbortSignal): Promise<boolean>;
 };
 export type FetchResult = { ok: true; response: Response } | { ok: false; reason: Exclude<Hazelle.FetchRefusal, 'not-declared'>; code?: string };
 

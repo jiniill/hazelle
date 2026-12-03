@@ -782,10 +782,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       for (const stage of type === 'beforeRequest' ? ['requesting', 'calling'] as const : ['replying'] as const) listen(stage);
     },
     removeRisuReplacer: async (type: string, replacer: Replacer) => { replacers[type as keyof typeof replacers]?.delete(replacer); },
-    // Run in the order registered on the body of each round of the chat's own reply request (wiring). null while the
-    // user has not let the plugin rewrite request bodies (//@uses body), as Risu answers a refused permission.
+    // Run in the order registered on the body of each round of the chat's own reply request (wiring). Risu answers null
+    // to a refused permission; this answers the id either way, never waiting on the user: the answer (//@uses body) can
+    // come later, and the stage reaches this tool only while it is yes.
     registerBodyIntercepter: async (callback: Intercepter) => {
-      if (!(await api.allowed('body'))) return null;
       const id = crypto.randomUUID();
       intercepters.set(id, callback);
       listen('wiring');

@@ -334,9 +334,9 @@ export class ToolApi {
     }
   }
 
-  // Whether the tool may read chats past the one open or the chat's model calls, rewrite its request bodies, make
-  // modules or talk with other plugins: its plugin card's answer, waited for where a chat is up to ask on.
-  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'body' | 'modules' | 'plugins'): Promise<boolean> {
+  // Whether the tool may read chats past the one open or the chat's model calls, make modules or talk with other
+  // plugins: its plugin card's answer, waited for where a chat is up to ask on.
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'modules' | 'plugins'): Promise<boolean> {
     const { entry } = frame;
     if (!entry.tool.manifest.uses.includes(use)) return false;
     const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
@@ -535,9 +535,6 @@ export class ToolApi {
       }
       case 'modules':
         return await this.granted(frame, event, cancel, 'modules') ? madeModules(this.session.store, entry.module) : null;
-      case 'allowed':
-        if (first !== 'body') break;
-        return this.granted(frame, event, cancel, 'body');
       case 'module.save': {
         if (!isRecord(first) || !isJson(first) || !isSaved(second)) break;
         if (!(await this.granted(frame, event, cancel, 'modules'))) throw new Error('not-allowed');
