@@ -14,7 +14,6 @@
 .name {
   composes: detail from '../foundation/type.module.css';
   composes: ellipsis from '../foundation/a11y.module.css';
-  flex-grow: 1;
   min-width: 0;
   font-weight: var(--weight-semibold);
 }
