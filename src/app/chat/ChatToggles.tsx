@@ -59,7 +59,7 @@ export function ChatToggles({ card, toggles, toggleOwner, onFlip, onWrite, onRes
       action={
         <>
           {toggle.kind !== 'text' && <IconButton icon={Pin} size="sm" label="입력창에 고정" pressed={pinned.has(toggle.key)} onClick={() => void pinToggle(store, toggle.key, !pinned.has(toggle.key))} />}
-          {changed && <IconButton icon={ACTS.overwrite.icon} size="sm" label={`기본값을 ${ACTS.overwrite.label}`} onClick={() => onKeep(section, toggle)} />}
+          {changed && <IconButton icon={ACTS.overwrite.icon} size="sm" label="기본값으로 저장" onClick={() => onKeep(section, toggle)} />}
         </>
       }
       control={
