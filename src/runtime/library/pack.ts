@@ -113,6 +113,13 @@ const withBackground = <P extends Pack>(pack: P, html: string): P => (html.trim(
 
 export const setToggles = (store: ObjectStore, owner: PackOwner, toggles: ToggleLine[]) => updatePack(store, owner, () => ({ toggles }));
 
+// The lines as they stand now, changed; null writes nothing, as for a pack that is gone.
+export const changeToggles = (store: ObjectStore, owner: PackOwner, change: (toggles: ToggleLine[]) => ToggleLine[] | null) =>
+  updatePack(store, owner, ({ toggles }) => {
+    const changed = change(toggles);
+    return changed && { toggles: changed };
+  });
+
 export const changePackPresets = (store: ObjectStore, owner: PackOwner, change: (presets: TogglePreset[]) => TogglePreset[]) =>
   updatePack(store, owner, (pack) => ({ togglePresets: change(pack.togglePresets ?? []) }));
 

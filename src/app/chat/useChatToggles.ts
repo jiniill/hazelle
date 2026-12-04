@@ -1,9 +1,10 @@
 import type { Chat } from '../../model/chat';
-import type { TogglePreset, ToggleValues } from '../../model/prompt';
+import type { Toggle, TogglePreset, ToggleValues } from '../../model/prompt';
 import { presetSets, valuesNow } from '../../model/toggles';
 import type { ApiResult } from '../../runtime/api';
 import { resetToggles, setToggleValues } from '../../runtime/library/characters';
 import { packsOf, togglesOf } from '../../runtime/chat/chat-context';
+import { keepAsDefault } from '../../runtime/chat/toggle-default';
 import type { PromptChoice } from '../../runtime/library/prompts';
 import { useSaves, useSession } from '../session';
 import { useToast } from '../toast';
@@ -35,6 +36,13 @@ export function useChatToggles(chat: Chat, prompt: PromptChoice, toggles: Toggle
     toast.settled(setToggleValues(store, chat.character, presetSets(section.rows, preset.values)));
   }
 
+  async function keepDefault(section: ToggleSection, toggle: Toggle) {
+    await settleTyped();
+    const kept = await keepAsDefault(store, chat, section, toggle);
+    if (kept.ok) toast.undoable(`'${toggle.label}' 기본값을 바꿨어요.`, kept.data);
+    else toast.failed(kept);
+  }
+
   // Read again once typed values are stored, not from the rows this render holds.
   async function sectionNow(id: string): Promise<ApiResult<ToggleValues>> {
     await settleTyped();
@@ -48,6 +56,7 @@ export function useChatToggles(chat: Chat, prompt: PromptChoice, toggles: Toggle
       writeToggle,
       resetToggles: reset,
       pickPreset: (section: ToggleSection, preset: TogglePreset) => void pickPreset(section, preset),
+      keepDefault: (section: ToggleSection, toggle: Toggle) => void keepDefault(section, toggle),
       sectionNow,
     },
   };

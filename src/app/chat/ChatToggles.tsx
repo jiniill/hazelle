@@ -2,6 +2,7 @@ import { Pin } from 'lucide-react';
 import { useState } from 'react';
 import type { Toggle } from '../../model/prompt';
 import { pinToggle } from '../../runtime/library/characters';
+import { ACTS } from '../common/acts';
 import { ToggleFlip } from '../common/ToggleChoice';
 import { ToggleList } from '../common/ToggleList';
 import { useAutosave } from '../common/useAutosave';
@@ -22,13 +23,14 @@ type Props = Pick<OpenChat, 'card' | 'toggles' | 'toggleOwner'> & {
   onFlip: OpenChat['actions']['flip'];
   onWrite: OpenChat['actions']['writeToggle'];
   onReset: () => void;
+  onKeep: OpenChat['actions']['keepDefault'];
   onPreset: OpenChat['actions']['pickPreset'];
   sectionNow: OpenChat['actions']['sectionNow'];
   onEdit: (section: ToggleSection) => void;
   onClose: () => void;
 };
 
-export function ChatToggles({ card, toggles, toggleOwner, onFlip, onWrite, onReset, onPreset, sectionNow, onEdit, onClose }: Props) {
+export function ChatToggles({ card, toggles, toggleOwner, onFlip, onWrite, onReset, onKeep, onPreset, sectionNow, onEdit, onClose }: Props) {
   const store = useStore();
   const pinned = new Set(useSettings().pinnedToggles);
   const [filter, setFilter] = useState<'all' | 'changed'>('all');
@@ -47,14 +49,19 @@ export function ChatToggles({ card, toggles, toggleOwner, onFlip, onWrite, onRes
     setFirst(changedKeys());
   }
 
-  const row = ({ toggle, value, changed }: ToggleRow) => (
+  const row = (section: ToggleSection) => ({ toggle, value, changed }: ToggleRow) => (
     <SettingRow
       key={toggle.key}
       label={toggle.label}
       changed={changed}
       description={changed ? defaultOf(toggle) : undefined}
       wide={toggle.kind === 'text'}
-      action={toggle.kind !== 'text' && <IconButton icon={Pin} size="sm" label="입력창에 고정" pressed={pinned.has(toggle.key)} onClick={() => void pinToggle(store, toggle.key, !pinned.has(toggle.key))} />}
+      action={
+        <>
+          {toggle.kind !== 'text' && <IconButton icon={Pin} size="sm" label="입력창에 고정" pressed={pinned.has(toggle.key)} onClick={() => void pinToggle(store, toggle.key, !pinned.has(toggle.key))} />}
+          {changed && <IconButton icon={ACTS.overwrite.icon} size="sm" label={`기본값을 ${ACTS.overwrite.label}`} onClick={() => onKeep(section, toggle)} />}
+        </>
+      }
       control={
         toggle.kind === 'text' ? (
           <TextToggle toggle={toggle} value={value} owner={toggleOwner} write={onWrite} />
@@ -105,7 +112,7 @@ export function ChatToggles({ card, toggles, toggleOwner, onFlip, onWrite, onRes
               note={String(section.rows.length)}
               action={<TogglePresets section={section} onPick={(preset) => onPreset(section, preset)} now={() => sectionNow(section.id)} onEdit={() => onEdit(section)} />}
             >
-              {laying ? <ToggleList owner={section.id} items={section.items} row={row} /> : section.shown.map(row)}
+              {laying ? <ToggleList owner={section.id} items={section.items} row={row(section)} /> : section.shown.map(row(section))}
             </Section>
           ))}
           {visible.length === 0 && <Empty variant="section">{search.none ?? '바꾼 토글이 없어요.'}</Empty>}

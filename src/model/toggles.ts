@@ -64,6 +64,10 @@ export function lineMoves(nodes: readonly ToggleNode[], at: number): { up: LineM
 
 export const keyInUse = (lines: readonly ToggleLine[], key: string) => lines.some((line) => isToggle(line) && line.key === key);
 
+// A default as the toggle's control reads a value: a check holds '0' or '1' only.
+export const withDefault = (lines: readonly ToggleLine[], key: string, value: string): ToggleLine[] =>
+  lines.map((line) => (!isToggle(line) || line.key !== key ? line : line.kind === 'check' ? { ...line, default: value === '1' ? '1' : '0' } : { ...line, default: value }));
+
 // The lines alone; what names the key elsewhere is its owner's to rewrite (app/prompts/edits rekey).
 export const rekeyed = (lines: readonly ToggleLine[], from: string, to: string): ToggleLine[] => lines.map((line) => (isToggle(line) && line.key === from ? { ...line, key: to } : line));
 

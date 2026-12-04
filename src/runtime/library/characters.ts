@@ -422,6 +422,13 @@ export function setTextTranslation(store: ObjectStore, character: string, source
   });
 }
 
+// One value let go, so the toggle follows its declared default from here on.
+export function dropToggleValue(store: ObjectStore, character: string | null, key: string): Promise<ApiResult<Stored<'character'> | Stored<'settings'>>> {
+  const drop = <T extends { toggles?: ToggleValues }>(current: T): T => ({ ...current, toggles: without(current.toggles ?? {}, key) });
+  if (character === null) return changeSettings(store, drop);
+  return store.update('character', character, drop);
+}
+
 export function resetToggles(store: ObjectStore, character: string | null): Promise<ApiResult<Stored<'character'> | Stored<'settings'>>> {
   if (character === null) return changeSettings(store, (current) => without(current, 'toggles'));
   return store.update('character', character, (current) => without(current, 'toggles'));
