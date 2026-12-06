@@ -118,13 +118,15 @@ it('accepts a call’s marker held by the server (its key) or by a provider’s 
   expect(isValue('stream', { ...marker, key: {}, calibration: { measurement: null } })).toBe(false);
 });
 
-it('reads a connection’s retry count as absent or a number, and refuses any other', () => {
+it('reads a connection’s retry count, location and long context as absent or their own values, and refuses any other', () => {
   const connection = { type: 'openai', label: 'OpenAI', baseUrl: null, protocol: null, accounts: [{ id: 'a', secret: 's' }], turns: null, starred: [] };
   expect(isValue('connection', connection)).toBe(true);
   expect(isValue('connection', { ...connection, retries: 0 })).toBe(true);
   expect(isValue('connection', { ...connection, retries: '2' })).toBe(false);
   expect(isValue('connection', { ...connection, location: 'us' })).toBe(true);
   expect(isValue('connection', { ...connection, location: 1 })).toBe(false);
+  expect(isValue('connection', { ...connection, longContext: true })).toBe(true);
+  expect(isValue('connection', { ...connection, longContext: false })).toBe(false);
 });
 
 it('requires stored vectors to have usable timestamps, quantization scales and canonical base64 bytes', () => {

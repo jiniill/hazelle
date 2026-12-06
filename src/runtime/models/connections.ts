@@ -187,6 +187,9 @@ export const setRetries = (store: ObjectStore, id: string, retries: number | und
 
 export const setLocation = (store: ObjectStore, id: string, location: string) => store.update('connection', id, (current) => ({ ...current, location }));
 
+export const setLongContext = (store: ObjectStore, id: string, on: boolean) =>
+  store.update('connection', id, (current) => (on ? { ...current, longContext: true as const } : without(current, 'longContext')));
+
 // The default count is kept as none, so it follows the default.
 export const setSharedRetries = (store: ObjectStore, retries: number) =>
   changeSettings(store, (current) => (retries === RETRIES ? without(current, 'retries') : { ...current, retries }));

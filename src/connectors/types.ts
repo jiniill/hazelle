@@ -28,6 +28,8 @@ export type Connection = {
   retries?: number;
   // One of the type's locations (ConnectionType locations); absent is its first.
   location?: string;
+  // The type's long context turned on (ConnectionType longContext); absent is off.
+  longContext?: true;
 };
 
 // name: who signed in, shown only on 연결; the label stays the type's own. A pasted key names no one.
@@ -275,6 +277,9 @@ type TypeHooks = {
   // Where the provider serves a connection's calls, for a type whose endpointFor takes more than one place (Vertex AI's
   // global and multi-region endpoints). The first choice is where a connection naming none is served.
   locations?: { label: string; help: string; choices: { id: string; label: string }[] };
+  // A longer input than the provider takes by default, asked for by headers its documentation advises against sending
+  // by default, so a connection sends them only once turned on (Connection longContext). Laid over its decision calls.
+  longContext?: { label: string; help: string; headers: Record<string, string> };
   // Absent for a type the user connects by signing in: there is no key to paste.
   detect?: { key: RegExp | null; host: string };
   signIn?: SignIn;

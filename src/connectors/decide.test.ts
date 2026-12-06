@@ -44,7 +44,7 @@ it('lists a Gemini model that only decides as a decision model, which Google ser
 });
 
 it('asks Gemini with its own words for a noul’s criteria and reads a live answer, each score level in the rubric’s order', () => {
-  const request = decideRequest(google, model!, '비 오는 밤.', questions);
+  const request = decideRequest(google, connection('google'), model!, '비 오는 밤.', questions);
   expect(request).toMatchObject({ url: 'https://generativelanguage.googleapis.com/v1beta/decisions', method: 'POST' });
   expect(JSON.parse(request.body!)).toEqual({
     model: 'gemini-decision-1',
@@ -86,7 +86,7 @@ it('lists every TypeSafe model as a decision model the server calls, asks System
   expect(parseCatalog(typesafe, { data: [{ id: 'jev-latest' }] })).toBeNull();
   expect(servesRole(connection('typesafe'), jev!, 'decide')).toBe(true);
   expect(servesRole(connection('typesafe'), jev!, 'embed')).toBe(false);
-  const request = decideRequest(typesafe, jev!, '비 오는 밤.', questions);
+  const request = decideRequest(typesafe, connection('typesafe'), jev!, '비 오는 밤.', questions);
   expect(request).toMatchObject({ url: 'https://api.typesafe.ai/v1/systemone', method: 'POST' });
   expect(JSON.parse(request.body!)).toEqual({ model: 'jev-latest', state: '비 오는 밤.', questions });
   expect(decideAnswer(typesafe, jev!, { model: 'jev-1.14.0', answers: systemOneAnswers, usage: { input_tokens: 452, output_tokens: 96 } }, questions)).toEqual({
@@ -97,6 +97,14 @@ it('lists every TypeSafe model as a decision model the server calls, asks System
   expect(decideAnswer(typesafe, jev!, { answers: { ...systemOneAnswers, tension: { type: 'refusal' } }, usage: {} }, questions)).toBeNull();
 });
 
+it('sends TypeSafe the long-context header only from a connection that turned it on', () => {
+  const typesafe = resolveConnection(connection('typesafe')) as Route;
+  const [jev] = parseCatalog(typesafe, { models: [{ name: 'jev-latest' }] })!;
+  const header = (from: Connection) => decideRequest(typesafe, from, jev!, '비 오는 밤.', questions).headers['TypeSafe-Danger-Zone-Long-Context'];
+  expect(header(connection('typesafe'))).toBeUndefined();
+  expect(header({ ...connection('typesafe'), longContext: true })).toBe('true');
+});
+
 it('asks OpenRouter for the models that embed and decide beside those that write, lists as a decision model only one its decisions call serves, and takes the cost its answer reports', () => {
   const openRouter = resolveConnection(connection('openrouter')) as Route;
   expect(catalogRequest(openRouter).url).toBe('https://openrouter.ai/api/v1/models?output_modalities=text,embeddings,decisions');
@@ -105,7 +113,7 @@ it('asks OpenRouter for the models that embed and decide beside those that write
   expect(jev!.output).toEqual(['decision']);
   expect(servesRole(connection('openrouter'), jev!, 'decide')).toBe(true);
   expect(fitsRole(extracts!, 'decide')).toBe(false);
-  const request = decideRequest(openRouter, jev!, '비 오는 밤.', questions);
+  const request = decideRequest(openRouter, connection('openrouter'), jev!, '비 오는 밤.', questions);
   expect(request.url).toBe('https://openrouter.ai/api/alpha/decisions');
   expect(JSON.parse(request.body!)).toEqual({ model: 'typesafe/jev-1.14', state: '비 오는 밤.', questions });
   expect(decideAnswer(openRouter, jev!, { answers: systemOneAnswers, usage: { input_tokens: 476, output_tokens: 70, cost: 0.000019992 } }, questions)).toMatchObject({

@@ -26,7 +26,7 @@ export async function decide(
   if (!route) return ended({ reason: 'failed', receipt: null });
   const call = await openPlain(deps, { connection, model }, route, logged, signal);
   if (!call) return ended({ reason: 'failed', receipt: null });
-  const answer = await call.send(decideRequest(route, model, input, questions), logged.purpose === 'script');
+  const answer = await call.send(decideRequest(route, connection.value, model, input, questions), logged.purpose === 'script');
   if (!answer.ok) return ended(call.refused(answer.failure, UNSPENT));
   const parsed = decideAnswer(route, model, answer.data, questions);
   if (!parsed) return ended(call.failed({ kind: 'bad-event', detail: 'not a decision answer' }, UNSPENT));

@@ -173,8 +173,11 @@ export function decideRoute(connection: Connection, model: Model): Route | null 
   return route?.type?.decides ? route : null;
 }
 
-export const decideRequest = (route: Route, model: Model, input: string, questions: Record<string, DecideQuestion>): HttpRequest =>
-  route.type!.decides!.request(route.endpoint, model, input, questions);
+export function decideRequest(route: Route, connection: Connection, model: Model, input: string, questions: Record<string, DecideQuestion>): HttpRequest {
+  const request = route.type!.decides!.request(route.endpoint, model, input, questions);
+  const long = connection.longContext && route.type!.longContext;
+  return long ? { ...request, headers: { ...request.headers, ...long.headers } } : request;
+}
 
 // null for a body that does not answer every question asked.
 export function decideAnswer(route: Route, model: Model, payload: unknown, questions: Record<string, DecideQuestion>): { answers: Record<string, Decision>; usage: Usage; cost: Cost | null } | null {
