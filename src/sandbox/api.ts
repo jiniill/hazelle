@@ -157,12 +157,13 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         pending().lore.set(name, { name, keys: [...keys], text, always, on, ...(secondaryKeys && { secondaryKeys: [...secondaryKeys] }), selective, regex, caseSensitive, order, priority, position });
         changed();
       },
-      model: (role, messages, { onText, signal, search } = {}) => call('model', search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, written(onText)),
-      translate: (text, { language, onText, signal } = {}) => call('translate', [text, language ?? null, onText !== undefined], event, signal, written(onText)),
-      embed: (texts, as) => call('embed', [texts, as ?? null], event),
-      decide: (input, questions) => call('decide', [input, questions], event),
-      draw: (picture) => call('draw', [picture], event),
-      speak: (text, { signal } = {}) => call('speak', [text], event, signal),
+      model: (role, messages, { onText, signal, search, settings } = {}) => call('model', settings ? [role, messages, onText !== undefined, search === true, settings] : search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, written(onText)),
+      translate: (text, { language, onText, signal, role } = {}) => call('translate', [text, language ?? null, onText !== undefined, role ?? null], event, signal, written(onText)),
+      embed: (texts, as, { signal } = {}) => call('embed', [texts, as ?? null], event, signal),
+      decide: (input, questions, { role, signal } = {}) => call('decide', [input, questions, role ?? null], event, signal),
+      draw: (picture, { role, signal } = {}) => call('draw', [picture, role ?? null], event, signal),
+      speak: (text, { signal, parts, language, voice } = {}) => call('speak', [text, parts ?? null, language ?? null, voice ?? null], event, signal),
+      voices: () => call('voices', [], event),
       fetch: (url, { method = 'GET', headers = {}, body, signal } = {}) => call('fetch', [url, { method, headers, body: body ?? null }], event, signal),
       badge: (index, text) => { pending().badges.set(index, text); changed(); },
       // Bound to the chat, not the event: a picture often lands after its event has ended.

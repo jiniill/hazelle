@@ -53,12 +53,12 @@ function fakeApi({ open = true } = {}) {
     ],
     personaShelf: { folders: [], loose: ['p0', 'p1'] },
   };
-  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }],
+  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, roles: { main: null, aux: null, translate: null, embed: null, decide: null, image: null, speech: null, own: {} }, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }],
     prompt: null, authorNote: '', features: { translate: true, illustrate: true, speech: false, memory: true, mascot: false, preread: false, agents: true, status: true }, webSearch: false,
     translate: { replies: false, input: false, reverse: false, original: false, beforeDisplay: false, replyLanguage: 'Korean', inputLanguage: 'English', note: '' },
     speech: { auto: false, parts: null, original: false, language: null, voice: null, narrator: null, roles: [] }, hasModel: { translate: false, embed: false, decide: false, speak: false }, character: null, memory: { on: true, budget: 25000, window: 24000, batch: 12000, own: false } };
   const settings: Hazelle.Settings = { image_base: 'none' };
-  const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made' }));
+  const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made', calls: [] }));
   const send = vi.fn<Hazelle.Chat['send']>(async () => ({ ok: true }));
   const editCard = vi.fn<Hazelle.Chat['editCard']>(async () => ({ ok: true }));
   const drawn = (at: Hazelle.At | null) => (at === null ? { html: '<i>welcome</i>', css: '.b { color: red; }', text: 'welcome', translation: null } : at.id === 'm1' ? { html: '<b>hi there</b>', css: '.b { color: red; }', text: 'hi there', translation: null } : null);

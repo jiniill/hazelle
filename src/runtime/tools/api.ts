@@ -21,8 +21,7 @@ import { called, QUIET, STORY_LOCKED, type Down, type Method, type ToolOutcome }
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
-import { packsOf, routeLimits } from '../chat/chat-context';
-import { scriptModel } from '../models/assignment';
+import { packsOf } from '../chat/chat-context';
 import type { Talk } from '../chat/talk';
 import type { ToolState } from '../evaluation/evaluation-core';
 import type { Lane } from '../evaluation/evaluation';
@@ -32,6 +31,7 @@ import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
 import { chatMemory } from '../tasks/memory-read';
+import { SPEECH_PART_ORDER } from '../../model/speech';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { cardAssets } from '../library/characters';
@@ -50,6 +50,7 @@ import { account, header, libraryModules, setupOf } from './hands/account';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 import { memoryOf, memorySettingsOf } from './hands/memory';
 import { detailsOf, fileOf, messagesOf, requestsOf, sameMessage, versionsOf } from './hands/message';
+import { handedVoice, imageModelOf, isModelSettings, modelAnswer, modelLimits, ownModel, rolesOf, textRole } from './hands/models';
 
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
@@ -591,10 +592,10 @@ export class ToolApi {
           const chat = live(store.get('chat', context.chat))!.value;
           const { auto, pov, comic, model } = chatIllustrate(store, chat);
           const image = imageRoute(store, model);
-          const draws = 'kind' in image ? null : { type: image.connection.value.type, id: image.model.id, name: image.model.name, samplers: image.draws.samplers.map(({ id, label }) => ({ id, label })) };
           return {
-            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, model: draws, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
-            models: Object.fromEntries(['aux', ...(entry.tool.manifest.models ?? []).map(({ id }) => id)].map((role) => [role, routeLimits(store, scriptModel(store, chat, role, { kind: 'module', id: holder(entry) }).runs)])),
+            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, model: 'kind' in image ? null : imageModelOf(image), characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
+            models: modelLimits(store, chat, entry.tool.manifest, { kind: 'module', id: holder(entry) }),
+            roles: rolesOf(store, chat, entry.tool.manifest, { kind: 'module', id: holder(entry) }),
             modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack), ...packOf(pack, context.scope.toggles) }] : []),
             memory: memorySettingsOf(store, chat),
             ...setupOf(store, chat, context.scope),
@@ -608,33 +609,46 @@ export class ToolApi {
         if (method === 'chat.data.keys') return toolChatKeys(this.session.store, holder(entry), context.chat);
         if (method === 'embed' && Array.isArray(first) && first.every((text) => typeof text === 'string') && (second === null || second === 'query' || second === 'document')) {
           if (!entry.tool.manifest.uses.includes('embed')) return { ok: false, reason: 'not-declared' };
-          return context.host.embed(first as string[], second, owner, context.signal);
+          return context.host.embed(first as string[], second, owner, AbortSignal.any([context.signal, cancel]));
         }
-        if (method === 'decide' && typeof first === 'string') {
+        if (method === 'decide' && typeof first === 'string' && (args[2] === undefined || args[2] === null || typeof args[2] === 'string')) {
           if (!isQuestions(second)) throw new Error('Invalid questions: see DecideQuestion in hazelle.d.ts');
+          const role = args[2] ?? null;
+          if (role !== null && !ownModel(entry.tool.manifest, role, 'decide')) throw new Error(`No decision model named ${role}: declare it with //@decide-model`);
           if (!entry.tool.manifest.uses.includes('decide')) return { ok: false, reason: 'not-declared' };
-          return context.host.decide(first, second, owner, context.signal);
+          return context.host.decide(first, second, owner, AbortSignal.any([context.signal, cancel]), role);
         }
-        if (method === 'draw') {
+        if (method === 'draw' && (second === undefined || second === null || typeof second === 'string')) {
           if (!isDrawRequest(first)) throw new Error('Invalid picture: see DrawRequest in hazelle.d.ts');
+          const role = second ?? null;
+          if (role !== null && !ownModel(entry.tool.manifest, role, 'image')) throw new Error(`No image model named ${role}: declare it with //@image-model`);
           if (!entry.tool.manifest.uses.includes('draw')) return { ok: false, reason: 'not-declared' };
-          return context.host.draw(first, owner, context.signal);
+          return context.host.draw(first, owner, AbortSignal.any([context.signal, cancel]), role);
         }
         if (method === 'speak' && typeof first === 'string' && first.trim() !== '') {
+          const [, parts = null, into = null, voice = null] = args;
+          if (!(parts === null || (Array.isArray(parts) && parts.every((each) => SPEECH_PART_ORDER.some((part) => part === each)))) || !(into === null || typeof into === 'string') || !(voice === null || typeof voice === 'string')) throw new Error('Invalid speak options: see Chat.speak in hazelle.d.ts');
           if (!entry.tool.manifest.uses.includes('speak')) return { ok: false, reason: 'not-declared' };
-          return context.host.speak(first, owner, AbortSignal.any([context.signal, cancel]));
+          return context.host.speak(first, owner, AbortSignal.any([context.signal, cancel]), { ...(parts && { parts }), ...(into !== null && { into }), ...(voice !== null && { voice }) });
+        }
+        if (method === 'voices') {
+          if (!entry.tool.manifest.uses.includes('speak')) return { ok: false, reason: 'not-declared' } satisfies Hazelle.VoicesAnswer;
+          const listed = await context.host.voices(owner, AbortSignal.any([context.signal, cancel]));
+          return listed.ok ? { ok: true, voices: listed.voices.map(handedVoice) } : listed;
         }
         if (method === 'model' && typeof first === 'string') {
           if (!isAsked(second)) throw new Error('Invalid messages: see AskedMessage in hazelle.d.ts');
-          if (first !== 'main' && first !== 'aux' && !entry.tool.manifest.models?.some(({ id }) => id === first)) throw new Error(`No model named ${first}: declare it with //@model`);
+          const settings = args[4] ?? {};
+          if (!isModelSettings(settings)) throw new Error('Invalid settings: see ModelSettings in hazelle.d.ts');
+          textRole(entry.tool.manifest, first);
           if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
-          const result = await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, args[3] === true);
-          return result.success ? { ok: true, text: result.result, ...(result.sources && { sources: result.sources }) } : { ok: false, reason: result.reason };
+          return modelAnswer(await context.host.model(first, second.map(({ role, content, cache, pictures }) => ({ role, content, ...(cache && { cache }), ...(pictures?.length && { pictures }) })), owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, args[3] === true, settings));
         }
-        if (method === 'translate' && typeof first === 'string' && (second === null || typeof second === 'string')) {
+        if (method === 'translate' && typeof first === 'string' && (second === null || typeof second === 'string') && (args[3] === undefined || args[3] === null || typeof args[3] === 'string')) {
+          const role = args[3] ?? null;
+          if (role !== null) textRole(entry.tool.manifest, role);
           if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
-          const result = await context.host.translate(first, second, owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined);
-          return result.success ? { ok: true, text: result.result } : { ok: false, reason: result.reason };
+          return modelAnswer(await context.host.translate(first, second, owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, role));
         }
         if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
           if (!entry.tool.manifest.uses.includes('network')) return { ok: false, reason: 'not-declared' } satisfies Hazelle.FetchAnswer;

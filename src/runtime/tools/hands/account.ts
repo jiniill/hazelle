@@ -166,7 +166,7 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
       editCard: character.cardWrites ?? null,
       botModels: character.botModels ?? null,
     },
-  } satisfies Omit<Hazelle.Setup, 'illustrate' | 'models' | 'modules' | 'memory'>;
+  } satisfies Omit<Hazelle.Setup, 'illustrate' | 'models' | 'roles' | 'modules' | 'memory'>;
 }
 export const promptLedger = {
   name: true, authorNote: true, features: true,

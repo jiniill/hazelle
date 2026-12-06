@@ -1,18 +1,20 @@
 import { ExternalLink } from 'lucide-react';
 import type { Stored } from '../../model/kinds';
 import { GRANTS, grantsOf, setGrant, setModels, setModuleModel } from '../../runtime/library/pack';
-import { sharedModel } from '../../runtime/models/assignment';
+import { entryName } from '../../connectors/types';
+import { decideModel, sharedModel } from '../../runtime/models/assignment';
 import { writerOf } from '../../runtime/models/profiles';
 import { scriptsOf } from '../../runtime/scripts/selection';
 import { callsModels, type ToolModel } from '../../tool-api/manifest';
 import { describeModuleModelFailure } from '../common/failure';
+import { RolePicker } from '../common/RolePicker';
 import { TaskModelRow } from '../common/TaskPrompt';
 import { ToolSetting } from '../common/ToolSetting';
 import { opensPage } from '../common/ToolView';
 import type { Write } from '../common/saveQueue';
 import { useAutosave } from '../common/useAutosave';
-import { GRANT_SWITCH_HELP, grantLabel, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
-import { useSession, useSettings, useTool, useToolHosts } from '../session';
+import { follows, GRANT_SWITCH_HELP, grantLabel, IMAGE_MODEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
+import { useConnections, useSession, useSettings, useTool, useToolHosts } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
 import { Button, Disclosure, Facts, Section, SettingGroup, SettingRow, Stack, Switch } from '../ui';
@@ -35,6 +37,11 @@ function ModelsRow({ module, asker }: { module: Stored<'module'>; asker: Asker }
 // What the module's 보조 calls run on outside a chat's own pick: the row cannot know which chat will call.
 // of: one of its plugin's own models (//@model), which runs as a 보조 call while it has no pick.
 function OwnModel({ module, of }: { module: Stored<'module'>; of?: ToolModel }) {
+  if (of?.kind) return <OwnKindModel module={module} of={{ ...of, kind: of.kind }} />;
+  return <OwnTextModel module={module} of={of} />;
+}
+
+function OwnTextModel({ module, of }: { module: Stored<'module'>; of?: ToolModel }) {
   const { store } = useSession();
   const toast = useToast();
   // Subscribed for sharedModel, which reads the settings from the store.
@@ -49,6 +56,30 @@ function OwnModel({ module, of }: { module: Stored<'module'>; of?: ToolModel }) 
       own={own}
       runs={'kind' in writer ? { why: describeModuleModelFailure(writer, (own ?? module.value.model) !== undefined) } : writer}
       onPick={(ref) => toast.settled(setModuleModel(store, module.id, ref, of?.id), SAVE_FAILED)}
+    />
+  );
+}
+
+// One of its plugin's own image (//@image-model) or decision (//@decide-model) models, picked among the models of its
+// kind; while unpicked, the chat's 이미지 모델 or the account's 판단 모델 runs it.
+function OwnKindModel({ module, of }: { module: Stored<'module'>; of: ToolModel & { kind: 'image' | 'decide' } }) {
+  const { store } = useSession();
+  const connections = useConnections();
+  const toast = useToast();
+  // Subscribed for decideModel, which reads the settings from the store.
+  useSettings();
+  const own = module.value.models?.[of.id];
+  const runs = of.kind === 'decide' ? decideModel(store, own) : null;
+  return (
+    <RolePicker
+      role={of.kind}
+      label={of.label}
+      own={own}
+      follow={follows(of.kind === 'image' ? `채팅의 ${IMAGE_MODEL}` : MODEL_ROLES.decide)}
+      description={runs && !own && !('kind' in runs) ? entryName(runs.model) : undefined}
+      error={runs && own && 'kind' in runs ? describeModuleModelFailure(runs, true) : undefined}
+      connections={connections}
+      onPick={(ref) => toast.settled(setModuleModel(store, module.id, ref, of.id), SAVE_FAILED)}
     />
   );
 }

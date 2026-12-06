@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import portingSample from '../../engine/import/fixtures/porting-sample.js.txt?raw';
 import { readToolFile } from '../../engine/import/risu-plugin';
 import { readTool } from '../../engine/import/tool';
-import type { Host, ToolEvent, ToolReach } from '../../engine/script-api';
+import type { ToolEvent, ToolReach } from '../../engine/script-api';
 import { without } from '../../model/fields';
 import { toolId } from '../../model/tool';
 import { memoryId } from '../../model/memory';
@@ -46,6 +46,8 @@ const source = (version = '1', uses = '//@uses model\n') => {
   if (!result.ok) throw new Error('fixture');
   return result.tool;
 };
+// The receipt a model call that answered leaves.
+const replied: Receipt = { id: 'r1', connection: 'c1', source: 'OpenRouter', model: 'm1', modelName: 'Model One', state: 'done', cut: null, error: null, finishReason: 'stop', usage: null, cost: null, replyId: null, firstTextMs: null, totalMs: 900, cache: null };
 // A Risu plugin's file as it imports, its uses read from its code.
 const risuPlugin = (name = 'test', code = '') => {
   const result = readToolFile(new TextEncoder().encode(`//@api 3.0\n//@name ${name}\n${code}`));
@@ -370,7 +372,7 @@ it('refuses undeclared spending and forged event contexts, and isolates module s
   const host = connect(transport.open);
   try {
     const context = f.context();
-    const model = vi.fn<Host['model']>();
+    const model = vi.fn<ToolReach['model']>();
     const fetch = vi.fn<ToolReach['fetch']>();
     const decide = vi.fn<ToolReach['decide']>();
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model, fetch, decide });
@@ -412,7 +414,7 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
     const model = vi.fn<ToolReach['model']>(async (_role, messages, _from, signal, onText) => {
       if (messages[0]!.content === 'again') { call = signal; stop.abort(new Error('enough')); return new Promise<never>(() => {}); }
       for (const text of ['The ti', 'The tide', 'The']) onText!(text);
-      return { success: true, result: 'The' };
+      return { success: true, result: 'The', receipt: replied };
     });
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model });
     expect(heard).toEqual(['The ti', 'The tide', 'The']);
@@ -437,10 +439,10 @@ it("asks a model call to search the web, answers the pages it cites, and reads t
   const host = connect(transport.open);
   try {
     const context = f.context();
-    const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] }));
+    const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }], receipt: replied }));
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model });
     expect(model.mock.calls[0]![5]).toBe(true);
-    expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] });
+    expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }], calls: [expect.objectContaining({ model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 900 })] });
     const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false, versions: ['v1'], at: 1 };
     expect(memory).toEqual({
       records: [{ id: 'r1', ...shown, edited: true, model: 'Gemini', from: null, recalled: true, changes: [{ about: 'Mira', field: 'mood', value: 'calm' }], opens: ['the letter'], closes: [] }],
@@ -490,7 +492,7 @@ it('passes a model call its cache points and nothing else of a message', () => w
   const host = connect(transport.open);
   try {
     const context = f.context();
-    const model = vi.fn<Host['model']>(() => Promise.resolve({ success: true, result: '' }));
+    const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: '', receipt: replied }));
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model });
     expect(model.mock.calls[0]![1]).toEqual([{ role: 'system', content: 'rules', cache: true }, { role: 'user', content: 'hi' }]);
   } finally { host.close(); }
@@ -695,7 +697,7 @@ it('times out a prompt without applying its late outcome, while model waits stil
   }));
   const host = connect(transport.open);
   const context = f.context();
-  const model = vi.fn<Host['model']>(() => new Promise((resolve) => { finish = (value) => resolve(value.ok ? { success: true, result: value.text } : { success: false, result: '', reason: value.reason }); }));
+  const model = vi.fn<ToolReach['model']>(() => new Promise((resolve) => { finish = (value) => resolve(value.ok ? { success: true, result: value.text, receipt: replied } : { success: false, result: '', reason: value.reason }); }));
   try {
     await host.warm(f.chat);
     vi.useFakeTimers();
@@ -707,7 +709,7 @@ it('times out a prompt without applying its late outcome, while model waits stil
     expect(transport.frames[0]!.host.closed).toBe(false);
     abort.abort(new ToolLate());
     await refused;
-    finish({ ok: true, text: 'done' });
+    finish({ ok: true, text: 'done', calls: [] });
     await vi.advanceTimersByTimeAsync(0);
     expect(session.store.children('entry', f.chat).filter(({ value }) => value.type === 'vars')).toEqual([]);
   } finally { vi.useRealTimers(); host.close(); }
