@@ -36,7 +36,6 @@ import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
 import { chatMemory } from '../tasks/memory-read';
 import { calls, type Version } from '../../model/chat';
-import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import type { ChatLog } from '../models/request-log';
@@ -55,6 +54,7 @@ import { isFrameTool, type Context, type Entry, type EntryTrial, type Frame, typ
 import { decodeState, encodeState } from './state';
 import { madeModules, saveMadeModule, setMadeAlways } from './made';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
+import { memoryOf, memorySettingsOf } from './hands/memory';
 
 // The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
 const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing']);
@@ -246,14 +246,6 @@ const writtenBy = (version: Version | undefined): Pick<Message, 'translation' | 
     model, name: modelName, input: usage?.inputTokens ?? null, cached: usage?.cachedInputTokens ?? null, output: usage?.outputTokens ?? null,
     cost: cost === null || cost === 'pending' ? null : { unit: cost.unit, amount: cost.amount, estimated: cost.source === 'price-list' }, ms: totalMs,
   })),
-});
-// A record or a chapter as 장기 기억 shows it.
-const writtenOf = ({ id, sources, when, where, who, what, lines, outcome, pinned, forgotten }: Written) => ({ id, messages: sources.map(({ message }) => message), when, where, who, what, lines: lines.map(({ speaker, text }) => ({ speaker, text })), outcome, pinned: pinned === true, forgotten: forgotten === true });
-const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory => ({
-  records: records.map(writtenOf),
-  chapters: chapters.map((chapter) => ({ ...writtenOf(chapter), records: chapter.records.map(({ id }) => id) })),
-  facts: state.map(({ about, field, value }) => ({ about, field, value })),
-  threads: threads.map(({ text }) => text),
 });
 // The chat's model calls as 응답 정보 shows them, oldest first; one with no request (refused before it was built, picked up
 // after a reload) is left out. A receipt keeps a status only for a provider's refusal.
@@ -634,6 +626,7 @@ export class ToolApi {
             limits: limitsOf(store, chat),
             models: Object.fromEntries(['aux', ...(entry.tool.manifest.models ?? []).map(({ id }) => id)].map((role) => [role, routeLimits(store, scriptModel(store, chat, role, { kind: 'module', id: holder(entry) }).runs)])),
             modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack), ...packOf(pack, context.scope.toggles) }] : []),
+            memory: memorySettingsOf(store, chat),
           } satisfies Hazelle.Setup;
         }
         if (method === 'chat.greeting') return context.scope.greeting === null ? null : (await this.state(frame, context)).texts[0]!;

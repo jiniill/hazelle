@@ -5,6 +5,7 @@ import { paragraphsOf } from '../../model/illustration';
 import { atOf } from '../../runtime/scripts/selection';
 import { argsOf } from '../../runtime/models/tool-loop';
 import type { DraftState } from '../../runtime/tools/drafts';
+import { turnOf } from '../../runtime/tools/hands/memory';
 import type { ToolManifest } from '../../tool-api/manifest';
 import { TRIAL } from '../common/words';
 
@@ -45,7 +46,7 @@ export function testEvent(pick: string, scope: ChatScope, text: string, manifest
   switch (kind) {
     case 'reply': { const saved = at(reply); return saved && { kind: 'reply', reply: saved }; }
     case 'sending': return { kind: 'sending', text };
-    case 'prompt': return { kind: 'prompt', turn: { memory: manifest.uses.includes('memory') } };
+    case 'prompt': return { kind: 'prompt', turn: turnOf(scope, manifest.uses.includes('memory')) };
     case 'requesting': return request && { kind: 'requesting', messages: request };
     case 'calling': return request && { kind: 'calling', role: 'main', messages: request.map(({ role, content }) => ({ role, content })) };
     case 'replying': return reply ? { kind: 'replying', text: reply.text } : null;

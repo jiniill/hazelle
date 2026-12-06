@@ -86,7 +86,7 @@ it('handshakes once, memoizes event reads, and sends only changed message tails'
   const states = vi.spyOn(session.store.evaluation, 'state');
   try {
     await host.warm(f.chat);
-    const run = async () => { const context = f.context(); return host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host); };
+    const run = async () => { const context = f.context(); return host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host); };
     expect(await run()).toMatchObject({ value: 'hello', writes: [['tool:jin/test:summary', ' null']] });
     expect(states).toHaveBeenCalledTimes(1);
     expect(await run()).toMatchObject({ value: 'hello' });
@@ -107,7 +107,7 @@ it('names each message by its own id and the version shown', () => withTools(asy
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     const edited = shown(session.store.foldedChat(f.chat).messages[0]!).id;
     expect(edited).not.toBe(said.id);
     expect(read).toEqual([expect.objectContaining({ index: 0, id: said.id, version: edited, text: 'edited' })]);
@@ -121,7 +121,7 @@ it('tells whoever waits on its run what it says it is doing, trimmed and cut', (
   try {
     const context = f.context();
     const progress = vi.fn<ToolReach['progress']>();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, progress });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, progress });
     await vi.waitFor(() => expect(progress.mock.calls).toEqual([['가'.repeat(TOOL_PROGRESS_CHARS)]]));
   } finally { host.close(); }
 }));
@@ -184,7 +184,7 @@ it('runs a draft as no installed plugin, keeping its storage and settings writes
       }
       return ran;
     });
-    const prompt: ToolEvent = { kind: 'prompt', turn: { memory: false } };
+    const prompt: ToolEvent = { kind: 'prompt', turn: { memory: false, memoryBlock: true } };
     expect(await trial(prompt, prompt)).toMatchObject([
       { outcome: { value: '1B', writes: [[expect.stringMatching(/:n$/), expect.any(String)]] }, writes: [{ kind: 'storage', key: 'seen', value: 1 }, { kind: 'setting', key: 'title', value: 'B' }] },
       { outcome: { value: '2B' }, writes: [{ kind: 'storage', key: 'seen', value: 2 }, { kind: 'setting', key: 'title', value: 'B' }] },
@@ -225,7 +225,7 @@ it('runs a draft over what the plugin it would replace has stored, its own write
   const host = connect(transport.open);
   try {
     const { scope, host: reach } = f.context();
-    const run = (module: string | null) => host.trial(f.chat, { code, module, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false } }, reach));
+    const run = (module: string | null) => host.trial(f.chat, { code, module, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, reach));
     expect(JSON.parse((await run(f.module))!.outcome.value as string)).toEqual([[5, ['old', 'seen'], 'kept', ['note']], 6, null, ['new', 'seen']]);
     expect(JSON.parse((await run(null))!.outcome.value as string)).toEqual([[null, [], null, []], 6, null, ['new', 'seen']]);
     expect([await toolData(session, f.module, 'seen'), await toolData(session, f.module, 'old'), await toolData(session, f.module, 'new')]).toEqual([{ ok: true, data: 5 }, { ok: true, data: 1 }, { ok: true, data: undefined }]);
@@ -242,7 +242,7 @@ it('reads a version\'s translation with its message', () => withTools(async (ses
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     expect(read).toEqual([expect.objectContaining({ text: 'hello', translation: { text: '안녕', sent: false } })]);
   } finally { host.close(); }
 }));
@@ -277,7 +277,7 @@ it('reads the calls that wrote a reply with its message, a continued reply\'s in
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     expect(read.map(({ calls }) => calls)).toEqual([[], [
       { model: 'm1', name: 'Model One', input: 120, cached: 100, output: 40, cost: { unit: 'usd', amount: 0.002, estimated: true }, ms: 900 },
       { model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 300 },
@@ -303,7 +303,7 @@ it('keeps a draft\'s chat open for its run, so it reads the chat\'s log after th
   });
   const host = connect(transport.open);
   try {
-    const ran = await host.trial(chat, { code, module: null, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false } }, f.context().host));
+    const ran = await host.trial(chat, { code, module: null, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, f.context().host));
     expect(ran).toMatchObject({ outcome: { value: 'hello' } });
     expect(session.store.scopeState(chat)).toBe('unloaded');
   } finally { host.close(); Reflect.deleteProperty(globalThis, 'hazelle'); }
@@ -316,7 +316,7 @@ it('reads the greeting apart from the messages, which count from after it', () =
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     expect(read).toEqual({ greeting: expect.stringMatching(/^Welcome, (?!\{\{)/), messages: [expect.objectContaining({ index: 0, text: 'hello' })] });
   } finally { host.close(); }
 }));
@@ -327,7 +327,7 @@ it('takes a tool\'s removal of a message the chat holds, and of no other', () =>
   const host = connect(transport.open);
   try {
     const context = f.context();
-    expect((await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host)).removed).toEqual([0]);
+    expect((await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host)).removed).toEqual([0]);
   } finally { host.close(); }
 }));
 
@@ -339,7 +339,7 @@ it('unsets a variable back to the default the bot gives it', () => withTools(asy
   try {
     const context = f.context();
     const scope = { ...context.scope, card: { ...context.scope.card!, variables: [['hp', '10'], ['mp', '5']] as [string, string][] }, variables: [['hp', '3']] as [string, string][] };
-    const outcome = await host.run(f.chat, f.tool(), scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    const outcome = await host.run(f.chat, f.tool(), scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     expect(read).toEqual(['3', '5']);
     expect(outcome.writes).toEqual([['hp', '10']]);
   } finally { host.close(); }
@@ -372,7 +372,7 @@ it('refuses undeclared spending and forged event contexts, and isolates module s
     const model = vi.fn<Host['model']>();
     const fetch = vi.fn<ToolReach['fetch']>();
     const decide = vi.fn<ToolReach['decide']>();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model, fetch, decide });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model, fetch, decide });
     expect(answer).toEqual({ ok: false, reason: 'not-declared' });
     expect(fetched).toEqual({ ok: false, reason: 'not-declared' });
     expect(decided).toEqual({ ok: false, reason: 'not-declared' });
@@ -413,7 +413,7 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
       for (const text of ['The ti', 'The tide', 'The']) onText!(text);
       return { success: true, result: 'The' };
     });
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model });
     expect(heard).toEqual(['The ti', 'The tide', 'The']);
     expect(transport.frames[0]!.host.sent.filter((message) => (message as Down).kind === 'part')).toMatchObject([{ from: 0, text: 'The ti' }, { from: 6, text: 'de' }, { from: 3, text: '' }]);
     expect(stopped).toEqual(new Error('enough'));
@@ -425,7 +425,7 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
 it("asks a model call to search the web, answers the pages it cites, and reads the app's own memory of the chat", () => withTools(async (session, connect) => {
   const f = await fixture(session);
   const record = { id: 'r1', sources: [{ message: 'm1', version: 'v1' }], print: 'p', when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', receipt: null, at: 1, pinned: true as const };
-  await session.store.create('memory', { records: [{ ...record, state: [], opens: [], closes: [] }], chapters: [{ ...record, id: 'c1', records: [{ id: 'r1', at: 1 }] }], state: [{ about: 'Mira', field: 'mood', value: 'calm', record: 'r1' }], threads: [{ id: 't', text: 'the letter', opened: 'r1' }] }, { id: memoryId(f.chat), parent: f.chat });
+  await session.store.create('memory', { records: [{ ...record, receipt: { modelName: 'Gemini' } as Receipt, edited: true, recalled: true, state: [{ about: 'Mira', field: 'mood', value: 'calm' }], opens: ['the letter'], closes: [] }], chapters: [{ ...record, id: 'c1', from: 'risu', records: [{ id: 'r1', at: 1 }] }], state: [{ about: 'Mira', field: 'mood', value: 'calm', record: 'r1' }], threads: [{ id: 't', text: 'the letter', opened: 'r1' }] }, { id: memoryId(f.chat), parent: f.chat });
   let answered: unknown;
   let memory: unknown;
   const transport = inProcessTools((api) => api.on('prompt', async (chat) => {
@@ -437,11 +437,17 @@ it("asks a model call to search the web, answers the pages it cites, and reads t
   try {
     const context = f.context();
     const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] }));
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model });
     expect(model.mock.calls[0]![5]).toBe(true);
     expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] });
-    const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false };
-    expect(memory).toEqual({ records: [{ id: 'r1', ...shown }], chapters: [{ id: 'c1', ...shown, records: ['r1'] }], facts: [{ about: 'Mira', field: 'mood', value: 'calm' }], threads: ['the letter'] });
+    const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false, versions: ['v1'], at: 1 };
+    expect(memory).toEqual({
+      records: [{ id: 'r1', ...shown, edited: true, model: 'Gemini', from: null, recalled: true, changes: [{ about: 'Mira', field: 'mood', value: 'calm' }], opens: ['the letter'], closes: [] }],
+      chapters: [{ id: 'c1', ...shown, edited: false, model: null, from: 'risu', records: ['r1'] }],
+      facts: [{ about: 'Mira', field: 'mood', value: 'calm', record: 'r1' }],
+      threads: ['the letter'],
+      openThreads: [{ text: 'the letter', record: 'r1' }],
+    });
   } finally { host.close(); }
 }));
 
@@ -458,7 +464,7 @@ it('offers a page\'s 되돌리기 as a notice under a cap of its own, runs it on
   const offered = () => session.scriptInteractions.snapshot().notes.flatMap((note) => (note.kind === 'said' && note.undo ? [{ text: note.text, pressed: note.pressed, ...note.undo }] : []));
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     expect(refused).toEqual(expect.objectContaining({ message: expect.stringContaining('An event ends before a press') }));
     const close = host.page(f.module, page(f.chat));
     const chat = await vi.waitFor(() => { expect(shown).toBeDefined(); return shown!; });
@@ -484,7 +490,7 @@ it('passes a model call its cache points and nothing else of a message', () => w
   try {
     const context = f.context();
     const model = vi.fn<Host['model']>(() => Promise.resolve({ success: true, result: '' }));
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model });
     expect(model.mock.calls[0]![1]).toEqual([{ role: 'system', content: 'rules', cache: true }, { role: 'user', content: 'hi' }]);
   } finally { host.close(); }
 }));
@@ -693,7 +699,7 @@ it('times out a prompt without applying its late outcome, while model waits stil
     await host.warm(f.chat);
     vi.useFakeTimers();
     const abort = new AbortController();
-    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, { ...context.host, model }, abort.signal);
+    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model }, abort.signal);
     const refused = expect(running).rejects.toBeInstanceOf(ToolLate);
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -718,7 +724,7 @@ it('resets stalls after loading, then disables three consecutive stalled loads a
   vi.spyOn(session.files, 'read').mockResolvedValue({ ok: true, data: source().bytes });
   const stall = async () => {
     const context = f.context();
-    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     const refused = expect(running).rejects.toBeInstanceOf(ToolStuck);
     await vi.advanceTimersByTimeAsync(8001);
     await refused;
@@ -742,7 +748,7 @@ it('resets stalls after loading, then disables three consecutive stalled loads a
     expect(transport.frames).toHaveLength(5);
     expect(host.hears(f.module, 'showing')).toBe(false);
     const context = f.context();
-    await expect(host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host)).rejects.toMatchObject({ disabled: true });
+    await expect(host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host)).rejects.toMatchObject({ disabled: true });
   } finally { vi.useRealTimers(); host.close(); }
 }));
 
@@ -860,7 +866,7 @@ it('ignores malformed outcomes and all messages from a frame after it has closed
   const host = connect(transport.open);
   try {
     const context = f.context();
-    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false } }, context.host);
+    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
     const refused = expect(running).rejects.toThrow('Invalid tool outcome');
     await vi.waitFor(() => expect(release).toBeDefined());
     const frame = transport.frames[0]!;
@@ -1441,7 +1447,7 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
     const account = await api.account();
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
-    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
+    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }], memory: { on: true, budget: 25_000, window: 24_000, batch: 12_000, own: false } });
   } finally { close(); host.close(); }
 }));
 
