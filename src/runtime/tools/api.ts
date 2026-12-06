@@ -20,7 +20,7 @@ import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
 import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
-import { called, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
+import { called, type ChatHeader, type Down, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
@@ -35,11 +35,9 @@ import { attachIllustration, imageRoute } from '../tasks/illustrate';
 import { chatIllustrate } from '../tasks/features';
 import { portraitOwners } from '../tasks/likeness';
 import { chatMemory } from '../tasks/memory-read';
-import { calls, type Version } from '../../model/chat';
 import type { Memory, Written } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import type { ScriptOutcome } from '../scripts/lua/event';
-import type { ChatLog } from '../models/request-log';
 import { cardAssets } from '../library/characters';
 import { loreFoldersOf, toolLore } from '../library/lore';
 import { GRANTS } from '../library/pack';
@@ -55,6 +53,7 @@ import { isFrameTool, type Context, type Entry, type EntryTrial, type Frame, typ
 import { decodeState, encodeState } from './state';
 import { madeModules, saveMadeModule, setMadeAlways } from './made';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
+import { detailsOf, fileOf, messagesOf, requestsOf, sameMessage, versionsOf } from './hands/message';
 
 // The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
 const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing']);
@@ -239,14 +238,6 @@ function lorebookOf(store: Pick<Session['store'], 'get'>, chat: string, characte
     folder: loreFoldersOf(store, parent!).find((folder) => folder.id === store.get('lore', id)?.value.folder)?.name ?? null, owner: { kind: kind(parent!), id: parent! },
   }));
 }
-// A version's translation and the calls that wrote it (Hazelle.Message); a cost still awaited is not known yet.
-const writtenBy = (version: Version | undefined): Pick<Message, 'translation' | 'calls'> => ({
-  translation: version?.translation ? { text: version.translation.text, sent: version.translation.sentIn !== undefined } : null,
-  calls: (version?.receipt ? calls(version.receipt) : []).map(({ model, modelName, usage, cost, totalMs }) => ({
-    model, name: modelName, input: usage?.inputTokens ?? null, cached: usage?.cachedInputTokens ?? null, output: usage?.outputTokens ?? null,
-    cost: cost === null || cost === 'pending' ? null : { unit: cost.unit, amount: cost.amount, estimated: cost.source === 'price-list' }, ms: totalMs,
-  })),
-});
 // A record or a chapter as 장기 기억 shows it.
 const writtenOf = ({ id, sources, when, where, who, what, lines, outcome, pinned, forgotten }: Written) => ({ id, messages: sources.map(({ message }) => message), when, where, who, what, lines: lines.map(({ speaker, text }) => ({ speaker, text })), outcome, pinned: pinned === true, forgotten: forgotten === true });
 const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory => ({
@@ -255,10 +246,6 @@ const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory
   facts: state.map(({ about, field, value }) => ({ about, field, value })),
   threads: threads.map(({ text }) => text),
 });
-// The chat's model calls as 응답 정보 shows them, oldest first; one with no request (refused before it was built, picked up
-// after a reload) is left out. A receipt keeps a status only for a provider's refusal.
-const requestsOf = ({ entries }: ChatLog): Hazelle.Requested[] => entries.flatMap(({ at, purpose, request, response, receipt: { error } }) =>
-  request ? [{ at, purpose, url: request.url, body: request.body, response, status: error?.kind === 'provider' && 'status' in error ? error.status : null }] : []).sort((a, b) => a.at - b.at);
 // What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
 const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys'] satisfies Method[]);
 
@@ -460,7 +447,7 @@ export class ToolApi {
         if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
         const drawn = ats.map((at) => this.services.pages.rendered(first, at));
         this.readers.set(first, (this.readers.get(first) ?? new Set()).add(frame));
-        return { css: drawn.find((row) => row !== null)?.css ?? '', rows: drawn.map((row) => row && { html: row.html, text: row.text }) };
+        return { css: drawn.find((row) => row !== null)?.css ?? '', rows: drawn.map((row) => row && { html: row.html, text: row.text, translation: row.translation }) };
       }
       case 'storage.get': if (typeof first === 'string') return this.storage.read(holder(entry), first); break;
       case 'storage.keys': return toolKeys(this.session.store, entry.module);
@@ -578,15 +565,9 @@ export class ToolApi {
         const context = past ?? this.context(frame, event);
         const owner = { kind: 'module', id: entry.module } as const;
         if (method === 'chat.messages') {
-          const state = await this.state(frame, context);
-          const greeting = context.scope.greeting === null ? 0 : 1;
-          const versions = new Map(this.session.store.foldedChat(context.chat).messages.flatMap(({ versions }) => versions.map((version) => [version.id, version] as const)));
-          const messages: Message[] = context.scope.messages.slice(greeting).map((message, index) => ({
-            index, id: message.message, version: message.id, role: message.role === 'user' ? 'user' : 'char', text: state.texts[index + greeting]!, raw: message.text, time: message.time ?? 0, ...writtenBy(versions.get(message.id)),
-          }));
+          const messages = messagesOf(this.session.store, context.chat, context.scope, (await this.state(frame, context)).texts, holder(entry));
           if (past) return { from: 0, items: messages };
-          const tail = changedTail(frame.messages, messages, (a, b) => a.id === b.id && a.version === b.version && a.role === b.role && a.text === b.text && a.raw === b.raw && a.time === b.time
-            && a.translation?.text === b.translation?.text && a.translation?.sent === b.translation?.sent && a.calls.length === b.calls.length && a.calls.at(-1)?.cost?.amount === b.calls.at(-1)?.cost?.amount);
+          const tail = changedTail(frame.messages, messages, sameMessage);
           frame.messages = messages;
           return tail;
         }
@@ -611,7 +592,19 @@ export class ToolApi {
           return { type: asset.value.type, bytes: read.data };
         }
         if (method === 'chat.memory') return memoryOf(chatMemory(this.session.store, context.chat));
-        if (method === 'chat.requests') return await this.granted(frame, event, cancel, 'requests') ? requestsOf(this.session.log.of(context.chat)) : null;
+        if (method === 'chat.requests') return await this.granted(frame, event, cancel, 'requests') ? requestsOf(this.session.store, context.chat, this.session.log.of(context.chat)) : null;
+        if (method === 'chat.versions' && (first === null || typeof first === 'string')) return versionsOf(this.session.store, context.chat, context.scope.card, first);
+        if (method === 'chat.details') {
+          const at = screenAt(first);
+          if (at) return detailsOf(this.session.store, context.chat, holder(entry), at);
+        }
+        if (method === 'chat.file' && typeof first === 'string') {
+          const held = fileOf(this.session.store, context.chat, holder(entry), first);
+          if (!held) return null;
+          const read = await this.session.files.read(held.file, { signal: context.signal });
+          if (!read.ok) throw new Error(read.error);
+          return { type: held.type, bytes: read.data };
+        }
         if (method === 'chat.lorebook') return lorebookOf(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {

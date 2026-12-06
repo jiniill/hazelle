@@ -116,6 +116,9 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         history = [...history.slice(0, tail.from), ...tail.items];
         return history.slice(from, to);
       },
+      versions: (message) => call('chat.versions', [message], event),
+      details: ({ id, version }) => call('chat.details', [{ id, version }], event),
+      file: (id) => call('chat.file', [id], event),
       greeting: () => call<string | null>('chat.greeting', [], event),
       card: () => call<Hazelle.Card | null>('chat.card', [], event),
       cast: () => call('chat.cast', [], event),

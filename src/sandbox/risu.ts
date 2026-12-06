@@ -332,7 +332,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     const chat = await current();
     const messages = chat ? await chat.messages() : [];
     const { css, rows: [greeting, ...drawn] } = chat ? await frame.rendered(chat.id, [null, ...messages.map(({ index, id, version }) => ({ index, id, version }))]) : { css: '', rows: [null] };
-    layered().screen.show([...(greeting ? [{ index: -1, id: '', ...greeting }] : []), ...messages.flatMap(({ index, id }, each) => (drawn[each] ? [{ index, id, ...drawn[each] }] : []))], css);
+    const row = ({ html, text }: Omit<Hazelle.Rendered, 'css'>) => ({ html, text });
+    layered().screen.show([...(greeting ? [{ index: -1, id: '', ...row(greeting) }] : []), ...messages.flatMap(({ index, id }, each) => (drawn[each] ? [{ index, id, ...row(drawn[each]) }] : []))], css);
     // With no chat open nothing was read that the app would tell of, so the next look asks again.
     shown = chat ? at : -1;
   };

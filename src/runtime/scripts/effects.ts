@@ -64,10 +64,11 @@ export class ScriptEffects {
     const lore = await allWritten(outcome.lore.map((entry) => upsertChatLore(this.session.store, chat, entry)));
     if (!lore.ok) this.interactions.note(chat, { kind: 'unsaved', failure: lore }, from);
     if (outcome.tool && from?.kind === 'module' && (outcome.tool.data.length || outcome.tool.badges.length)) {
-      // A badge stands on the version shown when it lands. A delayed reply job's badges, as its edits, mark only its reply.
+      // A badge stands on the version the run read, shown now or not. A delayed reply job's badges, as its edits, mark
+      // only its reply.
       const badges = outcome.tool.badges.flatMap(({ index, text }) => {
-        const message = at(index);
-        return message && (!stale || shown(message).id === reply) ? [{ message: message.id, version: shown(message).id, text }] : [];
+        const read = scope.messages[index + greeting];
+        return read && current.some(({ id }) => id === read.message) && (!stale || read.id === reply) ? [{ message: read.message, version: read.id, text }] : [];
       });
       const kept = await saveToolChat(this.session.store, from.id, chat, outcome.tool.data, badges);
       if (!kept.ok) this.interactions.note(chat, { kind: 'unsaved', failure: kept }, from);

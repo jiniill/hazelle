@@ -5,14 +5,84 @@ declare namespace Hazelle {
   // index excludes the greeting and is zero-based, as in Lua. id stays stable across versions.
   // text is prompt-rendered; raw is pre-script/CBS text, matching Risu chat data.
   // translation: the version's own, as 번역 shows it, null when it has none; sent: the message went out translated, so
-  // its text is the user's own words and raw the translation sent.
+  // its text is the user's own words and raw the translation sent. language: the language it went out in, null where
+  // it was not sent so. cut: it stopped short (번역 잘림). outdated: the message was edited after it was translated
+  // (원문 수정됨). of: what it translates, the message as shown or its text before its display, whose scripts then run
+  // over the translation.
   // One model call that wrote a reply, as the reply's 정보 tells it. input, cached (the part of input read from the
   // provider's cache) and output are token counts, null where the provider told none. cost: null while it is not known;
   // estimated: counted from the catalog's price list, not told by the provider. ms: how long the call took.
-  type MessageCall = { model: string; name: string; input: number | null; cached: number | null; output: number | null; cost: { unit: 'usd' | 'credit'; amount: number; estimated: boolean } | null; ms: number };
+  // connection: the name of the connection it went through, as it was named then. firstMs: how long its first text
+  // took, null where none came. cacheWrite (the part of input written to the provider's cache) and reasoning (what the
+  // model spent thinking) count as input does. tries: how many times it was sent, null for once or a count not kept.
+  // discount: the cheaper lane the provider served it in (tier, as flex; batch), null for none. pdf: the earlier
+  // conversation went as a PDF (PDF로 보내기). state: done; cut, stopped short, cut saying why (length: the reply's
+  // limit, no-terminal: the stream ended unfinished, stopped: the user stopped it, refused: the provider blocked it,
+  // repeated: it was caught repeating itself); failed, error saying why. finish: the provider's own word for how it
+  // ended, null where it named none. toolsRefused: the model refused the plugins' tools (//@tool), so the reply was
+  // asked for again without them.
+  type MessageCall = {
+    model: string; name: string; input: number | null; cached: number | null; output: number | null; cost: { unit: 'usd' | 'credit'; amount: number; estimated: boolean } | null; ms: number;
+    connection: string; firstMs: number | null; cacheWrite: number | null; reasoning: number | null; tries: number | null; discount: 'tier' | 'batch' | null; pdf: boolean;
+    state: 'done' | 'cut' | 'failed'; cut: 'length' | 'no-terminal' | 'stopped' | 'refused' | 'repeated' | null; finish: string | null; error: CallError | null; toolsRefused: boolean;
+  };
+  // Why a call failed, never in the provider's own words. refused, relay, app: the app, its relay or its server
+  // refused it, code naming why. provider: the provider failed it, status the HTTP status it refused the request with,
+  // null where the reply broke off. bad-event: the provider sent what could not be read. network: the connection broke
+  // while the reply came. offline: the device was offline. no-token: there was no sign-in token to send it with. pool:
+  // the connection's pool held no account for it.
+  type CallError = { kind: 'refused' | 'relay' | 'app' | 'provider' | 'bad-event' | 'network' | 'offline' | 'no-token' | 'pool'; code: string | null; status: number | null };
   // calls: the calls that wrote this version, in order: one, or more where a reply was continued; none for a message
   // no model wrote here.
-  interface Message { index: number; id: string; version: string; role: Role; text: string; raw: string; time: number; translation: { text: string; sent: boolean } | null; calls: MessageCall[] }
+  // edited: the user rewrote it by hand, so its calls are those of the reply before. versions: how many versions the
+  // message holds now (its ‹ ›), and shown: which of them the screen shows now, from 0; 0 and -1 for a message deleted
+  // since it was read. bookmark: the user's 북마크 on it, with the name they gave it, null where none. badge: this
+  // tool's own badge on this version, null where it put none.
+  interface Message {
+    index: number; id: string; version: string; role: Role; text: string; raw: string; time: number;
+    translation: { text: string; sent: boolean; language: string | null; cut: boolean; outdated: boolean; of: 'shown' | 'source' } | null; calls: MessageCall[];
+    edited: boolean; versions: number; shown: number; bookmark: { name: string | null } | null; badge: string | null;
+  }
+  // A version of a message as Chat.versions gives it: what Message tells, with raw its text as stored. greeting: a
+  // greeting's place among the card's greetings as it holds them now, 0 for Card greeting and n for alternates[n - 1];
+  // null for any other message, a greeting a model wrote, or one the card no longer holds.
+  type MessageVersion = Pick<Message, 'version' | 'raw' | 'time' | 'edited' | 'translation' | 'calls'> & { greeting: number | null };
+  // id: the message's. shown: which of its versions the screen shows, from 0.
+  type Versions = { id: string; shown: number; versions: MessageVersion[] };
+  // What a version holds beyond Message (Chat.details), as its screen and 응답 정보 show it.
+  // reasoning: what the model thought before it wrote (추론), null where it sent none. unpolished: the reply as the
+  // model wrote it before 다듬기 (a post agent) rewrote it, as 다듬기 전 응답 보기 shows it, null where nothing rewrote
+  // it; not Message raw, which is the text as stored, before scripts. search: its web search over every call that
+  // wrote it, each query and page once, billed the searches charged (null where the provider told none); null where it
+  // searched none. beside: the calls made with the reply that did not write it, as 응답 정보 lists them. pictures:
+  // under it, by paragraph and oldest first. readings: 음성's readings of it, each of its text or its translation,
+  // language the one it was put into first, null where it was read as written; Chat.file reads one by its id. mascot:
+  // the 마스코트's line on it, with its name and face, null where none.
+  interface MessageDetails {
+    reasoning: string | null; unpolished: string | null; search: { queries: string[]; sources: { url: string; title: string | null }[]; billed: number | null } | null;
+    beside: BesideCall[]; pictures: MessagePicture[]; readings: { id: string; of: 'text' | 'translation'; language: string | null; type: string }[];
+    mascot: { name: string; face: string; line: string } | null;
+  }
+  // agent: an agent's call, by its name and stage; note: what a pre agent left for the reply; memory: what the agent
+  // keeps for the next turn, as the user may have changed it; each null where none. preread: 미리 읽기's, material and
+  // brief the earlier conversation's tokens before and after it was shortened (o200k estimates), saved what that saved
+  // (negative where it cost more), null where unknown. reused: taken from the version this one replaced, at no new
+  // charge, call being that one's. translation: the translation's, none for one written by hand.
+  type BesideCall =
+    | { kind: 'agent'; name: string; stage: 'pre' | 'post'; call: MessageCall; reused: boolean; note: string | null; memory: string | null }
+    | { kind: 'preread'; call: MessageCall; reused: boolean; material: number; brief: number; saved: MessageCall['cost'] }
+    | { kind: 'translation'; call: MessageCall };
+  // paragraph: the one it follows, counted as Chat.picture counts them. id: what Chat.file reads it by. by: app, a
+  // picture of the chat's 삽화, with what its scene writer set (scene, in the image model's tags; x and y where a
+  // figure stands, 0 to 1 from the top left), what went to the image model (sent, a setting null where the picture
+  // kept none) and the scene writer's call, null for a scene the user wrote; self, this tool's own (Chat.picture);
+  // other, another plugin's, told only as there.
+  type MessagePicture =
+    | { by: 'app'; id: string; paragraph: number; type: string; scene: PictureScene; sent: PictureSent; call: MessageCall | null }
+    | { by: 'self'; id: string; paragraph: number; type: string; width: number; height: number; slot: string | null; caption: string | null }
+    | { by: 'other'; paragraph: number };
+  type PictureScene = { shape: 'portrait' | 'landscape' | 'square'; setting: string; framing: string; characters: { name: string; look: string; outfit: string; action: string; x: number; y: number }[] };
+  type PictureSent = { prompt: string; negative: string; characters: { prompt: string; negative: string; center: { x: number; y: number } }[]; width: number; height: number; seed: number; steps: number | null; scale: number | null; rescale: number | null; sampler: string | null };
   type At = { index: number; id: string; version: string };
   // cache marks the end of a prefix the provider caches, where the model called has its cache on; a request keeps at
   // most four, the first three and the last.
@@ -92,7 +162,9 @@ declare namespace Hazelle {
   type SendAnswer = { ok: true } | { ok: false; reason: SendRefusal };
   // Display snapshot includes offscreen/hidden bodies and boxes, but no pictures.
   // html follows body order; css is the whole-chat bot sheet; text is rendered body text.
-  type Rendered = { html: string; css: string; text: string };
+  // translation: the same as the screen draws it translated, which it shows unless the user turned it back to its
+  // original; null where it has no translation.
+  type Rendered = { html: string; css: string; text: string; translation: { html: string; text: string } | null };
   // filled: what the line to type starts with.
   type Question = { kind: 'input'; text: string; filled?: string } | { kind: 'confirm'; text: string } | { kind: 'select'; text?: string; options: string[] };
   type Settings = Record<string, string | number | boolean>;
@@ -170,8 +242,28 @@ declare namespace Hazelle {
   // A model call the app made in a chat, as 응답 정보 shows its 요청 원문 and 응답 원문. at: when it was made. url and
   // body: the request as sent, with every key taken out and no header; body null where it had none. response: the
   // provider's answer as text, null where none was kept. status: the HTTP status a provider refused it with, null
-  // otherwise: a call answered keeps none.
-  interface Requested { at: number; purpose: RequestPurpose; url: string; body: string | null; response: string | null; status: number | null }
+  // otherwise: a call answered keeps none. message: the version it was for, as Chat.details takes it (the reply it
+  // wrote, or the one an agent, a 미리 읽기, a translation, a script's call, a picture's scene or the 마스코트's line went
+  // with), null where the chat holds none such now. call: its facts as a message's calls tell them. sent: what the
+  // prompt of a chat reply held, null for any other call.
+  interface Requested { at: number; purpose: RequestPurpose; url: string; body: string | null; response: string | null; status: number | null; message: Pick<At, 'id' | 'version'> | null; call: MessageCall; sent: SentPrompt | null }
+  // As 응답 정보's 로어북 and 기억 tabs show it. lore: the lorebook entries it activated, null in a chat with no
+  // lorebook; budget: the lorebook's token budget. memory: the 장기 기억 sent, null while it was off: by the app (sent:
+  // the records sent, found: those found by search, by id) or by the plugin that held it (by: its name; text: what it
+  // sent); covered: the messages it stood for; missing: those it held none of; slot: the prompt had a 장기 기억 block to
+  // send it in. dropped: the oldest messages left out to fit the context.
+  type SentPrompt = { lore: SentEntry[] | null; budget: number; memory: SentMemory | null; dropped: number };
+  // why: always (on whether a key is met or not), a decorator (@@activate, or kept from an earlier reply by
+  // @@keep_activate_after_match), or keys met, each with the query it is a key of and the entry whose text met it
+  // (recursive), null where a message did. fate: placed in the prompt, merged into another entry, or dropped: by its
+  // probability, past the budget, with nothing to merge into (no-target), or with no @@inject_at place for it in the
+  // prompt (no-block, target the place it named).
+  type SentEntry = {
+    name: string;
+    why: { kind: 'always' } | { kind: 'decorator'; name: 'activate' | 'keep_activate_after_match' } | { kind: 'keys'; matched: { query: 'primary' | 'secondary' | 'additional'; key: string; entry: string | null }[] };
+    fate: { kind: 'placed' } | { kind: 'merged'; into: string } | { kind: 'dropped'; cause: 'probability' | 'budget' | 'no-target' } | { kind: 'dropped'; cause: 'no-block'; target: string };
+  };
+  type SentMemory = ({ by: null; sent: string[]; found: string[] } | { by: string; text: string }) & { covered: number; missing: number; slot: boolean };
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
   // none), characters and plugins, read only; their chats are Api chats'.
   // shelf: the characters as the library lists them in its own order (직접): its folders, each with the folders it
@@ -239,6 +331,15 @@ declare namespace Hazelle {
     readonly persona: { name: string; description: string } | null;
     readonly length: number;
     messages(from?: number, to?: number): Promise<Message[]>;
+    // A message's versions, the ones the user switches between, oldest first, by its id or the greeting's (null), as the
+    // chat holds them now; null where it holds no such message or no greeting.
+    versions(message: string | null): Promise<Versions | null>;
+    // What a version holds beyond Message, by its message's id and its own (an At, or a version of versions); null
+    // where the chat holds no such version. Its long texts are read here, not with every message.
+    details(at: Pick<At, 'id' | 'version'>): Promise<MessageDetails | null>;
+    // A picture or a reading MessageDetails names, by its id: its MIME type and bytes. null where the chat holds none
+    // this tool may read by that id; throws when its file cannot be read.
+    file(id: string): Promise<{ type: string; bytes: Uint8Array } | null>;
     greeting(): Promise<string | null>;         // the character's opening message, before index 0
     card(): Promise<Card | null>;               // null in a chat with no character
     cast(): Promise<Card[]>;                    // the chat's 등장인물, in the order they joined, each as card gives the character
@@ -286,7 +387,7 @@ declare namespace Hazelle {
     // needs //@uses network, which the user allows once per module; through the app's relay. An aborted signal rejects
     // with its reason, as fetch does.
     fetch(url: string, init?: FetchInit): Promise<FetchAnswer>;
-    badge(index: number, text: string | null): void;   // on the version shown now, cut to 10 characters; lands with the outcome
+    badge(index: number, text: string | null): void;   // on the version at index as the event or page read it, cut to 10 characters; lands with the outcome
     // Puts this tool's picture after a paragraph of the version, with storage's write rate. paragraph: which, from 0,
     // counting the lines of the version's raw text that hold words; the last when absent. slot: this picture's name
     // among the tool's pictures on the version, at most 256 characters: a picture put in a slot replaces the one there,
