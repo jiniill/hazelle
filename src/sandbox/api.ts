@@ -1,6 +1,6 @@
 import { errorMessage } from '../error-message';
 import { dataBytes, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_ROW_BYTES, TOOL_VARIABLES, type Json, type Settings } from '../tool-api/manifest';
-import { LOG_LEVELS, type ChatHeader, type Down, type EventName, type Message, type Method, type Port, type ToolOutcome, type Up } from '../tool-api/protocol';
+import { LOG_LEVELS, QUIET, STORY_LOCKED, type ChatHeader, type Down, type EventName, type Message, type Method, type Port, type ToolOutcome, type Up } from '../tool-api/protocol';
 
 type Load = Extract<Down, { kind: 'load' }>;
 type Buffer = {
@@ -13,11 +13,6 @@ const outcome = (pending: Buffer, value?: ToolOutcome['value']): ToolOutcome => 
   value, writes: [...pending.writes], edits: [...pending.edits].map(([index, text]) => ({ index, text })), removed: [...pending.removed], added: pending.added,
   data: [...pending.data], badges: [...pending.badges].map(([index, text]) => ({ index, text })), lore: [...pending.lore.values()], variables: [...pending.variables],
 });
-// An event about the user's own change must not rewrite the story under them, nor one inside a turn or a showing.
-const STORY_LOCKED = new Set<EventName>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'tool', 'illustrating', 'writing']);
-// Nothing a showing or a wiring answers is saved, so a write there would be lost; an illustrating's or a writing's
-// reply is not saved yet, so a write there would have no version to stay with.
-const QUIET = new Set<EventName>(['showing', 'wiring', 'calling', 'illustrating', 'writing']);
 const ANSWERS = new Set<EventName>(['replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'input', 'tool']);
 // What the host would refuse of the whole event's data once it ends (runtime/tools/store saveToolChat), told where it is
 // set, while the tool can still act on it.
@@ -342,8 +337,8 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       const pending = buffer();
       const chat = data.chat && chatOf(data.chat, data.id, pending, STORY_LOCKED.has(data.event), QUIET.has(data.event));
       const args = {
-        reply: [chat, data.reply], writing: [chat, data.writing], replying: [chat, data.text], sending: [chat, data.text], requesting: [chat, data.messages], wiring: [chat, data.body, data.wire], calling: [chat, data.messages, data.role], showing: [chat, data.shown], prompt: [chat, data.turn],
-        change: [chat, data.change], branch: [chat, data.from], menu: [chat, data.item], action: [chat, data.item, data.message], illustrate: [chat, data.ask], illustrating: [chat, data.ask], input: [chat, data.item, data.text], tool: [chat, data.name, data.args],
+        reply: [chat, data.reply], writing: [chat, data.writing], replying: [chat, data.text, data.turning], sending: [chat, data.text, data.turning], requesting: [chat, data.messages, data.turning], wiring: [chat, data.body, data.wire], calling: [chat, data.messages, data.role], showing: [chat, data.shown], prompt: [chat, data.turn],
+        change: [chat, data.change], branch: [chat, data.from], menu: [chat, data.item], action: [chat, data.item, data.message], illustrate: [chat, data.ask], illustrating: [chat, data.ask], input: [chat, data.item, data.text], tool: [chat, data.name, data.args, data.turning],
       }[data.event as string] ?? [chat];
       const answer = (value: unknown) => data.event === 'prompt' ? (value as Hazelle.PromptAnswer | undefined) ?? null : ANSWERS.has(data.event) && value !== null ? value as ToolOutcome['value'] : undefined;
       // The host checks the answer's shape; one the port cannot carry fails the event here.

@@ -19,7 +19,7 @@ import { createFolder } from '../library/folders';
 import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
-import { answerable, stubRelay, testLog, testServer } from '../testing';
+import { answerable, stubRelay, testLog, testServer, TURNING } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
 import { setGrant, setModels } from '../library/pack';
 import { blankCard } from '../../engine/import/card';
@@ -86,7 +86,7 @@ it('handshakes once, memoizes event reads, and sends only changed message tails'
   const states = vi.spyOn(session.store.evaluation, 'state');
   try {
     await host.warm(f.chat);
-    const run = async () => { const context = f.context(); return host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host); };
+    const run = async () => { const context = f.context(); return host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host); };
     expect(await run()).toMatchObject({ value: 'hello', writes: [['tool:jin/test:summary', ' null']] });
     expect(states).toHaveBeenCalledTimes(1);
     expect(await run()).toMatchObject({ value: 'hello' });
@@ -107,7 +107,7 @@ it('names each message by its own id and the version shown', () => withTools(asy
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     const edited = shown(session.store.foldedChat(f.chat).messages[0]!).id;
     expect(edited).not.toBe(said.id);
     expect(read).toEqual([expect.objectContaining({ index: 0, id: said.id, version: edited, text: 'edited' })]);
@@ -121,7 +121,7 @@ it('tells whoever waits on its run what it says it is doing, trimmed and cut', (
   try {
     const context = f.context();
     const progress = vi.fn<ToolReach['progress']>();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, progress });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, progress });
     await vi.waitFor(() => expect(progress.mock.calls).toEqual([['가'.repeat(TOOL_PROGRESS_CHARS)]]));
   } finally { host.close(); }
 }));
@@ -184,7 +184,7 @@ it('runs a draft as no installed plugin, keeping its storage and settings writes
       }
       return ran;
     });
-    const prompt: ToolEvent = { kind: 'prompt', turn: { memory: false, memoryBlock: true } };
+    const prompt: ToolEvent = { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } };
     expect(await trial(prompt, prompt)).toMatchObject([
       { outcome: { value: '1B', writes: [[expect.stringMatching(/:n$/), expect.any(String)]] }, writes: [{ kind: 'storage', key: 'seen', value: 1 }, { kind: 'setting', key: 'title', value: 'B' }] },
       { outcome: { value: '2B' }, writes: [{ kind: 'storage', key: 'seen', value: 2 }, { kind: 'setting', key: 'title', value: 'B' }] },
@@ -193,7 +193,7 @@ it('runs a draft as no installed plugin, keeping its storage and settings writes
       { made: [{ method: 'hazelle.storage.get', args: '"seen"', gave: '', failed: false }, { method: 'hazelle.storage.set', args: '"seen", 1', gave: '', failed: false }, { method: 'hazelle.setSetting', args: '"title", "B"', gave: '', failed: false }, { method: 'hazelle.storage.get', args: '"seen"', gave: '1', failed: false }, { method: 'hazelle.settings', args: '', gave: '{"title":"B"}', failed: false }], omitted: 0 },
       { made: [{ method: 'hazelle.storage.get', args: '"seen"', gave: '1', failed: false }, { method: 'hazelle.storage.set', args: '"seen", 2', gave: '', failed: false }, { method: 'hazelle.setSetting', args: '"title", "B"', gave: '', failed: false }, { method: 'hazelle.storage.get', args: '"seen"', gave: '2', failed: false }, { method: 'hazelle.settings', args: '', gave: '{"title":"B"}', failed: false }], omitted: 0 },
     ]);
-    await expect(trial({ kind: 'sending', text: 'hi' })).rejects.toMatchObject({ message: 'late' });
+    await expect(trial({ kind: 'sending', text: 'hi', turn: { ...TURNING, message: TURNING.reply } })).rejects.toMatchObject({ message: 'late' });
     expect(calls[0]!.made).toHaveLength(100);
     expect(calls[0]!.made.slice(0, 3)).toEqual([{ method: 'console.info', args: '"late {\\"n\\":1}"', gave: '', failed: false }, { method: 'hazelle.assets.save', args: '"<3 bytes>"', gave: 'Not run in a test', failed: true }, { method: 'hazelle.storage.keys', args: '', gave: '[]', failed: false }]);
     expect(calls[0]!.omitted).toBe(2);
@@ -225,7 +225,7 @@ it('runs a draft over what the plugin it would replace has stored, its own write
   const host = connect(transport.open);
   try {
     const { scope, host: reach } = f.context();
-    const run = (module: string | null) => host.trial(f.chat, { code, module, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, reach));
+    const run = (module: string | null) => host.trial(f.chat, { code, module, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, reach));
     expect(JSON.parse((await run(f.module))!.outcome.value as string)).toEqual([[5, ['old', 'seen'], 'kept', ['note']], 6, null, ['new', 'seen']]);
     expect(JSON.parse((await run(null))!.outcome.value as string)).toEqual([[null, [], null, []], 6, null, ['new', 'seen']]);
     expect([await toolData(session, f.module, 'seen'), await toolData(session, f.module, 'old'), await toolData(session, f.module, 'new')]).toEqual([{ ok: true, data: 5 }, { ok: true, data: 1 }, { ok: true, data: undefined }]);
@@ -242,7 +242,7 @@ it('reads a version\'s translation with its message', () => withTools(async (ses
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     expect(read).toEqual([expect.objectContaining({ text: 'hello', translation: { text: '안녕', sent: false, language: null, cut: false, outdated: false, of: 'shown' } })]);
   } finally { host.close(); }
 }));
@@ -277,7 +277,7 @@ it('reads the calls that wrote a reply with its message, a continued reply\'s in
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     const facts = { connection: 'OpenRouter', firstMs: 100, cacheWrite: null, reasoning: null, tries: null, discount: null, pdf: false, cut: null, finish: 'stop', error: null, toolsRefused: false };
     expect(read.map(({ calls }) => calls)).toEqual([[], [
       { model: 'm1', name: 'Model One', input: 120, cached: 100, output: 40, cost: { unit: 'usd', amount: 0.002, estimated: true }, ms: 900, ...facts, state: 'cut', cut: 'length' },
@@ -304,7 +304,7 @@ it('keeps a draft\'s chat open for its run, so it reads the chat\'s log after th
   });
   const host = connect(transport.open);
   try {
-    const ran = await host.trial(chat, { code, module: null, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, f.context().host));
+    const ran = await host.trial(chat, { code, module: null, tool: { manifest: read.tool.manifest, settings: {} } }, new AbortController().signal, (run) => run(scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, f.context().host));
     expect(ran).toMatchObject({ outcome: { value: 'hello' } });
     expect(session.store.scopeState(chat)).toBe('unloaded');
   } finally { host.close(); Reflect.deleteProperty(globalThis, 'hazelle'); }
@@ -317,7 +317,7 @@ it('reads the greeting apart from the messages, which count from after it', () =
   const host = connect(transport.open);
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     expect(read).toEqual({ greeting: expect.stringMatching(/^Welcome, (?!\{\{)/), messages: [expect.objectContaining({ index: 0, text: 'hello' })] });
   } finally { host.close(); }
 }));
@@ -328,7 +328,7 @@ it('takes a tool\'s removal of a message the chat holds, and of no other', () =>
   const host = connect(transport.open);
   try {
     const context = f.context();
-    expect((await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host)).removed).toEqual([0]);
+    expect((await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host)).removed).toEqual([0]);
   } finally { host.close(); }
 }));
 
@@ -340,7 +340,7 @@ it('unsets a variable back to the default the bot gives it', () => withTools(asy
   try {
     const context = f.context();
     const scope = { ...context.scope, card: { ...context.scope.card!, variables: [['hp', '10'], ['mp', '5']] as [string, string][] }, variables: [['hp', '3']] as [string, string][] };
-    const outcome = await host.run(f.chat, f.tool(), scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    const outcome = await host.run(f.chat, f.tool(), scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     expect(read).toEqual(['3', '5']);
     expect(outcome.writes).toEqual([['hp', '10']]);
   } finally { host.close(); }
@@ -373,7 +373,7 @@ it('refuses undeclared spending and forged event contexts, and isolates module s
     const model = vi.fn<Host['model']>();
     const fetch = vi.fn<ToolReach['fetch']>();
     const decide = vi.fn<ToolReach['decide']>();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model, fetch, decide });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model, fetch, decide });
     expect(answer).toEqual({ ok: false, reason: 'not-declared' });
     expect(fetched).toEqual({ ok: false, reason: 'not-declared' });
     expect(decided).toEqual({ ok: false, reason: 'not-declared' });
@@ -414,7 +414,7 @@ it('tells a model call\'s reply as far as it is written, sent a part at a time, 
       for (const text of ['The ti', 'The tide', 'The']) onText!(text);
       return { success: true, result: 'The' };
     });
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model });
     expect(heard).toEqual(['The ti', 'The tide', 'The']);
     expect(transport.frames[0]!.host.sent.filter((message) => (message as Down).kind === 'part')).toMatchObject([{ from: 0, text: 'The ti' }, { from: 6, text: 'de' }, { from: 3, text: '' }]);
     expect(stopped).toEqual(new Error('enough'));
@@ -438,7 +438,7 @@ it("asks a model call to search the web, answers the pages it cites, and reads t
   try {
     const context = f.context();
     const model = vi.fn<ToolReach['model']>(() => Promise.resolve({ success: true, result: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] }));
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model });
     expect(model.mock.calls[0]![5]).toBe(true);
     expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }] });
     const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false, versions: ['v1'], at: 1 };
@@ -465,7 +465,7 @@ it('offers a page\'s 되돌리기 as a notice under a cap of its own, runs it on
   const offered = () => session.scriptInteractions.snapshot().notes.flatMap((note) => (note.kind === 'said' && note.undo ? [{ text: note.text, pressed: note.pressed, ...note.undo }] : []));
   try {
     const context = f.context();
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     expect(refused).toEqual(expect.objectContaining({ message: expect.stringContaining('An event ends before a press') }));
     const close = host.page(f.module, page(f.chat));
     const chat = await vi.waitFor(() => { expect(shown).toBeDefined(); return shown!; });
@@ -491,7 +491,7 @@ it('passes a model call its cache points and nothing else of a message', () => w
   try {
     const context = f.context();
     const model = vi.fn<Host['model']>(() => Promise.resolve({ success: true, result: '' }));
-    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model });
+    await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model });
     expect(model.mock.calls[0]![1]).toEqual([{ role: 'system', content: 'rules', cache: true }, { role: 'user', content: 'hi' }]);
   } finally { host.close(); }
 }));
@@ -700,7 +700,7 @@ it('times out a prompt without applying its late outcome, while model waits stil
     await host.warm(f.chat);
     vi.useFakeTimers();
     const abort = new AbortController();
-    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, { ...context.host, model }, abort.signal);
+    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, model }, abort.signal);
     const refused = expect(running).rejects.toBeInstanceOf(ToolLate);
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(10_000);
@@ -725,7 +725,7 @@ it('resets stalls after loading, then disables three consecutive stalled loads a
   vi.spyOn(session.files, 'read').mockResolvedValue({ ok: true, data: source().bytes });
   const stall = async () => {
     const context = f.context();
-    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     const refused = expect(running).rejects.toBeInstanceOf(ToolStuck);
     await vi.advanceTimersByTimeAsync(8001);
     await refused;
@@ -749,7 +749,7 @@ it('resets stalls after loading, then disables three consecutive stalled loads a
     expect(transport.frames).toHaveLength(5);
     expect(host.hears(f.module, 'showing')).toBe(false);
     const context = f.context();
-    await expect(host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host)).rejects.toMatchObject({ disabled: true });
+    await expect(host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host)).rejects.toMatchObject({ disabled: true });
   } finally { vi.useRealTimers(); host.close(); }
 }));
 
@@ -866,7 +866,7 @@ it('ignores malformed outcomes and all messages from a frame after it has closed
   const host = connect(transport.open);
   try {
     const context = f.context();
-    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    const running = host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, context.host);
     const refused = expect(running).rejects.toThrow('Invalid tool outcome');
     await vi.waitFor(() => expect(release).toBeDefined());
     const frame = transport.frames[0]!;
@@ -1791,7 +1791,7 @@ it('runs the porting sample as imported: each reply gets its picture as a 삽화
     await vi.waitFor(() => expect(host.actions(module)).toEqual([{ id: 'redraw', label: '다시 그리기' }]));
     const context = session.scriptPages.pageContext(chat, module)!;
     // The reply event ends before the picture is drawn; the picture lands after it, as a slow one would.
-    await host.run(chat, { module, tool: session.store.get('tool', toolId(module))!.value }, context.scope, { kind: 'reply', reply: { index: 1, id: reply, version: reply } }, context.host);
+    await host.run(chat, { module, tool: session.store.get('tool', toolId(module))!.value }, context.scope, { kind: 'reply', reply: { index: 1, id: reply, version: reply, kind: 'new', cut: null } }, context.host);
     await vi.waitFor(() => expect(pictures()).toHaveLength(1));
     const first = pictures()[0]!;
     expect(first.value).toEqual({ message: reply, version: reply, file: expect.any(Object), type: 'image/png', size: atob(PICTURE).length, at: expect.any(Number), paragraph: 1, line: expect.any(String), width: 1, height: 1, tool: { module, name: '포팅 예제' }, caption: '응답에 맞춘 색' });

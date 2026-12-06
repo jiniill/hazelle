@@ -61,11 +61,12 @@ export type FetchResult = { ok: true; response: Response } | { ok: false; reason
 
 export type EditStage = 'editInput' | 'editOutput' | 'editRequest';
 export type ToolEvent =
-  | { kind: 'reply'; reply: Hazelle.At }
+  | { kind: 'reply'; reply: Hazelle.Replied }
   | { kind: 'opened' }
   | { kind: 'writing'; writing: Hazelle.Writing }
-  | { kind: 'replying' | 'sending'; text: string }
-  | { kind: 'requesting'; messages: Hazelle.RequestMessage[] }
+  | { kind: 'replying'; text: string; turn: Hazelle.Turning }
+  | { kind: 'sending'; text: string; turn: Hazelle.Turning & { message: Hazelle.At } }
+  | { kind: 'requesting'; messages: Hazelle.RequestMessage[]; turn: Hazelle.Turning }
   | { kind: 'wiring'; body: { [key: string]: Hazelle.Json }; wire: Hazelle.Wire }
   | { kind: 'calling'; role: 'main' | 'aux'; messages: ModelMessage[] }
   | { kind: 'showing'; shown: Hazelle.Shown[] }
@@ -79,7 +80,7 @@ export type ToolEvent =
   // A //@input item pressed in the composer, not Lua's input, which a send is.
   | { kind: 'input'; item: string; text: string }
   // The chat model called one of the file's //@tool tools; args: its arguments, read as a JSON object.
-  | { kind: 'tool'; name: string; args: { [key: string]: Hazelle.Json } };
+  | { kind: 'tool'; name: string; args: { [key: string]: Hazelle.Json }; turn: Hazelle.Turning & { round: number } };
 // A //@tool tool's name on the wire: its plugin's place among the turn's plugins with tools, then its own name, so two
 // plugins' tools never share one name. toolShown reads the name back for the reply's line.
 export const toolWire = (plugin: number, name: string) => `p${plugin + 1}_${name}`;

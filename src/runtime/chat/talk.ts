@@ -34,12 +34,13 @@ import type { ChatLease } from '../store/chat-scope';
 import { callOf, endCall, newCall } from '../models/streams';
 
 // A continuation's text and reasoning start as those it continues. before:
-// what the bot's Lua wrote before the reply was made (model/chat Entry).
+// what the bot's Lua wrote before the reply was made (model/chat Entry). by: who began the turn, null for a reply
+// picked up after a reload (Hazelle.Turning).
 export type Turn = {
   chat: string;
   said: Said | null;
   // follows: what a new message continues (model/chat Entry).
-  reply: { id: string; message: string | null; replaces: string | null; follows?: string | null; continues: { text: string; receipt: Receipt; seed: string; reasoning?: string } | null; before?: Writes };
+  reply: { id: string; message: string | null; replaces: string | null; follows?: string | null; continues: { text: string; receipt: Receipt; seed: string; reasoning?: string } | null; before?: Writes; by: Hazelle.Turning['by'] };
   text: string;
   reasoning: string;
   // whole: asked for in one piece (ModelSettings streaming), so it is shown when it lands, not paced as bursts are.
@@ -161,7 +162,7 @@ export class Talk {
     private readonly costs: Costs,
     private readonly tokens: Tokens,
     // ended: a reply as its stream ended, which the bot's Lua may rewrite before it is saved. saved: once it is.
-    private readonly ended: (chat: string, reply: Written, signal: AbortSignal, running: ToolWait) => Promise<Written>,
+    private readonly ended: (chat: string, reply: Written, by: Turn['reply']['by'], signal: AbortSignal, running: ToolWait) => Promise<Written>,
     private readonly saved: (chat: string, reply: Written) => void,
     // The calls this page reads (runtime/models/streams).
     private readonly reading: Set<string>,
@@ -216,7 +217,7 @@ export class Talk {
 
   // The reply's last stage before it is saved, which 멈추기 ends; the turn shows which tool it waits on.
   private ending(held: Held, reply: Written): Promise<Written> {
-    return this.ended(held.turn.chat, reply, held.abort.signal, toolWait((step) => this.prepares(held, step)));
+    return this.ended(held.turn.chat, reply, held.turn.reply.by, held.abort.signal, toolWait((step) => this.prepares(held, step)));
   }
 
   // A reply not saved keeps its call's marker, so a reload saves it too.
@@ -419,7 +420,7 @@ export class Talk {
     const chat = stream.parent!;
     if (this.closed || purpose.kind !== 'reply' || this.turns.has(chat)) return;
     const lease = this.store.retainChat(chat);
-    const reply = { id: stream.value.result, message: purpose.message, replaces: purpose.replaces, ...(purpose.follows !== undefined && { follows: purpose.follows }), continues: purpose.continues, ...(purpose.before && { before: purpose.before }) };
+    const reply = { id: stream.value.result, message: purpose.message, replaces: purpose.replaces, ...(purpose.follows !== undefined && { follows: purpose.follows }), continues: purpose.continues, ...(purpose.before && { before: purpose.before }), by: null };
     const held = this.seat(chat, null, reply);
     const reading = { at: stream.value.at, text: held.turn.text.length, reasoning: held.turn.reasoning.length };
     this.change(held, { ...held.turn, reading, ...('batch' in stream.value && { whole: true as const, batch: true as const }) });

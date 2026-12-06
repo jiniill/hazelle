@@ -61,7 +61,7 @@ it('C: composer and panel re-renders skip display, while streaming recomputes wi
     await act(() => render('typing', true));
     expect(view!).toBe(initial);
     expect(displayed).not.toHaveBeenCalled();
-    turn = { chat: 'chat', said: null, reply: { id: 'reply', message: null, replaces: null, continues: null }, text: 'one', reasoning: '' };
+    turn = { chat: 'chat', said: null, reply: { id: 'reply', message: null, replaces: null, continues: null, by: null }, text: 'one', reasoning: '' };
     await act(() => { for (const listener of listeners) listener(); });
     const first = view!;
     turn = { ...turn, text: 'one two' };
@@ -103,7 +103,7 @@ it('hands a chat its turn\'s reply, and renders it once for all the chunks of it
   try {
     await act(() => root.render(<SessionProvider session={session} account={account}><Probe /></SessionProvider>));
     expect(replying).toBeNull();
-    const reply = { id: 'reply', message: null, replaces: null, continues: null };
+    const reply = { id: 'reply', message: null, replaces: null, continues: null, by: null };
     await tell({ chat: 'chat', said: null, reply, text: 'one', reasoning: '' });
     const drawn = renders;
     await tell({ chat: 'chat', said: null, reply, text: 'one two', reasoning: '' });

@@ -49,4 +49,4 @@ export function memorySettingsOf(store: Pick<ObjectStore, 'get'>, chat: Chat): H
   return { on, budget, window, batch, own };
 }
 
-export const turnOf = (scope: ChatScope, memory: boolean): Hazelle.Turn => ({ memory, memoryBlock: conversationBlocks(scope).some((block) => block.kind === 'slot' && block.slot === 'memory') });
+export const turnOf = (scope: ChatScope, memory: boolean, turning: Hazelle.Turning): Hazelle.Turn => ({ ...turning, memory, memoryBlock: conversationBlocks(scope).some((block) => block.kind === 'slot' && block.slot === 'memory') });

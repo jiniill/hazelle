@@ -9,7 +9,7 @@ import { appendScripted, appendUserMessage, startChat } from '../chat/chat-log';
 import { setModuleAlways } from '../library/modules';
 import { setModels } from '../library/pack';
 import type { Session } from '../session';
-import { answerable, pluginChat, saying, stubRelay, testServer, type PluginRun } from '../testing';
+import { answerable, pluginChat, saying, stubRelay, testServer, TURNING, type PluginRun } from '../testing';
 import { inProcessTools } from '../testing/tool-transport';
 import { ToolHost } from './host';
 import { importTool, setToolSettings, toolChatData, toolData } from './store';
@@ -27,20 +27,20 @@ const official = (name: string, test: (run: PluginRun, reply: Hazelle.At, sessio
 
 it('scores each reply with the decision model, keeps the sum in chat state, badges it and tells the prompt', () => official('affinity', async (run, reply) => {
   const decide = vi.fn<ToolReach['decide']>(async () => ({ ok: true, model: 'd', answers: { change: { type: 'score', score: 3.5, probabilities: [0, 0, 0, 0.5, 0.5] } } }));
-  expect(await run({ kind: 'prompt', turn: { memory: false, memoryBlock: true } })).toMatchObject({ value: null });
-  expect(await run({ kind: 'reply', reply }, { decide })).toMatchObject({ tool: { badges: [{ index: 1, text: '♥8 ▲8' }] }, writes: [[expect.stringContaining(':affinity'), ' 8']] });
+  expect(await run({ kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } })).toMatchObject({ value: null });
+  expect(await run({ kind: 'reply', reply: { ...reply, kind: 'new', cut: null } }, { decide })).toMatchObject({ tool: { badges: [{ index: 1, text: '♥8 ▲8' }] }, writes: [[expect.stringContaining(':affinity'), ' 8']] });
   expect(decide.mock.calls[0]!.slice(0, 2)).toEqual(['User: hello\n\nCharacter: The tide turns.', { change: expect.objectContaining({ type: 'score', criteria: expect.any(Array) }) }]);
   // No decision model: nothing is written, and the chat is told.
-  const refused = await run({ kind: 'reply', reply }, { decide: async () => ({ ok: false, reason: 'no-model' }) });
+  const refused = await run({ kind: 'reply', reply: { ...reply, kind: 'new', cut: null } }, { decide: async () => ({ ok: false, reason: 'no-model' }) });
   expect(refused.writes).toEqual([]);
   expect(await run({ kind: 'menu', item: 'reset' })).toMatchObject({ writes: [[expect.stringContaining(':affinity'), ' 0']] });
 }));
 
 it('rolls the dice the chat model asks for, within their bounds, and keeps the last roll', () => official('dice', async (run) => {
-  const rolled = await run({ kind: 'tool', name: 'roll', args: { count: 3, sides: 6, reason: '문 따기' } });
+  const rolled = await run({ kind: 'tool', name: 'roll', args: { count: 3, sides: 6, reason: '문 따기' }, turn: { ...TURNING, round: 1 } });
   expect(rolled.value).toMatch(/^3d6 = \[[1-6], [1-6], [1-6]\], total \d+$/);
   expect(rolled.writes).toEqual([[expect.stringContaining(':last'), expect.stringContaining('문 따기 · 3d6: ')]]);
-  expect((await run({ kind: 'tool', name: 'roll', args: { count: 99, sides: 1 } })).value).toMatch(/^20d2 = /);
+  expect((await run({ kind: 'tool', name: 'roll', args: { count: 99, sides: 1 }, turn: { ...TURNING, round: 1 } })).value).toMatch(/^20d2 = /);
 }));
 
 it('rewrites the typed text with the aux model in the direction its setting says, and leaves it on a refusal', () => official('polish', async (run) => {

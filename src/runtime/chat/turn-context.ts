@@ -35,12 +35,14 @@ import type { Ask, Turn } from './talk';
 
 type Reader = Pick<Session, 'store'>;
 
-export type Target =
+// by: who began it where not the user (Hazelle.Turning).
+export type Target = (
   | { kind: 'send'; text: string }
   | { kind: 'answer' }
   | { kind: 'regenerate'; message: string }
   | { kind: 'retry'; message: string; version: string }
-  | { kind: 'continue'; message: string; version: string };
+  | { kind: 'continue'; message: string; version: string }
+) & { by?: 'plugin' | 'autopilot' | 'app' };
 
 // own says whether the missing one was the chat's (the model's) own or the default.
 export type Blocked = RouteFailure | { kind: 'prompt-missing'; own: boolean } | { kind: 'persona-missing'; from: PersonaSource } | { kind: 'profile-missing'; own: boolean };
@@ -113,7 +115,7 @@ export function gatherTurn(session: Pick<Session, 'store' | 'read'>, chat: strin
     memory: memoryFill(session.store, unsaved ? null : chat, value, scope.messages),
     pictures: { seen: seesPictures(route.model), moved: value.movedPictures === true },
     said,
-    reply: { id: ids.reply, message, replaces: 'version' in target ? target.version : null, ...(message === null && { follows: said ? said.id : follows }), continues },
+    reply: { id: ids.reply, message, replaces: 'version' in target ? target.version : null, ...(message === null && { follows: said ? said.id : follows }), continues, by: target.by ?? 'user' },
   };
 }
 

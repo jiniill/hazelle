@@ -1,6 +1,10 @@
-import type { Message } from '../../model/chat';
+import { shown, type Message } from '../../model/chat';
+import type { Attached } from '../../model/illustration';
+import type { Stored } from '../../model/kinds';
 import type { ApiResult } from '../api';
-import { copyChat, copyShown, editMessage, removeMessage, removeMessages, restoreMessage, restoreMessages, selectVersion, type Copy } from './chat-log';
+import { removeIllustration, restoreIllustration } from '../tasks/illustrate';
+import { branchedOf } from '../tools/hands/events';
+import { copyChat, copyShown, editMessage, removeMessage, removeMessages, restoreMessage, restoreMessages, restoreRaw, selectVersion, type Copy } from './chat-log';
 import type { Session } from '../session';
 
 // The user's own acts on a chat's messages, each told to the chat's tools once it is saved (Hazelle change and branch
@@ -13,22 +17,22 @@ const told = <T>(saved: ApiResult<T>, tell: () => void): ApiResult<T> => {
   return saved;
 };
 
-const tellAt = ({ scriptCommands }: Acting, chat: string, message: string, kind: Hazelle.Change['kind']) => {
+export const tellAt = ({ scriptCommands }: Acting, chat: string, message: string, change: Omit<Hazelle.Change, keyof Hazelle.At>) => {
   const at = scriptCommands.at(chat, message);
-  if (at) scriptCommands.changed(chat, { ...at, kind });
+  if (at) scriptCommands.changed(chat, { ...at, ...change });
 };
 
 export async function editShown(session: Acting, chat: string, message: Message, text: string, translation: string | null, id?: string) {
-  return told(await editMessage(session.store, chat, message, text, translation, id), () => tellAt(session, chat, message.id, 'edit'));
+  return told(await editMessage(session.store, chat, message, text, translation, id), () => tellAt(session, chat, message.id, { kind: 'edit', replaced: shown(message).id }));
 }
 
 export async function pickVersion(session: Acting, chat: string, message: Message, index: number) {
-  return told(await selectVersion(session.store, chat, message.id, message.versions[index]!.id), () => tellAt(session, chat, message.id, 'select'));
+  return told(await selectVersion(session.store, chat, message.id, message.versions[index]!.id), () => tellAt(session, chat, message.id, { kind: 'select', previous: shown(message).id }));
 }
 
 // The version shown changes to the copy, so the tools are told of a switch.
 export async function copyVersion(session: Acting, chat: string, message: Message) {
-  return told(await copyShown(session.store, chat, message), () => tellAt(session, chat, message.id, 'select'));
+  return told(await copyShown(session.store, chat, message), () => tellAt(session, chat, message.id, { kind: 'select', previous: shown(message).id }));
 }
 
 // The message as it was: read before it goes.
@@ -38,7 +42,7 @@ export async function deleteMessage(session: Acting, chat: string, message: Mess
 }
 
 export async function undeleteMessage(session: Acting, chat: string, message: Message) {
-  return told(await restoreMessage(session.store, chat, message.id), () => tellAt(session, chat, message.id, 'restore'));
+  return told(await restoreMessage(session.store, chat, message.id), () => tellAt(session, chat, message.id, { kind: 'restore' }));
 }
 
 // A message and every one after it, as one act. Each is told as its own delete, the last first, so every index told
@@ -52,16 +56,34 @@ export async function deleteMessages(session: Acting, chat: string, messages: Me
 
 export async function undeleteMessages(session: Acting, chat: string, messages: Message[]) {
   return told(await restoreMessages(session.store, chat, messages.map(({ id }) => id)), () => {
-    for (const { id } of messages) tellAt(session, chat, id, 'restore');
+    for (const { id } of messages) tellAt(session, chat, id, { kind: 'restore' });
   });
 }
+
+// 다듬기 전으로 복원: the reply as its model wrote it, in a version of its own.
+export async function unpolish(session: Acting, chat: string, message: Message) {
+  return told(await restoreRaw(session.store, chat, message), () => tellAt(session, chat, message.id, { kind: 'unpolish', replaced: shown(message).id }));
+}
+
+// A picture of the chat's deleted, or brought back by 되돌리기; a tool's is told to that tool.
+export async function dropPicture(session: Acting, picture: Stored<'illustration'>) {
+  return told(await removeIllustration(session.store, picture.id), () => pictured(session, picture, true));
+}
+
+export async function undropPicture(session: Acting, picture: Stored<'illustration'>) {
+  return told(await restoreIllustration(session.store, picture), () => pictured(session, picture, false));
+}
+
+const pictured = ({ scriptCommands }: Acting, { parent, value }: Stored<'illustration'>, removed: boolean) => {
+  if ('tool' in value) scriptCommands.pictured(parent!, value satisfies Attached, removed);
+};
 
 // Either copy is a branch to the chat's tools: their data and badges come along, and the branch event names the copies.
 async function copied(session: Acting, chat: string, copy: Copy): Promise<ApiResult<string>> {
   const made = await copyChat(session.store, chat, copy);
   if (!made.ok) return made;
-  const { id, ...from } = made.data;
-  session.scriptCommands.branched(id, from);
+  const { id, origin, messages, versions } = made.data;
+  session.scriptCommands.branched(id, branchedOf(origin, messages, versions));
   return { ok: true, data: id };
 }
 

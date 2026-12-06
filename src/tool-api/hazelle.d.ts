@@ -84,6 +84,19 @@ declare namespace Hazelle {
   type PictureScene = { shape: 'portrait' | 'landscape' | 'square'; setting: string; framing: string; characters: { name: string; look: string; outfit: string; action: string; x: number; y: number }[] };
   type PictureSent = { prompt: string; negative: string; characters: { prompt: string; negative: string; center: { x: number; y: number } }[]; width: number; height: number; seed: number; steps: number | null; scale: number | null; rescale: number | null; sampler: string | null };
   type At = { index: number; id: string; version: string };
+  // What a reply is, as the turn that writes it began. new: a reply after the last message, to a message sent or to
+  // 응답 받기. regenerate: another version of a reply (다시 생성). continue: a version written on after its own text (이어
+  // 쓰기, or 다시 시도 of a continuation that failed), whose text and reasoning start as those it continues. retry: a
+  // failed version written again in its place (다시 시도).
+  type ReplyKind = 'new' | 'regenerate' | 'continue' | 'retry';
+  // The turn an event of a turn is told in. reply: where its reply will stand once saved, which the story does not hold
+  // yet. by: who began it: the user, a plugin (Chat.send), 오토파일럿, or the app, which writes on once by itself after
+  // a reply cut at its length; null for a reply picked up after a reload.
+  type Turning = { kind: ReplyKind; by: 'user' | 'plugin' | 'autopilot' | 'app' | null; reply: At };
+  // A reply saved (Events.reply). cut: why it stopped short, as its 정보 tells it: at the reply length (length), its
+  // stream broke off (broken), the user's 멈추기 (stopped), the provider refused the rest (refused), it went round in
+  // a repeat (repeated); null for a reply that ended whole. A reply that failed is told by no reply event.
+  type Replied = At & { kind: ReplyKind; cut: 'length' | 'broken' | 'stopped' | 'refused' | 'repeated' | null };
   // cache marks the end of a prefix the provider caches, where the model called has its cache on; a request keeps at
   // most four, the first three and the last.
   interface ModelMessage { role: 'system' | 'user' | 'assistant'; content: string; cache?: true }
@@ -92,8 +105,9 @@ declare namespace Hazelle {
   interface AskedMessage extends ModelMessage { pictures?: Uint8Array[] }
   // Retaining message on a replacement request message preserves its pictures.
   interface RequestMessage extends ModelMessage { message?: string }
-  // A message about to be shown; at: null for the greeting.
-  type Shown = { at: At | null; text: string };
+  // A message about to be shown; at: null for the greeting. translated: text is the message's translation, which the
+  // screen shows in its place.
+  type Shown = { at: At | null; text: string; translated: boolean };
   // flood: past 20 model, embed, decide, draw and fetch calls a minute in the chat, its bot's scripts and every tool counted together.
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
   // no-vision: a message holds pictures and the model called reads none, so nothing was sent. no-search: search was
@@ -552,7 +566,7 @@ declare namespace Hazelle {
   // memoryBlock: the chat's prompt has a 장기 기억 block, where memory goes. Without one what memory answers is not sent,
   // no message leaves the request for it, and the memory panel tells the user; with one, its 감싸는 텍스트 can still leave
   // it out under a toggle.
-  type Turn = { memory: boolean; memoryBlock: boolean };
+  type Turn = { memory: boolean; memoryBlock: boolean } & Turning;
   // memory goes in the memory slot, before the history, and should change only when a chunk closes: a text that
   // changes every turn re-sends the cached history every turn. Per-turn recall goes in tool, after the history.
   // through: the id of the last message memory stands for; it and every message before it, the greeting included,
@@ -561,26 +575,38 @@ declare namespace Hazelle {
   // The chat's 삽화 handed to this tool (//@uses illustrate, allowed by the user, first in pack order), in place of the
   // app's own scene call and drawing. message: the version to illustrate; paragraphs: its text as Chat.picture counts
   // them; count: how many pictures the user's 삽화 settings ask for; auto: 자동 삽화 asked, not a press. slot: the user
-  // pressed 다시 그리기 on this tool's picture in that slot ('' the unnamed one), and only it is wanted again.
-  type Illustrate = { message: At; paragraphs: string[]; count: number; auto: boolean; slot?: string };
+  // pressed 다시 그리기 on this tool's picture in that slot ('' the unnamed one), and only it is wanted again. paid: the
+  // user pressed 그래도 생성 on a picture that costs, so every draw of this run is paid for.
+  type Illustrate = { message: At; paragraphs: string[]; count: number; auto: boolean; slot?: string; paid: boolean };
   // The same tool told ahead, of a reply still being written. message: the version the reply will be saved as, which
   // is not in the story yet and which Chat.picture already takes. paragraphs: the ones finished so far, numbered as
   // Chat.picture counts them; the line being written is not among them. count: how many pictures the user's 삽화
   // settings ask for a text as long as it is now, which only grows.
   type Illustrating = { message: At; paragraphs: string[]; count: number };
   // A reply being written (Events.writing). message: where it will stand, as in Illustrating. text: all of it so far,
-  // as the screen shows it written.
-  type Writing = { message: At; text: string };
+  // as the screen shows it written; reasoning: the model's reasoning so far, '' where it shows none. kind: as Turning's.
+  type Writing = { message: At; text: string; reasoning: string; kind: ReplyKind };
   // The wire of a request's body (Events.wiring): the provider's format, as the connection speaks it, and whether the
   // reply streams. A batched reply goes unstreamed.
   type Wire = { format: 'chat-completions' | 'responses' | 'anthropic-messages' | 'gemini'; stream: boolean };
-  type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' };
-  type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string> };   // old id → new
+  // The user's act on a message, once saved: edit, select (another version shown), delete, restore; polish: 다시
+  // 다듬기 rewrote the version; unpolish: 다듬기 전으로 복원 put back the reply as its model wrote it. replaced: with edit,
+  // polish and unpolish, the version this one took the place of; previous: with select, the version shown before.
+  // picture: told only to the tool whose picture it is, which the user deleted (removed) or brought back with 되돌리기,
+  // on the version the change names, in its slot ('' the unnamed one).
+  type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' | 'polish' | 'unpolish' | 'picture'; replaced?: string; previous?: string; picture?: { slot: string; removed: boolean } };
+  // messages, versions: each copy's id by the original's. kind: a branch, the story up to a message (분기), or a copy
+  // of the whole chat (사본). after: in the new chat, the id of the message a branch splits after; null for a copy.
+  type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string>; kind: 'branch' | 'copy'; after: string | null };
   // reply, opened, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
   // events of a turn (sending, requesting, prompt, wiring, tool, replying, writing, illustrating) do not wait for them: the next turn's
   // may run while a reply's handler is still under way.
+  // An event about one message (reply, action, illustrate) reads the story as it stood at that message's version, the
+  // messages after it and their writes left out, and its state writes stand on that version, so a swipe, a branch or a
+  // later run replays them where they were made. writing and illustrating read it as their turn holds it, through the
+  // reply being written; showing, through the last message of the stretch.
   interface Events {
-    reply(chat: Chat, reply: At): void | Promise<void>;                     // a reply was saved
+    reply(chat: Chat, reply: Replied): void | Promise<void>;                // a reply was saved
     // The user opened this chat's screen: once each time it comes up, a reload of the app included.
     opened(chat: Chat): void | Promise<void>;
     // The reply being written grew. It runs beside the turn, one at a time, at most a few times a second: what grew
@@ -590,14 +616,14 @@ declare namespace Hazelle {
     // a reply about to be saved, after the bot's Lua: a text answered is saved instead. No deadline: the turn waits,
     // naming this tool, and the user may stop the wait, which saves the reply as it came. A page that reloads meanwhile
     // runs it again on the reply it picks up. The story cannot be changed here.
-    replying(chat: Chat, text: string): string | void | Promise<string | void>;
-    // The same after the bot's Lua; the story cannot be changed in them. sending: the user's message about to be saved.
-    // requesting: the request about to be sent, which a list answered replaces. Both wait as replying does, a stop
+    replying(chat: Chat, text: string, turn: Turning): string | void | Promise<string | void>;
+    // The same after the bot's Lua; the story cannot be changed in them. sending: the user's message about to be saved,
+    // where turn's message says it will stand. requesting: the request about to be sent, which a list answered replaces. Both wait as replying does, a stop
     // passing on what came. showing: messages about to be shown, a stretch at a time, whose texts answered (one per
     // message, in order) are shown instead; 5 s deadline, past which they show as they came; nothing is saved in it, so
     // its writes throw.
-    sending(chat: Chat, text: string): string | void | Promise<string | void>;
-    requesting(chat: Chat, messages: RequestMessage[]): RequestMessage[] | void | Promise<RequestMessage[] | void>;
+    sending(chat: Chat, text: string, turn: Turning & { message: At }): string | void | Promise<string | void>;
+    requesting(chat: Chat, messages: RequestMessage[], turn: Turning): RequestMessage[] | void | Promise<RequestMessage[] | void>;
     showing(chat: Chat, shown: Shown[]): string[] | void | Promise<string[] | void>;
     // A model call the bot's own scripts make in this chat (Lua's LLM and axLLM), about to be sent, which a list
     // answered replaces; role: the model it asks for. Never a tool's own call (Chat.model). 5 s deadline, past which
@@ -618,7 +644,7 @@ declare namespace Hazelle {
     // answered as tool: the app places it in the prompt's tool slot, after the history where the prompt has none, so
     // the cached part of the request stays whole.
     prompt(chat: Chat, turn: Turn): PromptAnswer | Promise<PromptAnswer>;
-    change(chat: Chat, change: Change): void | Promise<void>;               // the user edited, switched, deleted or restored
+    change(chat: Chat, change: Change): void | Promise<void>;               // the user changed a message
     branch(chat: Chat, from: Branched): void | Promise<void>;              // chat is the new branch
     menu(chat: Chat, item: string): void | Promise<void>;                   // a //@menu item pressed in the chat's ⋯
     action(chat: Chat, item: string, message: At): void | Promise<void>;   // a //@action item pressed on a message
@@ -643,8 +669,9 @@ declare namespace Hazelle {
     input(chat: Chat, item: string, text: string): string | void | Promise<string | void>;
     // The chat model called a //@tool tool while writing a reply, with its arguments: the text answered goes back to the
     // model, which then goes on with the reply. The reply is not saved yet, so the story cannot be changed here; state,
-    // data and badge writes land with it. No deadline: the user may stop the reply, which aborts its calls.
-    tool(chat: Chat, name: string, args: { [key: string]: Json }): string | Promise<string>;
+    // data and badge writes land with it. No deadline: the user may stop the reply, which aborts its calls. round: the
+    // reply's model call the call came in, from 1.
+    tool(chat: Chat, name: string, args: { [key: string]: Json }, turn: Turning & { round: number }): string | Promise<string>;
     settings(settings: Settings): void | Promise<void>;                     // fields changed on the module page
     open(): void | Promise<void>;                                           // the user opened a frame tool's page
     message(data: Json): void;                                              // from the other side (page <-> background)

@@ -153,6 +153,8 @@ export const testConnection: Connection = { type: 'openrouter', label: 'OpenRout
 
 // For a call made outside a session: a log no store releases, and a call's names.
 export const testLog = () => new RequestLog({ subscribe: () => () => true, scopeState: () => 'loaded' }, null);
+// A turn's events as a test tells them: a new reply by the user, under an id no message holds.
+export const TURNING: Hazelle.Turning = { kind: 'new', by: 'user', reply: { index: 1, id: 'reply', version: 'reply' } };
 export const LOGGED: Logged = { chat: null, purpose: 'reply', call: { connection: 'c', source: 'OpenRouter', model: 'm', modelName: 'M' } };
 
 export async function answerable(session: Session): Promise<void> {

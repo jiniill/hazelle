@@ -14,6 +14,7 @@ import type { Session } from '../session';
 import type { ApiFailure } from '../api';
 import type { Halted } from '../scripts/turns';
 import { appendUserMessage, replyMessage, type Written } from './chat-log';
+import { tellAt } from './message-acts';
 import type { Ask, TalkFailure } from './talk';
 import { EvaluationFailed, EvaluationStopped, evaluationFailure } from '../evaluation/evaluation';
 import { endCall } from '../models/streams';
@@ -95,7 +96,7 @@ export async function receiveReply(session: Session, chat: string, reply: Writte
     const last = (await displayed(session, chat))?.messages.at(-1);
     // An onOutput edit is a version of its own, which is not continued, as 이어 쓰기 is not offered on it.
     if (last?.id === replyMessage(reply) && shown(last).id === reply.id) {
-      const failure = await takeTurn(session, chat, { kind: 'continue', message: last.id, version: reply.id });
+      const failure = await takeTurn(session, chat, { kind: 'continue', message: last.id, version: reply.id, by: 'app' });
       if (!failure || failure.kind === 'busy') return;
     }
   }
@@ -123,6 +124,7 @@ export async function polishAgain(session: Session, chat: string, message: strin
   try {
     if (await lease.ready) return;
     await polished(session, chat, message, version);
+    if (session.scriptCommands.at(chat, message)?.version !== version) tellAt(session, chat, message, { kind: 'polish', replaced: version });
   } finally {
     lease.release();
   }
@@ -146,11 +148,11 @@ export type Starting = { greeting: string | null; saved: Promise<ApiFailure | nu
 // onSaid: the user's message is saved (Talk.run).
 export function takeTurn(session: Session, chat: string, target: Target, start: Starting | null = null, skip: Skip = {}, onSaid?: () => void): Promise<TurnFailure | null> {
   const ids = { said: crypto.randomUUID(), reply: crypto.randomUUID() };
-  const again = (answer: boolean) => gatheredTurn(session, chat, answer ? { kind: 'answer' } : target, ids);
+  const again = (answer: boolean) => gatheredTurn(session, chat, answer ? { kind: 'answer', ...(target.by && { by: target.by }) } : target, ids);
   if (start) {
     const { greeting } = start;
     const said = target.kind === 'send' ? { id: ids.said, text: target.text, follows: greeting } : null;
-    return unhalted(session.talk.run({ chat, said, reply: { id: ids.reply, message: null, replaces: null, follows: said ? said.id : greeting, continues: null } }, async (signal, preparing, saved) => {
+    return unhalted(session.talk.run({ chat, said, reply: { id: ids.reply, message: null, replaces: null, follows: said ? said.id : greeting, continues: null, by: target.by ?? 'user' } }, async (signal, preparing, saved) => {
       const unstarted = await start.saved;
       if (unstarted) return { kind: 'unstarted', failure: unstarted };
       // The chat was just saved and a new chat's target names no message, so it is there.
@@ -251,8 +253,10 @@ async function prepare(session: Session, chat: string, gathered: TurnContext, si
     return refitted?.ok ? { prompt: refitted.data, fit: decision, retries: [...calibration.retries] } : null;
   };
   // A model whose catalog says it takes no tools is offered none; its plugins' other moments run as ever.
-  const calling = route.model.tools === false ? null : session.scriptTurns.calling(chat, turn, signal);
-  const wiring = session.scriptTurns.wiring(chat, turn, toolRunning);
+  // Both read the chat as the request left it, requesting's writes among it.
+  const sending = { ...turn, scope: { ...scope, pending: before } };
+  const calling = route.model.tools === false ? null : session.scriptTurns.calling(chat, sending, signal);
+  const wiring = session.scriptTurns.wiring(chat, sending, toolRunning);
   return { route, settings, prompt: pictured.data, ...(calling && { tools: calling }), ...(wiring && { wiring }), ...(turn.chat.webSearch && { webSearch: true as const }), ...(diagnose && { diagnose }), calibration: { fit: calibration.fit, retries: [] }, refit, said, ...(before.length > 0 && { before }), ...(against && { forecast: against }), ...(shortened.preread && { preread: shortened.preread }), ...(agents.runs.length > 0 && { agents: agents.runs }) };
 }
 

@@ -203,7 +203,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     log,
     costs,
     tokens,
-    (chat, reply, signal, running) => scriptTurns.ending(chat, cutStatus(store, chat, reply), signal, running),
+    (chat, reply, by, signal, running) => scriptTurns.ending(chat, cutStatus(store, chat, reply), by, signal, running),
     // Keep the chat leased past Talk: onOutput can edit the reply, and continuations/translations must read that result.
     (chat, reply) => {
       const lease = store.retainChat(chat);

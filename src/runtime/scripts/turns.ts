@@ -7,7 +7,8 @@ import { live } from '../../model/library';
 import type { ToolUnit } from '../../model/tool';
 import type { ApiFailure } from '../api';
 import { packsOf, scopeOf } from '../chat/chat-context';
-import { appendScripted, appendUserMessage, type Written } from '../chat/chat-log';
+import { appendScripted, appendUserMessage, replyMessage, type Written } from '../chat/chat-log';
+import { replyKind, turning } from '../tools/hands/events';
 import { memoryOwner } from '../tasks/memory-read';
 import type { ReadModels } from '../store/read-model';
 import { noOutcome } from './binding';
@@ -93,12 +94,15 @@ export class ScriptTurns {
       const end = await startStages(said?.text ?? null, {
         scope: () => turn.scope,
         run: async (event, scope) => scripts.length ? this.execution.dispatch(chat, { lua: scripts, event }, scope, null) : { outcome: { ...noOutcome(), value: event.kind === 'edit' ? event.value : undefined }, changed: false },
-        input: (text, scope) => this.execution.chained(chat, units, text, {
-          event: (text) => ({ kind: 'sending', text }),
-          scope: (writes) => ({ ...scope, pending: [...(scope.pending ?? []), ...writes] }),
-          answer: (answered) => answered as string,
-          turn: { signal, running },
-        }),
+        input: (text, scope) => {
+          const { turn: of, said: at } = turning(this.session.store, chat, turn);
+          return this.execution.chained(chat, units, text, {
+            event: (text) => ({ kind: 'sending', text, turn: { ...of, message: at! } }),
+            scope: (writes) => ({ ...scope, pending: [...(scope.pending ?? []), ...writes] }),
+            answer: (answered) => answered as string,
+            turn: { signal, running },
+          });
+        },
         changed: regather,
         send: async (text, before) => {
           const sent = await appendUserMessage(this.session.store, chat, { ...said!, text, ...(before.length > 0 && { before }) });
@@ -137,8 +141,9 @@ export class ScriptTurns {
         sent = requestAnswer(outcome, sent);
         writes = outcome.writes;
       }
+      const { turn: of } = turning(this.session.store, chat, turn);
       const tooled = await this.execution.chained(chat, units, sent, {
-        event: (sent) => ({ kind: 'requesting', messages: toolRequest(sent) }),
+        event: (sent) => ({ kind: 'requesting', messages: toolRequest(sent), turn: of }),
         scope: (more) => ({ ...turn.scope, pending: [...(turn.scope.pending ?? []), ...writes, ...more] }),
         answer: (answered, sent) => sentBack(sent, answered as unknown[], 'message'),
         turn: { signal, running },
@@ -177,7 +182,7 @@ export class ScriptTurns {
 
   // editOutput: the bot's Lua, then each tool's replying in pack order, each handing the next the text it left. The
   // reply is not saved until they end, so a page that reloads meanwhile runs them again on the reply it picks up.
-  async ending(chat: string, reply: Written, signal: AbortSignal, running: ToolWait): Promise<Written> {
+  async ending(chat: string, reply: Written, by: Hazelle.Turning['by'], signal: AbortSignal, running: ToolWait): Promise<Written> {
     const stored = this.session.store.get('chat', chat);
     const scripts = stored ? scriptsOf(packsOf(this.session.store, stored.value)) : [];
     const units = stored ? this.execution.listening(stored.value, 'replying') : [];
@@ -188,16 +193,16 @@ export class ScriptTurns {
       const scope = scopeOf(this.session, chat, stored.value, at === -1 ? messages : messages.slice(0, at));
       let text = reply.text;
       let before = reply.before ?? [];
+      // The reply stands right after the scope, a version made anew or continued at its message's place.
+      const index = scope.messages.length - (scope.greeting === null ? 0 : 1);
       if (scripts.length) {
-        // The reply stands right after the scope, a version made anew or continued at its message's place.
-        const index = scope.messages.length - (scope.greeting === null ? 0 : 1);
         const { outcome } = await this.execution.dispatch(chat, { lua: scripts, event: { kind: 'edit', stage: 'editOutput', value: text, meta: { index } } }, { ...scope, pending: before }, null);
         before = [...before, ...outcome.writes];
         if (typeof outcome.value === 'string') text = outcome.value;
       }
       const lua = before;
       const tooled = await this.execution.chained(chat, units, text, {
-        event: (text) => ({ kind: 'replying', text }),
+        event: (text) => ({ kind: 'replying', text, turn: { kind: replyKind(reply), by, reply: { index, id: replyMessage(reply), version: reply.id } } }),
         scope: (writes) => ({ ...scope, pending: [...lua, ...writes] }),
         answer: (answered) => answered as string,
         turn: { signal, running },
@@ -252,7 +257,7 @@ export class ScriptTurns {
         const name = unit.tool.manifest.displayName;
         if (heard.has(unit.module)) running(name);
         const scope = { ...turn.scope, pending: [...(first.scope.pending ?? []), ...writes] };
-        const { outcome, changed } = await this.execution.dispatch(chat, { tool: unit, event: { kind: 'prompt', turn: turnOf(scope, holds) }, progress: (text) => running(name, text) }, scope, null, stop);
+        const { outcome, changed } = await this.execution.dispatch(chat, { tool: unit, event: { kind: 'prompt', turn: turnOf(scope, holds, turning(this.session.store, chat, turn).turn) }, progress: (text) => running(name, text) }, scope, null, stop);
         // A turn stopped here sends nothing: what the tool last answered stays the forecast's.
         if (stop.aborted) break;
         writes.push(...outcome.writes);
@@ -285,9 +290,10 @@ export class ScriptTurns {
     const units = this.execution.callable(turn.chat);
     if (units.length === 0) return null;
     const writes: Writes = [];
-    const run = (unit: ToolUnit, name: string) => (args: ToolArgs) => this.schedule.queued(chat, async () => {
+    const { turn: of } = turning(this.session.store, chat, turn);
+    const run = (unit: ToolUnit, name: string) => (args: ToolArgs, _before: string, round: number) => this.schedule.queued(chat, async () => {
       const scope = { ...turn.scope, pending: [...(turn.scope.pending ?? []), ...writes] };
-      const { outcome } = await this.execution.dispatch(chat, { tool: unit, event: { kind: 'tool', name, args } }, scope, null, AbortSignal.any([signal, this.closing]));
+      const { outcome } = await this.execution.dispatch(chat, { tool: unit, event: { kind: 'tool', name, args, turn: { ...of, round } } }, scope, null, AbortSignal.any([signal, this.closing]));
       writes.push(...outcome.writes);
       if (typeof outcome.value === 'string') return outcome.value;
       const [error] = outcome.errors;

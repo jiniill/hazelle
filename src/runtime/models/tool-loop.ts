@@ -4,9 +4,10 @@ import type { Json } from '../../tool-api/manifest';
 import { gather, type GenerateInput, type Reply } from './generate';
 
 // A tool the model may call. args: the call's arguments read as a JSON object; a call that names no offered tool or
-// whose arguments do not read so never reaches run. before: what the model wrote since the last call that ran.
+// whose arguments do not read so never reaches run. before: what the model wrote since the last call that ran. round:
+// the model call it came in, from 1.
 export type ToolArgs = { [key: string]: Json };
-export type Tool = { def: ToolDef; run: (args: ToolArgs, before: string) => Promise<string> };
+export type Tool = { def: ToolDef; run: (args: ToolArgs, before: string, round: number) => Promise<string> };
 // One round's model call, made by the caller with its own call record, receipt and ledger row, on its messages
 // followed by exchange. tools is absent when none are offered. A result without an answer ends the loop as it is.
 export type Send<T> = (exchange: ChatMessage[], tools: ToolDef[] | undefined, onText: GenerateInput['onText']) => Promise<T>;
@@ -48,7 +49,7 @@ export async function toolLoop<T extends Sent | { kind: string }>({ tools, round
       if (!tool) result = 'Not run: there is no such tool.';
       else if (!args) result = 'Not run: the arguments are not a JSON object.';
       else {
-        result = await tool.run(args, before);
+        result = await tool.run(args, before, rounds.length);
         before = '';
       }
       if (signal.aborted) return { kind: 'stopped', rounds };

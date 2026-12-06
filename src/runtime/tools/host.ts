@@ -46,8 +46,8 @@ const eventFields = (event: ToolEvent): Partial<Extract<Down, { kind: 'event' }>
     case 'reply': return { reply: event.reply };
     case 'opened': return {};
     case 'writing': return { writing: event.writing };
-    case 'replying': case 'sending': return { text: event.text };
-    case 'requesting': return { messages: event.messages };
+    case 'replying': case 'sending': return { text: event.text, turning: event.turn };
+    case 'requesting': return { messages: event.messages, turning: event.turn };
     case 'wiring': return { body: event.body, wire: event.wire };
     case 'calling': return { messages: event.messages, role: event.role };
     case 'showing': return { shown: event.shown };
@@ -58,7 +58,7 @@ const eventFields = (event: ToolEvent): Partial<Extract<Down, { kind: 'event' }>
     case 'action': return { item: event.item, message: event.message };
     case 'illustrate': case 'illustrating': return { ask: event.ask };
     case 'input': return { item: event.item, text: event.text };
-    case 'tool': return { name: event.name, args: event.args };
+    case 'tool': return { name: event.name, args: event.args, turning: event.turn };
   }
 };
 

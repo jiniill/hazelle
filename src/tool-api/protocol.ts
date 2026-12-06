@@ -1,6 +1,12 @@
 import type { Json, Settings, ToolManifest } from './manifest';
 
 export type EventName = keyof Hazelle.Events;
+// An event about the user's own change must not rewrite the story under them, nor one inside a turn or a showing. Both
+// sides hold to it: the sandbox throws on such a write, and the host drops what a frame posts of one.
+export const STORY_LOCKED = new Set<EventName>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'tool', 'illustrating', 'writing']);
+// Nothing a showing or a wiring answers is saved, so a write there would be lost; an illustrating's or a writing's
+// reply is not saved yet, so a write there would have no version to stay with.
+export const QUIET = new Set<EventName>(['showing', 'wiring', 'calling', 'illustrating', 'writing']);
 export type ChatHeader = Pick<Hazelle.Chat, 'id' | 'character' | 'persona' | 'length' | 'title' | 'starred' | 'folder' | 'origin'>;
 export type Message = Hazelle.Message;
 // data undefined deletes; badges use message indices with null to clear.
@@ -23,7 +29,7 @@ export type Role = 'background' | 'page' | 'frame';
 export type Down =
   // console: a test run, whose console output is sent up as log.
   | { kind: 'load'; api: 1; role: Role; code: string; manifest: ToolManifest; settings: Settings; chat: ChatHeader | null; theme: 'dark' | 'light'; colors?: Hazelle.Colors; console?: true }
-  | { kind: 'event'; id: number; event: EventName; chat: ChatHeader | null; reply?: Hazelle.At; writing?: Hazelle.Writing; turn?: Hazelle.Turn; change?: Hazelle.Change; from?: Hazelle.Branched; item?: string; message?: Hazelle.At; ask?: Hazelle.Illustrate | Hazelle.Illustrating; text?: string; messages?: Hazelle.RequestMessage[]; role?: 'main' | 'aux'; shown?: Hazelle.Shown[]; name?: string; args?: { [key: string]: Hazelle.Json }; body?: { [key: string]: Hazelle.Json }; wire?: Hazelle.Wire }
+  | { kind: 'event'; id: number; event: EventName; chat: ChatHeader | null; reply?: Hazelle.Replied; writing?: Hazelle.Writing; turn?: Hazelle.Turn; turning?: Hazelle.Turning & { message?: Hazelle.At; round?: number }; change?: Hazelle.Change; from?: Hazelle.Branched; item?: string; message?: Hazelle.At; ask?: Hazelle.Illustrate | Hazelle.Illustrating; text?: string; messages?: Hazelle.RequestMessage[]; role?: 'main' | 'aux'; shown?: Hazelle.Shown[]; name?: string; args?: { [key: string]: Hazelle.Json }; body?: { [key: string]: Hazelle.Json }; wire?: Hazelle.Wire }
   | { kind: 'answer'; call: number; ok: boolean; value: unknown }
   // More of a model call's reply, ahead of its answer: the reply so far is its first from characters, then text.
   | { kind: 'part'; call: number; from: number; text: string }

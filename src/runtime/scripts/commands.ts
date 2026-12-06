@@ -9,7 +9,9 @@ import type { ScriptInteractions } from './interactions';
 import type { Paid } from './reach';
 import type { ScriptSchedule } from './schedule';
 import { atOf, scopeFor, unitFor } from './selection';
+import type { Attached } from '../../model/illustration';
 import { replyMessage } from '../chat/chat-log';
+import { pictureChange, replyAt, writingOf } from '../tools/hands/events';
 import { withTurn, writingText, type Talk, type Turn } from '../chat/talk';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ObjectStore } from '../store/store';
@@ -44,21 +46,21 @@ export class ScriptCommands {
     });
   }
 
-  // A //@action item pressed on message: its writes stay with that message, whichever version it shows.
+  // A //@action item pressed on message: it reads the story as it stood at the version shown, and writes on it.
   action(chat: string, module: string, item: string, message: string): Promise<void> {
     const unit = unitFor(this.session.store, chat, module);
     if (!unit || !this.tools.actions(module).some((each) => each.id === item)) return Promise.resolve();
     return this.schedule.lane(chat, unit, async () => {
-      const scope = scopeFor(this.session, chat);
+      const scope = scopeFor(this.session, chat, message);
       const at = atOf(scope, message);
-      if (at) await this.execution.dispatch(chat, { tool: unit, event: { kind: 'action', item, message: at } }, scope, { version: at.version, stays: true }, this.closing);
+      if (at) await this.execution.dispatch(chat, { tool: unit, event: { kind: 'action', item, message: at } }, scope, { version: at.version }, this.closing);
     });
   }
 
   // The chat's 삽화 handed to the plugin that holds it (runtime/tasks/illustrate), in the plugin's line, so after its
-  // reply handler. Its writes stay with the message. gone: the plugin, the message or that version of it is no longer
-  // there; failed: the handler threw or was stopped.
-  illustrate(chat: string, module: string, of: { message: string; version: string }, ask: Omit<Hazelle.Illustrate, 'message'>, run: { paid: Paid; progress(text: string): void; signal: AbortSignal }): Promise<'done' | 'failed' | 'gone'> {
+  // reply handler. It reads the story as it stood at the version, and writes on it. gone: the plugin, the message or
+  // that version of it is no longer there; failed: the handler threw or was stopped.
+  illustrate(chat: string, module: string, of: { message: string; version: string }, ask: Omit<Hazelle.Illustrate, 'message' | 'paid'>, run: { paid: Paid; progress(text: string): void; signal: AbortSignal }): Promise<'done' | 'failed' | 'gone'> {
     const unit = unitFor(this.session.store, chat, module);
     if (!unit) return Promise.resolve('gone');
     const { store } = this.session;
@@ -69,11 +71,11 @@ export class ScriptCommands {
     let ended: 'done' | 'failed' | 'gone' = 'gone';
     return this.schedule.lane(chat, unit, async () => {
       await this.beside.get(`illustrating:${chat}:${module}`)?.ended;
-      const scope = scopeFor(this.session, chat);
+      const scope = scopeFor(this.session, chat, of.message);
       const at = atOf(scope, of.message);
       if (at?.version !== of.version) return;
       ended = 'done';
-      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrate', ask: { message: at, ...ask } }, progress: run.progress, paid: run.paid, failed: () => { ended = 'failed'; } }, scope, { version: at.version, stays: true }, AbortSignal.any([this.closing, run.signal]));
+      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrate', ask: { message: at, ...ask, paid: run.paid.spend } }, progress: run.progress, paid: run.paid, failed: () => { ended = 'failed'; } }, scope, { version: at.version }, AbortSignal.any([this.closing, run.signal]));
     }).then(() => ended);
   }
 
@@ -81,13 +83,14 @@ export class ScriptCommands {
   // the turn and off the plugin's line, so that only its illustrate waits for it. One runs at a time for a plugin in a
   // chat; told again meanwhile, it runs once more with what told then answers, null once that reply is no longer written.
   illustrating(chat: string, module: string, told: () => (Omit<Hazelle.Illustrating, 'message'> & { turn: Turn }) | null) {
-    this.tellBeside('illustrating', chat, module, async (unit, scope) => {
+    this.tellBeside('illustrating', chat, module, async (unit) => {
       const heard = told();
       if (!heard) return false;
       const { turn, ...ask } = heard;
       const began = performance.now();
       let outcome = 'done';
-      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: this.writingAt(chat, scope, turn), ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, failed: () => { outcome = 'failed'; } }, scope, null, this.closing);
+      const { scope, at } = this.writingAt(chat, turn);
+      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: at, ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, failed: () => { outcome = 'failed'; } }, scope, null, this.closing);
       noteStep(`illustrate-ahead:${outcome}`, performance.now() - began);
       return true;
     });
@@ -107,11 +110,12 @@ export class ScriptCommands {
       if (!stored || turn.text === '') continue;
       for (const { module } of toolsOf(this.session.store, stored.value)) {
         if (!this.tools.hears(module, 'writing')) continue;
-        this.tellBeside('writing', chat, module, async (unit, scope) => {
+        this.tellBeside('writing', chat, module, async (unit) => {
           const now = talk.writing().has(chat) ? talk.snapshot(chat) : null;
           if (!now) return false;
+          const { scope, at } = this.writingAt(chat, now);
           await Promise.all([
-            this.execution.dispatch(chat, { tool: unit, event: { kind: 'writing', writing: { message: this.writingAt(chat, scope, now), text: writingText(now) } } }, scope, null, this.closing),
+            this.execution.dispatch(chat, { tool: unit, event: { kind: 'writing', writing: writingOf(now, at, writingText(now)) } }, scope, null, this.closing),
             new Promise((resolve) => setTimeout(resolve, WRITING_TOLD_EVERY)),
           ]);
           return true;
@@ -121,7 +125,7 @@ export class ScriptCommands {
   }
 
   // One handler at a time for a plugin in a chat: told again meanwhile, it runs once more, until once answers false.
-  private tellBeside(kind: 'illustrating' | 'writing', chat: string, module: string, once: (unit: ToolUnit, scope: ChatScope) => Promise<boolean>) {
+  private tellBeside(kind: 'illustrating' | 'writing', chat: string, module: string, once: (unit: ToolUnit) => Promise<boolean>) {
     const key = `${kind}:${chat}:${module}`;
     const under = this.beside.get(key);
     if (under) { under.again = true; return; }
@@ -132,7 +136,7 @@ export class ScriptCommands {
         while (run.again && !this.closing.aborted) {
           run.again = false;
           const unit = unitFor(this.session.store, chat, module);
-          if (!unit || !(await once(unit, scopeFor(this.session, chat)))) return;
+          if (!unit || !(await once(unit))) return;
         }
       } finally {
         this.beside.delete(key);
@@ -140,10 +144,12 @@ export class ScriptCommands {
     })().catch((error: unknown) => this.interactions.report(chat, error, { kind: 'module', id: module }));
   }
 
-  // Where the reply a turn is writing will stand.
-  private writingAt(chat: string, scope: ChatScope, turn: Turn): Hazelle.At {
-    const message = replyMessage(turn.reply);
-    return { index: withTurn(this.session.store.foldedChat(chat).messages, turn, chat).findIndex(({ id }) => id === message) - (scope.greeting === null ? 0 : 1), id: message, version: turn.reply.id };
+  // The story as a turn writing its reply holds it, through that reply, the turn's writes among it, and where the reply
+  // will stand.
+  private writingAt(chat: string, turn: Turn): { scope: ChatScope; at: Hazelle.At } {
+    const story = withTurn(this.session.store.foldedChat(chat).messages, turn, chat);
+    const scope = scopeFor(this.session, chat, replyMessage(turn.reply), story);
+    return { scope, at: replyAt(story, turn.reply, scope.greeting !== null) };
   }
 
   // The chat's screen came up (app/chat useChat): told to the tools that listen for it, once they have loaded, so a
@@ -180,6 +186,12 @@ export class ScriptCommands {
   // chat: the new branch, once saved, with the ids its copies took.
   branched(chat: string, from: Hazelle.Branched) {
     this.toTools(chat, { kind: 'branch', from });
+  }
+
+  // The user deleted, or brought back, a tool's picture: told to that tool alone, as no other reads it.
+  pictured(chat: string, picture: Attached, removed: boolean) {
+    const at = this.at(chat, picture.message);
+    if (at) this.toTools(chat, { kind: 'change', change: pictureChange(at, picture, removed) }, (module) => module === picture.tool.module);
   }
 
   private toTools(chat: string, event: Extract<ToolEvent, { kind: 'opened' | 'change' | 'branch' }>, told: (module: string) => boolean = () => true) {

@@ -3,6 +3,8 @@ import { TOOL_KEY_CHARS, TOOL_ROW_BYTES } from '../tool-api/manifest';
 import type { Down, Up } from '../tool-api/protocol';
 import { connectApi } from './api';
 
+const turning: Hazelle.Turning = { kind: 'new', by: 'user', reply: { index: 1, id: 'reply', version: 'reply' } };
+
 class FakePort {
   onmessage: ((event: MessageEvent) => void) | null = null;
   readonly sent: Up[] = [];
@@ -57,7 +59,7 @@ it('buffers chat data and badges, merges pending keys, carries the prompt answer
   });
   port.receive(load());
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'loaded')).toBe(true));
-  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: true, memoryBlock: true } });
+  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: true, memoryBlock: true, ...turning } });
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'call' && message.method === 'chat.data.keys')).toBe(true));
   const keys = port.sent.findLast((message) => message.kind === 'call')!;
   expect(keys).toMatchObject({ event: 1, args: [] });
@@ -79,7 +81,7 @@ it('refuses a chat value past a row, or under too long a key, where it is set an
   });
   port.receive(load());
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'loaded')).toBe(true));
-  port.receive({ kind: 'event', id: 1, event: 'reply', chat, reply: { index: 0, id: 'm1', version: 'v1' } });
+  port.receive({ kind: 'event', id: 1, event: 'reply', chat, reply: { index: 0, id: 'm1', version: 'v1', kind: 'new', cut: null } });
   await vi.waitFor(() => expect(port.sent).toContainEqual(expect.objectContaining({ kind: 'done', id: 1, outcome: expect.objectContaining({ data: [['kept', 1]] }) })));
   close();
 });
@@ -98,7 +100,7 @@ it('hides a variable it unset from its own reads, and sends the unset with the o
   });
   port.receive(load());
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'loaded')).toBe(true));
-  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: false, memoryBlock: true } });
+  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: false, memoryBlock: true, ...turning } });
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'call')).toBe(true));
   const entries = port.sent.find((message) => message.kind === 'call')!;
   expect(entries).toMatchObject({ event: 1, method: 'chat.variables.entries' });
@@ -135,7 +137,7 @@ it('reads chat data keys in a showing, where only writes throw', async () => {
   });
   port.receive(load());
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'loaded')).toBe(true));
-  port.receive({ kind: 'event', id: 1, event: 'showing', chat, shown: [{ at: null, text: 'hi' }] });
+  port.receive({ kind: 'event', id: 1, event: 'showing', chat, shown: [{ at: null, text: 'hi', translated: false }] });
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'call' && message.method === 'chat.data.keys')).toBe(true));
   const keys = port.sent.findLast((message) => message.kind === 'call')!;
   port.receive({ kind: 'answer', call: keys.call, ok: true, value: ['kept'] });

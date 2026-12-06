@@ -74,7 +74,7 @@ describe('a reply written with its state', () => {
 
 describe('withTurn', () => {
   it('shows a reply being written without the block it ends with, in a chat that cuts it', () => {
-    const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null }, text: '반가워요.\n<status>\nHP: 7', reasoning: '' };
+    const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null, by: null }, text: '반가워요.\n<status>\nHP: 7', reasoning: '' };
     expect(shown(withTurn([], { ...turn, status: true }, 'c')[0]!).text).toBe('반가워요.');
     expect(shown(withTurn([], turn, 'c')[0]!).text).toBe(turn.text);
   });
