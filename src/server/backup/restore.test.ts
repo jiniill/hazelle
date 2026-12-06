@@ -231,7 +231,7 @@ it('restores a generation into an empty directory: logins, counts, pictures and 
     outbound,
     localProviders: new Set(),
     proxy: false,
-    limits: { relay, calls: tokenBucket(240), botCalls: tokenBucket(20), visitors: visitorLimits(), uploads: uploadBudget() },
+    limits: { relay, calls: tokenBucket(240), visitors: visitorLimits(), uploads: uploadBudget() },
     backups: backups(dir, 3, alerts(null)),
 
     pulse: openPulse(db),

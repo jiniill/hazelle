@@ -5,6 +5,7 @@ import type { Writes } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
 import type { ToolUnit } from '../../model/tool';
 import type { EventName } from '../../tool-api/protocol';
+import { LIMITS } from '../../tool-api/limits';
 import { packsOf, scopeOf } from '../chat/chat-context';
 import { replyMessage, type Written } from '../chat/chat-log';
 import type { ToolWait } from '../chat/turn-steps';
@@ -28,9 +29,9 @@ const ownerOf = (units: Units): PackOwner | null => 'tool' in units ? { kind: 'm
 // What an event hands a tool to rewrite, in the shape of its answer; an event that hands nothing is answered an addition.
 const handed = (event: ToolEvent) => 'text' in event ? event.text : event.kind === 'requesting' || event.kind === 'calling' ? event.messages : event.kind === 'showing' ? event.shown.map(({ text }) => text) : event.kind === 'wiring' ? event.body : undefined;
 
-// A tool's answer where nothing can stop the wait (showing, calling); one that misses it is cut off and the stage goes
-// on. The stages of a turn (sending, prompt, requesting, replying) have none, as Risu's hooks have none.
-export const TOOL_DEADLINE_MS = 5000;
+// A tool's answer where nothing can stop the wait (showing, calling) is waited for LIMITS.deadlineMs; one that misses it
+// is cut off and the stage goes on. The stages of a turn (sending, prompt, requesting, replying) have none, as Risu's
+// hooks have none.
 
 // A step of the tools' chain (ScriptExecution.chained). scope: the chat as the step sees it, after the writes of the tools
 // before it. answer: what a tool (unit) answered makes of the value, an Error when it cannot. quiet: nothing it does is saved.
@@ -81,7 +82,7 @@ export class ScriptExecution {
       if (this.closing.aborted || turn?.signal.aborted) break;
       const deadline = new AbortController();
       const stop = AbortSignal.any([this.closing, turn?.signal ?? deadline.signal]);
-      const timer = turn ? undefined : setTimeout(() => deadline.abort(new ToolLate()), TOOL_DEADLINE_MS);
+      const timer = turn ? undefined : setTimeout(() => deadline.abort(new ToolLate()), LIMITS.deadlineMs.value);
       const ended = turn ? undefined : () => clearTimeout(timer);
       const name = unit.tool.manifest.displayName;
       turn?.running(name);

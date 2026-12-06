@@ -1,9 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { identity, readTool, toolSource } from '../../engine/import/tool';
 import { toolId } from '../../model/tool';
+import { LIMITS } from '../../tool-api/limits';
 import { setModuleDeleted } from '../library/modules';
 import { testServer } from '../testing';
-import { addDraftAsk, applyDraft, applyPreview, blankDraft, copyDraft, createDraft, deleteDraft, DRAFT_BYTES, draftOfTool, draftsOf, draftState, draftTrial, importFile, installedDiffers, installedFile, restoreDraft, saveDraft, undoFileImport } from './drafts';
+import { addDraftAsk, applyDraft, applyPreview, blankDraft, copyDraft, createDraft, deleteDraft, draftOfTool, draftsOf, draftState, draftTrial, importFile, installedDiffers, installedFile, restoreDraft, saveDraft, undoFileImport } from './drafts';
 import { importTool } from './store';
 
 const server = testServer();
@@ -14,8 +15,8 @@ const ask = { ask: '바꿔 줘', note: '바꿨어요.', model: { connection: 'c'
 it('refuses an oversized UTF-8 file on every draft write without losing its previous body or history', async () => {
   const { store } = await server.account();
   const id = crypto.randomUUID();
-  const large = '가'.repeat(Math.ceil(DRAFT_BYTES / 3));
-  const fits = 'a'.repeat(DRAFT_BYTES - new TextEncoder().encode(toolSource(file.identity, '')).byteLength);
+  const large = '가'.repeat(Math.ceil(LIMITS.rowBytes.value / 3));
+  const fits = 'a'.repeat(LIMITS.rowBytes.value - new TextEncoder().encode(toolSource(file.identity, '')).byteLength);
   const refused = { ok: false, error: 'draft-too-large' };
   expect(await createDraft(store, id, { ...file, body: large })).toEqual(refused);
   expect(store.list('tooldraft')).toEqual([]);
@@ -107,7 +108,7 @@ it('opens the installed file once as identity and body, reuses its edited draft 
   expect(await draftOfTool(store, files, module)).toEqual(opened);
   expect(reading).not.toHaveBeenCalled();
   await deleteDraft(store, opened.data);
-  await store.update('tool', toolId(module), (tool) => ({ ...tool, size: DRAFT_BYTES + 1 }));
+  await store.update('tool', toolId(module), (tool) => ({ ...tool, size: LIMITS.rowBytes.value + 1 }));
   expect(await draftOfTool(store, files, module)).toEqual({ ok: false, error: 'draft-too-large' });
   expect(await installedFile(store, files, module)).toEqual({ ok: true, data: file });
   expect(draftsOf(store)).toEqual([]);

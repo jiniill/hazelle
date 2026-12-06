@@ -9,6 +9,7 @@ import { toolId, type Tool, type ToolUnit } from '../../model/tool';
 import type { FileRef } from '../../vault/files';
 import type { Json, ToolFunction } from '../../tool-api/manifest';
 import { LOG_LEVELS, type Down, type EventName } from '../../tool-api/protocol';
+import { LIMITS } from '../../tool-api/limits';
 import type { ScriptOutcome } from '../scripts/lua/event';
 import { aborted, noOutcome, ToolStopped, ToolStuck, until, type Binding } from '../scripts/binding';
 import type { Session } from '../session';
@@ -24,8 +25,6 @@ import { rereadTool, toolsOf } from './store';
 
 const EVENTS = new Set<EventName>(['reply', 'opened', 'writing', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'prompt', 'change', 'branch', 'menu', 'action', 'illustrate', 'illustrating', 'input', 'tool', 'settings', 'open', 'message']);
 const IDLE_MS = 10 * 60_000;
-const STUCK_MS = 8000;
-const STALLS = 3;
 // A stored value as a change compares it: a file's by its id, which its bytes name, so 4 MB is never stringified.
 const storedAt = (store: ObjectStore, kind: 'tooldata' | 'toolfile', id: string) => {
   if (kind === 'tooldata') { const row = store.get('tooldata', id)?.value; return row && { key: row.key, json: JSON.stringify(row.value) }; }
@@ -448,8 +447,8 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       if (frame.closing.signal.aborted) return;
       const context = page?.chat ? this.services.pages.pageContext(page.chat, entry.module, frame.closing.signal) : null;
       if (page?.chat && !context) throw new ToolStopped();
-      frame.loadTimer = setTimeout(() => this.stalled(frame), STUCK_MS);
-      frame.heart.start(STUCK_MS);
+      frame.loadTimer = setTimeout(() => this.stalled(frame), LIMITS.stuckMs.value);
+      frame.heart.start(LIMITS.stuckMs.value);
       this.send(frame, { kind: 'load', api: 1, role: page ? 'page' : isFrameTool(entry.tool) ? 'frame' : 'background', code, manifest: entry.tool.manifest, settings: entry.tool.settings, chat: context ? header(page!.chat!, context.scope) : null, theme: page?.theme ?? 'dark', ...(page && { colors: page.colors }), ...(entry.trial && { console: true as const }) });
     }).catch((error: unknown) => this.endFrame(frame, error instanceof Error ? error : new Error(String(error)), true));
     return frame;
@@ -497,7 +496,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     if (data.kind === 'call' && Number.isSafeInteger(data.call) && Number(data.call) > 0 && typeof data.method === 'string' && Array.isArray(data.args)) {
       const call = Number(data.call);
       if (frame.calls.has(call)) return;
-      if (frame.calls.size >= 128) { this.send(frame, { kind: 'answer', call, ok: false, value: 'too-many-calls' }); return; }
+      if (frame.calls.size >= LIMITS.callsInFlight.value) { this.send(frame, { kind: 'answer', call, ok: false, value: 'too-many-calls' }); return; }
       const cancel = new AbortController();
       frame.calls.set(call, cancel);
       void this.api.call(frame, data.method, data.args, data.event, cancel.signal, (from, text) => this.send(frame, { kind: 'part', call, from, text })).then(
@@ -551,7 +550,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
   }
 
   private disabled(module: string): boolean {
-    return (this.stalls.get(module) ?? 0) >= STALLS;
+    return (this.stalls.get(module) ?? 0) >= LIMITS.stalls.value;
   }
 
   private stalled(frame: Frame) {

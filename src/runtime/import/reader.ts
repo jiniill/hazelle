@@ -1,5 +1,5 @@
 import { readToolFile } from '../../engine/import/risu-plugin';
-import { TOOL_FILE_BYTES } from '../../engine/import/tool';
+import { LIMITS } from '../../tool-api/limits';
 import { readBackup } from '../../engine/import/backup';
 import { unpackZip } from '../../engine/import/archive';
 import { importCard, importRisum } from '../../engine/import/card';
@@ -69,7 +69,7 @@ export class ImportReader {
           return result.ok ? { ok: true, module: this.module(result.module) } : result;
         }
         const tool = request.file.name.toLowerCase().endsWith('.js');
-        if (tool && request.file.size > TOOL_FILE_BYTES) return { ok: false, failure: { kind: 'unreadable', detail: 'tool-too-large' } };
+        if (tool && request.file.size > LIMITS.fileBytes.value) return { ok: false, failure: { kind: 'unreadable', detail: 'tool-too-large' } };
         const bytes = new Uint8Array(await request.file.arrayBuffer());
         if (tool) return readToolFile(bytes);
         this.opened = async () => originalParts(bytes);

@@ -2,7 +2,7 @@ import type { ModelSettings } from '../../connectors/settings';
 import type { ApiResult } from '../api';
 import type { PreparedChat } from '../../connectors/preparation';
 import type { CallCalibration, InputMeasurement, TokenFit } from '../../model/token-calibration';
-import { BOT_HEADER, RELAY_HEADER, RELAY_SOURCE, STREAM_FRAMES, STREAM_HEADER } from '../../contracts/http';
+import { RELAY_HEADER, RELAY_SOURCE, STREAM_FRAMES, STREAM_HEADER } from '../../contracts/http';
 import { HEAD, DATA, END, PING, PING_MS, WAIT, askedWait, retryWait, type Retry, type StreamStart } from '../../contracts/streams';
 import { providerCode, providerMessage } from '../../connectors/errors';
 import { isRecord } from '../../record';
@@ -19,6 +19,8 @@ import { without } from '../../model/fields';
 import type { Settings } from '../../model/settings';
 import type { ObjectStore } from '../store/store';
 import { changeSettings } from '../account-settings';
+import { MinuteRate } from '../minute-rate';
+import { LIMITS } from '../../tool-api/limits';
 
 // Preserve refusal ownership: X-Relay: error is the relay's; no X-Relay means the app's (e.g. expired session).
 // Provider code and Retry-After stay distinct from app/relay errors.
@@ -41,7 +43,7 @@ export type Transport = {
   readonly detached: boolean;
   problem(type?: ConnectionType | null): Extract<RelayFailure, { kind: 'app' }> | null;
   close(): void;
-  raw(request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel, type?: ConnectionType | null): Promise<Response | RelayFailure>;
+  raw(request: HttpRequest, signal?: AbortSignal, pulse?: PulseLabel, type?: ConnectionType | null): Promise<Response | RelayFailure>;
   stream(call: StreamCall, request: HttpRequest | null, signal: AbortSignal, retry?: Retry | null, pulse?: PulseLabel, type?: ConnectionType | null): Promise<Response | RelayFailure>;
   stop(id: string): void;
   drop(id: string): void;
@@ -71,7 +73,7 @@ export function accountTransport(route: () => CallRoute): Transport {
     },
     problem: (type) => (direct() ? page.problem(type) : null),
     close: () => page.close(),
-    raw: (request, signal, bot, pulse, type) => (type && direct() ? page.raw(request, signal, bot, pulse, type) : accountRaw(type ? sent(request) : request, signal, bot, pulse)),
+    raw: (request, signal, pulse, type) => (type && direct() ? page.raw(request, signal, pulse, type) : accountRaw(type ? sent(request) : request, signal, pulse)),
     stream: (call, request, signal, retry, pulse, type) => {
       if (!request || !direct()) return accountStream(call, request && sent(request), signal, retry, pulse);
       held.add(call.id);
@@ -89,8 +91,14 @@ export const holdTransport = (held: Transport) => { transport = held; };
 export const detachedReplies = () => transport.detached;
 export const accountBehind = () => transport.account;
 export const transportProblem = (type: ConnectionType | null | undefined) => transport.problem(type);
-export const relayRaw = (request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel, type?: ConnectionType | null) => transport.raw(request, signal, bot, pulse, type);
-export const stream = (call: StreamCall, request: HttpRequest | null, signal: AbortSignal, retry: Retry | null = null, pulse?: PulseLabel, type?: ConnectionType | null) => transport.stream(call, request, signal, retry, pulse, type);
+// The calls of a chat's bot scripts and plugins (bot: the chat), counted here for every route a call may leave by, so
+// a call from the browser is held to them as one through the server is.
+const botCalls = new MinuteRate(LIMITS.modelCallsAMinute.value);
+const flood: RelayFailure = { kind: 'app', code: 'too-many-bot-calls' };
+export const relayRaw = async (request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel, type?: ConnectionType | null) =>
+  bot !== undefined && !botCalls.take(bot) ? flood : transport.raw(request, signal, pulse, type);
+export const stream = async (call: StreamCall, request: HttpRequest | null, signal: AbortSignal, retry: Retry | null = null, pulse?: PulseLabel, type?: ConnectionType | null) =>
+  request && call.bot !== undefined && !botCalls.take(call.bot) ? flood : transport.stream(call, request, signal, retry, pulse, type);
 export const stopStream = (id: string) => transport.stop(id);
 export const dropStream = (id: string) => transport.drop(id);
 
@@ -109,7 +117,7 @@ export function directTransport(guest: string | null, refusal: 'needs-account' |
   const calls = new Map<string, AbortController>();
   const closing = new AbortController();
   const problem: Transport['problem'] = (type) => type?.browser === false ? { kind: 'app', code: refusal } : null;
-  const raw: Transport['raw'] = async (request, signal, _bot, pulse, type) => {
+  const raw: Transport['raw'] = async (request, signal, pulse, type) => {
     // Sign-in runs before a connection exists, so its type is found from the registry's OAuth addresses.
     if (type === undefined) type = CONNECTION_TYPES.find(({ signIn }) => signIn && [signIn.codeUrl, signIn.tokenUrl, signIn.account.request('').url].includes(request.url));
     const refused = problem(type);
@@ -140,7 +148,7 @@ export function directTransport(guest: string | null, refusal: 'needs-account' |
       canceled.addEventListener('abort', () => calls.delete(call.id), { once: true });
       for (let tries = 1; ; tries++) {
         call.tries = tries;
-        const response = await raw(request, canceled, call.bot, undefined, type);
+        const response = await raw(request, canceled, undefined, type);
         const again = response instanceof Response ? retry?.statuses.includes(response.status) : response.kind === 'offline';
         const retryAfter = again && response instanceof Response ? askedWait(response.headers.get('retry-after'), await response.clone().json().catch(() => null)) : null;
         const wait = again && retry && tries <= retry.times ? retryWait(tries, retryAfter, Date.now()) : null;
@@ -159,15 +167,14 @@ export function directTransport(guest: string | null, refusal: 'needs-account' |
   };
 }
 
-// The provider's answer, whatever its status. bot: the chat whose bot's script makes the call (BOT_HEADER). pulse: a
-// provider call's 헤이젤 나우 label, sent to this app's server beside the request and never in request.headers, which
-// the relay forwards to the provider.
-async function accountRaw(request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel): Promise<Response | RelayFailure> {
+// The provider's answer, whatever its status. pulse: a provider call's 헤이젤 나우 label, sent to this app's server beside
+// the request and never in request.headers, which the relay forwards to the provider.
+async function accountRaw(request: HttpRequest, signal?: AbortSignal, pulse?: PulseLabel): Promise<Response | RelayFailure> {
   let response: Response;
   try {
     response = await fetchApi('relay', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', ...(bot !== undefined && { [BOT_HEADER]: bot }) },
+      headers: { 'content-type': 'application/json' },
       body: JSON.stringify(request),
       signal,
       pulse,
@@ -231,7 +238,7 @@ export async function relayBytes(request: HttpRequest, signal: AbortSignal, puls
 // Leaves from the page whoever is signed in, and before anyone is: a grant's exchange answers a key, which the server
 // has no part in.
 export const pageJson = async (request: HttpRequest, type: ConnectionType, signal?: AbortSignal): Promise<JsonAnswer> =>
-  readJson(await answered(await directTransport(null, 'needs-relay').raw(request, signal, undefined, undefined, type)), signal);
+  readJson(await answered(await directTransport(null, 'needs-relay').raw(request, signal, undefined, type)), signal);
 
 // OAuth puts its refusals in a JSON body for the caller to read: RFC 8628 answers "not yet" with a 400.
 export async function relayOAuth(request: HttpRequest, signal?: AbortSignal): Promise<JsonAnswer> {
@@ -266,7 +273,7 @@ async function accountStream(call: StreamCall, request: HttpRequest | null, sign
   if (request) {
     let response: Response;
     try {
-      response = await fetchApi(`streams/${call.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: call.public, request, ...(call.bot && { bot: call.bot }), ...(retry && { retry }) } satisfies StreamStart), signal, pulse });
+      response = await fetchApi(`streams/${call.id}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: call.public, request, ...(retry && { retry }) } satisfies StreamStart), signal, pulse });
     } catch {
       return lost(signal);
     }

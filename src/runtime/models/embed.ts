@@ -7,12 +7,10 @@ import { pause } from '../pause';
 import { openPlain } from './plain';
 import type { RequestLog } from './request-log';
 import type { ObjectStore } from '../store/store';
+import { LIMITS } from '../../tool-api/limits';
 
 export type Embedded = { ok: true; model: string; vectors: number[][] } | { ok: false; reason: 'too-large' | 'flood' | 'failed' };
 
-// Checked before the network, so a tool learns what to split however the provider would have answered.
-export const EMBED_TEXTS = 64;
-const EMBED_TOKENS = 8192;
 
 // A tokenizer that did not load throws Error('tokenizer').
 export const countTexts = (store: Pick<ObjectStore, 'evaluation'>) => async (texts: string[]): Promise<number[]> => {
@@ -39,9 +37,9 @@ export async function embedTexts(
   embedded?: (count: number) => void,
 ): Promise<{ answer: Embedded; receipt: Receipt | null }> {
   const unsent = (reason: 'too-large' | 'flood' | 'failed') => ({ answer: { ok: false as const, reason }, receipt: null });
-  if (texts.length > EMBED_TEXTS) return unsent('too-large');
+  if (texts.length > LIMITS.embedTexts.value) return unsent('too-large');
   if (!texts.length) return { answer: { ok: true, model: model.id, vectors: [] }, receipt: null };
-  if ((await deps.count(texts)).some((tokens) => tokens > EMBED_TOKENS)) return unsent('too-large');
+  if ((await deps.count(texts)).some((tokens) => tokens > LIMITS.embedTokens.value)) return unsent('too-large');
   const route = embedRoute(connection.value, model);
   if (!route) return unsent('failed');
   const parts = embedRequests(route, model, texts, as);

@@ -4,19 +4,19 @@ import type { Stored } from '../../model/kinds';
 import { without } from '../../model/fields';
 import { live } from '../../model/library';
 import { toolId, type DraftAsk, type Tool, type ToolDraft, type ToolIdentity } from '../../model/tool';
-import { TOOL_ROW_BYTES, type ToolManifest } from '../../tool-api/manifest';
+import type { ToolManifest } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 import type { ApiResult } from '../api';
 import type { Files } from '../files/files';
 import { GRANTS, type Answers } from '../library/pack';
 import type { ObjectStore } from '../store/store';
 import { importTool, sameTool, toolSettings, undoToolImport, type ToolImport } from './store';
 
-export const DRAFT_BYTES: number = TOOL_ROW_BYTES;
 const encoder = new TextEncoder();
 export type DraftFile = Pick<ToolDraft, 'identity' | 'body'>;
 const sourceOf = (draft: DraftFile) => toolSource(draft.identity, draft.body);
 const fileOf = (manifest: ToolManifest, text: string): DraftFile => ({ identity: { name: manifest.name, author: manifest.author, displayName: manifest.displayName, version: manifest.version, description: manifest.description }, body: splitTool(text).body });
-const tooLarge = (draft: DraftFile) => encoder.encode(sourceOf(draft)).byteLength > DRAFT_BYTES;
+const tooLarge = (draft: DraftFile) => encoder.encode(sourceOf(draft)).byteLength > LIMITS.rowBytes.value;
 
 export const draftsOf = (store: Pick<ObjectStore, 'list'>): Stored<'tooldraft'>[] =>
   store.list('tooldraft').sort((a, b) => b.value.at - a.value.at);
@@ -87,7 +87,7 @@ export async function draftOfTool(store: ObjectStore, files: Files, module: stri
   if (!tool.ok) return tool;
   const existing = draftsOf(store).find(({ value }) => value.module === module);
   if (existing) return { ok: true, data: existing.id };
-  if (tool.data.value.size > DRAFT_BYTES) return { ok: false, error: 'draft-too-large' };
+  if (tool.data.value.size > LIMITS.rowBytes.value) return { ok: false, error: 'draft-too-large' };
   const file = await installedFile(store, files, module);
   if (!file.ok) return file;
   if (tooLarge(file.data)) return { ok: false, error: 'draft-too-large' };

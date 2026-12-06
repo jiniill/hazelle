@@ -7,8 +7,8 @@ import { setModuleDeleted } from '../library/modules';
 import { purgeNow } from '../library/removal';
 import { exportBackup, readBackup, restoreBackup } from '../testing/backup';
 import { testServer } from '../testing';
-import { TOOL_KEY_CHARS, TOOL_ROW_BYTES } from '../../tool-api/manifest';
-import { deleteToolData, exportTool, importTool, readToolAsset, rereadTool, saveToolAsset, saveToolChat, setToolData, setToolSettings, toolBadges, toolChatData, toolChatKeys, toolData, toolDataId, toolKeys, TOOL_CHAT_BYTES, TOOL_DATA_BYTES, TOOL_VALUE_BYTES, ToolStorage, undoToolImport } from './store';
+import { LIMITS } from '../../tool-api/limits';
+import { deleteToolData, exportTool, importTool, readToolAsset, rereadTool, saveToolAsset, saveToolChat, setToolData, setToolSettings, toolBadges, toolChatData, toolChatKeys, toolData, toolDataId, toolKeys, ToolStorage, undoToolImport } from './store';
 import { CLAIM_SETTLE_MS } from '../../contracts/files';
 import type { Files } from '../files/files';
 
@@ -161,7 +161,7 @@ describe('tool storage', () => {
     if (!added.ok) throw new Error(added.error);
     const module = added.data.id;
     await setToolData({ store, files }, module, 'note', 'kept');
-    await setToolData({ store, files }, module, 'big', 'x'.repeat(TOOL_ROW_BYTES));
+    await setToolData({ store, files }, module, 'big', 'x'.repeat(LIMITS.rowBytes.value));
     await setModuleDeleted(store, module, Date.now());
     expect(await importTool(store, files, source('2'))).toEqual({ ok: false, error: 'gone' });
     expect(store.list('module')).toHaveLength(1);
@@ -186,11 +186,11 @@ describe('tool storage', () => {
     expect(toolKeys(store, module)).toEqual(['a']);
     await deleteToolData(store, module, 'a');
     expect(await toolData(session, module, 'a')).toEqual({ ok: true, data: undefined });
-    expect((await setToolData(session, module, 'a', '가'.repeat(TOOL_VALUE_BYTES / 3))).ok).toBe(false);
-    expect(await setToolData(session, module, 'k'.repeat(TOOL_KEY_CHARS + 1), 1)).toEqual({ ok: false, error: 'key-too-long' });
-    expect(await setToolData(session, module, '가'.repeat(TOOL_KEY_CHARS), 'x'.repeat(TOOL_VALUE_BYTES - 2))).toEqual({ ok: false, error: 'too-large' });
+    expect((await setToolData(session, module, 'a', '가'.repeat(LIMITS.storageValueBytes.value / 3))).ok).toBe(false);
+    expect(await setToolData(session, module, 'k'.repeat(LIMITS.keyChars.value + 1), 1)).toEqual({ ok: false, error: 'key-too-long' });
+    expect(await setToolData(session, module, '가'.repeat(LIMITS.keyChars.value), 'x'.repeat(LIMITS.storageValueBytes.value - 2))).toEqual({ ok: false, error: 'too-large' });
     // Past one row's bytes a value moves to a file, and back into its row once it fits again.
-    const big = 'x'.repeat(TOOL_ROW_BYTES);
+    const big = 'x'.repeat(LIMITS.rowBytes.value);
     expect((await setToolData(session, module, 'big', big)).ok).toBe(true);
     expect(store.list('tooldata')).toEqual([]);
     expect(await toolData(session, module, 'big')).toEqual({ ok: true, data: big });
@@ -199,8 +199,8 @@ describe('tool storage', () => {
     expect(store.list('toolfile')).toEqual([]);
     expect(await toolData(session, module, 'big')).toEqual({ ok: true, data: 'small' });
     await deleteToolData(store, module, 'big');
-    const value = 'x'.repeat(TOOL_VALUE_BYTES - 3);
-    for (let i = 0; i < TOOL_DATA_BYTES / TOOL_VALUE_BYTES; i++) expect((await setToolData(session, module, String(i), value)).ok).toBe(true);
+    const value = 'x'.repeat(LIMITS.storageValueBytes.value - 3);
+    for (let i = 0; i < LIMITS.storageBytes.value / LIMITS.storageValueBytes.value; i++) expect((await setToolData(session, module, String(i), value)).ok).toBe(true);
     expect(await setToolData(session, module, 'extra', 1)).toEqual({ ok: false, error: 'too-large' });
     expect((await setToolData(session, module, '0', 1)).ok).toBe(true);
     expect((await setToolData(session, module, 'extra', 1)).ok).toBe(true);
@@ -249,11 +249,11 @@ describe('tool storage', () => {
     expect((await saveToolChat(store, module, chat, [['a', undefined]], [{ message: 'm1', version: 'v1', text: null }])).ok).toBe(true);
     expect(toolChatKeys(store, module, chat)).toEqual(['b']);
     expect(toolBadges(store, module, chat)).toEqual({});
-    const value = 'x'.repeat(TOOL_ROW_BYTES - 3);
-    const full = Array.from({ length: TOOL_CHAT_BYTES / TOOL_ROW_BYTES }, (_, i): [string, string] => [String(i), value]);
-    expect(await saveToolChat(store, module, chat, [['one', 'x'.repeat(TOOL_ROW_BYTES)]], [])).toEqual({ ok: false, error: 'too-large' });
+    const value = 'x'.repeat(LIMITS.rowBytes.value - 3);
+    const full = Array.from({ length: LIMITS.chatDataBytes.value / LIMITS.rowBytes.value }, (_, i): [string, string] => [String(i), value]);
+    expect(await saveToolChat(store, module, chat, [['one', 'x'.repeat(LIMITS.rowBytes.value)]], [])).toEqual({ ok: false, error: 'too-large' });
     expect(await saveToolChat(store, module, chat, full, [])).toEqual({ ok: false, error: 'too-large' });
-    expect(await saveToolChat(store, module, chat, [['k'.repeat(TOOL_KEY_CHARS + 1), 1]], [])).toEqual({ ok: false, error: 'key-too-long' });
+    expect(await saveToolChat(store, module, chat, [['k'.repeat(LIMITS.keyChars.value + 1), 1]], [])).toEqual({ ok: false, error: 'key-too-long' });
     lease.release();
 
     const fresh = await open();
@@ -275,7 +275,7 @@ describe('tool storage', () => {
     const sweep = vi.spyOn(files, 'sweep').mockResolvedValue();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
-      const big = storage.write(module, 'big', 'x'.repeat(TOOL_ROW_BYTES));
+      const big = storage.write(module, 'big', 'x'.repeat(LIMITS.rowBytes.value));
       await vi.advanceTimersByTimeAsync(1001);
       await big;
       const old = store.list('toolfile')[0]!.value.file;
@@ -303,7 +303,7 @@ describe('tool storage', () => {
     const added = await importTool(old.store, old.files, imported);
     if (!added.ok) throw new Error(added.error);
     await setToolData(old, added.data.id, 'note', 'backup note');
-    await setToolData(old, added.data.id, 'big', 'b'.repeat(TOOL_ROW_BYTES));
+    await setToolData(old, added.data.id, 'big', 'b'.repeat(LIMITS.rowBytes.value));
     const chat = crypto.randomUUID();
     await old.store.create('chat', { title: null, character: null, models: {} }, { id: chat });
     const lease = old.store.retainChat(chat, { created: true });
@@ -322,7 +322,7 @@ describe('tool storage', () => {
     expect(tool.settings).toEqual({ title: '메모' });
     expect(await restored.files.read(tool.file)).toEqual({ ok: true, data: imported.bytes });
     expect(await toolData(restored, added.data.id, 'note')).toEqual({ ok: true, data: 'backup note' });
-    expect(await toolData(restored, added.data.id, 'big')).toEqual({ ok: true, data: 'b'.repeat(TOOL_ROW_BYTES) });
+    expect(await toolData(restored, added.data.id, 'big')).toEqual({ ok: true, data: 'b'.repeat(LIMITS.rowBytes.value) });
     const reopened = restored.store.retainChat(chat);
     await reopened.ready;
     expect(toolChatData(restored.store, added.data.id, chat, 'index')).toBe('chat note');

@@ -2,9 +2,9 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { GUESTS_PER_ADDRESS, VISITORS_PER_ADDRESS } from '../contracts/admin';
 import { COMMENTS_PER_DAY, GUEST_ADDRESS_CAP_MULTIPLIER, POSTS_PER_DAY } from '../contracts/board';
 import { DAY_MS, visitDay } from './http';
+import { RELAY_DAILY } from '../tool-api/limits';
 
-// A token bucket per key, in process: calls (240 a minute per account), bot calls (20 a minute per account:chat) and
-// visitors (visitorLimits). The caller picks the key.
+// A token bucket per key, in process: calls (240 a minute per account) and visitors (visitorLimits). The caller picks the key.
 
 export type Limiter = { limit(key: string): { success: boolean } };
 export type UploadBudget = { take(size: number, owner: string): Promise<boolean>; give(size: number, owner: string): void };
@@ -12,7 +12,6 @@ export type UploadBudget = { take(size: number, owner: string): Promise<boolean>
 // enter: a live call of the account's own, or null while it holds LIVE_CALLS; the function it answers ends that call, once.
 export type RelayAllowance = { visit(url: URL): boolean; take(bytes: number): boolean; enter(): (() => void) | null };
 export type RelayBudget = { account(id: string): RelayAllowance };
-export const RELAY_DAILY = { bytes: 4_000_000_000, hosts: 30 };
 // Calls an account holds open at once: a detached reply while its call runs, a relayed call until its answer ends.
 const LIVE_CALLS = 32;
 

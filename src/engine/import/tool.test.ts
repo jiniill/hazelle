@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import guide from '../../tool-api/README.md?raw';
-import { readTool, splitTool, toolSource, TOOL_FILE_BYTES } from './tool';
+import { readTool, splitTool, toolSource } from './tool';
+import { LIMITS } from '../../tool-api/limits';
 
 const read = (source: string) => readTool(new TextEncoder().encode(source));
 const header = '//@api 1\n//@name notes\n//@author jin\n';
@@ -81,7 +82,7 @@ describe('tool header', () => {
     const field = '//@setting {"key":"x","type":"text","label":"X"}\n';
     expect(read(header + field + field).ok).toBe(false);
     expect(read(header + '//@menu x X\n//@menu x X').ok).toBe(false);
-    expect(readTool(new Uint8Array(TOOL_FILE_BYTES + 1))).toMatchObject({ ok: false, failure: { detail: 'tool-too-large' } });
+    expect(readTool(new Uint8Array(LIMITS.fileBytes.value + 1))).toMatchObject({ ok: false, failure: { detail: 'tool-too-large' } });
     expect(readTool(new Uint8Array([0xff]))).toMatchObject({ ok: false, failure: { detail: 'tool-encoding' } });
   });
 });

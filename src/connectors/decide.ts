@@ -1,15 +1,13 @@
 import { isRecord } from '../record';
 import type { DecideQuestion, Decision } from './types';
 import { amount } from './values';
+import { LIMITS } from '../tool-api/limits';
 
-// What every decision API here takes (Gemini Decisions API reference and a live call, 2026-11-24; docs.typesafe.ai/api,
-// read the same day; OpenRouter's serves TypeSafe's wire), so one set of questions runs on any: TypeSafe's rubric ends at 10 levels and Gemini refuses a
-// choice of one option.
-export const DECIDE_LIMITS = { questions: 1000, options: { least: 2, most: 255 }, levels: { least: 2, most: 10 } } as const;
-const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const ID = new RegExp(`^[A-Za-z0-9_-]{1,${LIMITS.decideIdChars.value}}$`);
 
 const worded = (value: unknown): value is string => typeof value === 'string' && value !== '';
-const within = (size: number, { least, most }: { least: number; most: number }) => size >= least && size <= most;
+// 2 the least of each: Gemini refuses a choice of one option.
+const within = (size: number, most: number) => size >= 2 && size <= most;
 
 function isQuestion(value: unknown): value is DecideQuestion {
   if (!isRecord(value) || !worded(value.instructions)) return false;
@@ -18,9 +16,9 @@ function isQuestion(value: unknown): value is DecideQuestion {
     case 'noul':
       return criteria === undefined || (isRecord(criteria) && worded(criteria.true) && worded(criteria.false));
     case 'choice':
-      return isRecord(criteria) && within(Object.keys(criteria).length, DECIDE_LIMITS.options) && Object.entries(criteria).every(([id, described]) => id !== '' && worded(described));
+      return isRecord(criteria) && within(Object.keys(criteria).length, LIMITS.decideOptions.value) && Object.entries(criteria).every(([id, described]) => id !== '' && worded(described));
     case 'score':
-      return Array.isArray(criteria) && within(criteria.length, DECIDE_LIMITS.levels) && criteria.every(worded);
+      return Array.isArray(criteria) && within(criteria.length, LIMITS.decideLevels.value) && criteria.every(worded);
     default:
       return false;
   }
@@ -29,7 +27,7 @@ function isQuestion(value: unknown): value is DecideQuestion {
 export function isQuestions(value: unknown): value is Record<string, DecideQuestion> {
   if (!isRecord(value)) return false;
   const asked = Object.entries(value);
-  return asked.length >= 1 && asked.length <= DECIDE_LIMITS.questions && asked.every(([id, question]) => ID.test(id) && isQuestion(question));
+  return asked.length >= 1 && asked.length <= LIMITS.decideQuestions.value && asked.every(([id, question]) => ID.test(id) && isQuestion(question));
 }
 
 const probability = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;

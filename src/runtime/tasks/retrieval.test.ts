@@ -5,6 +5,7 @@ import { fold, shown } from '../../model/chat';
 import { emptyMemory, memoryId, vectorsId, type MemoryRecord } from '../../model/memory';
 import type { Session } from '../session';
 import * as embeddingCalls from '../models/embed';
+import { LIMITS } from '../../tool-api/limits';
 import { setDefaultModel } from '../models/assignment';
 import { appendUserMessage, startChat } from '../chat/chat-log';
 import { chatMemory } from './memory-read';
@@ -94,7 +95,7 @@ it('reports a failed final vector save separately from embedding failure', () =>
 }));
 
 it('stops indexing when its partial checkpoint cannot be saved', () => server.withSession(async (session) => {
-  const chat = await indexable(session, embeddingCalls.EMBED_TEXTS + 1);
+  const chat = await indexable(session, LIMITS.embedTexts.value + 1);
   const clock = vi.spyOn(Date, 'now').mockReturnValue(0);
   const embed = vi.spyOn(embeddingCalls, 'embedTexts').mockImplementation(async (_deps, _route, texts) => {
     clock.mockReturnValue(60_000);
@@ -108,10 +109,10 @@ it('stops indexing when its partial checkpoint cannot be saved', () => server.wi
 }));
 
 it('reports a failed partial save when a later embedding batch fails', () => server.withSession(async (session) => {
-  const chat = await indexable(session, embeddingCalls.EMBED_TEXTS + 1);
+  const chat = await indexable(session, LIMITS.embedTexts.value + 1);
   vi.spyOn(Date, 'now').mockReturnValue(0);
   vi.spyOn(embeddingCalls, 'embedTexts')
-    .mockResolvedValueOnce({ answer: { ok: true, model: 'm', vectors: Array.from({ length: embeddingCalls.EMBED_TEXTS }, () => [1, 0]) }, receipt: null })
+    .mockResolvedValueOnce({ answer: { ok: true, model: 'm', vectors: Array.from({ length: LIMITS.embedTexts.value }, () => [1, 0]) }, receipt: null })
     .mockResolvedValueOnce({ answer: { ok: false, reason: 'failed' }, receipt: null });
   const failure = { ok: false, error: 'storage-full' } as const;
   vi.spyOn(session.store, 'upsertAt').mockResolvedValue(failure);

@@ -12,7 +12,7 @@ import { likenessId, type Likeness } from '../../model/likeness';
 import type { ToggleValues } from '../../model/prompt';
 import { ORDER_ID, putBack, rearrange, toFront } from '../../model/order';
 import { stateShownWith, type StateShow } from '../../model/status';
-import { DECIDE_LIMITS } from '../../connectors/decide';
+import { LIMITS } from '../../tool-api/limits';
 import type { ApiResult } from '../api';
 import { saveEach, type Files } from '../files/files';
 import { thumbnail } from '../files/picture';
@@ -384,7 +384,7 @@ export function setVoices(store: ObjectStore, character: string | null, change: 
 }
 
 // As many as the 판단 모델's choices hold beside its "anyone else" (runtime/tasks/speech).
-export const ROLES_MOST = DECIDE_LIMITS.options.most - 1;
+export const ROLES_MOST = LIMITS.decideOptions.value - 1;
 export type RolesRefusal = 'unnamed' | 'named-twice' | 'too-many';
 
 // A character's 배역, whole and in its order, names trimmed. Refused: a name left empty, two alike, or more than ROLES_MOST.

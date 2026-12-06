@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { readPortraitFile, writePortraitFile } from '../../engine/likeness';
-import { likenessId, PORTRAITS_MOST, type Portrait, type PortraitSource } from '../../model/likeness';
+import { likenessId, type Portrait, type PortraitSource } from '../../model/likeness';
+import { LIMITS } from '../../tool-api/limits';
 import { addPortrait, editPortrait, importPortraits, removeLikeness, removePortrait, restoreLikeness } from '../../runtime/tasks/likeness';
 import { useLikenessRuns, useLikenesses, useSaves, useStore, useStored } from '../session';
 import { useToast } from '../toast';
@@ -64,7 +65,7 @@ export function PortraitsEditor({ owner }: { owner: string }) {
     if (!read.ok) return toast.error(read.reason === 'portrait' ? `${read.index + 1}번째 인물의 형식이 맞지 않아요.` : '삽화 프로필 파일이 아니에요.');
     await settle();
     const imported = await importPortraits(store, owner, read.portraits);
-    if (!imported.ok) return 'count' in imported ? toast.error(`인물이 ${PORTRAITS_MOST}명을 넘어요.`, { detail: `가져오면 ${imported.count}명이 돼요.` }) : toast.failed(imported, '가져오지 못했어요.');
+    if (!imported.ok) return 'count' in imported ? toast.error(`인물이 ${LIMITS.portraits.value}명을 넘어요.`, { detail: `가져오면 ${imported.count}명이 돼요.` }) : toast.failed(imported, '가져오지 못했어요.');
     const { before, replaced } = imported.data;
     toast.undoable(`인물 ${read.portraits.length}명을 가져왔어요.`, () => (before ? restoreLikeness(store, before) : removeLikeness(store, owner)), replaced ? `이름이 같은 ${replaced}명은 바꿨어요.` : undefined);
   }
@@ -109,7 +110,7 @@ export function PortraitsEditor({ owner }: { owner: string }) {
       {!building && (
         <Row kind="actions">
           {/* Not before the first build: a pack holding a likeness gets none built by the next 삽화. */}
-          {stored && portraits.length < PORTRAITS_MOST && (
+          {stored && portraits.length < LIMITS.portraits.value && (
             <Button variant="secondary" size="sm" icon={ACTS.create.icon} onClick={() => void add()}>
               {addOf('인물')}
             </Button>

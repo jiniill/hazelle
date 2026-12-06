@@ -4,6 +4,7 @@
 // row's room under the message (Hazelle.Frame room).
 
 import { nodeSelector } from '../tool-api/layer-node';
+import { LIMITS } from '../tool-api/limits';
 
 type Box = Hazelle.LayerBox;
 type Listed<T> = (items: T[]) => unknown;
@@ -22,11 +23,26 @@ const trimmed = (event: Event): Trimmed => {
 
 const within = (a: Box, b: Box) => b[0] <= a[0] && b[1] <= a[1] && b[2] >= a[2] && b[3] >= a[3];
 const outer = (boxes: Box[]) => boxes.filter((box, at) => !boxes.some((other, index) => index !== at && within(box, other) && (index < at || !within(other, box))));
+const area = ([left, top, right, bottom]: Box) => (right - left) * (bottom - top);
+const union = (a: Box, b: Box): Box => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
+// Boxes past what a layer takes are joined, never dropped: the pair next in the walk whose box together grows least.
+function fit(boxes: Box[]) {
+  let fitted = outer(boxes);
+  while (fitted.length > LIMITS.layerBoxes.value) {
+    let best = 0;
+    for (let at = 1; at < fitted.length - 1; at++) {
+      const grows = (pair: number) => area(union(fitted[pair]!, fitted[pair + 1]!)) - area(fitted[pair]!) - area(fitted[pair + 1]!);
+      if (grows(at) < grows(best)) best = at;
+    }
+    fitted = outer([...fitted.slice(0, best), union(fitted[best]!, fitted[best + 1]!), ...fitted.slice(best + 2)]);
+  }
+  return fitted;
+}
 // The layer's region from every box found: a box inside another of its kind is that other's, and one that only shows
 // inside one that takes input is taken with it.
 export function regionOf(takes: Box[], shows: Box[]) {
-  const taken = outer(takes);
-  return { takes: taken, shows: outer(shows).filter((box) => !taken.some((other) => within(box, other))) };
+  const taken = fit(takes);
+  return { takes: taken, shows: fit(shows.filter((box) => !taken.some((other) => within(box, other)))) };
 }
 
 // The frame's words of the pointers on nothing of its own, each with whether it is a mouse and whether it is on a box

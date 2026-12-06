@@ -6,6 +6,7 @@ import { embedModel, type Route } from './assignment';
 import { Credentials } from './credential';
 import { embedTexts } from './embed';
 import { testLog } from '../testing';
+import { LIMITS } from '../../tool-api/limits';
 
 const model: Model = { id: 'text-embedding-3-small', name: 'Small', input: ['text'], output: ['embedding'], contextLength: null, maxOutput: null, reasoning: null, tools: null, protocol: null, takes: { settings: null, reasoning: null }, price: { input: 0.02, output: 0, cacheRead: null, cacheWrite: null, tiers: [] } };
 const connection: Stored<'connection'> = { id: 'c', kind: 'connection', parent: null, rev: 1, value: { type: 'openai', label: 'OpenAI', baseUrl: null, protocol: null, accounts: [{ id: 'a', secret: 'sk' }], turns: null, starred: [model] } };
@@ -14,6 +15,10 @@ const chat = crypto.randomUUID();
 const live = new AbortController().signal;
 const deps = (tokens = 1) => ({ credentials: new Credentials(), log: testLog(), count: async (texts: string[]) => texts.map(() => tokens) });
 const upstream = (body: unknown, status = 200, relay: string | null = 'upstream') => vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(body, { status, headers: relay ? { 'x-relay': relay } : {} }));
+const answered = { data: [{ index: 0, embedding: [0.1, 0.2] }], usage: { prompt_tokens: 1 } };
+const spend = async (on: string, calls: number) => {
+  for (let i = 0; i < calls; i++) await embedTexts(deps(), route, ['밤'], null, on, true, live);
+};
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -25,7 +30,7 @@ it('refuses too many texts or too long a text before any network call', async ()
   expect(fetch).not.toHaveBeenCalled();
 });
 
-it('relays naming its chat and keeps a receipt with input tokens and the price-list cost', async () => {
+it('relays and keeps a receipt with input tokens and the price-list cost', async () => {
   const fetch = upstream({ data: [{ index: 0, embedding: [0.1, 0.2] }], usage: { prompt_tokens: 500_000 } });
   vi.stubGlobal('fetch', fetch);
   const { answer, receipt } = await embedTexts(deps(), route, ['밤'], 'query', chat, true, live);
@@ -33,10 +38,17 @@ it('relays naming its chat and keeps a receipt with input tokens and the price-l
   expect(receipt).toMatchObject({ connection: 'c', account: 'a', source: 'OpenAI', model: 'text-embedding-3-small', state: 'done', error: null, usage: { inputTokens: 500_000, outputTokens: 0 }, cost: { unit: 'usd', amount: 0.01, source: 'price-list' } });
   const [url, init] = fetch.mock.calls[0]!;
   expect(url).toBe('/api/relay');
-  expect((init.headers as Record<string, string>)['x-hazelle-bot']).toBe(chat);
   expect(JSON.parse(init.body as string)).toMatchObject({ url: 'https://api.openai.com/v1/embeddings', headers: { authorization: 'Bearer sk' } });
-  await embedTexts(deps(), route, ['밤'], 'query', chat, false, live);
-  expect(fetch.mock.calls[1]![1].headers).not.toHaveProperty('x-hazelle-bot');
+});
+
+it('answers flood past the chat’s bot calls a minute, with no receipt, and counts a call not the bot’s among none', async () => {
+  const fetch = upstream(answered);
+  vi.stubGlobal('fetch', fetch);
+  const full = crypto.randomUUID();
+  await spend(full, LIMITS.modelCallsAMinute.value);
+  expect(await embedTexts(deps(), route, ['밤'], null, full, true, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
+  expect(fetch).toHaveBeenCalledTimes(LIMITS.modelCallsAMinute.value);
+  expect((await embedTexts(deps(), route, ['밤'], null, full, false, live)).answer.ok).toBe(true);
 });
 
 it('splits a call for Vertex AI into one request a text, a second apart, counted once in the bot cap, with one receipt', async () => {
@@ -51,13 +63,16 @@ it('splits a call for Vertex AI into one request a text, a second apart, counted
     const body = sent.url.endsWith('/token') ? { access_token: 't', expires_in: 3600 } : { embedding: { values: [index++] }, usageMetadata: { promptTokenCount: 500_000 } };
     return Response.json(body, { headers: { 'x-relay': 'upstream' } });
   });
+  const counted = crypto.randomUUID();
+  vi.stubGlobal('fetch', upstream(answered));
+  await spend(counted, LIMITS.modelCallsAMinute.value - 1);
   vi.stubGlobal('fetch', fetch);
   const credentials = new Credentials();
   await credentials.get(embedRoute(vertex.connection.value, embedder)!, secret, live);
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   const log = testLog();
   const embedded = vi.fn();
-  const embedding = embedTexts({ ...deps(), credentials, log }, vertex, ['밤', '낮', '아침'], 'query', chat, true, live, embedded);
+  const embedding = embedTexts({ ...deps(), credentials, log }, vertex, ['밤', '낮', '아침'], 'query', counted, true, live, embedded);
   await vi.advanceTimersByTimeAsync(999);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(embedded.mock.calls).toEqual([[1]]);
@@ -65,11 +80,10 @@ it('splits a call for Vertex AI into one request a text, a second apart, counted
   const { answer, receipt } = await embedding;
   vi.useRealTimers();
   expect(answer).toEqual({ ok: true, model: 'gemini-embedding-2', vectors: [[0], [1], [2]] });
-  const embeds = fetch.mock.calls.slice(1).map(([, init]) => init);
-  expect(embeds.map((init) => (init.headers as Record<string, string>)['x-hazelle-bot'])).toEqual([chat, undefined, undefined]);
+  expect(await embedTexts(deps(), route, ['밤'], null, counted, true, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
   expect(receipt).toMatchObject({ state: 'done', usage: { inputTokens: 1_500_000 }, cost: { unit: 'usd', amount: expect.closeTo(0.3) } });
-  const [entry] = log.of(chat).entries;
-  expect(log.of(chat).entries).toHaveLength(1);
+  const [entry] = log.of(counted).entries;
+  expect(log.of(counted).entries).toHaveLength(1);
   expect(JSON.parse(entry!.request!.body!).map((body: { content: { parts: { text: string }[] } }) => body.content.parts[0]!.text)).toEqual(['task: search result | query: 밤', 'task: search result | query: 낮', 'task: search result | query: 아침']);
 });
 
@@ -78,11 +92,6 @@ it('logs the call under its chat as an embedding, its request without the vector
   const log = testLog();
   const { receipt } = await embedTexts({ ...deps(), log }, route, ['밤'], 'query', chat, true, live);
   expect(log.of(chat).entries).toEqual([expect.objectContaining({ purpose: 'embedding', receipt, request: { url: 'https://api.openai.com/v1/embeddings', body: expect.stringContaining('밤') }, response: null })]);
-});
-
-it('answers flood when the server refuses the chat’s bot call, with no receipt', async () => {
-  vi.stubGlobal('fetch', upstream({ error: 'too-many-bot-calls' }, 429, null));
-  expect(await embedTexts(deps(), route, ['밤'], null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
 });
 
 it('fails with a failed receipt when the answer is not an embedding answer or the provider refuses', async () => {

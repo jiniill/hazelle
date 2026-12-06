@@ -47,7 +47,7 @@ export class ScriptReach {
     private readonly closing: AbortSignal,
   ) {}
 
-  // deadline: the run is under a tool deadline (TOOL_DEADLINE_MS), which would dismiss a card before anyone read it.
+  // deadline: the run is under a tool deadline (LIMITS.deadlineMs), which would dismiss a card before anyone read it.
   // progress: who waits on the run and shows what it says it is doing; nobody does off a turn's stages.
   // paid: the run is the chat's 삽화 handed to a plugin (Illustrator), which answers for its pictures' cost.
   // pressed: the run answers the user's own press, as its words then do.

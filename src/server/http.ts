@@ -33,7 +33,7 @@ export type Services = {
   outbound: Upstream;
   localProviders: ReadonlySet<string>;
   proxy: boolean;
-  limits: { relay: RelayBudget; calls: Limiter; botCalls: Limiter; visitors: ReturnType<typeof visitorLimits>; uploads: UploadBudget };
+  limits: { relay: RelayBudget; calls: Limiter; visitors: ReturnType<typeof visitorLimits>; uploads: UploadBudget };
   backups: Backups;
   pulse: Pulse;
 };

@@ -20,7 +20,8 @@ import { openDatabase, serviceDb } from './db/service-db';
 import { chooseBucket } from './files/choose';
 import type { FrontendOptions } from './frontend-worker';
 import { DAY_MS, fail, HOUR_MS, MINUTE_MS, visitDay, type Services } from './http';
-import { RELAY_DAILY, relayBudget, tokenBucket, uploadBudget, visitorLimits } from './limits';
+import { relayBudget, tokenBucket, uploadBudget, visitorLimits } from './limits';
+import { RELAY_DAILY } from '../tool-api/limits';
 import { localProviders, pinnedOutbound, proxyFrom } from './outbound';
 import { refreshModelsDev } from './models-dev';
 import { forgetPulse, openPulse } from './pulse';
@@ -140,7 +141,7 @@ const limits = {
     wholeFrom('HAZELLE_RELAY_DAILY_BYTES', selfHost ? Infinity : RELAY_DAILY.bytes, 1, Number.MAX_SAFE_INTEGER),
     wholeFrom('HAZELLE_RELAY_DAILY_HOSTS', selfHost ? Infinity : RELAY_DAILY.hosts, 1, 100_000),
   ),
-  calls: tokenBucket(240), botCalls: tokenBucket(20), visitors: visitorLimits(), uploads: uploadBudget(),
+  calls: tokenBucket(240), visitors: visitorLimits(), uploads: uploadBudget(),
 };
 const operatorAlerts = alerts(process.env.HAZELLE_ALERT_WEBHOOK || null);
 const local = localProviders(process.env.HAZELLE_LOCAL_PROVIDERS ?? '');
@@ -231,7 +232,6 @@ const timers = [
   setInterval(() => {
     logged('idle stores not evicted', () => services.stores.evictIdle());
     limits.calls.evict();
-    limits.botCalls.evict();
     for (const limit of Object.values(limits.visitors)) limit.evict();
   }, 10 * MINUTE_MS),
   setTimeout(hourly, MINUTE_MS),

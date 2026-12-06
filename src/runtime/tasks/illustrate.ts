@@ -13,7 +13,7 @@ import { byName, type Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { likenessId, type Portrait } from '../../model/likeness';
 import type { IllustratePrompt } from '../../model/prompt';
-import { PICTURE_SLOTS } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 import type { ApiFailure, ApiResult } from '../api';
 import type { Route, RouteFailure } from '../models/assignment';
 import { chatIllustrate } from './features';
@@ -68,7 +68,7 @@ export async function attachIllustration(
     const versions = standing(messages);
     const own = store.children('illustration', chat).filter(({ value }) => 'tool' in value && value.tool.module === tool.module && versions.get(value.version) === at.version);
     const held = own.find(({ value }) => ('tool' in value && value.slot || '') === slot);
-    if (!held && own.length >= PICTURE_SLOTS) return { ok: false, error: 'too-many-slots' };
+    if (!held && own.length >= LIMITS.pictureSlots.value) return { ok: false, error: 'too-many-slots' };
     const after = paragraph ?? Math.max(0, paragraphs.length - 1);
     const saved = await files.save([bytes]);
     if (!saved.ok) return saved;

@@ -4,7 +4,7 @@ import { RETRY_MOST, type Retry, type StreamStart } from '../contracts/streams';
 import { admitCall } from './calls';
 import { fail, ID, type AppEnv } from './http';
 import { isRecord } from '../record';
-import { botCalls, canCall, requireSession } from './session';
+import { canCall, requireSession } from './session';
 
 const whole = (value: unknown, least: number, most: number) => Number.isInteger(value) && (value as number) >= least && (value as number) <= most;
 const isRetry = (value: unknown): value is Retry => {
@@ -26,13 +26,9 @@ export const streams = new Hono<AppEnv>()
     if (call instanceof Response) return call;
     const body: { [K in keyof StreamStart]?: unknown } | null = isRecord(call.body) ? call.body : null;
     const retry = body?.retry;
-    if (!body || (body.bot !== undefined && (typeof body.bot !== 'string' || !ID.test(body.bot))) || (retry !== undefined && !isRetry(retry))) {
+    if (!body || (retry !== undefined && !isRetry(retry))) {
       call.leave();
       return fail(c, 400, 'bad-body');
-    }
-    if (body.bot !== undefined && !botCalls(c, body.bot)) {
-      call.leave();
-      return fail(c, 429, 'too-many-bot-calls');
     }
     const label = c.get('label');
     const account = c.get('account').id;

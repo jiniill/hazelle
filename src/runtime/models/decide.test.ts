@@ -5,6 +5,7 @@ import { decideModel, type Route } from './assignment';
 import { Credentials } from './credential';
 import { decide } from './decide';
 import { testLog } from '../testing';
+import { LIMITS } from '../../tool-api/limits';
 
 const model: Model = { id: 'gemini-decision-1', name: 'Gemini Decision 1', input: null, output: ['decision'], contextLength: 262144, maxOutput: 1, reasoning: false, tools: null, protocol: null, takes: { settings: null, reasoning: null } };
 const connection: Stored<'connection'> = { id: 'c', kind: 'connection', parent: null, rev: 1, value: { type: 'google', label: 'Google', baseUrl: null, protocol: null, accounts: [{ id: 'a', secret: 'AIza' }], turns: null, starred: [model] } };
@@ -17,7 +18,7 @@ const upstream = (body: unknown, status = 200, relay: string | null = 'upstream'
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('asks once in the chat’s bot calls, and keeps a receipt and a log entry holding the answer as it came', async () => {
+it('asks once, and keeps a receipt and a log entry holding the answer as it came', async () => {
   const fetch = upstream(answered);
   vi.stubGlobal('fetch', fetch);
   const log = testLog();
@@ -26,25 +27,23 @@ it('asks once in the chat’s bot calls, and keeps a receipt and a log entry hol
   expect(receipt).toMatchObject({ connection: 'c', account: 'a', model: 'gemini-decision-1', state: 'done', error: null, usage: { inputTokens: 100, outputTokens: 0 }, cost: null });
   const [url, init] = fetch.mock.calls[0]!;
   expect(url).toBe('/api/relay');
-  expect((init.headers as Record<string, string>)['x-hazelle-bot']).toBe(chat);
   expect(JSON.parse(init.body as string)).toMatchObject({ url: 'https://generativelanguage.googleapis.com/v1beta/decisions', headers: { 'x-goog-api-key': 'AIza' } });
   expect(log.of(chat).entries).toEqual([expect.objectContaining({ purpose: 'script', receipt, request: { url: 'https://generativelanguage.googleapis.com/v1beta/decisions', body: expect.stringContaining('비 오는 밤.') }, response: JSON.stringify(answered) })]);
 });
 
 it("counts 배역's call among no bot calls, and logs it as 음성's", async () => {
-  const fetch = upstream(answered);
-  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('fetch', upstream(answered));
+  const full = crypto.randomUUID();
+  for (let i = 0; i < LIMITS.modelCallsAMinute.value; i++) await decide({ credentials: new Credentials(), log: testLog() }, route, 'x', questions, { chat: full, purpose: 'script' }, live);
   const log = testLog();
-  const { answer } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat, purpose: 'speech' }, live);
+  const { answer } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat: full, purpose: 'speech' }, live);
   expect(answer.ok).toBe(true);
-  expect((fetch.mock.calls[0]![1].headers as Record<string, string>)['x-hazelle-bot']).toBeUndefined();
-  expect(log.of(chat).entries).toEqual([expect.objectContaining({ purpose: 'speech' })]);
+  expect(log.of(full).entries).toEqual([expect.objectContaining({ purpose: 'speech' })]);
+  expect(await decide({ credentials: new Credentials(), log: testLog() }, route, 'x', questions, { chat: full, purpose: 'script' }, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
 });
 
-it('answers flood with no receipt, and fails with a failed receipt on a refusal or an answer short of a question', async () => {
+it('fails with a failed receipt on a refusal or an answer short of a question', async () => {
   const deps = () => ({ credentials: new Credentials(), log: testLog() });
-  vi.stubGlobal('fetch', upstream({ error: 'too-many-bot-calls' }, 429, null));
-  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
   vi.stubGlobal('fetch', upstream({ error: { message: 'bad', code: 'invalid_request' } }, 400));
   expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'provider', status: 400 } } });
   vi.stubGlobal('fetch', upstream({ answers: {} }));
