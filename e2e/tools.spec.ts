@@ -393,11 +393,13 @@ test('a Risu plugin\'s box written on a message\'s row stands in that message\'s
   await expect(last.getByRole('button', { name: '다시 생성', exact: true })).toBeAttached();
   const named = last.getByRole('region', { name: '상자 시험', exact: true });
   const space = last.locator('[data-message-room]');
-  const press = async (count: number) => {
+  // The box is written anew when its row reads otherwise (a plugin's summary landing after the reply) and laid a frame
+  // after its room moved: a press in between finds no button where it was, so it is made again.
+  const press = (count: number) => expect(async () => {
     const at = (await space.boundingBox())!;
     await page.mouse.click(at.x + 24, at.y + ROOM_HEIGHT / 2);
-    await expect(page.getByText(`room pressed ${count}`, { exact: true })).toBeVisible();
-  };
+    await expect(page.getByText(`room pressed ${count}`, { exact: true })).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
 
   await test.step('its box asks a room as tall as it lies there, under a line with the plugin\'s name', async () => {
     await expect(named).toBeVisible();
