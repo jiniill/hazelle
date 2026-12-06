@@ -6,6 +6,13 @@ import type { pageLayer } from './layer';
 import { installRisu, risuScript } from './risu';
 
 type Handler = (...args: never[]) => unknown;
+// What a message tells beside its text, the same for every message here.
+const plain = () => ({ calls: [], edited: false, versions: 1, shown: 0, bookmark: null, badge: null });
+const called = (): Hazelle.MessageCall => ({
+  model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 900, connection: 'OpenRouter', firstMs: null, cacheWrite: null, reasoning: null, tries: null, discount: null, pdf: false,
+  state: 'done', cut: null, finish: null, error: null, toolsRefused: false,
+});
+const translated = (text: string, sent: boolean) => ({ text, sent, language: sent ? 'English' : null, cut: false, outdated: false, of: 'shown' as const });
 
 function fakeApi({ open = true } = {}) {
   const handlers = new Map<string, Handler>();
@@ -23,8 +30,8 @@ function fakeApi({ open = true } = {}) {
   const held = new Map([['door', 'shut']]);
   const removed: string[] = [];
   const messages: Hazelle.Message[] = [
-    { index: 0, id: 'm0', version: 'v0', role: 'user', text: 'hello', raw: 'hello', time: 1, translation: { text: '안녕', sent: true }, calls: [] },
-    { index: 1, id: 'm1', version: 'v1', role: 'char', text: 'hi there', raw: '<b>hi there</b>', time: 2, translation: { text: '반가워', sent: false }, calls: [] },
+    { index: 0, id: 'm0', version: 'v0', role: 'user', text: 'hello', raw: 'hello', time: 1, translation: translated('안녕', true), ...plain() },
+    { index: 1, id: 'm1', version: 'v1', role: 'char', text: 'hi there', raw: '<b>hi there</b>', time: 2, translation: translated('반가워', false), ...plain() },
   ];
   const card: Hazelle.Card = {
     id: 'character-1', name: 'Mira', nickname: 'Mi', description: 'A sailor', personality: 'calm', scenario: 'harbor', greeting: null, alternates: ['Ahoy again.'], exampleDialogue: 'Mira: Aye.', additionalText: '', systemPrompt: '', postHistoryInstructions: '',
@@ -50,7 +57,7 @@ function fakeApi({ open = true } = {}) {
   const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made' }));
   const send = vi.fn<Hazelle.Chat['send']>(async () => ({ ok: true }));
   const editCard = vi.fn<Hazelle.Chat['editCard']>(async () => ({ ok: true }));
-  const drawn = (at: Hazelle.At | null) => (at === null ? { html: '<i>welcome</i>', css: '.b { color: red; }', text: 'welcome' } : at.id === 'm1' ? { html: '<b>hi there</b>', css: '.b { color: red; }', text: 'hi there' } : null);
+  const drawn = (at: Hazelle.At | null) => (at === null ? { html: '<i>welcome</i>', css: '.b { color: red; }', text: 'welcome', translation: null } : at.id === 'm1' ? { html: '<b>hi there</b>', css: '.b { color: red; }', text: 'hi there', translation: null } : null);
   const rendered = vi.fn<Hazelle.Chat['rendered']>(async (at) => drawn(at));
   const look = vi.fn<Hazelle.Frame['look']>(async () => null);
   const place = vi.fn<Hazelle.Frame['place']>(async () => [1, 2, 3, 4]);
@@ -71,7 +78,7 @@ function fakeApi({ open = true } = {}) {
   const posted = vi.fn<Hazelle.Frame['tell']>(async () => {});
   const screen = vi.fn<Hazelle.Frame['rendered']>(async (_chat, at) => {
     const rows = at.map(drawn);
-    return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text }) };
+    return { css: rows.find((row) => row !== null)?.css ?? '', rows: rows.map((row) => row && { html: row.html, text: row.text, translation: row.translation }) };
   });
   const chat = {
     id: 'chat-1', character: { name: 'Mira', description: 'A sailor' }, persona: null, length: messages.length,
@@ -153,13 +160,13 @@ describe('the Risu adapter', () => {
     await Risuai.setChatToIndex!(...at, { ...chat, message: [chat.message[1]!, chat.message[0]!] } as never);
     expect([fake.cut, fake.edits, fake.added]).toEqual([[], [[0, '<b>hi there</b>'], [1, 'hello']], []]);
     fake.edits.length = 0;
-    (await fake.chat.messages()).push({ index: 2, id: 'm2', version: 'v2', role: 'user', text: 'since', raw: 'since', time: 3, translation: null, calls: [] });
+    (await fake.chat.messages()).push({ index: 2, id: 'm2', version: 'v2', role: 'user', text: 'since', raw: 'since', time: 3, translation: null, ...plain() });
     chat.message.splice(0, 1);
     chat.message[0]!.data = 'kept';
     for (let again = 0; again < 2; again++) await Risuai.setChatToIndex!(...at, chat as never);
     expect([fake.cut, fake.edits.slice(0, 1), fake.added]).toEqual([[0], [[1, 'kept']], []]);
     const held = await Risuai.getCharacter!() as { chatPage: number; chats: { message: unknown[] }[] };
-    (await fake.chat.messages()).push({ index: 3, id: 'm3', version: 'v3', role: 'char', text: 'later', raw: 'later', time: 4, translation: null, calls: [] });
+    (await fake.chat.messages()).push({ index: 3, id: 'm3', version: 'v3', role: 'char', text: 'later', raw: 'later', time: 4, translation: null, ...plain() });
     held.chats[held.chatPage]!.message = [];
     await Risuai.setCharacter!(held as never);
     expect(fake.cut).toEqual([0, 0, 1, 2]);
@@ -350,7 +357,7 @@ describe('the Risu adapter', () => {
   it('hands a plugin let read them a character\'s chats by id and name, the open one whole at its place, and another whole by that place', async () => {
     const fake = fakeApi();
     fake.chats.mockResolvedValue([{ id: 'chat-0', name: 'Before' }, { id: 'chat-1', name: 'Harbor' }]);
-    fake.read.mockResolvedValue({ ...fake.chat, id: 'chat-0', messages: async () => [{ index: 0, id: 'p0', version: 'v', role: 'user', text: 'old', raw: 'old', time: 1, translation: null, calls: [] }] });
+    fake.read.mockResolvedValue({ ...fake.chat, id: 'chat-0', messages: async () => [{ index: 0, id: 'p0', version: 'v', role: 'user', text: 'old', raw: 'old', time: 1, translation: null, ...plain() }] });
     const { Risuai } = install(fake);
     const held = await Risuai.getCharacter!() as { chatPage: number; chats: { id: string; name: string; message?: unknown[] }[] };
     expect([held.chatPage, await Risuai.getCurrentChatIndex!()]).toEqual([1, 1]);
@@ -888,8 +895,8 @@ describe('the Risu adapter', () => {
     const { Risuai } = install(fake);
     expect(await Risuai.getFetchLogs!()).toBeNull();
     fake.requests.mockResolvedValue([
-      { at: 10, purpose: 'reply', url: 'https://openrouter.ai/api/v1/chat/completions?key=REDACTED', body: '{"model":"m1"}', response: 'data: hi', status: null },
-      { at: 20, purpose: 'translation', url: 'https://generativelanguage.googleapis.com/v1beta/models/g1:streamGenerateContent', body: '{}', response: null, status: 429 },
+      { at: 10, purpose: 'reply', url: 'https://openrouter.ai/api/v1/chat/completions?key=REDACTED', body: '{"model":"m1"}', response: 'data: hi', status: null, message: null, call: called(), sent: null },
+      { at: 20, purpose: 'translation', url: 'https://generativelanguage.googleapis.com/v1beta/models/g1:streamGenerateContent', body: '{}', response: null, status: 429, message: null, call: called(), sent: null },
     ]);
     expect(await Risuai.getFetchLogs!()).toEqual([
       { url: 'https://generativelanguage.googleapis.com/v1beta/models/g1:streamGenerateContent', body: '{}', status: 429, timestamp: 20 },

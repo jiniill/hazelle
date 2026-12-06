@@ -243,7 +243,7 @@ it('reads a version\'s translation with its message', () => withTools(async (ses
   try {
     const context = f.context();
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
-    expect(read).toEqual([expect.objectContaining({ text: 'hello', translation: { text: '안녕', sent: false } })]);
+    expect(read).toEqual([expect.objectContaining({ text: 'hello', translation: { text: '안녕', sent: false, language: null, cut: false, outdated: false, of: 'shown' } })]);
   } finally { host.close(); }
 }));
 
@@ -278,9 +278,10 @@ it('reads the calls that wrote a reply with its message, a continued reply\'s in
   try {
     const context = f.context();
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true } }, context.host);
+    const facts = { connection: 'OpenRouter', firstMs: 100, cacheWrite: null, reasoning: null, tries: null, discount: null, pdf: false, cut: null, finish: 'stop', error: null, toolsRefused: false };
     expect(read.map(({ calls }) => calls)).toEqual([[], [
-      { model: 'm1', name: 'Model One', input: 120, cached: 100, output: 40, cost: { unit: 'usd', amount: 0.002, estimated: true }, ms: 900 },
-      { model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 300 },
+      { model: 'm1', name: 'Model One', input: 120, cached: 100, output: 40, cost: { unit: 'usd', amount: 0.002, estimated: true }, ms: 900, ...facts, state: 'cut', cut: 'length' },
+      { model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 300, ...facts, state: 'done' },
     ]]);
   } finally { host.close(); }
 }));
@@ -979,8 +980,8 @@ it('writes the chat\'s own lorebook by name and its variables unprefixed, sends 
     expect(await chat.send('go')).toEqual({ ok: false, reason: 'closed' });
     const [hello] = await chat.messages();
     expect(await chat.rendered(hello!)).toBeNull();
-    const drawn = { html: '<p>hello</p>', css: '', text: 'hello' };
-    const greeting = { html: '<p>welcome</p>', css: '', text: 'welcome' };
+    const drawn = { html: '<p>hello</p>', css: '', text: 'hello', translation: null };
+    const greeting = { html: '<p>welcome</p>', css: '', text: 'welcome', translation: null };
     const leave = session.scriptPages.screen(f.chat, { send: screen, rendered: (at) => (at === null ? greeting : at.id === hello!.id && at.version === hello!.version ? drawn : null), place: () => null, composer: () => null });
     expect(await chat.rendered(hello!)).toEqual(drawn);
     expect(await chat.rendered(null)).toEqual(greeting);
@@ -1312,12 +1313,12 @@ it('lists a character\'s chats to a tool let read them and reads another of them
 it('answers a frame tool the chat screen\'s rows in one call, each as the screen draws it and the sheet once', () => withTools(async (session, connect) => {
   const { chat, host, frame } = await idleFrame(session, connect);
   try {
-    const welcome = { html: '<p>welcome</p>', css: '.b { color: red; }', text: 'welcome' };
+    const welcome = { html: '<p>welcome</p>', css: '.b { color: red; }', text: 'welcome', translation: null };
     expect(await frame.rendered(chat, [null])).toEqual({ css: '', rows: [null] });
     expect([await frame.place(chat), await frame.composer(chat)]).toEqual([null, null]);
     const asked: unknown[][] = [];
     const leave = session.scriptPages.screen(chat, { send: async () => null, rendered: (at) => (at === null ? welcome : null), place: (...at) => { asked.push(at); return at[0] === 'gone' ? null : [1, 2, 3, 4]; }, composer: () => [1, 3, 3, 4] });
-    expect(await frame.rendered(chat, [{ index: 0, id: 'm', version: 'v' }, null])).toEqual({ css: welcome.css, rows: [null, { html: welcome.html, text: welcome.text }] });
+    expect(await frame.rendered(chat, [{ index: 0, id: 'm', version: 'v' }, null])).toEqual({ css: welcome.css, rows: [null, { html: welcome.html, text: welcome.text, translation: null }] });
     await expect(frame.rendered(chat, [{ index: 0 } as Hazelle.At])).rejects.toThrow('Invalid tool call');
     const chip = { tag: 'span', data: [['data-kind', 'voice']] as [string, string][], nth: 1, of: 2 };
     expect([await frame.place(chat), await frame.place(chat, null), await frame.place(chat, 'm', chip), await frame.place(chat, 'm', { ...chip, data: [] }), await frame.place(chat, 'gone')]).toEqual([[1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], [1, 2, 3, 4], null]);
@@ -1511,8 +1512,8 @@ it('reads the open chat\'s model calls as 응답 정보 shows them, oldest first
     expect(await chat.requests()).toBeNull();
     await setGrant(session.store, f.module, 'requests', true);
     expect(await chat.requests()).toEqual([
-      { at: 10, purpose: 'translation', url, body: '{}', response: null, status: 429 },
-      { at: 20, purpose: 'reply', url, body: '{"model":"m1"}', response: 'data: hi', status: null },
+      { at: 10, purpose: 'translation', url, body: '{}', response: null, status: 429, message: null, call: expect.objectContaining({ state: 'failed', error: { kind: 'provider', code: null, status: 429 } }), sent: null },
+      { at: 20, purpose: 'reply', url, body: '{"model":"m1"}', response: 'data: hi', status: null, message: null, call: expect.objectContaining({ state: 'done', error: null }), sent: null },
     ]);
   } finally { close(); host.close(); }
 }));

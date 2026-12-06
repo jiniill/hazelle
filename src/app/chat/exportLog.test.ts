@@ -86,16 +86,22 @@ it('gives a message as the display has it, its boxes around its text, with no pi
   const first = displayedRows(view, true)(0);
   expect(first.text).toBe('Hello\n\nHP 7');
   expect(first.css).not.toContain(picture);
-  expect(displayedRows(view, true)(3)).toEqual({ html: '', css: first.css, text: '' });
+  expect(displayedRows(view, true)(3)).toEqual({ html: '', css: first.css, text: '', translation: null });
   expect(displayedRows(view, false)(0).css).toBe('');
 });
 
-it('draws each message of a display once and its sheet once for them all', () => {
+it('draws each message of a display once, its translation once, and its sheet once for them all', () => {
   const sheetReads = () => vi.mocked(resolveAssets).mock.calls.filter(([source]) => source === view.css).length;
   const [sheets, texts] = [sheetReads(), vi.mocked(storyText).mock.calls.length];
   const rows = displayedRows(view, true);
   const first = rows(0);
   rows(1);
   expect(rows(0)).toBe(first);
-  expect([sheetReads() - sheets, vi.mocked(storyText).mock.calls.length - texts]).toEqual([1, 3]);
+  expect([sheetReads() - sheets, vi.mocked(storyText).mock.calls.length - texts]).toEqual([1, 5]);
+});
+
+it('gives a message\'s translation as the screen draws it, with the boxes the message keeps, and none where it has none', () => {
+  const rows = displayedRows(view, true);
+  expect(rows(0).translation?.text).toBe('안녕\n\nHP 7');
+  expect(rows(1).translation).toBeNull();
 });

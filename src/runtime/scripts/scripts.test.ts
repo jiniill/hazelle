@@ -788,7 +788,7 @@ describe('tool events through Scripts', () => {
       expect(f.messages()).toHaveLength(2);
       expect(shown(f.messages()[1]!)).toMatchObject({ id: replacement, text: 'replacement' });
       expect(shown(f.messages()[1]!).after ?? []).toEqual([]);
-      expect(toolBadges(session.store, f.module, f.chat)).toEqual({});
+      expect(toolBadges(session.store, f.module, f.chat)).toEqual({ [f.messages()[1]!.id]: { version: original, text: 'old badge' } });
       expect(toolChatData(session.store, f.module, f.chat, 'heard')).toBe(original);
       await selectVersion(session.store, f.chat, f.messages()[1]!.id, original);
       expect(shown(f.messages()[1]!)).toMatchObject({ text: 'original', after: [[variable, '"original"']] });

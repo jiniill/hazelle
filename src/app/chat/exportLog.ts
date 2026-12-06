@@ -34,18 +34,20 @@ const aroundBoxes = (boxes: Display['boxes'][number], own: string[], decor: { bo
 };
 
 // A message by index as the display gives it, drawn or not, with no pictures, and the bot's sheet: chat.rendered's.
-// Each is drawn once for the display, the sheet once for all of them.
+// Each is drawn once for the display, the sheet once for all of them, and so is its translation's.
 export function displayedRows(view: Display, bot: boolean): (index: number) => Hazelle.Rendered {
   const decor = { bot, url: () => undefined };
   const rows = new Map<number, Hazelle.Rendered>();
   let css: string | undefined;
+  const drawn = ({ text, boxes }: ReturnType<typeof readingOf>) => {
+    const stories = aroundBoxes(boxes, text.trim() ? [shownHtml(text, decor)] : [], decor);
+    return { html: stories.join(''), text: stories.map(storyText).filter(Boolean).join('\n\n') };
+  };
   return (index) => {
     const held = rows.get(index);
     if (held) return held;
-    const text = view.texts[index]!;
-    const stories = aroundBoxes(view.boxes[index]!, text.trim() ? [shownHtml(text, decor)] : [], decor);
     css ??= bot ? resolveAssets(view.css, decor.url) : '';
-    const row = { html: stories.join(''), css, text: stories.map(storyText).filter(Boolean).join('\n\n') };
+    const row = { ...drawn(readingOf(view, index, true)), css, translation: view.translated[index] ? drawn(readingOf(view, index, false)) : null };
     rows.set(index, row);
     return row;
   };
