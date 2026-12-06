@@ -143,6 +143,7 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
       backdrop: { shown: character.backdrop?.off !== true, veil: character.backdrop?.veil ?? null, blur: character.backdrop?.blur ?? null },
       keepThoughts: character.keepThoughts === true,
       editCard: character.cardWrites ?? null,
+      editScripts: character.scriptWrites ?? null,
       botModels: character.botModels ?? null,
     },
   } satisfies Omit<Hazelle.Setup, 'illustrate' | 'models' | 'roles' | 'modules' | 'prompt' | 'memory'>;
@@ -161,7 +162,7 @@ export const roleLedger = { name: true, voice: true } satisfies Ledger<SpeechRol
 const CHARACTER_SETUP = 'a layer of its chats\' settings: Setup tells what they come to';
 export const characterLedger = {
   card: true, alias: true, persona: true, folder: true, translatorNote: true, origin: true, modules: true, loreFolders: true,
-  decor: true, pictures: true, look: true, backdrop: true, keepThoughts: true, cardWrites: true, botModels: true,
+  decor: true, pictures: true, look: true, backdrop: true, keepThoughts: true, cardWrites: true, scriptWrites: true, botModels: true,
   ownTranslate: CHARACTER_SETUP, ownIllustrate: CHARACTER_SETUP, ownSpeech: CHARACTER_SETUP, voices: CHARACTER_SETUP, features: CHARACTER_SETUP,
   toggles: 'the values its chats read, told as each toggle\'s value', changed: 'a stored stamp', translations: 'a cache of the card\'s texts translated',
   risu: 'the RisuAI id a move matches it by', agents: 'the 에이전트 its chats stack, which no read tells', stateShown: '상태창, an experiment', statusScripts: '상태창, an experiment',

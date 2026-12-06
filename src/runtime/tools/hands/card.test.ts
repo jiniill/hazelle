@@ -160,7 +160,7 @@ it('tells which entries fire for a prompt now, why, and where each went', () => 
   } finally { f.done(); }
 }));
 
-it('rewrites every card field it reads, scripts in the places of those on, saying so when it asks', () => withTools(async (session, connect) => {
+it('rewrites every card field it reads, scripts in the places of those on, asking for the scripts apart', () => withTools(async (session, connect) => {
   const f = await opened(session, connect);
   const script = (id: string, name: string, off?: true) => ({ id, name, find: 'x', replace: 'y', stage: 'display' as const, flags: null, ...(off && { off }) });
   const lua = (id: string, name: string) => ({ id, kind: 'lua' as const, name, code: 'print(1)', on: 'start' as const, conditions: [], effects: [] });
@@ -179,7 +179,8 @@ it('rewrites every card field it reads, scripts in the places of those on, sayin
       loreSettings: { scanDepth: 4, tokenBudget: null, recursive: true, wholeWords: null },
       onboarding: { on: true, mode: 'form', title: 'T', description: '', html: '', questions: [{ title: 'Q', description: '', kind: 'single', variable: 'v', required: false, placeholder: '', options: [{ label: 'A', value: 'a' }] }] },
     });
-    expect(await answered(session)).toEqual({ kind: 'card', name: 'Mira', scripts: true });
+    expect(await answered(session)).toEqual({ kind: 'card', name: 'Mira' });
+    expect(await answered(session)).toEqual({ kind: 'scripts', name: 'Mira' });
     expect(await asked).toEqual({ ok: true });
     const { card, translatorNote } = session.store.get('character', f.character)!.value;
     expect(card.regex).toEqual([{ id: 'r1', ...written('X') }, script('r2', 'b', true), { id: 'r3', ...written('Y') }, { id: expect.any(String) as string, ...written('Z') }]);
@@ -205,10 +206,35 @@ it("rewrites a 등장인물's card under that character's own answer", () => wit
     await expect(f.page.editCard({ description: 'A pilot' }, guest.data.id)).rejects.toThrow('no 등장인물');
     await session.store.update('chat', f.chat, (current) => ({ ...current, cast: [guest.data.id] }));
     const asked = f.page.editCard({ description: 'A pilot' }, guest.data.id);
-    expect(await answered(session)).toEqual({ kind: 'card', name: 'Noa', scripts: false });
+    expect(await answered(session)).toEqual({ kind: 'card', name: 'Noa' });
     expect(await asked).toEqual({ ok: true });
     expect(session.store.get('character', guest.data.id)!.value).toMatchObject({ cardWrites: true, card: { description: 'A pilot' } });
     expect(session.store.get('character', f.character)!.value.cardWrites).toBeUndefined();
+  } finally { f.done(); }
+}));
+
+it("asks before a rewrite of the card's scripts under a card answer given, once, and never where the card's is no", () => withTools(async (session, connect) => {
+  const f = await opened(session, connect);
+  const lua = [{ name: 'L', code: 'print(2)' }];
+  const triggers = () => session.store.get('character', f.character)!.value.card.triggers;
+  try {
+    await edited(session, f.character, (current) => ({ ...current, cardWrites: true }));
+    expect(await f.page.editCard({ description: 'A pilot' })).toEqual({ ok: true });
+    const refused = f.page.editCard({ lua });
+    expect(await answered(session, 'no')).toEqual({ kind: 'scripts', name: 'Mira' });
+    expect(await refused).toEqual({ ok: false, reason: 'not-allowed' });
+    expect(session.store.get('character', f.character)!.value.scriptWrites).toBe(false);
+    expect(triggers()).toEqual([]);
+    expect(await f.page.editCard({ lua })).toEqual({ ok: false, reason: 'not-allowed' });
+    await edited(session, f.character, (current) => ({ ...current, scriptWrites: undefined }));
+    const allowed = f.page.editCard({ lua });
+    expect(await answered(session)).toEqual({ kind: 'scripts', name: 'Mira' });
+    expect(await allowed).toEqual({ ok: true });
+    expect(await f.page.editCard({ lua: [{ name: 'M', code: 'print(3)' }] })).toEqual({ ok: true });
+    expect(triggers().map(({ name }) => name)).toEqual(['M']);
+    await edited(session, f.character, (current) => ({ ...current, cardWrites: false, scriptWrites: undefined }));
+    expect(await f.page.editCard({ lua })).toEqual({ ok: false, reason: 'not-allowed' });
+    expect(session.scriptInteractions.snapshot().questions).toEqual([]);
   } finally { f.done(); }
 }));
 

@@ -232,7 +232,7 @@ const CARD_FIELDS: Record<keyof Hazelle.CardEdit, (value: unknown) => boolean> =
   assets: isSaved,
 };
 export const isCardEdit = (value: unknown): value is Hazelle.CardEdit => isRecord(value) && Object.entries(value).every(([key, field]) => Object.hasOwn(CARD_FIELDS, key) && CARD_FIELDS[key as keyof Hazelle.CardEdit](field));
-// The edit rewrites what runs: the user is told so when asked (ScriptQuestion card scripts).
+// The edit rewrites what runs, which the character's script answer covers apart from its card's.
 export const rewritesScripts = (edit: Hazelle.CardEdit) => edit.scripts !== undefined || edit.lua !== undefined;
 
 // Each of the edit's in the place of one of held that is on, in order; past them, the rest of held that are on go and

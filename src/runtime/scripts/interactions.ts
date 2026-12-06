@@ -10,7 +10,7 @@ import type { SpeechFailure } from '../tasks/speech';
 import type { ApiFailure, ApiResult } from '../api';
 import { EvaluationStuck } from '../evaluation/evaluation';
 import { LuaStuck } from './lua/client';
-import { setCardWrites } from '../library/characters';
+import { setWrites } from '../library/characters';
 import { answerGrants, answersOf, GRANTS, grantsOf, setModels, type Grant } from '../library/pack';
 import { ToolLate, ToolStopped, ToolStuck, until } from './binding';
 import type { ObjectStore } from '../store/store';
@@ -45,10 +45,11 @@ type Note =
   | { kind: 'input-stop' };
 // quiet: a plugin's failure past its notices a minute in the chat, filed in 알림 with no toast.
 type ScriptNote = { id: number; chat: string; from: PackOwner | null; quiet?: true } & Note;
-// Save model consent on its spender, card-write consent on the character, plugin uses on the module. A card question
-// names its character, which a chat's 등장인물 is as well as its own.
+// Save model consent on its spender, card-write and script-write consent on the character, plugin uses on the module.
+// A card or scripts question names its character, which a chat's 등장인물 is as well as its own.
 // Dismissal saves nothing. Plugin cards combine unanswered uses; hosts are Risu literal hosts, empty for Hazelle tools.
-export type ScriptQuestion = { id: number; chat: string; from: PackOwner; question: Question | { kind: 'model' } | { kind: 'card'; name: string; scripts: boolean } | { kind: 'plugin'; grants: Grant[]; hosts: string[] } };
+export type ScriptQuestion = { id: number; chat: string; from: PackOwner; question: Question | { kind: 'model' } | { kind: 'card' | 'scripts'; name: string } | { kind: 'plugin'; grants: Grant[]; hosts: string[] } };
+const WRITES = { card: 'cardWrites', scripts: 'scriptWrites' } as const;
 export type ScriptsState = { notes: ScriptNote[]; questions: ScriptQuestion[] };
 
 export class ScriptInteractions {
@@ -134,15 +135,25 @@ export class ScriptInteractions {
     return this.decide(`${from.kind}:${from.id}`, chat, { kind: 'model' }, from, (yes) => setModels(store, from, yes), signal);
   }
 
-  // Whether a script may rewrite character's card: asked once per character and kept on it, as allowed is. scripts: the
-  // rewrite takes in its regex or Lua scripts, which the question says.
-  async mayRewrite(chat: string, character: string, from: PackOwner, deadline: boolean, signal?: AbortSignal, scripts = false): Promise<boolean> {
+  // Whether a script may rewrite character's card.
+  mayRewrite(chat: string, character: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<boolean> {
+    return this.kept('card', chat, character, from, deadline, signal);
+  }
+
+  // Whether it may rewrite the card's regex and Lua scripts, asked only once mayRewrite said yes.
+  mayRewriteScripts(chat: string, character: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<boolean> {
+    return this.kept('scripts', chat, character, from, deadline, signal);
+  }
+
+  // Asked once per character and kept on it, as allowed is.
+  private async kept(kind: 'card' | 'scripts', chat: string, character: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<boolean> {
     const { store } = this;
+    const field = WRITES[kind];
     const stored = live(store.get('character', character));
     if (!stored) return false;
-    if (stored.value.cardWrites !== undefined) return stored.value.cardWrites;
+    if (stored.value[field] !== undefined) return stored.value[field];
     if (deadline) return false;
-    return this.decide(`card:${character}`, chat, { kind: 'card', name: stored.value.card.name, scripts }, from, (yes) => setCardWrites(store, character, yes), signal);
+    return this.decide(`${kind}:${character}`, chat, { kind, name: stored.value.card.name }, from, (yes) => setWrites(field)(store, character, yes), signal);
   }
 
   // Whether module's tool may reach the outside, read chats past the one open or the chat's model calls, make modules or

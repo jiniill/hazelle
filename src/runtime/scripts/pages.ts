@@ -114,7 +114,7 @@ export class ScriptPages {
   }
 
   // A tool's rewrite of the chat's character's card, or of the 등장인물 cast names (Hazelle.Chat.editCard), under that
-  // character's one answer, which its bot's scripts share (design §6.8).
+  // character's card answer, which its bot's scripts share (design §6.8), and for one of its scripts its script answer too.
   async editCard(chat: string, edit: Hazelle.CardEdit, cast: string | null, from: PackOwner, signal: AbortSignal): Promise<Hazelle.CardAnswer> {
     const { store } = this.session;
     const { lore = [], assets = [], ...fields } = edit;
@@ -127,7 +127,8 @@ export class ScriptPages {
     if (!held) return { ok: false, reason: 'failed' };
     editedCharacter(held.value, fields); // throws on an edit no card takes, before the user is asked
     const joining = await savedAssets(store, from.id, assets);
-    if (!(await this.interactions.mayRewrite(chat, character, from, false, signal, rewritesScripts(edit)))) return { ok: false, reason: 'not-allowed' };
+    if (!(await this.interactions.mayRewrite(chat, character, from, false, signal))) return { ok: false, reason: 'not-allowed' };
+    if (rewritesScripts(edit) && !(await this.interactions.mayRewriteScripts(chat, character, from, false, signal))) return { ok: false, reason: 'not-allowed' };
     if (!live(store.get('character', character)) || signal.aborted) return { ok: false, reason: 'failed' };
     const own = cardAssets(store, character);
     const fresh = joining.filter((asset) => !own.some(({ value }) => value.name === asset.name && value.file.id === asset.file.id));

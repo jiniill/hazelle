@@ -49,6 +49,9 @@ export type Character = Mark & {
   // Whether the scripts of its chats, its modules' included, may rewrite its card (setBackgroundEmbedding). Asked once
   // per character, not per script. Absent: not asked yet, and the first write asks.
   cardWrites?: boolean;
+  // Whether they may rewrite its regex and Lua scripts, asked apart and after cardWrites: those run with the
+  // character's own answers (botModels) and outlive what wrote them. Absent: not asked yet.
+  scriptWrites?: boolean;
   pictures?: Pictures;
   // 디스플레이 (design §6.4): the preset, a built-in's fixed id or an own one's saved id, whose colors and 글꼴 its chats'
   // column wears. Absent: the device's look; an id no preset has any more applies nothing.
