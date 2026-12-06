@@ -17,7 +17,7 @@ const deps = (tokens = 1) => ({ credentials: new Credentials(), log: testLog(), 
 const upstream = (body: unknown, status = 200, relay: string | null = 'upstream') => vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(body, { status, headers: relay ? { 'x-relay': relay } : {} }));
 const answered = { data: [{ index: 0, embedding: [0.1, 0.2] }], usage: { prompt_tokens: 1 } };
 const spend = async (on: string, calls: number) => {
-  for (let i = 0; i < calls; i++) await embedTexts(deps(), route, ['밤'], null, on, true, live);
+  for (let i = 0; i < calls; i++) await embedTexts(deps(), route, ['밤'], null, on, { chat: on, held: false }, live);
 };
 
 afterEach(() => vi.unstubAllGlobals());
@@ -25,8 +25,8 @@ afterEach(() => vi.unstubAllGlobals());
 it('refuses too many texts or too long a text before any network call', async () => {
   const fetch = upstream({});
   vi.stubGlobal('fetch', fetch);
-  expect(await embedTexts(deps(), route, Array(LIMITS.embedTexts.value + 1).fill('밤'), null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'too-large', code: 'too-many-texts' }, receipt: null });
-  expect(await embedTexts(deps(LIMITS.embedTokens.value + 1), route, ['밤'], null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'too-large', code: 'text-too-long' }, receipt: null });
+  expect(await embedTexts(deps(), route, Array(LIMITS.embedTexts.value + 1).fill('밤'), null, chat, { chat, held: false }, live)).toEqual({ answer: { ok: false, reason: 'too-large', code: 'too-many-texts' }, receipt: null });
+  expect(await embedTexts(deps(LIMITS.embedTokens.value + 1), route, ['밤'], null, chat, { chat, held: false }, live)).toEqual({ answer: { ok: false, reason: 'too-large', code: 'text-too-long' }, receipt: null });
   // The reference tells a plugin these limits by number.
   expect(fetch).not.toHaveBeenCalled();
 });
@@ -34,7 +34,7 @@ it('refuses too many texts or too long a text before any network call', async ()
 it('relays and keeps a receipt with input tokens and the price-list cost', async () => {
   const fetch = upstream({ data: [{ index: 0, embedding: [0.1, 0.2] }], usage: { prompt_tokens: 500_000 } });
   vi.stubGlobal('fetch', fetch);
-  const { answer, receipt } = await embedTexts(deps(), route, ['밤'], 'query', chat, true, live);
+  const { answer, receipt } = await embedTexts(deps(), route, ['밤'], 'query', chat, { chat, held: false }, live);
   expect(answer).toEqual({ ok: true, model: 'text-embedding-3-small', vectors: [[0.1, 0.2]] });
   expect(receipt).toMatchObject({ connection: 'c', account: 'a', source: 'OpenAI', model: 'text-embedding-3-small', state: 'done', error: null, usage: { inputTokens: 500_000, outputTokens: 0 }, cost: { unit: 'usd', amount: 0.01, source: 'price-list' } });
   const [url, init] = fetch.mock.calls[0]!;
@@ -47,9 +47,9 @@ it('answers flood past the chat’s bot calls a minute, with no receipt, and cou
   vi.stubGlobal('fetch', fetch);
   const full = crypto.randomUUID();
   await spend(full, LIMITS.modelCallsAMinute.value);
-  expect(await embedTexts(deps(), route, ['밤'], null, full, true, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
+  expect(await embedTexts(deps(), route, ['밤'], null, full, { chat: full, held: false }, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
   expect(fetch).toHaveBeenCalledTimes(LIMITS.modelCallsAMinute.value);
-  expect((await embedTexts(deps(), route, ['밤'], null, full, false, live)).answer.ok).toBe(true);
+  expect((await embedTexts(deps(), route, ['밤'], null, full, undefined, live)).answer.ok).toBe(true);
 });
 
 it('splits a call for Vertex AI into one request a text, a second apart, counted once in the bot cap, with one receipt', async () => {
@@ -73,7 +73,7 @@ it('splits a call for Vertex AI into one request a text, a second apart, counted
   vi.useFakeTimers({ toFake: ['setTimeout'] });
   const log = testLog();
   const embedded = vi.fn();
-  const embedding = embedTexts({ ...deps(), credentials, log }, vertex, ['밤', '낮', '아침'], 'query', counted, true, live, embedded);
+  const embedding = embedTexts({ ...deps(), credentials, log }, vertex, ['밤', '낮', '아침'], 'query', counted, { chat: counted, held: false }, live, embedded);
   await vi.advanceTimersByTimeAsync(999);
   expect(fetch).toHaveBeenCalledTimes(2);
   expect(embedded.mock.calls).toEqual([[1]]);
@@ -81,7 +81,7 @@ it('splits a call for Vertex AI into one request a text, a second apart, counted
   const { answer, receipt } = await embedding;
   vi.useRealTimers();
   expect(answer).toEqual({ ok: true, model: 'gemini-embedding-2', vectors: [[0], [1], [2]] });
-  expect(await embedTexts(deps(), route, ['밤'], null, counted, true, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
+  expect(await embedTexts(deps(), route, ['밤'], null, counted, { chat: counted, held: false }, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
   expect(receipt).toMatchObject({ state: 'done', usage: { inputTokens: 1_500_000 }, cost: { unit: 'usd', amount: expect.closeTo(0.3) } });
   const [entry] = log.of(counted).entries;
   expect(log.of(counted).entries).toHaveLength(1);
@@ -91,24 +91,24 @@ it('splits a call for Vertex AI into one request a text, a second apart, counted
 it('logs the call under its chat as an embedding, its request without the vectors that answered it', async () => {
   vi.stubGlobal('fetch', upstream({ data: [{ index: 0, embedding: [0.1, 0.2] }], usage: { prompt_tokens: 1 } }));
   const log = testLog();
-  const { receipt } = await embedTexts({ ...deps(), log }, route, ['밤'], 'query', chat, true, live);
+  const { receipt } = await embedTexts({ ...deps(), log }, route, ['밤'], 'query', chat, { chat, held: false }, live);
   expect(log.of(chat).entries).toEqual([expect.objectContaining({ purpose: 'embedding', receipt, request: { url: 'https://api.openai.com/v1/embeddings', body: expect.stringContaining('밤') }, response: null })]);
 });
 
 it('fails with a failed receipt when the answer is not an embedding answer or the provider refuses', async () => {
   vi.stubGlobal('fetch', upstream({ data: [] }));
-  const unparsed = await embedTexts(deps(), route, ['밤'], null, chat, true, live);
+  const unparsed = await embedTexts(deps(), route, ['밤'], null, chat, { chat, held: false }, live);
   expect(unparsed.answer).toEqual({ ok: false, reason: 'failed' });
   expect(unparsed.receipt).toMatchObject({ state: 'failed', error: { kind: 'bad-event' } });
   vi.stubGlobal('fetch', upstream({ error: { message: 'bad key' } }, 401));
-  expect((await embedTexts(deps(), route, ['밤'], null, chat, true, live)).receipt).toMatchObject({ state: 'failed', error: { kind: 'provider', status: 401 } });
+  expect((await embedTexts(deps(), route, ['밤'], null, chat, { chat, held: false }, live)).receipt).toMatchObject({ state: 'failed', error: { kind: 'provider', status: 401 } });
 });
 
 it('refuses a connection that serves no embeddings before the network', async () => {
   const fetch = upstream({});
   vi.stubGlobal('fetch', fetch);
   const groq: Route = { connection: { ...connection, value: { ...connection.value, type: 'groq' } }, model };
-  expect(await embedTexts(deps(), groq, ['밤'], null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'failed' }, receipt: null });
+  expect(await embedTexts(deps(), groq, ['밤'], null, chat, { chat, held: false }, live)).toEqual({ answer: { ok: false, reason: 'failed' }, receipt: null });
   expect(fetch).not.toHaveBeenCalled();
 });
 

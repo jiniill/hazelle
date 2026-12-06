@@ -18,6 +18,7 @@ const STATED: Record<string, string[]> = {
     'at most {embedTexts} texts (code too-many-texts)',
     'at most {embedTokens} tokens (code text-too-long)',
     'flood: past {modelCallsAMinute} model',
+    'past {accountCallsAMinute} of its own calls a minute',
     'one of 2 to {decideOptions} options',
     'a rubric of 2 to {decideLevels},',
     'more than {portraits},',

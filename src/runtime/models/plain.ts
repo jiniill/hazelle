@@ -6,7 +6,7 @@ import { callLabel, PULSE_ROLE } from '../service/pulse';
 import type { Route } from './assignment';
 import type { Credentials } from './credential';
 import { receiptError, type ReplyError } from './generate';
-import { relayJson, type RelayFailure } from './relay';
+import { relayJson, type BotLane, type RelayFailure } from './relay';
 import { redacted, type RequestLog } from './request-log';
 
 type Made = Pick<Receipt, 'state' | 'cut' | 'error'>;
@@ -57,16 +57,16 @@ export async function openPlain(
   };
   const stopped = (spent: Spent) => ({ reason: 'failed' as const, receipt: receipt({ state: 'cut', cut: 'stopped', error: null }, spent) });
   return {
-    // bot: counted among the chat's bot calls (runtime/models/relay).
-    send(request: HttpRequest, bot: boolean) {
+    // bot: the count it is held to (runtime/models/relay).
+    send(request: HttpRequest, bot?: BotLane) {
       sent.push(request);
-      return relayJson(withCredential(wire, request, credential.credential), signal, bot ? logged.chat : undefined, callLabel(PULSE_ROLE[logged.purpose], connection.value, model.id), wire.type);
+      return relayJson(withCredential(wire, request, credential.credential), signal, bot, callLabel(PULSE_ROLE[logged.purpose], connection.value, model.id), wire.type);
     },
     receipt,
     failed,
     stopped,
-    // How a send that was not answered ends the call. Refused by the server before the provider saw it, the chat's bot
-    // calls for this minute are spent and nothing is logged.
+    // How a send that was not answered ends the call. Refused before it left, its count's calls for this minute spent
+    // (runtime/models/relay), nothing is logged.
     refused(failure: RelayFailure, spent: Spent): { reason: 'flood' | 'failed'; receipt: Receipt | null } {
       if (failure.kind === 'app' && failure.code === 'too-many-bot-calls') return { reason: 'flood', receipt: null };
       return failure.kind === 'stopped' ? stopped(spent) : failed(failure, spent);

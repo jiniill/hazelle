@@ -12,6 +12,7 @@ import { openDatabase, serviceDb } from './db/service-db';
 import { diskBucket } from './files/disk-bucket';
 import { sha256Hex, type Services } from './http';
 import { relayBudget, tokenBucket, uploadBudget, visitorLimits } from './limits';
+import { LIMITS } from '../tool-api/limits';
 import { openPulse } from './pulse';
 import { reconcile } from './reconcile';
 import type { Upstream } from './relay';
@@ -31,7 +32,7 @@ export async function testApp(upstream: Upstream = () => Promise.reject(new Type
   const disk = { freePercent: 50 };
   const outbound: Upstream = (url, init) => upstream(url, init);
   const files = diskBucket(dir);
-  const limits = { relay, calls: tokenBucket(240), visitors: visitorLimits(), uploads: uploadBudget() };
+  const limits = { relay, calls: tokenBucket(LIMITS.accountCallsAMinute.value), visitors: visitorLimits(), uploads: uploadBudget() };
   const env: Services = {
     db,
     files,

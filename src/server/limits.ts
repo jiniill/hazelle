@@ -4,7 +4,8 @@ import { COMMENTS_PER_DAY, GUEST_ADDRESS_CAP_MULTIPLIER, POSTS_PER_DAY } from '.
 import { DAY_MS, visitDay } from './http';
 import { RELAY_DAILY } from '../tool-api/limits';
 
-// A token bucket per key, in process: calls (240 a minute per account) and visitors (visitorLimits). The caller picks the key.
+// A token bucket per key, in process: calls (LIMITS.accountCallsAMinute per account) and visitors (visitorLimits). The
+// caller picks the key.
 
 export type Limiter = { limit(key: string): { success: boolean } };
 export type UploadBudget = { take(size: number, owner: string): Promise<boolean>; give(size: number, owner: string): void };

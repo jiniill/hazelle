@@ -44,7 +44,7 @@ const AREAS = {
   server: {
     paths: ['src/server'],
     imports: ['contracts', 'base64', 'hex', 'record', 'errorMessage', 'modelsDev', 'destination', 'toolLimits'],
-    why: 'the server knows nothing about the client or providers, but their wire contracts, the relay\'s daily budget in the table of a plugin\'s limits, which models.dev lists to keep (connectors/models-dev), how a local provider\'s address is matched (connectors/destination), the base64 codec a stream\'s key arrives in, the hex writer its file ids and session tokens share with the client and the one way to say what was thrown.',
+    why: 'the server knows nothing about the client or providers, but their wire contracts, the relay\'s daily budget and an account\'s calls a minute in the table of a plugin\'s limits, which models.dev lists to keep (connectors/models-dev), how a local provider\'s address is matched (connectors/destination), the base64 codec a stream\'s key arrives in, the hex writer its file ids and session tokens share with the client and the one way to say what was thrown.',
   },
   runtime: {
     paths: ['src/runtime'],

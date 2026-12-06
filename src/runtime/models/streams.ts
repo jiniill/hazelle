@@ -14,7 +14,7 @@ import { chatMemory } from '../tasks/memory-read';
 import { gather, generate, receiptOf, unsettled, type Caller, type GenerateInput } from './generate';
 import { routeFields } from './connections';
 import type { Writer } from './profiles';
-import { accountBehind, dropStream } from './relay';
+import { accountBehind, dropStream, type BotLane } from './relay';
 import type { ObjectStore } from '../store/store';
 
 // The only writer of `stream` objects, each the marker of a generation call the server is making for a chat
@@ -38,10 +38,10 @@ export async function newCall({ store, tokens }: Pick<Session, 'store' | 'tokens
 }
 
 // A call no marker keeps, which only this page reads: a bot's Lua asking a model in the middle of a run, which a
-// reload has no use for (bot: its chat, where the server limits these), or a task's through pageAnswer.
-export async function pageCall(session: Pick<Session, 'store' | 'tokens'>, route: Route, requestClass: PageClass, chat: string | null): Promise<GenerateInput['call']> {
+// reload has no use for (bot: the count it is held to), or a task's through pageAnswer.
+export async function pageCall(session: Pick<Session, 'store' | 'tokens'>, route: Route, requestClass: PageClass, chat: string | null, bot?: BotLane): Promise<GenerateInput['call']> {
   const key = await streamKey();
-  return { id: crypto.randomUUID(), key: key.private, public: key.public, logged: { chat, purpose: requestClass, call: callOf(route) }, ...calibrate(session, route, requestClass, chat), ...(requestClass === 'script' && chat !== null && { bot: chat }) };
+  return { id: crypto.randomUUID(), key: key.private, public: key.public, logged: { chat, purpose: requestClass, call: callOf(route) }, ...calibrate(session, route, requestClass, chat), ...(bot && { bot }) };
 }
 
 // A call no marker keeps (pageCall, or newCall for no chat): no pick-up ever ends it, so however it went, it is ended

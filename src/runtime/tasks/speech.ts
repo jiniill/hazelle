@@ -13,7 +13,7 @@ import { keepCall } from '../chat/chat-log';
 import { decideModel, type Route, type RouteFailure } from '../models/assignment';
 import { decide } from '../models/decide';
 import type { ReplyError } from '../models/generate';
-import { relayBytes, relayJson, type RelayFailure } from '../models/relay';
+import { relayBytes, relayJson, type BotLane, type RelayFailure } from '../models/relay';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import { callLabel } from '../service/pulse';
 import { accountSettings, changeSettings } from '../account-settings';
@@ -310,18 +310,18 @@ export class Speaker {
     return { ok: true, ...made };
   }
 
-  // A plugin's text (Chat.speak), read as the chat reads a message, in its 음성 모델 and voices, and handed back as one
-  // file: sounded nowhere, kept nowhere, its calls counted among the chat's bot calls. Whole whatever 읽을 부분 says and
-  // in the language it is written in, unless the plugin asks for parts, a language (into) or one of the 음성 모델's
-  // voices, which then reads all of it, the 서술 목소리 and 배역 left out.
-  async make(chat: string, text: string, signal: AbortSignal, { parts = null, into, voice }: { parts?: readonly SpeechPart[] | null; into?: string; voice?: string } = {}): Promise<Spoken | SpeechFailure | Stopped> {
-    const stored = this.deps.store.get('chat', chat)?.value;
+  // A plugin's text (Chat.speak), read as the chat (bot.chat) reads a message, in its 음성 모델 and voices, and handed
+  // back as one file: sounded nowhere, kept nowhere, its calls counted as bot says (runtime/models/relay). Whole
+  // whatever 읽을 부분 says and in the language it is written in, unless the plugin asks for parts, a language (into) or
+  // one of the 음성 모델's voices, which then reads all of it, the 서술 목소리 and 배역 left out.
+  async make(bot: BotLane, text: string, signal: AbortSignal, { parts = null, into, voice }: { parts?: readonly SpeechPart[] | null; into?: string; voice?: string } = {}): Promise<Spoken | SpeechFailure | Stopped> {
+    const stored = this.deps.store.get('chat', bot.chat)?.value;
     if (this.closed || !stored) return { kind: 'gone' };
     const switches = chatSpeech(this.deps.store, stored);
     const route = speechRoute(this.deps.store, switches.model);
     // name: a plugin's pick goes by its id alone and is shown nowhere.
     const pick = voice === undefined || 'kind' in route ? switches : { model: switches.model, voice: { connection: route.connection.id, id: voice, name: voice } };
-    const made = await this.whole(pick, text, parts, signal, () => {}, { id: chat, chat: stored, into }, chat);
+    const made = await this.whole(pick, text, parts, signal, () => {}, { id: bot.chat, chat: stored, into }, bot);
     noteStep(`speech-plugin:${'kind' in made ? made.kind : 'made'}`);
     return 'kind' in made ? made : made.spoken;
   }
@@ -450,8 +450,8 @@ export class Speaker {
   // shown: the text as shown; parts: the ones read; from: the chat read in, whose translator puts the text into 읽는 언어
   // (into) once a voice is there to read it, and whose 배역 are asked for; null for a text of no chat. The reading as one
   // file, once every stretch is read. One the listener did not hear to its end is none: its later stretches were never read.
-  // silent: a plugin's reading, which sounds nothing; the chat among whose bot calls its stretches count.
-  private async whole(pick: SpeechPick & CharacterVoices, shown: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, from: { id: string; chat: Chat; into: string | undefined } | null, silent?: string): Promise<SpeechFailure | Stopped | Whole> {
+  // silent: a plugin's reading, which sounds nothing; the count its stretches are held to.
+  private async whole(pick: SpeechPick & CharacterVoices, shown: string, parts: readonly SpeechPart[] | null, signal: AbortSignal, on: (change: Hearing) => void, from: { id: string; chat: Chat; into: string | undefined } | null, silent?: BotLane): Promise<SpeechFailure | Stopped | Whole> {
     const picked = speechWith(this.deps.store, pick);
     if ('kind' in picked) return picked;
     const { route, voice, narrator, roles } = picked;
@@ -541,7 +541,7 @@ export class Speaker {
 
   // Each stretch is read from the provider in turn and sounds as soon as the one before it has ended.
   // whole: every stretch was read; a play that did not end (blocked, unplayable) stops the reading of the rest.
-  private async speak({ connection, model, speaks }: SpeechRoute, stretches: SpeechTurn[][], signal: AbortSignal, on: (change: Hearing) => void, silent?: string): Promise<SpeechFailure | Stopped | { parts: Spoken[]; whole: boolean; playing: Promise<Played> }> {
+  private async speak({ connection, model, speaks }: SpeechRoute, stretches: SpeechTurn[][], signal: AbortSignal, on: (change: Hearing) => void, silent?: BotLane): Promise<SpeechFailure | Stopped | { parts: Spoken[]; whole: boolean; playing: Promise<Played> }> {
     const held = await this.deps.credentials.use(connection.value, signal);
     if (!held.ok) return held.failure.kind === 'stopped' ? STOPPED : { kind: 'unspoken', error: held.failure };
     const parts: Spoken[] = [];

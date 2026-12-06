@@ -1,9 +1,13 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { readTool } from '../../engine/import/tool';
 import type { ChatScope } from '../../engine/render';
 import { shown } from '../../model/chat';
 import { appendUserMessage, startChat } from '../chat/chat-log';
+import { setModuleAlways } from '../library/modules';
 import type { Session } from '../session';
 import { answerable, inTurn, saying, stubRelay, testServer } from '../testing';
+import { importTool } from '../tools/store';
+import { LIMITS } from '../../tool-api/limits';
 import { ScriptReach } from './reach';
 
 const server = testServer();
@@ -80,4 +84,26 @@ it('answers no-vision before anything is sent where the model reads no pictures,
     vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('undecodable')));
     expect(await ask([{ role: 'user', content: 'This one.', pictures: [PNG] }])).toMatchObject({ success: false, reason: 'failed' });
     expect(log).toHaveLength(0);
+  }));
+
+it("holds a plugin that has the chat's 삽화 to a count of its own, so it calls on once the chat's shared calls are spent", () =>
+  server.withSession(async (session) => {
+    await answerable(session);
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    const parsed = readTool(new TextEncoder().encode('//@api 1\n//@name atelier\n//@author jin\n//@uses illustrate\n//@uses model'));
+    if (!parsed.ok) throw new Error('fixture');
+    const holder = await importTool(session.store, session.files, parsed.tool);
+    if (!holder.ok) throw new Error(holder.error);
+    await setModuleAlways(session.store, holder.data.id, true);
+    await session.store.update('module', holder.data.id, (current) => ({ ...current, takesIllustrate: true, botModels: true }));
+    const other = await session.store.create('module', { name: 'Looker', description: '', namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], botModels: true });
+    if (!other.ok) throw new Error('fixture');
+    stubRelay(() => saying('ok'));
+    const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
+    const ask = (module: string) => host.model('main', [{ role: 'user', content: 'hi' }], { kind: 'module', id: module });
+    for (let i = 0; i < LIMITS.modelCallsAMinute.value; i++) expect(await ask(other.data.id)).toMatchObject({ success: true });
+    expect(await ask(other.data.id)).toMatchObject({ success: false, reason: 'flood' });
+    expect(await ask(holder.data.id)).toMatchObject({ success: true, result: 'ok' });
   }));

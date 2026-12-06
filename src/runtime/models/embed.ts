@@ -5,6 +5,7 @@ import type { Route } from './assignment';
 import type { Credentials } from './credential';
 import { pause } from '../pause';
 import { openPlain } from './plain';
+import type { BotLane } from './relay';
 import type { RequestLog } from './request-log';
 import type { ObjectStore } from '../store/store';
 import { LIMITS } from '../../tool-api/limits';
@@ -21,7 +22,7 @@ export const countTexts = (store: Pick<ObjectStore, 'evaluation'>) => async (tex
 };
 
 // Parts of a call split for a provider that takes one text a request (Vertex AI) go a second apart, so indexing a
-// chat's memory never spends the account's 240 calls a minute that its replies need.
+// chat's memory never spends the account's calls a minute (LIMITS.accountCallsAMinute) that its replies need.
 const PART_GAP = 1000;
 
 // One receipt covers all provider-sized chunks. Count script calls once at the first request, not memory indexing.
@@ -33,7 +34,7 @@ export async function embedTexts(
   texts: string[],
   as: EmbedPurpose | null,
   chat: string,
-  script: boolean,
+  bot: BotLane | undefined,
   signal: AbortSignal,
   embedded?: (count: number) => void,
 ): Promise<{ answer: Embedded; receipt: Receipt | null }> {
@@ -51,7 +52,7 @@ export async function embedTexts(
   const ended = ({ reason, receipt }: { reason: 'flood' | 'failed'; receipt: Receipt | null }) => ({ answer: { ok: false as const, reason }, receipt });
   for (const [index, { request, count }] of parts.entries()) {
     if (index && !(await pause(PART_GAP, signal))) return ended(call.stopped(summed(spent)));
-    const answer = await call.send(request, script && !index);
+    const answer = await call.send(request, index ? undefined : bot);
     if (!answer.ok) return ended(call.refused(answer.failure, summed(spent)));
     const parsed = embedAnswer(route, model, answer.data, count);
     if (!parsed) return ended(call.failed({ kind: 'bad-event', detail: 'not an embedding answer' }, summed(spent)));
