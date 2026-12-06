@@ -4,7 +4,7 @@ import { artistOf, importedPortraits, likenessRequest, parseLikeness, rebuiltPor
 import type { Chat, Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import { live, type Asset } from '../../model/library';
-import { likenessId, PORTRAITS_MOST, type Likeness, type Portrait } from '../../model/likeness';
+import { BUILT_MOST, likenessId, PORTRAITS_MOST, type Likeness, type Portrait } from '../../model/likeness';
 import type { ApiFailure, ApiResult } from '../api';
 import type { RouteFailure } from '../models/assignment';
 import { illustrateSwitches } from '../library/characters';
@@ -215,14 +215,14 @@ export class Likenesses {
     const held: Held[] = [...material.held, ...read.flatMap(({ picture, read }) => (read.ok ? [{ ...picture, bytes: read.data }] : []))];
     const prompts = held.flatMap(({ bytes }) => picturePrompt(bytes) ?? []);
     const shown = (await seesPicturesNow(this.deps, writer.route)) ? await shownPictures(held.slice(0, SHOWN_MOST)) : [];
-    const input = { name: material.name, user: material.user, texts, lore, prompts, pictures: shown.map(({ shown }) => shown), avatar: shown[0]?.avatar === true, most: PORTRAITS_MOST };
+    const input = { name: material.name, user: material.user, texts, lore, prompts, pictures: shown.map(({ shown }) => shown), avatar: shown[0]?.avatar === true, most: BUILT_MOST };
     const sources = sourcesOf(input);
     if (!sources.length) return save(empty);
 
     const answer = await pageAnswer(this.deps, writer, 'likeness', null, likenessRequest(input), signal);
     if ('kind' in answer) return answer;
     const { receipt } = answer;
-    const parsed = parseLikeness(answer.text, { sources, artist: artistOf(prompts.map(({ prompt }) => artistTags(prompt))), most: PORTRAITS_MOST });
+    const parsed = parseLikeness(answer.text, { sources, artist: artistOf(prompts.map(({ prompt }) => artistTags(prompt))), most: BUILT_MOST });
     return parsed.ok ? save({ portraits: parsed.portraits, at: Date.now(), receipt }) : { kind: 'invalid', receipt, reason: parsed.reason };
   }
 }

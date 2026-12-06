@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_ORDER } from '../../engine/import/convert';
+import { without } from '../../model/fields';
 import type { Character } from '../../model/library';
 import { addLore, addLoreFolder, editLore, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, upsertChatLore } from './lore';
 import type { PackOwner } from '../../model/library';
@@ -89,7 +90,7 @@ describe('upsertChatLore', () => {
     if (!chat.ok) throw new Error(chat.error);
     const first = await added(store, chat.data.id, 'sea');
     await added(store, chat.data.id, null);
-    const entry = { ...first.value, keys: ['등대'], content: '불이 켜졌다', constant: true };
+    const entry = { ...without(first.value, 'folder'), keys: ['등대'], content: '불이 켜졌다', constant: true };
     expect(await upsertChatLore(store, chat.data.id, entry)).toEqual({ ok: true, data: null });
     expect(await upsertChatLore(store, chat.data.id, { ...entry, name: '항구' })).toEqual({ ok: true, data: null });
     expect(store.children('lore', chat.data.id).map(({ id, value }) => [id, value])).toEqual([

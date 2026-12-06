@@ -3,7 +3,9 @@ import type { ToolReach } from '../../engine/script-api';
 import { grouped } from '../../model/fields';
 import { live, type PackOwner } from '../../model/library';
 import { allWritten } from '../api';
-import { cardAssets, editCharacter } from '../library/characters';
+import { cardAssets } from '../library/characters';
+import { packsOf } from '../chat/chat-context';
+import { editedCharacter, rewritesScripts } from '../tools/hands/card';
 import { cardLoreNamed, writeCardLore } from '../library/lore';
 import { savedAssets } from '../tools/store';
 import { writePortraits } from '../tasks/likeness';
@@ -110,44 +112,56 @@ export class ScriptPages {
     return refused ? { ok: false, reason: refused } : { ok: true };
   }
 
-  // A tool's rewrite of the chat's character's card (Hazelle.Chat.editCard), under the character's one answer, which its
-  // bot's scripts share (design §6.8).
-  async editCard(chat: string, { greeting, lore = [], assets = [], ...edit }: Hazelle.CardEdit, from: PackOwner, signal: AbortSignal): Promise<Hazelle.CardAnswer> {
+  // A tool's rewrite of the chat's character's card, or of the 등장인물 cast names (Hazelle.Chat.editCard), under that
+  // character's one answer, which its bot's scripts share (design §6.8).
+  async editCard(chat: string, edit: Hazelle.CardEdit, cast: string | null, from: PackOwner, signal: AbortSignal): Promise<Hazelle.CardAnswer> {
     const { store } = this.session;
-    const character = live(store.get('chat', chat))?.value.character ?? null;
+    const { lore = [], assets = [], ...fields } = edit;
+    const character = this.castOrCharacter(chat, cast);
     if (character === null) return { ok: false, reason: 'no-character' };
     for (const { name } of lore) {
       if (lore.filter((entry) => entry.name === name).length > 1 || cardLoreNamed(store, character, name).length > 1) throw new Error(`More than one lore entry is named ${name}`);
     }
+    const held = live(store.get('character', character));
+    if (!held) return { ok: false, reason: 'failed' };
+    editedCharacter(held.value, fields); // throws on an edit no card takes, before the user is asked
     const joining = await savedAssets(store, from.id, assets);
-    if (!(await this.interactions.mayRewrite(chat, character, from, false, signal))) return { ok: false, reason: 'not-allowed' };
-    const card = live(store.get('character', character))?.value.card;
-    if (!card || signal.aborted) return { ok: false, reason: 'failed' };
-    const fields = greeting === undefined ? edit : { ...edit, greetings: [greeting, ...card.greetings.slice(1)] };
+    if (!(await this.interactions.mayRewrite(chat, character, from, false, signal, rewritesScripts(edit)))) return { ok: false, reason: 'not-allowed' };
+    if (!live(store.get('character', character)) || signal.aborted) return { ok: false, reason: 'failed' };
     const own = cardAssets(store, character);
     const fresh = joining.filter((asset) => !own.some(({ value }) => value.name === asset.name && value.file.id === asset.file.id));
     const saved = await allWritten([
-      ...(Object.keys(fields).length ? [editCharacter(store, character, fields)] : []),
+      ...(Object.keys(fields).length ? [store.update('character', character, (current) => editedCharacter(current, fields))] : []),
       ...lore.map((entry) => writeCardLore(store, character, entry)),
       ...(fresh.length ? [store.batch(fresh.map((value) => ({ type: 'create', kind: 'asset', id: crypto.randomUUID(), parent: character, value })))] : []),
     ]);
     return saved.ok ? { ok: true } : { ok: false, reason: 'failed' };
   }
 
+  // The chat's character, or the 등장인물 the id names; throws for an id the chat has none by.
+  private castOrCharacter(chat: string, cast: string | null): string | null {
+    const stored = live(this.session.store.get('chat', chat))?.value;
+    if (cast !== null && !stored?.cast?.includes(cast)) throw new Error(`This chat has no 등장인물 by the id ${cast}`);
+    return cast ?? stored?.character ?? null;
+  }
+
   // A tool's portraits of the chat's character, or of the 등장인물 it names (Hazelle.Chat.editPortraits), under that
-  // character's own card answer: they are the character's, in every chat with it.
-  async editPortraits(chat: string, portraits: Hazelle.PortraitEdit[], cast: string | null, from: PackOwner, signal: AbortSignal): Promise<Hazelle.PortraitsAnswer> {
+  // character's own card answer: they are the character's, in every chat with it. Or of a module on in the chat that
+  // the tool made, under its grant to make modules.
+  async editPortraits(chat: string, portraits: Hazelle.PortraitEdit[], owner: string | null, from: PackOwner, signal: AbortSignal): Promise<Hazelle.PortraitsAnswer> {
     const { store } = this.session;
     const stored = live(store.get('chat', chat))?.value;
-    if (cast !== null && !stored?.cast?.includes(cast)) throw new Error(`This chat has no 등장인물 by the id ${cast}`);
-    const character = cast ?? stored?.character ?? null;
-    if (character === null) return { ok: false, reason: 'no-character' };
-    if (!(await this.interactions.mayRewrite(chat, character, from, false, signal))) return { ok: false, reason: 'not-allowed' };
-    if (!live(store.get('character', character)) || signal.aborted) return { ok: false, reason: 'failed' };
-    const saved = await writePortraits(store, character, portraits);
+    const made = owner !== null && stored && packsOf(store, stored).some(({ id, module }) => module && id === owner && store.get('module', id)!.value.madeBy === from.id);
+    const character = made ? null : this.castOrCharacter(chat, owner);
+    if (!made && character === null) return { ok: false, reason: 'no-character' };
+    const allowed = made ? await this.interactions.granted(chat, from.id, 'modules', false, signal) : await this.interactions.mayRewrite(chat, character!, from, false, signal);
+    if (!allowed) return { ok: false, reason: 'not-allowed' };
+    if (!live(made ? store.get('module', owner) : store.get('character', character!)) || signal.aborted) return { ok: false, reason: 'failed' };
+    const saved = await writePortraits(store, made ? owner : character!, portraits);
     if (saved.ok) return { ok: true, kept: saved.data };
-    noteStep(`script-portraits:${saved.error === 'too-many' ? 'too-many' : 'unsaved'}`);
-    return { ok: false, reason: saved.error === 'too-many' ? 'too-many' : 'failed' };
+    const reason = saved.error === 'too-many' || saved.error === 'too-large' ? saved.error : 'failed';
+    noteStep(`script-portraits:${reason === 'failed' ? 'unsaved' : reason}`);
+    return { ok: false, reason };
   }
 
   pageWrite(chat: string, module: string, outcome: ScriptOutcome): Promise<void> {

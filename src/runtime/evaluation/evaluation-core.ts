@@ -4,8 +4,9 @@ import { rewritten, type ProviderFit } from '../../engine/prompt-budget';
 import type { CbsTrace } from '../../engine/cbs/evaluate';
 import { DisplayPass, onboardingPage, type Display, type DisplayPatch, type DisplayWork } from '../../engine/display';
 import { speakersOf, standing, type Standing } from '../../engine/memory';
-import { activeLore, assemble, assembleAgent, assembleIllustration, assembleMascot, assembleMemory, assemblePreread, assembleStatus, assembleTranslation, renderAfter, type AgentInput, type Assembled, type IllustrationInput, type MascotInput, type MemoryTaskInput, type PrereadInput, type PromptInput, type RanAway, type StatusInput, type TranslationInput } from '../../engine/pipeline';
+import { activeLore, firedLore, assemble, assembleAgent, assembleIllustration, assembleMascot, assembleMemory, assemblePreread, assembleStatus, assembleTranslation, renderAfter, type AgentInput, type Assembled, type IllustrationInput, type MascotInput, type MemoryTaskInput, type PrereadInput, type PromptInput, type RanAway, type StatusInput, type TranslationInput } from '../../engine/pipeline';
 import type { RegexScript } from '../../engine/import/types';
+import type { Fired } from '../../engine/lorebook/activate';
 import { trySample } from '../../engine/regex/scripts';
 import { inspectVariables, passKey, renderChat, type VariableInspection, type ChatBasis, type ChatScope, type LuaDisplay } from '../../engine/render';
 import type { Memory, Source } from '../../model/memory';
@@ -29,6 +30,7 @@ export type EvaluationJob =
   | { kind: 'status'; input: Omit<StatusInput, 'scope' | 'countTokens'> }
   | { kind: 'read'; memory: { memory: Memory; shown: Source[]; budget: number } | null }
   | { kind: 'lore'; seed: string; limit: number }
+  | { kind: 'fired'; seed: string }
   | { kind: 'state'; prefix: string }
   | { kind: 'variables'; prefix: string }
   | { kind: 'text'; text: string; language: string | null }
@@ -55,7 +57,7 @@ export type EvaluationResult =
   | DisplayEvaluation
   | DisplayPatch
   | EvaluatedPrompt
-  | Counted<ReturnType<typeof assembleTranslation> | ReturnType<typeof assembleMemory> | ReturnType<typeof assembleIllustration> | ReturnType<typeof assembleMascot> | ReturnType<typeof assemblePreread> | ReturnType<typeof assembleAgent> | ReturnType<typeof assembleStatus> | ChatTexts | { role: 'system' | 'user' | 'assistant'; text: string }[] | RanAway | number[]>
+  | Counted<ReturnType<typeof assembleTranslation> | ReturnType<typeof assembleMemory> | ReturnType<typeof assembleIllustration> | ReturnType<typeof assembleMascot> | ReturnType<typeof assemblePreread> | ReturnType<typeof assembleAgent> | ReturnType<typeof assembleStatus> | ChatTexts | { role: 'system' | 'user' | 'assistant'; text: string }[] | Fired[] | RanAway | number[]>
   | { sampled: string }
   | TrialRead
   | OnboardingPage
@@ -187,6 +189,8 @@ export class Evaluator {
           }
           return fitting;
         }
+        case 'fired':
+          return firedLore(scope, job.seed, countTokens);
       }
     }
     started();

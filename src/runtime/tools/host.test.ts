@@ -31,6 +31,7 @@ import { ToolHost } from './host';
 import { UNLOAD_MS, type OpenFrame } from './frame';
 import type { TrialCalls } from './frame-state';
 import { TOOL_PROGRESS_CHARS, TOOL_ROW_BYTES } from '../../tool-api/manifest';
+import { PORTRAITS_MOST } from '../../model/likeness';
 import { importTool, saveToolChat, setToolData, setToolSettings, toolChatData, toolData, toolDataId } from './store';
 
 const server = testServer();
@@ -1441,7 +1442,7 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
     const account = await api.account();
     expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
-    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
+    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [expect.objectContaining({ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1', default: '1' }] })], prompt: expect.anything() as unknown });
   } finally { close(); host.close(); }
 }));
 
@@ -1573,7 +1574,7 @@ it('rewrites the chat\'s character\'s card under the character\'s one answer, th
     await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
     const chat = transport.frames[0]!.api!.page!.chat!;
     const asked = chat.editCard({ description: 'A captain', greeting: 'Ahoy.' });
-    await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toEqual([expect.objectContaining({ question: { kind: 'card', name: 'Mira' }, from: { kind: 'module', id: f.module } })]));
+    await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toEqual([expect.objectContaining({ question: { kind: 'card', name: 'Mira', scripts: false }, from: { kind: 'module', id: f.module } })]));
     session.scriptInteractions.answer(session.scriptInteractions.snapshot().questions[0]!.id, 'yes');
     expect(await asked).toEqual({ ok: true });
     expect(session.store.get('character', character)!.value).toMatchObject({ cardWrites: true, card: { description: 'A captain', greetings: ['Ahoy.', 'Hi again.'] } });
@@ -1647,7 +1648,7 @@ it('reads the cards and assets of the chat\'s 등장인물 and the 삽화 프로
     const cast = await chat.cast();
     expect(cast).toMatchObject([{ id: guest.data.id, name: 'Noa', description: 'A pilot', assets: [{ name: 'wing', saved: null }] }]);
     expect(await chat.asset(cast[0]!.assets[0]!.id)).toEqual({ type: 'image/png', bytes: wing });
-    expect(await chat.portraits()).toEqual(expect.arrayContaining([{ owner: { kind: 'character', id: character }, portraits: [] }, { owner: { kind: 'module', id: f.module }, portraits: [] }, { owner: { kind: 'cast', id: guest.data.id }, portraits: [portrait] }]));
+    expect(await chat.portraits()).toEqual(expect.arrayContaining([{ owner: { kind: 'character', id: character }, portraits: [], made: false }, { owner: { kind: 'module', id: f.module }, portraits: [], made: false }, { owner: { kind: 'cast', id: guest.data.id }, portraits: [portrait], made: true }]));
     expect(session.store.list('likeness')).toHaveLength(1);
   } finally { close(); host.close(); }
 }));
@@ -1695,7 +1696,7 @@ it('writes the character\'s 삽화 프로필 under its card\'s answer, over the 
     expect(await asked).toEqual({ ok: true, kept: ['Rook'] });
     const mine = (await chat.portraits()).find(({ owner }) => owner.kind === 'character')!.portraits;
     expect(mine.map(({ name, look, source }) => [name, look, source])).toEqual([['Rook', 'boy, scar', 'user'], ['mira', 'girl, silver hair', 'tool'], ['Sora', 'girl, hat', 'tool']]);
-    expect(await chat.editPortraits(Array.from({ length: 23 }, (_, index) => made(`Extra ${index}`, '')))).toEqual({ ok: false, reason: 'too-many' });
+    expect(await chat.editPortraits(Array.from({ length: PORTRAITS_MOST - 2 }, (_, index) => made(`Extra ${index}`, '')))).toEqual({ ok: false, reason: 'too-many' });
     await expect(chat.editPortraits([made('Ann', ''), { ...made('Bea', ''), aliases: ['ann'] }])).rejects.toThrow('Invalid portraits');
     // A 등장인물's are asked for under its own card, by its name.
     const guest = await session.store.create('character', { card: blankCard('Noa'), folder: null, loreFolders: [] });

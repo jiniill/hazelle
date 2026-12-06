@@ -2,11 +2,12 @@ import type { EmbedPurpose, Source } from '../connectors/types';
 import type { HttpRequest } from '../contracts/http';
 import type { Lore, PackOwner } from '../model/library';
 import type { Trigger } from './import/types';
+import type { Fired } from './lorebook/activate';
 
 export type ScriptUnit = Trigger & { owner: PackOwner };
 export type ModelRefusal = Hazelle.ModelRefusal;
 // sources: the pages a reply that searched the web cites.
-export type ModelResult = { success: true; result: string; sources?: Source[] } | { success: false; result: string; reason: ModelRefusal | 'no-vision' | 'no-search' };
+export type ModelResult = { success: true; result: string; sources?: Source[] } | { success: false; result: string; reason: ModelRefusal | 'no-vision' | 'no-search' | 'too-large' };
 
 export type EmbedResult = Hazelle.EmbedAnswer;
 export type DecideResult = Hazelle.DecideAnswer;
@@ -43,6 +44,8 @@ export type ToolReach = Omit<Host, 'model'> & {
   // search: the call goes with the provider's own web search, as a chat's 웹 검색 sends its turns.
   model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean): Promise<ModelResult>;
   progress(text: string): void;
+  // The entries the chat's lorebooks fire for a prompt built now, as lore places them.
+  loreFired(): Promise<Fired[]>;
   // By the chat's 번역, under the same answer as model. language: null for the one its replies are translated into.
   translate(text: string, language: string | null, spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void): Promise<ModelResult>;
   // With the account's 판단 모델, under the same answer as model.
@@ -111,7 +114,8 @@ export type Failure = { message: string } | { runaway: true };
 export type ScriptError = { script: string; from: PackOwner } & Failure;
 
 // Snapshot indices identify messages. handled means a listener/trigger existed; missing names unsupported calls.
-// lore replaces chat-local entries by name.
+// lore replaces chat-local entries by name; folder: the name of the folder to put one in, made where the lorebook has
+// none by it, null in none; absent leaves one written over in its own.
 export type Outcome = {
   value: unknown;
   stop: boolean;
@@ -122,7 +126,7 @@ export type Outcome = {
   // before: the snapshot index of the message it goes ahead of (insertChat); null after the last.
   added: { role: 'user' | 'char'; text: string; before: number | null }[];
   reload: boolean;
-  lore: Omit<Lore, 'folder'>[];
+  lore: (Omit<Lore, 'folder'> & { folder?: string | null })[];
   errors: ScriptError[];
   missing: string[];
 };

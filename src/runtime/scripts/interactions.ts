@@ -45,7 +45,7 @@ type ScriptNote = { id: number; chat: string; from: PackOwner | null } & Note;
 // Save model consent on its spender, card-write consent on the character, plugin uses on the module. A card question
 // names its character, which a chat's 등장인물 is as well as its own.
 // Dismissal saves nothing. Plugin cards combine unanswered uses; hosts are Risu literal hosts, empty for Hazelle tools.
-export type ScriptQuestion = { id: number; chat: string; from: PackOwner; question: Question | { kind: 'model' } | { kind: 'card'; name: string } | { kind: 'plugin'; grants: Grant[]; hosts: string[] } };
+export type ScriptQuestion = { id: number; chat: string; from: PackOwner; question: Question | { kind: 'model' } | { kind: 'card'; name: string; scripts: boolean } | { kind: 'plugin'; grants: Grant[]; hosts: string[] } };
 export type ScriptsState = { notes: ScriptNote[]; questions: ScriptQuestion[] };
 
 export class ScriptInteractions {
@@ -131,14 +131,15 @@ export class ScriptInteractions {
     return this.decide(`${from.kind}:${from.id}`, chat, { kind: 'model' }, from, (yes) => setModels(store, from, yes), signal);
   }
 
-  // Whether a script may rewrite character's card: asked once per character and kept on it, as allowed is.
-  async mayRewrite(chat: string, character: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<boolean> {
+  // Whether a script may rewrite character's card: asked once per character and kept on it, as allowed is. scripts: the
+  // rewrite takes in its regex or Lua scripts, which the question says.
+  async mayRewrite(chat: string, character: string, from: PackOwner, deadline: boolean, signal?: AbortSignal, scripts = false): Promise<boolean> {
     const { store } = this;
     const stored = live(store.get('character', character));
     if (!stored) return false;
     if (stored.value.cardWrites !== undefined) return stored.value.cardWrites;
     if (deadline) return false;
-    return this.decide(`card:${character}`, chat, { kind: 'card', name: stored.value.card.name }, from, (yes) => setCardWrites(store, character, yes), signal);
+    return this.decide(`card:${character}`, chat, { kind: 'card', name: stored.value.card.name, scripts }, from, (yes) => setCardWrites(store, character, yes), signal);
   }
 
   // Whether module's tool may reach the outside, read chats past the one open or the chat's model calls, make modules or

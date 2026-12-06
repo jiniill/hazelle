@@ -50,7 +50,7 @@ export const BOT_MODELS_HELP = '봇 스크립트가 대화 응답과 별개로 �
 export const ADDITIONAL_TEXT = '추가 설명';
 export const ADDITIONAL_TEXT_HELP = `빈 줄로 나눈 문단 중 대화 초반과 가장 관련 있는 ${ADDITIONAL_MOST}개를 ${MODEL_ROLES.embed}로 찾아 설명 뒤에 넣어요.`;
 export const CARD_WRITES = '스크립트의 카드 수정';
-export const CARD_WRITES_HELP = '봇 스크립트나 플러그인이 이 캐릭터의 카드(배경 HTML, 설명, 첫인사 등)를 바꿔서 저장해요. 바뀐 내용은 이 캐릭터의 모든 채팅에 적용돼요.';
+export const CARD_WRITES_HELP = '봇 스크립트나 플러그인이 이 캐릭터의 카드(배경 HTML, 설명, 첫인사, 정규식·Lua 스크립트 등)를 바꿔서 저장해요. 바뀐 내용은 이 캐릭터의 모든 채팅에 적용돼요.';
 export const CARD_WRITE_ASK_HELP = '허용하면 바뀐 카드가 이 캐릭터의 모든 채팅에 적용돼요. 나중에 캐릭터 편집에서 권한을 바꿀 수 있어요.';
 export const BOT_STUCK = '봇 스크립트가 끝나지 않아서 멈췄어요';
 // What a chat judged stuck says above the composer, and in its memory panel, where the verdict refuses the work.
@@ -73,7 +73,7 @@ const ASKER = { character: '봇', module: '모듈', plugin: TOOL };
 export type Asker = keyof typeof ASKER;
 export const modelsHelp = (asker: Asker) => (asker === 'character' ? BOT_MODELS_HELP : `이 ${ASKER[asker]}이 대화 응답과 별개로 모델을 호출해요. 호출한 만큼 요금이 더 나올 수 있어요.`);
 export const modelConsent = (asker: Asker) => `이 ${ASKER[asker]}이 모델을 추가로 호출하려고 해요`;
-export const cardWriteConsent = (asker: Asker, name: string) => `이 ${ASKER[asker]}이 ${name}의 캐릭터 카드를 수정하려고 해요`;
+export const cardWriteConsent = (asker: Asker, name: string, scripts: boolean) => `이 ${ASKER[asker]}이 ${name}의 캐릭터 카드${scripts ? '와 스크립트' : ''}를 수정하려고 해요`;
 const ILLUSTRATE_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서 자동 삽화와 삽화 메뉴를 대신 맡아요. 이미 만든 삽화는 삭제되지 않아요.';
 const MEMORY_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서는 기본 장기 기억이 일시 중지돼요. 기존 기록은 삭제되지 않아요.';
 export const CHATS_READ = '다른 채팅 읽기';

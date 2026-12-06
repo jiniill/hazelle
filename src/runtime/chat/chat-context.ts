@@ -34,20 +34,34 @@ type Reader = { store: Pick<ObjectStore, 'get' | 'children' | 'scopeState'> };
 
 // Pack order: prompt modules, character, global modules, character modules, persona modules; first occurrence wins.
 // A preset's regex is a prompt module, which Risu runs before the character's (ruled 2026-11-09).
-// Missing/binned modules are off; module null identifies the character pack (design §6.5).
-export function packsOf(store: Reader['store'], chat: Pick<Chat, 'character' | 'prompt' | 'persona'>): { id: string; pack: Pack; module: { namespace: string | null } | null }[] {
+// Missing/binned modules are off; module null identifies the character pack (design §6.5). on: each list that turns a
+// module on.
+export type ModuleReason = 'prompt' | 'always' | 'character' | 'persona';
+export type PackEntry = { id: string; pack: Pack; module: { namespace: string | null } | null };
+export function packsOf(store: Reader['store'], chat: Pick<Chat, 'character' | 'prompt' | 'persona'>): (PackEntry & { module: { on: ModuleReason[] } | null })[] {
   const character = chat.character === null ? null : store.get('character', chat.character);
   const prompt = chatPrompt(store, chat);
   const persona = chatPersona(store, chat);
-  const prompted = new Set(prompt.kind === 'prompt' ? (prompt.prompt.value.modules ?? []) : []);
-  const rest = new Set([...(accountSettings(store).modules ?? []), ...(character?.value.modules ?? []), ...(persona.kind === 'persona' ? (persona.persona.value.modules ?? []) : [])].filter((id) => !prompted.has(id)));
+  const lists: [ModuleReason, string[]][] = [
+    ['prompt', prompt.kind === 'prompt' ? (prompt.prompt.value.modules ?? []) : []],
+    ['always', accountSettings(store).modules ?? []],
+    ['character', character?.value.modules ?? []],
+    ['persona', persona.kind === 'persona' ? (persona.persona.value.modules ?? []) : []],
+  ];
+  const prompted = new Set(lists[0]![1]);
+  const rest = new Set(lists.slice(1).flatMap(([, ids]) => ids).filter((id) => !prompted.has(id)));
   const on = (ids: Set<string>) =>
     [...ids].flatMap((id) => {
       const module = store.get('module', id)?.value;
-      return module && module.deleted === undefined ? [{ id, pack: module, module: { namespace: module.namespace } }] : [];
+      return module && module.deleted === undefined ? [{ id, pack: module, module: { namespace: module.namespace, on: lists.flatMap(([reason, listed]) => (listed.includes(id) ? [reason] : [])) } }] : [];
     });
   return [...on(prompted), ...(character ? [{ id: character.id, pack: character.value.card, module: null }] : []), ...on(rest)];
 }
+
+// The lorebooks in Risu's order: the character's own, the chat's own (채팅 로어북) where it is saved, then the modules',
+// then the 등장인물's.
+export const loreOwnersOf = (packs: Pick<PackEntry, 'id' | 'module'>[], chat: string | null, cast: { id: string }[]): { id: string }[] =>
+  [...packs.filter(({ module }) => !module), ...(chat === null ? [] : [{ id: chat }]), ...packs.filter(({ module }) => module), ...cast];
 
 // 재귀 검색 is off by default, where Risu's is on (ruled 2026-10-24): chained entries flood a chat with unrelated lore.
 export const LORE_SCAN: LoreScan = { scanDepth: 5, tokenBudget: 50_000, recursive: false, fullWordMatching: false };
@@ -127,8 +141,7 @@ export function scopeOf({ store }: Reader, id: string | null, chat: Chat, messag
   const cast = (chat.cast ?? []).flatMap((member) => live(store.get('character', member)) ?? []);
   // A 등장인물's lorebook and pictures follow the packs', its pictures with no module namespace, as the character's own.
   const owners = [...packs, ...cast.map(({ id }) => ({ id, module: null }))];
-  // The lorebooks in Risu's order: the character's own, the chat's own (채팅 로어북), then the modules', then the cast's.
-  const loreOwners = [...packs.filter(({ module }) => !module), ...(id === null ? [] : [{ id }]), ...packs.filter(({ module }) => module), ...cast];
+  const loreOwners = loreOwnersOf(packs, id, cast);
   const prompt = chatPrompt(store, chat);
   const face = chatPersona(store, chat);
   const route = chatModel(store, chat, 'main');
@@ -311,7 +324,7 @@ export const onboardingPage = (reader: { store: Reader['store'] & Pick<ObjectSto
 // Regex indices must match engine/render. Namespace module script ids as <module>:<script>:
 // imports reuse regex-0… ids within each pack.
 const statusMark = (module: string | null, script: string) => (module === null ? script : `${module}:${script}`);
-export const chatScripts = (packs: ReturnType<typeof packsOf>) =>
+export const chatScripts = (packs: PackEntry[]) =>
   packs.flatMap(({ id, pack, module }) => pack.regex.map((script, index) => ({ script, index, module: module && id, mark: statusMark(module && id, script.id) })));
 
 // Retain missing/off script marks for undo and module reactivation, but never extract their boxes.

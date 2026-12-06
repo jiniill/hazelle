@@ -58,7 +58,7 @@ export type SlowPage = (typeof SLOW_PAGES)[number];
 // plugin's frame (runtime/scripts/interactions).
 const STUCK_SCRIPTS = ['lua', 'lua-crashed', 'tool', 'tool-disabled'] as const;
 export type StuckScript = (typeof STUCK_SCRIPTS)[number];
-const EVALUATION_JOBS = ['cache-diagnosis', 'display', 'prompt', 'rewrite', 'translation', 'memory', 'illustration', 'mascot', 'preread', 'agent', 'status', 'read', 'lore', 'state', 'variables', 'text', 'onboarding', 'patch', 'count', 'sample'] as const;
+const EVALUATION_JOBS = ['cache-diagnosis', 'display', 'prompt', 'rewrite', 'translation', 'memory', 'illustration', 'mascot', 'preread', 'agent', 'status', 'read', 'lore', 'fired', 'state', 'variables', 'text', 'onboarding', 'patch', 'count', 'sample'] as const;
 const DETAILS = [...AUTO_ERROR_NAMES, ...AUTO_OPEN_FAILURES, ...AUTO_SHARE_FAILURES, ...AUTO_PLUGIN_GAPS, ...AUTO_TOOL_FAILURES, ...FAILURES, ...GAP_CAUSES, ...CACHE_CAUSES, ...EVALUATION_JOBS, ...SLOW_PAGES, ...STUCK_SCRIPTS] as const;
 
 const BROWSERS = ['chrome', 'edge', 'firefox', 'safari', 'samsung', 'other'] as const;

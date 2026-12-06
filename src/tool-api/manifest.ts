@@ -32,8 +32,13 @@ export const dataBytes = (key: string, value: Json) => encoder.encode(key).byteL
 export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: string) => `${TOOL_VARIABLES}${manifest.author}/${manifest.name}:${key}`;
 // The most pictures a tool keeps on one message version, each under a slot of its own (Chat.picture).
 export const PICTURE_SLOTS = 8;
-// The most pictures one model call carries (Chat.model).
-export const MODEL_PICTURES = 6;
+// The most pictures one model call carries (Chat.model): Anthropic's most in a request, the fewest of the large
+// providers (Gemini and OpenAI take more). A provider that takes fewer refuses the call itself.
+export const MODEL_PICTURES = 100;
+// What they come to as sent, in base64, each drawn within every codec's reach first (runtime/files/picture
+// sentPicture), which leaves one at most 5 MB: six such, as the call took before it was bound by bytes, with room for
+// the text under the 32 MiB a call carries through the relay (server/worker CALL_BYTES).
+export const MODEL_PICTURE_BYTES = 30_000_000;
 export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'requests', 'body', 'modules', 'plugins'] as const;
 export type ToolUse = (typeof TOOL_USES)[number];
 // The uses a //@uses line may name. plugins is a RisuAI plugin's alone, read from its //@allowed-ipc lines: the words

@@ -3,6 +3,7 @@ import type { CacheComparison, CacheDiagnosis } from '../../model/cache';
 import { Runaway } from '../../engine/cbs/evaluate';
 import type { DisplayPatch } from '../../engine/display';
 import type { RegexScript } from '../../engine/import/types';
+import type { Fired } from '../../engine/lorebook/activate';
 import type { AgentInput, assembleAgent, assembleIllustration, assembleMascot, assembleMemory, assemblePreread, assembleStatus, assembleTranslation, IllustrationInput, MascotInput, MemoryTaskInput, PrereadInput, PromptInput, RanAway, StatusInput, TranslationInput } from '../../engine/pipeline';
 import type { ChatScope, VariableInspection } from '../../engine/render';
 import type { ApiFailure } from '../api';
@@ -229,6 +230,10 @@ export class Evaluation {
 
   lore(lane: Lane<'lore'>, scope: ChatScope, seed: string, limit: number): Promise<Counted<{ role: 'system' | 'user' | 'assistant'; text: string }[] | RanAway>> {
     return this.once(lane.asker, lane, scope, { kind: 'lore', seed, limit }) as Promise<Counted<{ role: 'system' | 'user' | 'assistant'; text: string }[] | RanAway>>;
+  }
+
+  fired(lane: Lane<'lore'>, scope: ChatScope, seed: string): Promise<Counted<Fired[] | RanAway>> {
+    return this.once(lane.asker, lane, scope, { kind: 'fired', seed }) as Promise<Counted<Fired[] | RanAway>>;
   }
 
   count(texts: string[]): Promise<Counted<number[]>> {
