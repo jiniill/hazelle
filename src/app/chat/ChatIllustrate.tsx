@@ -17,11 +17,8 @@ type Props = {
   id: string | null;
   illustrate: IllustrateSetup;
   note: string | undefined;
-  // null while a plugin holds the chat's 삽화.
-  sceneWriter: ReturnType<typeof sceneWriterOf> | null;
+  sceneWriter: ReturnType<typeof sceneWriterOf>;
   card: { name: string } | null;
-  // The plugin the chat's 삽화 is handed to, by name.
-  holder: string | null;
   onChange: IllustrationActions['setIllustrate'];
   onOwnChange: IllustrationActions['setOwnIllustrate'];
   onSaveNote: ChatSettingsActions['setIllustrateNote'];
@@ -45,7 +42,8 @@ function ChatIllustrate(props: Props) {
   );
 }
 
-function IllustrateForm({ id, illustrate, note, sceneWriter, card, holder, onChange, onOwnChange, onSaveNote, onEditPrompt }: Props) {
+function IllustrateForm({ id, illustrate, note, sceneWriter, card, onChange, onOwnChange, onSaveNote, onEditPrompt }: Props) {
+  const holder = 'held' in sceneWriter ? sceneWriter.held.tool.manifest.displayName : null;
   return (
     <Section level={3} title="삽화" tag={scopeTag(card && illustrate.own ? 'character' : 'default')}>
       <Stack gap="related">

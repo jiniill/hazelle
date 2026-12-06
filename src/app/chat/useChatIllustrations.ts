@@ -5,7 +5,7 @@ import type { Stored } from '../../model/kinds';
 import { setIllustrate, setOwnIllustrate } from '../../runtime/library/characters';
 import { chatIllustrate } from '../../runtime/tasks/features';
 import { pictureSizes } from '../../engine/illustrate';
-import { illustrateOwner, sceneWriterOf, type IllustrateFailure } from '../../runtime/tasks/illustrate';
+import { sceneWriterOf, type IllustrateFailure } from '../../runtime/tasks/illustrate';
 import { dropPicture as dropped, undropPicture } from '../../runtime/chat/message-acts';
 import { illustrationPrompt } from '../../runtime/library/prompts';
 import { describeIllustrateFailure } from '../common/failure';
@@ -40,11 +40,11 @@ export function useChatIllustrations(chatId: string, id: string | null, chat: Ch
   const session = useSession();
   const { store, illustrator } = session;
   const toast = useToast();
-  const { illustrate, sceneWriter, prompt, holder } = useCaptured((store) => {
+  const { illustrate, sceneWriter, prompt } = useCaptured((store) => {
     const illustrate = chatIllustrate(store, chat);
-    const holder = illustrateOwner(store, chat);
-    return { illustrate, sceneWriter: holder ? null : sceneWriterOf(store, chat), prompt: illustrationPrompt(store, illustrate.prompt), holder };
+    return { illustrate, sceneWriter: sceneWriterOf(store, chat), prompt: illustrationPrompt(store, illustrate.prompt) };
   }, [chat]);
+  const holder = 'held' in sceneWriter ? sceneWriter.held : null;
   // The frame a picture being drawn or placed takes: the 삽화 prompt's size tier; without a prompt nothing is drawn.
   const sizes = pictureSizes(prompt.kind === 'prompt' ? prompt.prompt.value : {});
   const illustrations = useChildren('illustration', id);
@@ -82,8 +82,8 @@ export function useChatIllustrations(chatId: string, id: string | null, chat: Ch
 
   return {
     illustrate, sceneWriter, pictures, pictureSizes: sizes, illustrating, stage, reshaping,
-    // The plugin the chat's 삽화 is handed to, by its module's id, and its name.
-    illustrateHolder: holder?.module ?? null, illustrateHolderName: holder?.tool.manifest.displayName ?? null,
+    // The plugin the chat's 삽화 is handed to, by its module's id.
+    illustrateHolder: holder?.module ?? null,
     actions: {
       setIllustrate: setIllustrateSwitches,
       setOwnIllustrate: setOwnIllustrateSwitches,

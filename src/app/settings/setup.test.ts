@@ -14,7 +14,7 @@ const overview = (aux: RolePick): Overview => ({
   talk: { prompt: { kind: 'prompt', own: false, prompt: { id: 'p', value: { name: '기본' } } } as never, pins: [] },
   tasks: [
     { feature: 'translate', on: true, own: undefined, apart: false, runs: 'kind' in aux.runs ? aux.runs : { route } },
-    { feature: 'memory', on: true, own: undefined, apart: false, runs: { route }, by: null },
+    { feature: 'memory', on: true, own: undefined, apart: false, runs: { route } },
   ] as TaskRun[],
   used: [{ connection: 'c', model: 'm' }],
 });

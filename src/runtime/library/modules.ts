@@ -4,6 +4,7 @@ import { likenessId } from '../../model/likeness';
 import type { Stored } from '../../model/kinds';
 import { live, type Asset, type Module } from '../../model/library';
 import { toolId } from '../../model/tool';
+import { sortOf } from '../../model/prompt';
 import type { ToolManifest } from '../../tool-api/manifest';
 import type { ApiResult } from '../api';
 import { without } from '../../model/fields';
@@ -55,6 +56,18 @@ export function modulesAndPlugins(store: Pick<ObjectStore, 'list' | 'get'>) {
     else plain.push(module);
   }
   return { modules: plain, plugins };
+}
+
+// 사용처: what turns a module on in its chats. always: 항상 켬; the rest name it among their own modules, binned ones
+// left out. Read once, asked of each module.
+export type ModuleUse = { always: boolean; prompts: StoredPrompt<'conversation'>[]; characters: Stored<'character'>[]; personas: Stored<'persona'>[] };
+export function moduleUses(store: Pick<ObjectStore, 'list' | 'get'>): (module: string) => ModuleUse {
+  const always = new Set(accountSettings(store).modules);
+  const holding = <T extends { value: { modules?: string[] } }>(items: T[]) => (module: string) => items.filter(({ value }) => value.modules?.includes(module));
+  const prompts = holding(store.list('prompt').filter((prompt): prompt is StoredPrompt<'conversation'> => live(prompt) !== null && sortOf(prompt.value) === 'conversation'));
+  const characters = holding(store.list('character').filter((character) => live(character)));
+  const personas = holding(store.list('persona').filter((persona) => live(persona)));
+  return (module) => ({ always: always.has(module), prompts: prompts(module), characters: characters(module), personas: personas(module) });
 }
 
 export const switched = (ids: string[] | undefined, id: string, on: boolean) => [...(ids ?? []).filter((each) => each !== id), ...(on ? [id] : [])];

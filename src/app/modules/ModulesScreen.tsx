@@ -1,8 +1,6 @@
 import { Check } from 'lucide-react';
-import { useMemo } from 'react';
 import type { Stored } from '../../model/kinds';
-import { createModule, type ModulePlace } from '../../runtime/library/modules';
-import { ofSort } from '../../runtime/library/prompts';
+import { createModule, moduleUses, type ModulePlace } from '../../runtime/library/modules';
 import { ACTS, importOf, newOf } from '../common/acts';
 import { useImport } from '../common/importing';
 import { counted, holdsLine, packParts, type PackParts } from '../common/pack';
@@ -12,7 +10,7 @@ import { folderNote, placeIn, useFolderIndex, whereIs } from '../common/folders/
 import { FOLDER_COLUMNS, FolderPath, useMoving, useNaming } from '../common/folders/FolderParts';
 import { useFolderActions } from '../common/folders/useFolderActions';
 import { ALWAYS, EMPTY_FOLDER, moduleName, PAGES, SCRIPTS, THINGS, USED_IN, searchOf, NOT_USED } from '../common/words';
-import { useChildrenOf, useLibrary, useModulesAndPlugins, usePersonas, usePrompts, useSettings, useStore } from '../session';
+import { useCaptured, useChildrenOf, useModulesAndPlugins, useStore } from '../session';
 import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { Button, Empty, Icon, NavBar, Row, Screen, Section, Table, Tag, type TableColumn, type TableRow } from '../ui';
@@ -25,37 +23,17 @@ export function useModuleParts(modules: readonly Stored<'module'>[]): PackParts[
   return modules.map(({ value }, index) => packParts(value, lore[index]!.length, assets[index]!.length));
 }
 
-export function useModuleOwners() {
-  const prompts = usePrompts();
-  const { characters } = useLibrary();
-  const personas = usePersonas();
-  const settings = useSettings();
-  return useMemo(() => ({ always: settings.modules ?? [], prompts: prompts.filter((prompt) => ofSort(prompt, 'conversation')), characters, personas }), [settings, prompts, characters, personas]);
-}
-
 type Place = ModulePlace['kind'] | 'none';
-type Use = { always: boolean; prompt: number; character: number; persona: number };
-const UNUSED: Use = { always: false, prompt: 0, character: 0, persona: 0 };
 
 export function useModuleUse() {
-  const owners = useModuleOwners();
-  const uses = useMemo(() => {
-    const map = new Map<string, Use>();
-    const of = (id: string) => map.get(id) ?? map.set(id, { ...UNUSED }).get(id)!;
-    for (const id of owners.always) of(id).always = true;
-    for (const { value } of owners.prompts) for (const id of value.modules ?? []) of(id).prompt++;
-    for (const { character } of owners.characters) for (const id of character.modules ?? []) of(id).character++;
-    for (const { value } of owners.personas) for (const id of value.modules ?? []) of(id).persona++;
-    return map;
-  }, [owners]);
-  const use = (id: string) => uses.get(id) ?? UNUSED;
+  const use = useCaptured(moduleUses, []);
   const place = (id: string): Place => {
     const on = use(id);
-    return on.always ? 'always' : on.prompt > 0 ? 'prompt' : on.character > 0 ? 'character' : on.persona > 0 ? 'persona' : 'none';
+    return on.always ? 'always' : on.prompts.length > 0 ? 'prompt' : on.characters.length > 0 ? 'character' : on.personas.length > 0 ? 'persona' : 'none';
   };
   const cell = (id: string) => {
     const on = use(id);
-    const used = counted([[THINGS.prompt.noun, on.prompt], [THINGS.character.noun, on.character], [THINGS.persona.noun, on.persona]]).join(' · ');
+    const used = counted([[THINGS.prompt.noun, on.prompts.length], [THINGS.character.noun, on.characters.length], [THINGS.persona.noun, on.personas.length]]).join(' · ');
     return (
       <>
         {on.always && <Tag>{ALWAYS}</Tag>}

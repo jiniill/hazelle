@@ -4,7 +4,7 @@ import type { Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { likenessId } from '../../model/likeness';
 import { isToggle } from '../../model/prompt';
-import { copyModule, editModule, setModuleAlways, setModuleDeleted } from '../../runtime/library/modules';
+import { copyModule, editModule, moduleUses, setModuleAlways, setModuleDeleted } from '../../runtime/library/modules';
 import { ACTS } from '../common/acts';
 import { aliased } from '../common/alias';
 import { holdsLine, howMany } from '../common/pack';
@@ -19,7 +19,7 @@ import { scriptsPage } from '../common/ScriptsEditor';
 import { PortraitsEditor } from '../common/PortraitsEditor';
 import { useAutosave } from '../common/useAutosave';
 import { ALWAYS, BIN_KEEPS, moduleName, PAGES, promptName, SAVE_FAILED, STATUS } from '../common/words';
-import { useChildren, useSettings, useStore, useStored } from '../session';
+import { useCaptured, useChildren, useLibrary, useSettings, useStore, useStored } from '../session';
 import { backBar, navigate, openPart } from '../shell/router';
 import { characterPage, type Back, type ModulePane } from '../shell/routes';
 import { useMaking } from '../common/useMaking';
@@ -27,7 +27,7 @@ import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
 import { Avatar, Empty, Facts, List, ListItem, MenuItem, NavBar, Screen, Section, SettingGroup, SettingRow, Switch, Text, TextField, useWide } from '../ui';
 import { ModuleExport } from './ModuleExport';
-import { useModuleOwners, useModuleParts } from './ModulesScreen';
+import { useModuleParts } from './ModulesScreen';
 
 const ALWAYS_ON = `${ALWAYS} 켜기`;
 const USED_BY = '사용 중인 캐릭터';
@@ -100,11 +100,9 @@ export function AlwaysSwitch({ id }: { id: string }) {
 
 export function UsedBy({ id }: { id: string }) {
   const wide = useWide();
-  const owners = useModuleOwners();
-  const always = owners.always.includes(id);
-  const users = owners.characters.filter(({ character }) => character.modules?.includes(id));
-  const prompts = owners.prompts.filter(({ value }) => value.modules?.includes(id));
-  const personas = owners.personas.filter(({ value }) => value.modules?.includes(id));
+  const { always, prompts, characters, personas } = useCaptured((store) => moduleUses(store)(id), [id]);
+  // The library's order and faces.
+  const users = useLibrary().characters.filter((shelf) => characters.some((character) => character.id === shelf.id));
   const usedBy = [
     {
       title: PROMPTS_USING,

@@ -36,7 +36,9 @@ export type Finding = { node: string; title: string; why: string };
 // What a node stands for, which its detail opens.
 export type Target = { kind: 'connection'; connection: Stored<'connection'> } | { kind: 'model'; ref: ModelRef; name: string } | { kind: 'role'; role: Role } | { kind: 'talk'; pins: Overview['talk']['pins'] } | { kind: 'task'; task: TaskRun };
 
-export function saidOf(task: TaskRun): TaskRuns {
+// null while a plugin holds the task.
+export function saidOf(task: TaskRun): TaskRuns | null {
+  if ('held' in task.runs) return null;
   switch (task.feature) {
     case 'translate':
       return taskRuns(task.runs, describeTranslateFailure);
@@ -56,10 +58,9 @@ export function saidOf(task: TaskRun): TaskRuns {
 // Why a task cannot run now: on the model that writes for it, and 삽화 on the one that draws.
 function whyNot(task: TaskRun) {
   const runs = saidOf(task);
-  return { writes: 'why' in runs ? runs.why : undefined, draws: task.feature === 'illustrate' && 'kind' in task.draws ? describeIllustrateFailure(task.draws) : undefined };
+  return { writes: runs && 'why' in runs ? runs.why : undefined, draws: task.feature === 'illustrate' && 'kind' in task.draws ? describeIllustrateFailure(task.draws) : undefined };
 }
-// 장기 기억 kept by a plugin runs on no model of the chat's.
-const running = (task: TaskRun, available: readonly Feature[]) => available.includes(task.feature) && task.on && !(task.feature === 'memory' && task.by !== null);
+const running = (task: TaskRun, available: readonly Feature[]) => available.includes(task.feature) && task.on && !('held' in task.runs);
 const promptWhy = ({ prompt }: Overview['talk']) => (prompt.kind === 'missing' ? describeTurnFailure({ kind: 'prompt-missing', own: prompt.own }) : undefined);
 
 // 대화 and each feature that is on and cannot run now, with why, whatever the cause: what a list of them marks beside 켬.
@@ -117,7 +118,7 @@ function roleNode(role: Role, { runs, from }: RolePick): Omit<FlowNode, 'id'> {
 
 function taskNode(task: TaskRun): Omit<FlowNode, 'id' | 'tone'> {
   const badge = !task.on ? onOff(false) : task.apart ? APART : FEATURE_LABS[task.feature] ? LAB : undefined;
-  const note = task.feature === 'memory' && task.by !== null ? `플러그인 · ${task.by}` : 'route' in task.runs ? (task.own ? entryName(task.runs.route.model) : follows(MODEL_ROLES.aux)) : NEEDS_LOOK;
+  const note = 'held' in task.runs ? `플러그인 · ${task.runs.held.tool.manifest.displayName}` : 'route' in task.runs ? (task.own ? entryName(task.runs.route.model) : follows(MODEL_ROLES.aux)) : NEEDS_LOOK;
   return { title: FEATURE_NAMES[task.feature], badge, note };
 }
 
@@ -152,7 +153,7 @@ export function mapOf(overview: Overview, connections: readonly Stored<'connecti
   for (const task of tasks) {
     const to = nodeOf.feature(task.feature);
     const off = (kind: FlowKind): FlowKind => (task.on ? kind : 'off');
-    if (task.feature === 'memory' && task.by !== null) continue;
+    if ('held' in task.runs) continue;
     if (task.own === undefined) edges.push({ from: nodeOf.role('aux'), to, kind: off('follow') });
     else if ('route' in task.runs) edges.push({ from: routeNode(task.runs.route), to, kind: off('own') });
     if (task.feature === 'illustrate' && !('kind' in task.draws)) edges.push({ from: routeNode(task.draws), to, kind: off('follow'), label: '이미지' });

@@ -25,7 +25,7 @@ import { TranslatorNoteField } from '../common/TranslatorNoteField';
 import { useTypedNumber } from '../common/typed';
 import { readWhole } from '../common/typedNumber';
 import { AGENTS_HELP, STATUS_HELP, EVERY_CHAT, FEATURE_NAMES, MODEL_ROLES, MODEL_SETTINGS, NOTE_UNSENT, noteLines, PICTURE_PLACE, PRE_READ, PRE_READ_HELP, PRE_READ_PARTS, SAVE_FAILED, TASK_MODELS } from '../common/words';
-import { useConnections, useProfiles, usePrompts, useSettings, useStore, useStored } from '../session';
+import { useCaptured, useConnections, useProfiles, usePrompts, useSettings, useStore, useStored } from '../session';
 import { backBar, navigate, useAddress } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
@@ -107,15 +107,11 @@ function TranslateDefaults() {
 function IllustrateDefaults() {
   const store = useStore();
   const toast = useToast();
-  // illustrateSwitches and sceneWriterOf read these.
-  useSettings();
-  usePrompts();
-  useConnections();
-  useProfiles();
+  const { illustrate, sceneWriter } = useCaptured((store) => ({ illustrate: illustrateSwitches(store, null), sceneWriter: sceneWriterOf(store, SHARED_CHAT) }), []);
   return (
     <IllustrateRows
-      illustrate={illustrateSwitches(store, null)}
-      sceneWriter={sceneWriterOf(store, SHARED_CHAT)}
+      illustrate={illustrate}
+      sceneWriter={sceneWriter}
       card={null}
       opens="down"
       onChange={(change) => toast.settled(setIllustrate(store, null, change))}
