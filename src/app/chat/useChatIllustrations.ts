@@ -40,7 +40,8 @@ export function useChatIllustrations(chatId: string, id: string | null, chat: Ch
   const toast = useToast();
   const { illustrate, sceneWriter, prompt, holder } = useCaptured((store) => {
     const illustrate = chatIllustrate(store, chat);
-    return { illustrate, sceneWriter: sceneWriterOf(store, chat), prompt: illustrationPrompt(store, illustrate.prompt), holder: illustrateOwner(store, chat) };
+    const holder = illustrateOwner(store, chat);
+    return { illustrate, sceneWriter: holder ? null : sceneWriterOf(store, chat), prompt: illustrationPrompt(store, illustrate.prompt), holder };
   }, [chat]);
   // The frame a picture being drawn or placed takes: the 삽화 prompt's size tier; without a prompt nothing is drawn.
   const sizes = pictureSizes(prompt.kind === 'prompt' ? prompt.prompt.value : {});
