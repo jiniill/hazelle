@@ -49,13 +49,15 @@ export const BOT_MODELS_HELP = '봇 스크립트가 대화 응답과 별개로 �
 // Risu's additionalText (runtime/chat/additional).
 export const ADDITIONAL_TEXT = '추가 설명';
 export const ADDITIONAL_TEXT_HELP = `빈 줄로 나눈 문단 중 대화 초반과 가장 관련 있는 ${ADDITIONAL_MOST}개를 ${MODEL_ROLES.embed}로 찾아 설명 뒤에 넣어요.`;
-export const CARD_WRITES = '스크립트의 카드 수정';
-export const CARD_WRITES_HELP = '봇 스크립트나 플러그인이 이 캐릭터의 카드(배경 HTML, 설명, 첫인사 등)를 바꿔서 저장해요. 바뀐 내용은 이 캐릭터의 모든 채팅에 적용돼요.';
-const CHANGE_LATER = '나중에 캐릭터 편집에서 권한을 바꿀 수 있어요.';
-export const CARD_WRITE_ASK_HELP = `허용하면 바뀐 카드가 이 캐릭터의 모든 채팅에 적용돼요. ${CHANGE_LATER}`;
-export const SCRIPT_WRITES = '스크립트의 정규식·Lua 수정';
-export const SCRIPT_WRITES_HELP = '봇 스크립트나 플러그인이 이 캐릭터의 정규식·Lua 스크립트를 바꿔서 저장해요. 바뀐 스크립트는 이 캐릭터의 권한으로 모든 채팅에서 실행돼요.';
-export const SCRIPT_WRITE_ASK_HELP = `허용하면 바뀐 스크립트가 이 캐릭터의 권한으로 모든 채팅에서 실행돼요. ${CHANGE_LATER}`;
+export const CARD_WRITES = '카드 내용 수정 허용';
+export const CARD_WRITES_HELP = '봇 스크립트나 플러그인이 배경 HTML, 설명, 첫인사 같은 카드 내용을 바꿔 저장할 수 있어요. 바뀐 내용은 이 캐릭터의 모든 채팅에 적용돼요.';
+const CHANGE_LATER = '캐릭터 편집에서 바꿀 수 있어요.';
+export const CARD_WRITE_ASK_HELP = `허용하면 바뀐 카드 내용이 이 캐릭터의 모든 채팅에 적용돼요. ${CHANGE_LATER}`;
+const REGEX_LUA = '정규식·Lua';
+const SCRIPTS_STAY = '바뀐 스크립트는 플러그인을 삭제해도 남고, 이 캐릭터의 권한으로 모든 채팅에서 실행돼요.';
+export const SCRIPT_WRITES = `${REGEX_LUA} 수정 허용`;
+export const SCRIPT_WRITES_HELP = `봇 스크립트나 플러그인이 이 캐릭터의 ${REGEX_LUA} 스크립트를 바꿔 저장할 수 있어요. ${SCRIPTS_STAY}`;
+export const SCRIPT_WRITE_ASK_HELP = `허용하면 ${SCRIPTS_STAY} ${CHANGE_LATER}`;
 export const BOT_STUCK = '봇 스크립트가 끝나지 않아서 멈췄어요';
 // What a chat judged stuck says above the composer, and in its memory panel, where the verdict refuses the work.
 export const REGEX_OFF = '봇 스크립트가 끝나지 않아서 정규식을 껐어요';
@@ -77,8 +79,8 @@ const ASKER = { character: '봇', module: '모듈', plugin: TOOL };
 export type Asker = keyof typeof ASKER;
 export const modelsHelp = (asker: Asker) => (asker === 'character' ? BOT_MODELS_HELP : `이 ${ASKER[asker]}이 대화 응답과 별개로 모델을 호출해요. 호출한 만큼 요금이 더 나올 수 있어요.`);
 export const modelConsent = (asker: Asker) => `이 ${ASKER[asker]}이 모델을 추가로 호출하려고 해요`;
-export const cardWriteConsent = (asker: Asker, name: string) => `이 ${ASKER[asker]}이 ${name}의 캐릭터 카드를 수정하려고 해요`;
-export const scriptWriteConsent = (asker: Asker, name: string) => `이 ${ASKER[asker]}이 ${name}의 정규식·Lua 스크립트를 수정하려고 해요`;
+export const cardWriteConsent = (asker: Asker, name: string) => `이 ${ASKER[asker]}이 '${name}'의 캐릭터 카드 내용을 수정하려고 해요`;
+export const scriptWriteConsent = (asker: Asker, name: string) => `이 ${ASKER[asker]}이 '${name}'의 ${REGEX_LUA} 스크립트를 수정하려고 해요`;
 const ILLUSTRATE_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서 자동 삽화와 삽화 메뉴를 대신 맡아요. 이미 만든 삽화는 삭제되지 않아요.';
 const MEMORY_CLAIM_HELP = '허용하면 이 플러그인을 사용하는 채팅에서는 기본 장기 기억이 일시 중지돼요. 기존 기록은 삭제되지 않아요.';
 export const CHATS_READ = '다른 채팅 읽기';
@@ -88,7 +90,7 @@ const REQUESTS_READ_HELP = '이 기기에서 모델에 보낸 요청 원문과 �
 const BODY_REWRITE = '요청 원문 바꾸기';
 const BODY_REWRITE_HELP = '모델에 보내기 직전에 캐시 위치나 온도 같은 샘플링 값까지 바꿀 수 있어요. 실제로 보낸 내용은 응답 정보의 요청 원문에서 볼 수 있어요.';
 export const MODULES_MADE = '모듈 만들고 켜기';
-const MODULES_MADE_HELP = '만든 모듈은 모듈 목록에 보여요. 다른 모듈은 읽기만 하고, 이 플러그인이 만든 모듈만 고치거나 모든 채팅에 켤 수 있어요.';
+const MODULES_MADE_HELP = '다른 모듈은 읽기만 하고, 이 플러그인이 만든 모듈만 수정하거나 모든 채팅에 켤 수 있어요. 만든 모듈은 모듈 목록에 보여요.';
 const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';

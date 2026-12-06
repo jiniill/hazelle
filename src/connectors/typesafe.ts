@@ -37,7 +37,7 @@ export const typesafe: ConnectionType = {
   detect: { key: null, host: 'api.typesafe.ai' },
   longContext: {
     label: '긴 입력 허용',
-    help: '요청 하나에 넣을 수 있는 입력을 64k에서 262k 토큰으로 늘려요. 느려지고 덜 정확해질 수 있어서 TypeSafe는 필요할 때만 켜라고 안내해요.',
+    help: '요청당 입력 한도를 64k에서 262k 토큰으로 늘려요. 응답이 느려지고 정확도가 떨어질 수 있어 필요할 때만 켜는 게 좋아요.',
     headers: { 'TypeSafe-Danger-Zone-Long-Context': 'true' },
   },
   parseModels: (payload) =>

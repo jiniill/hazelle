@@ -75,7 +75,7 @@ function OwnKindModel({ module, of }: { module: Stored<'module'>; of: ToolModel 
       role={of.kind}
       label={of.label}
       own={own}
-      follow={follows(of.kind === 'image' ? `채팅의 ${IMAGE_MODEL}` : MODEL_ROLES.decide)}
+      follow={follows(of.kind === 'image' ? `채팅 ${IMAGE_MODEL}` : MODEL_ROLES.decide)}
       description={runs && !own && !('kind' in runs) ? entryName(runs.model) : undefined}
       error={runs && own && 'kind' in runs ? describeModuleModelFailure(runs, true) : undefined}
       connections={connections}

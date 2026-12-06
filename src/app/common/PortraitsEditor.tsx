@@ -65,7 +65,7 @@ export function PortraitsEditor({ owner }: { owner: string }) {
     if (!read.ok) return toast.error(read.reason === 'portrait' ? `${read.index + 1}번째 인물의 형식이 맞지 않아요.` : '삽화 프로필 파일이 아니에요.');
     await settle();
     const imported = await importPortraits(store, owner, read.portraits);
-    if (!imported.ok) return 'count' in imported ? toast.error(`인물이 ${LIMITS.portraits.value}명을 넘어요.`, { detail: `가져오면 ${imported.count}명이 돼요.` }) : toast.failed(imported, '가져오지 못했어요.');
+    if (!imported.ok) return 'count' in imported ? toast.error(`인물은 ${LIMITS.portraits.value}명까지 추가할 수 있어요.`, { detail: `가져오면 ${imported.count}명이 돼요.` }) : toast.failed(imported, '가져오지 못했어요.');
     const { before, replaced } = imported.data;
     toast.undoable(`인물 ${read.portraits.length}명을 가져왔어요.`, () => (before ? restoreLikeness(store, before) : removeLikeness(store, owner)), replaced ? `이름이 같은 ${replaced}명은 바꿨어요.` : undefined);
   }

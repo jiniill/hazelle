@@ -15,7 +15,7 @@ import {
   describeTurnFailure,
 } from '../common/failure';
 import { taskRuns, type TaskRuns } from '../common/taskRuns';
-import { EMPTY_VALUE, FEATURE_NAMES, FEATURES_TITLE, follows, IDLE_MODELS, LAB, MODEL_PINNED, MODEL_ROLES, NOT_PICKED, NOT_STARRED, onOff, PAGES, promptName, SCOPE, STARRED } from '../common/words';
+import { EMPTY_VALUE, FEATURE_NAMES, FEATURES_TITLE, follows, IDLE_MODELS, LAB, MODEL_PINNED, MODEL_ROLES, NOT_PICKED, NOT_STARRED, onOff, PAGES, promptName, SCOPE, STARRED, TOOL } from '../common/words';
 import type { FlowColumn, FlowEdge, FlowKind, FlowNode } from '../ui';
 
 // 내 구성: the map and what needs fixing, both read off one Overview (runtime/tasks/overview).
@@ -118,7 +118,7 @@ function roleNode(role: Role, { runs, from }: RolePick): Omit<FlowNode, 'id'> {
 
 function taskNode(task: TaskRun): Omit<FlowNode, 'id' | 'tone'> {
   const badge = !task.on ? onOff(false) : task.apart ? APART : FEATURE_LABS[task.feature] ? LAB : undefined;
-  const note = 'held' in task.runs ? `플러그인 · ${task.runs.held.tool.manifest.displayName}` : 'route' in task.runs ? (task.own ? entryName(task.runs.route.model) : follows(MODEL_ROLES.aux)) : NEEDS_LOOK;
+  const note = 'held' in task.runs ? `${TOOL} · ${task.runs.held.tool.manifest.displayName}` : 'route' in task.runs ? (task.own ? entryName(task.runs.route.model) : follows(MODEL_ROLES.aux)) : NEEDS_LOOK;
   return { title: FEATURE_NAMES[task.feature], badge, note };
 }
 

@@ -92,7 +92,7 @@ const MESSAGES: Record<Exclude<ServerError, OnFallback>, string> & { [code in On
   'too-many-live-calls': '동시에 받는 응답이 너무 많아요. 받고 있는 응답이 끝난 뒤 다시 시도해 주세요.',
   'storage-full': `저장 공간이 가득 찼어요. ${PURGE_FREES}`,
   'tool-file-refused': '플러그인 파일을 저장하지 못했어요. 파일 용량 한도나 차단 여부를 확인해 주세요.',
-  'draft-too-large': `플러그인 코드가 ${LIMITS.rowBytes.value / 1024}KB를 넘어서 여기서 편집할 수 없어요.`,
+  'draft-too-large': `플러그인 코드가 ${LIMITS.rowBytes.value / 1024}KB를 넘어 헤이젤에서 편집할 수 없어요.`,
   'risu-plugin': 'Risu 플러그인은 코드 편집과 테스트를 할 수 없어요.',
   'picture-unreadable': UNREADABLE_IMAGE,
   'picture-refused': '이미지 용량이 너무 크거나, 차단된 파일이거나, 파일 한도를 넘었어요.',
@@ -238,17 +238,17 @@ const RELAY: Record<Exclude<RelayError, 'bad-envelope'>, string> & Partial<Recor
 };
 
 const PROVIDER_CAUSES: Record<Exclude<ProviderCause, 'refused'>, string> = {
-  key: '키가 맞지 않거나 사용할 권한이 없어요.',
+  key: '키가 맞지 않거나 권한이 없어요.',
   balance: '잔액이나 사용 한도가 부족해요.',
   missing: '주소나 모델을 찾지 못했어요.',
   busy: '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.',
-  server: '제공자 서버에 문제가 생겼어요.',
+  server: `${HOST} 서버에 문제가 생겼어요.`,
 };
 
 // The provider's own words follow ours, so an unfamiliar refusal still says what happened.
 function provider(status: number, detail: string): string {
   const cause = providerCause(status);
-  const ours = cause === 'refused' ? `제공자가 요청을 거절했어요 (${status}).` : PROVIDER_CAUSES[cause];
+  const ours = cause === 'refused' ? `${HOST}가 요청을 거절했어요 (${status}).` : PROVIDER_CAUSES[cause];
   return detail ? `${ours} ${detail}` : ours;
 }
 
