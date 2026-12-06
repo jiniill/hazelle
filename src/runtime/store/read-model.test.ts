@@ -278,7 +278,7 @@ describe('selective account reads', () => {
     const { seed, request, key } = await account();
     await seed('a', 'chat', null, chat);
     await seed('a1', 'entry', 'a', message('saved'));
-    await seed('stream', 'stream', 'a', { key: {}, call: { connection: 'c', source: 'c', model: 'm', modelName: 'm' }, at: 0, result: 'a1', for: { kind: 'reply', message: null, replaces: null, continues: null } });
+    await seed('stream', 'stream', 'a', { key: {}, call: { connection: 'c', source: 'c', model: 'm', modelName: 'm' }, at: 0, result: 'a1', for: { kind: 'reply', message: null, replaces: null, continues: null, by: null } });
     let offline = true;
     const flaky: typeof api = (method, path, body, signal) => offline && path.includes('parent=a')
       ? Promise.resolve({ ok: false, error: 'offline' }) : request(method, path, body, signal);
@@ -422,7 +422,7 @@ describe('selective account reads', () => {
   it('leaves a deleted chat’s call untaken, and takes it once 되돌리기 brings the chat back', async () => {
     const { seed, open } = await account();
     await seed('a', 'chat', null, chat);
-    await seed('stream', 'stream', 'a', { key: {}, call: { connection: 'c', source: 'c', model: 'm', modelName: 'm' }, at: 0, result: 'reply', for: { kind: 'reply', message: null, replaces: null, continues: null } });
+    await seed('stream', 'stream', 'a', { key: {}, call: { connection: 'c', source: 'c', model: 'm', modelName: 'm' }, at: 0, result: 'reply', for: { kind: 'reply', message: null, replaces: null, continues: null, by: null } });
     const store = await open();
     await removeChat(store, 'a');
     const take = vi.fn();
@@ -620,7 +620,7 @@ describe('per-chat read models', () => {
     expect(screen.snapshot()).toBe(first);
     expect(screen.snapshot()).toBe(first);
     expect(displayed).not.toHaveBeenCalled();
-    const turn: Turn = { chat: 'a', said: { id: 'said', text: 'question' }, reply: { id: 'reply', message: null, replaces: null, continues: null }, text: 'one', reasoning: '' };
+    const turn: Turn = { chat: 'a', said: { id: 'said', text: 'question' }, reply: { id: 'reply', message: null, replaces: null, continues: null, by: null }, text: 'one', reasoning: '' };
     talk.set(turn);
     await vi.waitFor(() => expect(screen.snapshot().display.texts[0]).toBe('800: one'));
     const chunk = screen.snapshot();
@@ -662,7 +662,7 @@ describe('per-chat read models', () => {
     const leave = screen.subscribe(() => replies.push(screen.snapshot().display.texts[1] ?? ''));
     screen.setInputs(opening, { width: 800, height: 600 });
     await vi.waitFor(() => expect(screen.snapshot().pending).not.toBe(true));
-    const turn: Turn = { chat: 'a', said: { id: 'said', text: 'q' }, reply: { id: 'reply', message: null, replaces: null, continues: null }, text: '', reasoning: '' };
+    const turn: Turn = { chat: 'a', said: { id: 'said', text: 'q' }, reply: { id: 'reply', message: null, replaces: null, continues: null, by: null }, text: '', reasoning: '' };
     for (let chunk = 1; chunk <= 12; chunk++) {
       talk.set({ ...turn, text: 'x'.repeat(chunk) });
       await new Promise((resolve) => setTimeout(resolve, 10));
@@ -687,7 +687,7 @@ describe('per-chat read models', () => {
     const leave = screen.subscribe(() => shown.push(screen.snapshot().messages.map((each) => each.id)));
     screen.setInputs(opening, { width: 800, height: 600 });
     await vi.waitFor(() => expect(screen.snapshot().pending).not.toBe(true));
-    talk.set({ chat: 'a', said: null, reply: { id: 'reply', message: null, replaces: null, continues: null }, text: 'hello', reasoning: '' });
+    talk.set({ chat: 'a', said: null, reply: { id: 'reply', message: null, replaces: null, continues: null, by: null }, text: 'hello', reasoning: '' });
     await vi.waitFor(() => expect(screen.snapshot().messages.map((each) => each.id)).toEqual(['said', 'reply']));
     let release = () => {};
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -812,7 +812,7 @@ describe('per-chat read models', () => {
     screen.setInputs(opening, { width: 800, height: 600 });
     await vi.waitFor(() => expect(screen.snapshot().display.texts).toEqual(['800']));
     expect(await read.displayed('new')).toBeNull();
-    talk.set({ chat: 'new', said: { id: 'said', text: 'hi' }, reply: { id: 'reply', message: null, replaces: null, continues: null }, text: 'hello', reasoning: '' });
+    talk.set({ chat: 'new', said: { id: 'said', text: 'hi' }, reply: { id: 'reply', message: null, replaces: null, continues: null, by: null }, text: 'hello', reasoning: '' });
     await vi.waitFor(() => expect(screen.snapshot().messages.map((message) => message.id)).toEqual(['opening', 'said', 'reply']));
     await store.batch([
       { type: 'create', kind: 'entry', id: 'g', parent: 'new', value: { ...message('{{screenwidth}}'), role: 'assistant' } },

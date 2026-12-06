@@ -857,7 +857,7 @@ describe('tool events through Scripts', () => {
       stream.say('She opened');
       await expect.poll(() => heard).toHaveLength(2);
       const writing = session.talk.snapshot(f.chat)!.reply.id;
-      expect(heard[1]).toEqual({ kind: 'writing', writing: { message: { index: 1, id: writing, version: writing }, text: 'She opened' } });
+      expect(heard[1]).toEqual({ kind: 'writing', writing: { message: { index: 1, id: writing, version: writing }, text: 'She opened', reasoning: '', kind: 'new' } });
       stream.say(' the door.');
       await expect.poll(() => heard).toHaveLength(3);
       expect(heard[2]).toMatchObject({ writing: { text: 'She opened the door.' } });
@@ -1125,14 +1125,14 @@ describe('tool events through Scripts', () => {
       try {
         const reply: Written = { id: crypto.randomUUID(), message: null, replaces: null, at: Date.now(), text: 'again', receipt: { state: 'done' } as Written['receipt'] };
         const running: (string | null)[] = [];
-        const ending = session.scriptTurns.ending(f.chat, reply, new AbortController().signal, (name) => running.push(name));
+        const ending = session.scriptTurns.ending(f.chat, reply, 'user', new AbortController().signal, (name) => running.push(name));
         await vi.waitFor(() => expect(late).toHaveLength(1));
         await vi.advanceTimersByTimeAsync(60_000);
         late[0]!('again, slowly');
         expect((await ending).text).toBe('again, slowly');
         expect(running).toEqual(['메모', null]);
         const stop = new AbortController();
-        const stopped = session.scriptTurns.ending(f.chat, reply, stop.signal, () => {});
+        const stopped = session.scriptTurns.ending(f.chat, reply, 'user', stop.signal, () => {});
         await vi.waitFor(() => expect(late).toHaveLength(2));
         stop.abort();
         expect((await stopped).text).toBe('again [lua]');

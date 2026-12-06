@@ -1,5 +1,6 @@
 import type { ChatScope } from '../../engine/render';
 import type { ScriptUnit } from '../../engine/script-api';
+import type { Message } from '../../model/chat';
 import { live } from '../../model/library';
 import type { ToolUnit } from '../../model/tool';
 import { packsOf, scopeOf } from '../chat/chat-context';
@@ -29,6 +30,12 @@ export function unitFor(store: ObjectStore, chat: string, module: string): ToolU
   return (stored && toolsOf(store, stored.value).find((unit) => unit.module === module)) ?? null;
 }
 
-export function scopeFor(session: { store: ObjectStore; read: ReadModels }, chat: string): ChatScope {
-  return scopeOf(session, chat, session.store.get('chat', chat)!.value, session.store.foldedChat(chat).messages);
+// The story as it stood at a message: through it, the messages after it and their writes left out. An event about one
+// message reads this and writes on its version (Anchor), as a reply does, so a swipe, a branch or a later run replays
+// those writes where they were made.
+export const upTo = <M extends { id: string }>(messages: M[], message: string): M[] => messages.slice(0, messages.findIndex(({ id }) => id === message) + 1);
+
+// The whole chat, or as it stood at message.
+export function scopeFor(session: { store: ObjectStore; read: ReadModels }, chat: string, message?: string, messages: Message[] = session.store.foldedChat(chat).messages): ChatScope {
+  return scopeOf(session, chat, session.store.get('chat', chat)!.value, message === undefined ? messages : upTo(messages, message));
 }

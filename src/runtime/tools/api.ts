@@ -20,7 +20,7 @@ import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
 import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
-import { called, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
+import { called, QUIET, STORY_LOCKED, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
@@ -56,8 +56,6 @@ import { decodeState, encodeState } from './state';
 import { madeModules, saveMadeModule, setMadeAlways } from './made';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 
-// The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
-const STORY_LOCKED = new Set<ToolEvent['kind']>(['change', 'branch', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing']);
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
 const screenAt = (value: unknown): ScreenAt | undefined => value === null ? null : isRecord(value) && typeof value.id === 'string' && typeof value.version === 'string' ? { id: value.id, version: value.version } : undefined;
@@ -758,6 +756,8 @@ export class ToolApi {
 
   async convert(frame: Frame, context: Context, value: unknown): Promise<ScriptOutcome> {
     if (!isOutcome(value, context.event)) throw new Error('Invalid tool outcome');
+    // The sandbox throws on a write in these; what a frame posts of one is dropped all the same.
+    if (context.event && QUIET.has(context.event)) return { ...noOutcome(), value: value.value, handled: true };
     const greeting = context.scope.greeting === null ? 0 : 1;
     const within = ({ index }: { index: number }) => index >= 0 && index < context.scope.messages.length - greeting;
     const edits = value.edits.filter(within);

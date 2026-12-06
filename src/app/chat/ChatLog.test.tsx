@@ -59,7 +59,7 @@ const frame = (messages: OpenChat['messages'], item: OpenChat['item'] = null, tr
 
 it('renders only changed rows through chunks and translation, including rebuilt feature values and illustrated history', async () => {
   const history: Message[] = [{ id: 'old', role: 'assistant', at: 1, selected: 0, versions: [{ id: 'old', seed: 'old', text: 'Before', at: 1, receipt: null, edited: false }] }];
-  const turn: Turn = { chat: 'chat', said: null, reply: { id: 'new', message: null, replaces: null, continues: null }, text: 'Now', reasoning: '' };
+  const turn: Turn = { chat: 'chat', said: null, reply: { id: 'new', message: null, replaces: null, continues: null, by: null }, text: 'Now', reasoning: '' };
   const counts = () => ['old', 'new'].map((id) => rendered.mock.calls.filter(([props]) => props.id === id).length);
   const root = probeRoot();
   try {

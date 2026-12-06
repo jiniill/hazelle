@@ -250,7 +250,7 @@ export class ScriptDisplay {
           }
           if (pass.tools.length) {
             const lua = batch;
-            batch = { ...lua, texts: await this.tools.showing(chat, pass.tools, pass.scope, pass.items.slice(lua.from, lua.from + lua.texts.length).map((item, at) => ({ version: item.version, text: lua.texts[at]! }))) };
+            batch = { ...lua, texts: await this.tools.showing(chat, pass.tools, pass.scope, pass.items.slice(lua.from, lua.from + lua.texts.length).map((item, at) => ({ version: item.version, text: lua.texts[at]!, translated: item.translated === true }))) };
           }
         } catch (error) {
           // A pass that cannot be made shows the texts as they were, rather than nothing.

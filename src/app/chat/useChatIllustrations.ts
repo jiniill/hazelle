@@ -5,7 +5,8 @@ import type { Stored } from '../../model/kinds';
 import { setIllustrate, setOwnIllustrate } from '../../runtime/library/characters';
 import { chatIllustrate } from '../../runtime/tasks/features';
 import { pictureSizes } from '../../engine/illustrate';
-import { illustrateOwner, removeIllustration, restoreIllustration, sceneWriterOf, type IllustrateFailure } from '../../runtime/tasks/illustrate';
+import { illustrateOwner, sceneWriterOf, type IllustrateFailure } from '../../runtime/tasks/illustrate';
+import { dropPicture as dropped, undropPicture } from '../../runtime/chat/message-acts';
 import { illustrationPrompt } from '../../runtime/library/prompts';
 import { describeIllustrateFailure } from '../common/failure';
 import { useCaptured, useChildren, useIllustrating, useSession } from '../session';
@@ -36,7 +37,8 @@ export type IllustrationActions = ReturnType<typeof useChatIllustrations>['actio
 
 export function useChatIllustrations(chatId: string, id: string | null, chat: Chat, messages: readonly Message[]) {
   const { character } = chat;
-  const { store, illustrator } = useSession();
+  const session = useSession();
+  const { store, illustrator } = session;
   const toast = useToast();
   const { illustrate, sceneWriter, prompt, holder } = useCaptured((store) => {
     const illustrate = chatIllustrate(store, chat);
@@ -73,8 +75,8 @@ export function useChatIllustrations(chatId: string, id: string | null, chat: Ch
   }
 
   function dropPicture(picture: Stored<'illustration'>) {
-    toast.settled(removeIllustration(store, picture.id));
-    toast.undoable('삽화를 삭제했어요.', () => restoreIllustration(store, picture));
+    toast.settled(dropped(session, picture));
+    toast.undoable('삽화를 삭제했어요.', () => undropPicture(session, picture));
   }
 
   return {

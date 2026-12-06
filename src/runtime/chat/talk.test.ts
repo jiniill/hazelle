@@ -51,12 +51,12 @@ describe('withTurn', () => {
   it('shows a message sent translated with its translation before it is saved', () => {
     const translation = { text: '안녕', receipt: null, at: 0 };
     const said = { id: 'said', text: 'Hello', translation };
-    const [message] = withTurn([], { chat: 'c', said, reply: { id: 'r', message: null, replaces: null, continues: null }, text: '', reasoning: '' }, 'c');
+    const [message] = withTurn([], { chat: 'c', said, reply: { id: 'r', message: null, replaces: null, continues: null, by: null }, text: '', reasoning: '' }, 'c');
     expect(message!.versions[0]).toMatchObject({ text: 'Hello', translation });
   });
 
   it('marks the message shown before it is saved, and not the saved one', () => {
-    const turn = { chat: 'c', said: { id: 'said', text: 'Hello' }, reply: { id: 'r', message: null, replaces: null, continues: null }, text: '', reasoning: '' };
+    const turn = { chat: 'c', said: { id: 'said', text: 'Hello' }, reply: { id: 'r', message: null, replaces: null, continues: null, by: null }, text: '', reasoning: '' };
     expect(withTurn([], turn, 'c')[0]!.unstored).toBe(true);
     const stored = { id: 'said', role: 'user' as const, at: 0, versions: [{ id: 'said', seed: 'said', text: 'Hello', receipt: null, edited: false, at: 0 }], selected: 0 };
     expect(withTurn([stored], turn, 'c')[0]!.unstored).toBeUndefined();
@@ -65,7 +65,7 @@ describe('withTurn', () => {
   it('has a continuation being written stand for the version it continues, and no other reply in a version’s place', () => {
     const version = { id: 'cut', seed: 'cut', text: 'One.', receipt: null, edited: false, at: 0, earlier: ['first'] };
     const stored = { id: 'm', role: 'assistant' as const, at: 0, versions: [version], selected: 0 };
-    const turn = (seed: string | null) => ({ chat: 'c', said: null, reply: { id: 'r', message: 'm', replaces: 'cut', continues: seed === null ? null : { text: 'One.', receipt: {} as Receipt, seed } }, text: 'One.\nTwo.', reasoning: '' });
+    const turn = (seed: string | null) => ({ chat: 'c', said: null, reply: { id: 'r', message: 'm', replaces: 'cut', continues: seed === null ? null : { text: 'One.', receipt: {} as Receipt, seed }, by: null }, text: 'One.\nTwo.', reasoning: '' });
     expect(withTurn([stored], turn('cut'), 'c')[0]!.versions[0]).toMatchObject({ id: 'r', text: 'One.\nTwo.', earlier: ['first', 'cut'] });
     // A retry in the failed version's place, and one whose own tool rounds it continues.
     expect(withTurn([stored], turn(null), 'c')[0]!.versions[0]!.earlier).toBeUndefined();
@@ -75,20 +75,20 @@ describe('withTurn', () => {
   it('shows a new version of an earlier reply without what continues the others, and one in its place with it', () => {
     const message = (id: string, role: 'user' | 'assistant') => ({ id, role, at: 0, versions: [{ id, seed: id, text: id, receipt: null, edited: false, at: 0 }], selected: 0 });
     const story = [message('u1', 'user'), message('b1', 'assistant'), message('u2', 'user')];
-    const turn = { chat: 'c', said: null, reply: { id: 'r', message: 'b1', replaces: null, continues: null }, text: '', reasoning: '' };
+    const turn = { chat: 'c', said: null, reply: { id: 'r', message: 'b1', replaces: null, continues: null, by: null }, text: '', reasoning: '' };
     expect(withTurn(story, turn, 'c').map(({ id }) => id)).toEqual(['u1', 'b1']);
     expect(withTurn(story, { ...turn, reply: { ...turn.reply, replaces: 'b1' } }, 'c').map(({ id }) => id)).toEqual(['u1', 'b1', 'u2']);
   });
 
   it('keeps a reply live once it is saved, until its turn ends', () => {
     const saved = { id: 'r', role: 'assistant' as const, at: 0, versions: [{ id: 'r', seed: 'r', text: 'Hi', receipt: null, edited: false, at: 0 }], selected: 0 };
-    const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null }, text: 'Hi', reasoning: '' };
+    const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null, by: null }, text: 'Hi', reasoning: '' };
     expect(withTurn([saved], turn, 'c')).toMatchObject([{ id: 'r', live: 'r', versions: saved.versions }]);
     expect(withTurn([saved], null, 'c')[0]!.live).toBeNull();
   });
 
   it('marks a reply asked for whole, or waiting on a batch, so the chat shows it when it lands', () => {
-    const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null }, text: '', reasoning: '' };
+    const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null, by: null }, text: '', reasoning: '' };
     expect(withTurn([], { ...turn, whole: true }, 'c')[0]).toMatchObject({ live: 'r', whole: true });
     expect(withTurn([], turn, 'c')[0]!.whole).toBeUndefined();
     expect(withTurn([], { ...turn, whole: true, batch: true }, 'c')[0]).toMatchObject({ live: 'r', whole: true, batch: true });
@@ -397,7 +397,7 @@ describe('Talk', () => {
 
   it('ends a turn whose prepare throws, so the next one runs', () =>
     server.withSession(async (session) => {
-      const turn = { chat: crypto.randomUUID(), said: null, reply: { id: 'r', message: null, replaces: null, continues: null } };
+      const turn = { chat: crypto.randomUUID(), said: null, reply: { id: 'r', message: null, replaces: null, continues: null, by: null } };
       await expect(session.talk.run(turn, () => Promise.reject(new Error('prepare broke')))).rejects.toThrow('prepare broke');
       expect(session.talk.snapshot(turn.chat)).toBeNull();
       expect(await session.talk.run(turn, async () => ({ kind: 'probe' }))).toEqual({ kind: 'probe' });
@@ -406,7 +406,7 @@ describe('Talk', () => {
   it('runs one turn per chat at once and stops only the chat it is asked to', () =>
     server.withSession(async (session) => {
       const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
-      const turn = (chat: string) => ({ chat, said: null, reply: { id: crypto.randomUUID(), message: null, replaces: null, continues: null } });
+      const turn = (chat: string) => ({ chat, said: null, reply: { id: crypto.randomUUID(), message: null, replaces: null, continues: null, by: null } });
       const held = (signal: AbortSignal) => new Promise<{ kind: 'stopped' }>((done) => {
         if (signal.aborted) done({ kind: 'stopped' });
         signal.addEventListener('abort', () => done({ kind: 'stopped' }));

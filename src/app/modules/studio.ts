@@ -36,26 +36,28 @@ export const testPicks = (manifest: ToolManifest): TestPick[] => [
 ];
 
 // The event a pick runs on the chat as it stands; null when the chat holds no message it needs, a tool's arguments are
-// not a JSON object, or a TEST_REQUEST pick is given no request. No arguments typed is a call with none.
+// not a JSON object, or a TEST_REQUEST pick is given no request. No arguments typed is a call with none. A turn's pick
+// is told of a new reply by the user, under ids no message holds.
 export function testEvent(pick: string, scope: ChatScope, text: string, manifest: ToolManifest, request: Hazelle.RequestMessage[] | null = null): ToolEvent | null {
   const told = scope.messages.slice(scope.greeting === null ? 0 : 1);
   const at = (message: { message: string } | undefined) => message ? atOf(scope, message.message) : null;
   const reply = told.findLast((message) => message.role === 'assistant');
   const [kind, item = ''] = pick.split(/:(.*)/s);
+  const next = (index: number): Hazelle.Turning => ({ kind: 'new', by: 'user', reply: { index, id: 'test-reply', version: 'test-reply' } });
   switch (kind) {
-    case 'reply': { const saved = at(reply); return saved && { kind: 'reply', reply: saved }; }
-    case 'sending': return { kind: 'sending', text };
-    case 'prompt': return { kind: 'prompt', turn: { memory: manifest.uses.includes('memory') } };
-    case 'requesting': return request && { kind: 'requesting', messages: request };
+    case 'reply': { const saved = at(reply); return saved && { kind: 'reply', reply: { ...saved, kind: 'new', cut: null } }; }
+    case 'sending': return { kind: 'sending', text, turn: { ...next(told.length + 1), message: { index: told.length, id: 'test-message', version: 'test-message' } } };
+    case 'prompt': return { kind: 'prompt', turn: { memory: manifest.uses.includes('memory'), ...next(told.length) } };
+    case 'requesting': return request && { kind: 'requesting', messages: request, turn: next(told.length) };
     case 'calling': return request && { kind: 'calling', role: 'main', messages: request.map(({ role, content }) => ({ role, content })) };
-    case 'replying': return reply ? { kind: 'replying', text: reply.text } : null;
-    case 'showing': { const last = scope.messages.at(-1); return last ? { kind: 'showing', shown: [{ at: told.length ? at(last) : null, text: last.text }] } : null; }
+    case 'replying': { const saved = at(reply); return saved && { kind: 'replying', text: reply!.text, turn: { kind: 'new', by: 'user', reply: saved } }; }
+    case 'showing': { const last = scope.messages.at(-1); return last ? { kind: 'showing', shown: [{ at: told.length ? at(last) : null, text: last.text, translated: false }] } : null; }
     case 'change': { const changed = at(told.at(-1)); return changed && { kind: 'change', change: { ...changed, kind: 'edit' } }; }
     // As a press asks: one picture, the count a reply of any length is given at the least.
-    case 'illustrate': { const message = at(reply); return message && { kind: 'illustrate', ask: { message, paragraphs: paragraphsOf(reply!.text), count: 1, auto: false } }; }
+    case 'illustrate': { const message = at(reply); return message && { kind: 'illustrate', ask: { message, paragraphs: paragraphsOf(reply!.text), count: 1, auto: false, paid: false } }; }
     case 'menu': return { kind: 'menu', item };
     case 'action': { const message = at(told.at(-1)); return message && { kind: 'action', item, message }; }
-    case 'tool': { const args = argsOf(text.trim() || '{}'); return args && { kind: 'tool', name: item, args }; }
+    case 'tool': { const args = argsOf(text.trim() || '{}'); return args && { kind: 'tool', name: item, args, turn: { ...next(told.length), round: 1 } }; }
     default: return { kind: 'input', item, text };
   }
 }

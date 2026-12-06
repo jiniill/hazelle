@@ -355,7 +355,7 @@ describe('copyChat', () => {
     const texts = (id: string) => fold(store.children('entry', id)).map((message) => shown(message).text);
     expect(texts(copied.data.id)).toEqual(['안녕', '잘 자']);
     expect(store.get('chat', copied.data.id)!.value).toEqual({ ...chat, title: '기숙사의 밤 · 분기 (사본)', seed: source, origin: { id: branched.data.id, name: '기숙사의 밤', after: null, shared: 2 } });
-    expect(copied.data.from).toBe(branched.data.id);
+    expect(copied.data.origin.id).toBe(branched.data.id);
   });
 
   it("carries what the bot's Lua wrote, the texts it staged, the tools' data, badges on the branch's messages, the chat's inlays and its cache print", async () => {

@@ -194,7 +194,7 @@ it('refuses a send while another turn holds its chat, saving and sending nothing
     await server.hold(session.store, chat);
     await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
     const log = stubRelay(inTurn([saying('안녕')]));
-    const holding = session.talk.run({ chat, said: null, reply: { id: crypto.randomUUID(), message: null, replaces: null, continues: null } }, (signal) => new Promise<{ kind: 'stopped' }>((done) => signal.addEventListener('abort', () => done({ kind: 'stopped' }))));
+    const holding = session.talk.run({ chat, said: null, reply: { id: crypto.randomUUID(), message: null, replaces: null, continues: null, by: null } }, (signal) => new Promise<{ kind: 'stopped' }>((done) => signal.addEventListener('abort', () => done({ kind: 'stopped' }))));
     const said = vi.fn();
     expect(await takeTurn(session, chat, { kind: 'send', text: 'Hi' }, null, {}, said)).toEqual({ kind: 'busy' });
     expect([log, said.mock.calls, session.store.children('entry', chat)]).toEqual([[], [], []]);

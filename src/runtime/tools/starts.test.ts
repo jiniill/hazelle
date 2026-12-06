@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { toolId } from '../../model/tool';
-import { pluginChat, testServer, type PluginRun } from '../testing';
+import { pluginChat, testServer, TURNING, type PluginRun } from '../testing';
 import type { Session } from '../session';
 import { applyDraft } from './drafts';
 import { startDraft, type Start } from './starts';
@@ -18,14 +18,14 @@ const started = (start: Start, test: (run: PluginRun, reply: Hazelle.At, session
 
 it('opens the badge start as a draft of the account\'s own that counts a reply and a message picked by its action', () => started('badge', async (run, reply, session, module) => {
   expect(session.store.get('tool', toolId(module))!.value.manifest).toMatchObject({ author: 'jin', displayName: '글자 수 배지', actions: [{ id: 'count', label: '글자 수 세기' }] });
-  expect(await run({ kind: 'reply', reply })).toMatchObject({ tool: { badges: [{ index: 1, text: '13자' }] } });
+  expect(await run({ kind: 'reply', reply: { ...reply, kind: 'new', cut: null } })).toMatchObject({ tool: { badges: [{ index: 1, text: '13자' }] } });
   expect(await run({ kind: 'action', item: 'count', message: { ...reply, index: 0 } })).toMatchObject({ tool: { badges: [{ index: 0, text: '5자' }] } });
 }));
 
 it('answers the slot start\'s setting as the turn\'s prompt text', () => started('slot', async (run, _reply, session, module) => {
-  expect(await run({ kind: 'prompt', turn: { memory: false } })).toMatchObject({ value: '장면 묘사는 세 문단을 넘기지 않는다.' });
+  expect(await run({ kind: 'prompt', turn: { memory: false, ...TURNING } })).toMatchObject({ value: '장면 묘사는 세 문단을 넘기지 않는다.' });
   await setToolSettings(session, module, { note: '' });
-  expect(await run({ kind: 'prompt', turn: { memory: false } })).toMatchObject({ value: null });
+  expect(await run({ kind: 'prompt', turn: { memory: false, ...TURNING } })).toMatchObject({ value: null });
 }));
 
 it('wraps the typed text by the composer start\'s setting', () => started('composer', async (run, _reply, session, module) => {
@@ -35,6 +35,6 @@ it('wraps the typed text by the composer start\'s setting', () => started('compo
 }));
 
 it('counts replies in the state start\'s chat state and badges the count', () => started('state', async (run, reply) => {
-  expect(await run({ kind: 'reply', reply })).toMatchObject({ tool: { badges: [{ index: 1, text: '1번째' }] }, writes: [[expect.stringContaining(':count'), ' 1']] });
+  expect(await run({ kind: 'reply', reply: { ...reply, kind: 'new', cut: null } })).toMatchObject({ tool: { badges: [{ index: 1, text: '1번째' }] }, writes: [[expect.stringContaining(':count'), ' 1']] });
   expect(await run({ kind: 'menu', item: 'reset' })).toMatchObject({ writes: [[expect.stringContaining(':count'), ' 0']] });
 }));

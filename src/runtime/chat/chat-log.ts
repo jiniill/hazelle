@@ -88,7 +88,7 @@ export type Copy = { kind: 'branch'; at: string } | { kind: 'duplicate'; title: 
 // Copy choices, not links: deleting either chat must leave the other whole. Either copy keeps the seed, so its tags
 // roll as the original's did.
 // Carry the cache print for shared prefixes, but only while its call is the copy's latest (cache prior).
-export async function copyChat(store: ObjectStore, source: string, copy: Copy): Promise<ApiResult<Hazelle.Branched & { id: string }>> {
+export async function copyChat(store: ObjectStore, source: string, copy: Copy): Promise<ApiResult<Pick<Hazelle.Branched, 'messages' | 'versions'> & { id: string; origin: NonNullable<Chat['origin']> }>> {
   return store.withChat(source, async () => {
     const item = store.projections.get(source)?.model;
     if (!item) return { ok: false, error: 'gone' };
@@ -113,7 +113,7 @@ export async function copyChat(store: ObjectStore, source: string, copy: Copy): 
     const own = copy.kind === 'branch' ? { ...chat, title: null, origin: { id: source, name, after, shared: kept } } : { ...chat, title: copy.title, origin: { id: source, name, after: null, shared: kept } };
     writes.push({ type: 'create', kind: 'chat', id, parent: null, value: own });
     const created = await store.batch(writes);
-    return created.ok ? { ok: true, data: { id, from: source, messages: Object.fromEntries(messages), versions: Object.fromEntries(versions) } } : created;
+    return created.ok ? { ok: true, data: { id, origin: own.origin, messages: Object.fromEntries(messages), versions: Object.fromEntries(versions) } } : created;
   });
 }
 

@@ -8,9 +8,9 @@ import type { CharacterShelf } from '../../model/library';
 import { autoDiagnose, noteChat } from '../../runtime/diagnostics/auto-diagnosis';
 import { autoChat, turnFacts } from '../../runtime/diagnostics/diagnostic-state';
 import { chatTranslate, featuresOf } from '../../runtime/tasks/features';
-import { replyMessage, restoreRaw } from '../../runtime/chat/chat-log';
+import { replyMessage } from '../../runtime/chat/chat-log';
 import { keepAttachments } from '../../runtime/files/attachments';
-import { pickVersion } from '../../runtime/chat/message-acts';
+import { pickVersion, unpolish } from '../../runtime/chat/message-acts';
 import { badgesByVersion, roomsByMessage, toolActions, toolComposer } from './toolMenu';
 import type { ScreenAt } from '../../runtime/scripts/pages';
 import { triggersOf } from '../../runtime/scripts/selection';
@@ -321,7 +321,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   // Read the live turn, not this render's busy value; '' requests 응답 받기 as a typed send does.
   async function sendForTool(chat: string, text: string) {
     if (talk.snapshot(chat)) return 'busy';
-    const failure = text ? await turn({ kind: 'send', text }) : await asked(chat, { kind: 'answer' });
+    const failure = text ? await turn({ kind: 'send', text, by: 'plugin' }) : await asked(chat, { kind: 'answer', by: 'plugin' });
     return failure?.kind === 'busy' ? 'busy' : failure ? 'failed' : null;
   }
   const toolRows = useMemo(() => displayedRows(view, bot), [view, bot]);
@@ -469,7 +469,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     actions: joinParts(story.actions, searchActions, statusActions, editActions, translationActions, illustrationActions, speechActions, remarkActions, stateActions, bookmarkActions, settingActions, attachActions, panelActions, toggleActions, {
       send: () => void send(),
       sendSkipping: () => skippable && sendSkipping(skippable),
-      say: (text: string) => turn({ kind: 'send', text }),
+      say: (text: string) => turn({ kind: 'send', text, by: 'autopilot' }),
       retryRegex,
       stop: () => talk.stop(chatId),
       // A choice of the state's goes into the composer, after what is already written there.
@@ -479,7 +479,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
       polishAgain: (message: Shown) => void (id && polishAgain(session, id, message.id, shown(message).id)),
       retry: (message: Shown) => ask({ kind: 'retry', message: message.id, version: shown(message).id }),
       continue: (message: Shown) => ask({ kind: 'continue', message: message.id, version: shown(message).id }),
-      restoreRaw: (message: Shown) => void (id && toast.settled(restoreRaw(store, id, message))),
+      restoreRaw: (message: Shown) => void (id && toast.settled(unpolish(session, id, message))),
       swipe,
       pick,
       copy,

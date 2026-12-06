@@ -7,6 +7,7 @@ import type { ToolUnit } from '../../model/tool';
 import type { EventName } from '../../tool-api/protocol';
 import { packsOf, scopeOf } from '../chat/chat-context';
 import { replyMessage, type Written } from '../chat/chat-log';
+import { replied } from '../tools/hands/events';
 import type { ToolWait } from '../chat/turn-steps';
 import type { ScriptOutcome } from './lua/event';
 import type { ReadModels } from '../store/read-model';
@@ -15,7 +16,7 @@ import type { Anchor, ScriptEffects } from './effects';
 import type { ScriptJournal } from './journal';
 import type { Paid, ScriptReach } from './reach';
 import type { ScriptSchedule } from './schedule';
-import { atOf, scopeFor, triggersOf } from './selection';
+import { atOf, scopeFor, triggersOf, upTo } from './selection';
 import type { ObjectStore } from '../store/store';
 import type { Tools } from '../tools/facade';
 import { toolsOf } from '../tools/store';
@@ -55,13 +56,15 @@ export class ScriptExecution {
   }
 
   // editDisplay's tools, after the bot's Lua, over one stretch of a display pass; nothing they do is saved.
-  async showing(chat: string, units: ToolUnit[], scope: ChatScope, items: { version: string; text: string }[]): Promise<string[]> {
-    const greeting = scope.greeting === null ? 0 : 1;
-    const places = new Map(scope.messages.map((message, at) => [message.id, at]));
-    const shown = items.map(({ version, text }): Hazelle.Shown => {
+  // scope: the display's, read through the last message of the stretch.
+  async showing(chat: string, units: ToolUnit[], whole: ChatScope, items: { version: string; text: string; translated: boolean }[]): Promise<string[]> {
+    const greeting = whole.greeting === null ? 0 : 1;
+    const places = new Map(whole.messages.map((message, at) => [message.id, at]));
+    const shown = items.map(({ version, text, translated }): Hazelle.Shown => {
       const at = places.get(version)!;
-      return { at: at < greeting ? null : { index: at - greeting, id: scope.messages[at]!.message, version }, text };
+      return { at: at < greeting ? null : { index: at - greeting, id: whole.messages[at]!.message, version }, text, translated };
     });
+    const scope = { ...whole, messages: upTo(whole.messages, items.at(-1)!.version) };
     const { value } = await this.chained(chat, units, items.map(({ text }) => text), {
       event: (texts) => ({ kind: 'showing', shown: shown.map((each, at) => ({ ...each, text: texts[at]! })) }),
       scope: () => scope,
@@ -129,10 +132,10 @@ export class ScriptExecution {
     if (!stored || this.closing.aborted) return;
     const units = toolsOf(this.session.store, stored.value);
     if (!units.length) return;
-    const scope = scopeFor(this.session, chat);
+    const scope = scopeFor(this.session, chat, replyMessage(reply));
     const at = atOf(scope, replyMessage(reply));
     // The saved reply's snapshot and anchor travel with this job, even if another version is shown before it runs.
-    if (at) for (const unit of units) void this.schedule.lane(chat, unit, () => this.dispatch(chat, { tool: unit, event: { kind: 'reply', reply: { ...at, version: reply.id } } }, scope, { version: reply.id }, this.closing));
+    if (at) for (const unit of units) void this.schedule.lane(chat, unit, () => this.dispatch(chat, { tool: unit, event: { kind: 'reply', reply: replied(reply, { ...at, version: reply.id }) } }, scope, { version: reply.id }, this.closing));
   }
 
   now(chat: string, event: Event, anchor: (scope: ChatScope) => Anchor | null, begun?: () => void): Promise<boolean | null> {

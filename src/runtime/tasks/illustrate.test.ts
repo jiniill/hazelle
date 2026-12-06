@@ -507,7 +507,7 @@ describe('삽화 맡기기', () => {
       await takeTurn(session, chat, { kind: 'answer' });
       const reply = fold(session.store.children('entry', chat))[1]!;
       await vi.waitFor(() => expect(session.illustrator.snapshot().get(reply.id)).toMatchObject({ writing: true, sketches: [], by: { module, name: '화실', note: '스케치' } }), { timeout: 5000 });
-      expect(heard).toEqual([{ message: { index: 1, id: reply.id, version: shown(reply).id }, paragraphs: ['She opened the door.', 'The room was dark.', 'She smiled.'], count: 1, auto: true }]);
+      expect(heard).toEqual([{ message: { index: 1, id: reply.id, version: shown(reply).id }, paragraphs: ['She opened the door.', 'The room was dark.', 'She smiled.'], count: 1, auto: true, paid: false }]);
       finish();
       await vi.waitFor(() => {
         expect(session.store.children('illustration', chat)).toMatchObject([{ value: { tool: { module }, version: shown(reply).id, paragraph: 2 } }]);

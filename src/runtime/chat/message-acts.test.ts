@@ -17,6 +17,6 @@ describe('duplicateChat', () => {
     const branched = vi.fn();
     const copied = await duplicateChat({ store, scriptCommands: { branched } as unknown as Session['scriptCommands'] }, source, '사본');
     if (!copied.ok) throw new Error(copied.error);
-    expect(branched).toHaveBeenCalledWith(copied.data, { from: source, messages: { [said]: expect.any(String) }, versions: { [said]: expect.any(String) } });
+    expect(branched).toHaveBeenCalledWith(copied.data, { from: source, messages: { [said]: expect.any(String) }, versions: { [said]: expect.any(String) }, kind: 'copy', after: null });
   });
 });
