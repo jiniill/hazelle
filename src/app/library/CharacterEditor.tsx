@@ -11,7 +11,7 @@ import type { ChatSummary } from '../../model/chat';
 import type { CharacterShelf, Pictures } from '../../model/library';
 import { likenessId } from '../../model/likeness';
 import { isToggle } from '../../model/prompt';
-import { editCharacter, setAvatar, setCardWrites, setDecor, setKeepThoughts, setPictures, setTranslatorNote, type CharacterText } from '../../runtime/library/characters';
+import { editCharacter, setAvatar, setDecor, setKeepThoughts, setPictures, setTranslatorNote, setWrites, type CharacterText } from '../../runtime/library/characters';
 import { scriptsOf } from '../../runtime/scripts/selection';
 import { packsOf } from '../../runtime/chat/chat-context';
 import { aliased } from '../common/alias';
@@ -42,7 +42,7 @@ import { FaceChange } from '../common/FaceChange';
 import { useTypedNumber } from '../common/typed';
 import { mergeStatus, saveWords, useAutosave } from '../common/useAutosave';
 import { useIdentityFields } from '../common/useIdentityFields';
-import { ADDITIONAL_TEXT, LOREBOOK, ADDITIONAL_TEXT_HELP, ASSET, BOT_MODELS, BOT_MODELS_HELP, CARD_WRITES, CARD_WRITES_HELP, copyOf, DEFAULT_VARIABLES, FEATURES_TITLE, inFeature, inSettings, NOTE_PLACEHOLDER, opens, ORIGINAL_GONE, PAGES, SAVE_FAILED, SCRIPTS, SEE_ORIGINAL, STATUS, STOP, THINGS, TRANSLATOR_NOTE, CARD_INSTRUCTIONS, RETRANSLATE } from '../common/words';
+import { ADDITIONAL_TEXT, LOREBOOK, ADDITIONAL_TEXT_HELP, ASSET, BOT_MODELS, BOT_MODELS_HELP, CARD_WRITES, CARD_WRITES_HELP, copyOf, DEFAULT_VARIABLES, FEATURES_TITLE, inFeature, inSettings, NOTE_PLACEHOLDER, opens, ORIGINAL_GONE, PAGES, SAVE_FAILED, SCRIPTS, SEE_ORIGINAL, STATUS, STOP, THINGS, TRANSLATOR_NOTE, CARD_INSTRUCTIONS, RETRANSLATE, SCRIPT_WRITES, SCRIPT_WRITES_HELP } from '../common/words';
 import { useDisplay } from '../display';
 import { editing } from './editing';
 import { CharacterActionItems } from './gallery/CharacterCard';
@@ -60,7 +60,7 @@ import { useCharacterActions, useJustMade } from './useCharacterActions';
 import { useNoteDraft } from './useNoteDraft';
 import { addOf } from '../common/acts';
 
-const SWITCHES = { decor: setDecor, botModels: (store: ObjectStore, id: string, on: boolean) => setModels(store, { kind: 'character', id }, on), cardWrites: setCardWrites, keepThoughts: setKeepThoughts };
+const SWITCHES = { decor: setDecor, botModels: (store: ObjectStore, id: string, on: boolean) => setModels(store, { kind: 'character', id }, on), cardWrites: setWrites('cardWrites'), scriptWrites: setWrites('scriptWrites'), keepThoughts: setKeepThoughts };
 type Switched = keyof typeof SWITCHES;
 
 const PARTS: Record<CharacterPart, { label: string; icon: LucideIcon }> = {
@@ -152,6 +152,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
   const decor = character.decor !== false;
   const botModels = character.botModels === true;
   const cardWrites = character.cardWrites === true;
+  const scriptWrites = character.scriptWrites === true;
   const scripted = scriptsOf(packsOf(store, { character: id })).length > 0;
   const keepThoughts = character.keepThoughts === true;
 
@@ -399,6 +400,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
           {scripted && <SettingRow label={BOT_MODELS} help={BOT_MODELS_HELP} control={<Switch label={BOT_MODELS} checked={botModels} onChange={(on) => flip('botModels', on)} />} />}
           {/* An always-on module's script can ask too, so an answer given shows here whatever the character's own packs hold. */}
           {(scripted || character.cardWrites !== undefined) && <SettingRow label={CARD_WRITES} help={CARD_WRITES_HELP} control={<Switch label={CARD_WRITES} checked={cardWrites} onChange={(on) => flip('cardWrites', on)} />} />}
+          {(scripted || character.scriptWrites !== undefined) && <SettingRow label={SCRIPT_WRITES} help={SCRIPT_WRITES_HELP} control={<Switch label={SCRIPT_WRITES} checked={scriptWrites} onChange={(on) => flip('scriptWrites', on)} />} />}
         </SettingGroup>
         {decor && <BackgroundField owner={{ kind: 'character', id }} html={card.background} language={cbs} />}
         {decor && (

@@ -485,8 +485,9 @@ declare namespace Hazelle {
   // height, and never wider than widest percent of the text's, each null where the device's stands; look: the name of
   // the 디스플레이 preset its chats wear, null for none; backdrop: its background picture is drawn (shown), under the veil
   // and blur named by their step, each null where the app's stands; keepThoughts: its replies keep their thinking in
-  // the text (추론을 본문에 표시); editCard and botModels: the user's answers for it, whether a card edit (editCard, its bot's
-  // scripts') goes through and whether its bot's Lua may call models, null while unasked: the first asks.
+  // the text (추론을 본문에 표시); editCard, editScripts and botModels: the user's answers for it, whether a card edit
+  // (editCard, its bot's scripts') goes through, whether one that rewrites its scripts or lua does, asked apart after
+  // editCard's, and whether its bot's Lua may call models, null while unasked: the first asks.
   // memory: the chat's 장기 기억 settings, which the app's own memory works by while no plugin holds the memory slot and
   // the chat's 장기 기억 기능 is on. on: its 사용 switch; budget: the most tokens of memory a request sends; window: the tokens
   // of the latest conversation always sent as it is; batch: the tokens of older conversation that wait before they are
@@ -499,7 +500,7 @@ declare namespace Hazelle {
     speech: { auto: boolean; parts: SpeechPart[] | null; original: boolean; language: string | null; voice: string | null; narrator: string | null; speakers: { name: string; voice: string }[] };
     character: {
       botStyle: boolean; pictures: { fold: boolean; peek: number | null; widest: number | null }; look: string | null;
-      backdrop: { shown: boolean; veil: string | null; blur: string | null }; keepThoughts: boolean; editCard: boolean | null; botModels: boolean | null;
+      backdrop: { shown: boolean; veil: string | null; blur: string | null }; keepThoughts: boolean; editCard: boolean | null; editScripts: boolean | null; botModels: boolean | null;
     } | null;
     memory: { on: boolean; budget: number; window: number; batch: number; own: boolean };
   }
@@ -698,9 +699,10 @@ declare namespace Hazelle {
     // version is not the one shown.
     rendered(at: At | null): Promise<Rendered | null>;
     // Rewrites the chat's character's card, or the card of the 등장인물 whose id cast gives, in every chat with it,
-    // under the user's one answer for that character's card, which the bot's own scripts share; the user is told
-    // when the edit rewrites scripts or Lua. Bound to the chat, as picture is; answers once saved. Throws on a cast
-    // the chat has no 등장인물 by.
+    // under the user's one answer for that character's card, which the bot's own scripts share; an edit that takes in
+    // scripts or lua is asked about apart, once per character, after the card's answer (Setup character editScripts).
+    // Either refused answers not-allowed, with nothing written. Bound to the chat, as picture is; answers once saved.
+    // Throws on a cast the chat has no 등장인물 by.
     editCard(edit: CardEdit, cast?: string): Promise<CardAnswer>;
     // Writes 삽화 프로필 of the chat's character, or of the 등장인물 whose id cast gives, in every chat with that
     // character, under the user's one answer for its card, as editCard's is asked; cast may give instead the id of a

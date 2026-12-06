@@ -1581,7 +1581,7 @@ it('rewrites the chat\'s character\'s card under the character\'s one answer, th
     await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
     const chat = transport.frames[0]!.api!.page!.chat!;
     const asked = chat.editCard({ description: 'A captain', greeting: 'Ahoy.' });
-    await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toEqual([expect.objectContaining({ question: { kind: 'card', name: 'Mira', scripts: false }, from: { kind: 'module', id: f.module } })]));
+    await vi.waitFor(() => expect(session.scriptInteractions.snapshot().questions).toEqual([expect.objectContaining({ question: { kind: 'card', name: 'Mira' }, from: { kind: 'module', id: f.module } })]));
     session.scriptInteractions.answer(session.scriptInteractions.snapshot().questions[0]!.id, 'yes');
     expect(await asked).toEqual({ ok: true });
     expect(session.store.get('character', character)!.value).toMatchObject({ cardWrites: true, card: { description: 'A captain', greetings: ['Ahoy.', 'Hi again.'] } });

@@ -241,9 +241,8 @@ export function setStatusScript(store: ObjectStore, id: string, script: string, 
   });
 }
 
-export function setCardWrites(store: ObjectStore, id: string, cardWrites: boolean): Promise<ApiResult<Stored<'character'>>> {
-  return store.update('character', id, (current) => (current.deleted === undefined ? { ...current, cardWrites } : null));
-}
+export const setWrites = (field: 'cardWrites' | 'scriptWrites') => (store: ObjectStore, id: string, on: boolean): Promise<ApiResult<Stored<'character'>>> =>
+  store.update('character', id, (current) => (current.deleted === undefined ? { ...current, [field]: on } : null));
 
 export function setKeepThoughts(store: ObjectStore, id: string, keep: boolean): Promise<ApiResult<Stored<'character'>>> {
   return store.update('character', id, (current) => (keep ? { ...current, keepThoughts: true } : without(current, 'keepThoughts')));
