@@ -175,7 +175,7 @@ export class ScriptPreview {
         const heard = unheard();
         const called: (Cost | null)[] = [];
         const quiet = this.quiet(chat, at, heard, signal);
-        const host: ToolReach = calling ? { ...quiet, model: async (_role, messages, _from, _signal, onText) => { const { result, cost } = await this.reach.tried(calling.model, messages, signal, onText); called.push(cost); return result; } } : quiet;
+        const host: ToolReach = calling ? { ...quiet, model: async (_role, messages, _from, _signal, onText, _search, settings) => { const { result, cost } = await this.reach.tried(calling.model, messages, signal, onText, settings); called.push(cost); return result; } } : quiet;
         const began = Date.now();
         try {
           const ran = await run(at, event, host);
@@ -206,6 +206,7 @@ export class ScriptPreview {
       decide: async () => { heard.calls.decide++; return { ok: false, reason: 'failed' }; },
       draw: async () => { heard.calls.draw++; return { ok: false, reason: 'failed' }; },
       speak: async () => { heard.calls.speak++; return { ok: false, reason: 'failed' }; },
+      voices: async () => ({ ok: false, reason: 'failed' }),
       background: async () => { heard.calls.background++; return false; },
       fetch: async () => { heard.calls.fetch++; return { ok: false, reason: 'stopped' }; },
       granted: async () => false,

@@ -86,7 +86,8 @@ export type Character = Mark & {
 // plugin's file gave it.
 // Absent consent fields mean not asked, never implicitly allowed.
 // model: its own model for the 보조 calls its scripts and plugin make; absent, the chat's 보조 모델.
-// models: the model picked for each of its plugin's own (//@model), by id; one without a pick runs as a 보조 call.
+// models: the model picked for each of its plugin's own (//@model, //@image-model, //@decide-model), by id; a //@model one
+// without a pick runs as a 보조 call.
 export type Module = Pack & Mark & {
   botModels?: boolean;
   takesMemory?: boolean;

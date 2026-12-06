@@ -100,9 +100,17 @@ async function updateTool(store: ObjectStore, existing: Stored<'tool'>, manifest
   // Reset new-use consent before exposing code; failed saves may re-ask but must never grant silently.
   // Re-ask only affected uses: adding memory must preserve model consent.
   const asks = asksOf(existing.value.manifest, manifest).map((grant) => GRANTS[grant]);
-  // A pick for a model the new version no longer declares goes with it.
+  // A pick for a model the new version no longer declares, or declares of another kind, goes with it.
   const held = store.get('module', id)!.value;
-  const dropped = Object.keys(held.models ?? {}).filter((picked) => !manifest.models?.some((each) => each.id === picked));
+  const kindOf = ({ models }: ToolManifest, picked: string) => {
+    const line = models?.find((each) => each.id === picked);
+    return line && (line.kind ?? 'text');
+  };
+  const dropped = Object.keys(held.models ?? {}).filter((picked) => {
+    const was = kindOf(existing.value.manifest, picked);
+    const is = kindOf(manifest, picked);
+    return is === undefined || (was !== undefined && was !== is);
+  });
   const copy = manifestCopy(held, existing.value.manifest, manifest);
   if (asks.length || dropped.length || Object.keys(copy).length) {
     const reset = await store.update('module', id, (current) =>

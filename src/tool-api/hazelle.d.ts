@@ -29,9 +29,23 @@ declare namespace Hazelle {
   // no-vision: a message holds pictures and the model called reads none, so nothing was sent. no-search: search was
   // asked of a model that searches no web, so nothing was sent. sources: the pages a reply that searched the web
   // cites, each once, in its order; absent where it searched none.
-  type ModelAnswer = { ok: true; text: string; sources?: { url: string; title: string | null }[] } | { ok: false; reason: ModelRefusal | 'no-vision' | 'no-search' };
+  // calls: the calls that answered, as Message calls tells them. unsupported: a setting asked (ModelSettings) the model
+  // is known not to take, or not as given, so nothing was sent; code names it. code: with failed, the cause as the app
+  // names it (a refusal's code such as too-many-bot-calls, or provider, network, offline, …; chat.translate's
+  // prompt-missing, profile-missing, …).
+  type ModelAnswer = { ok: true; text: string; sources?: { url: string; title: string | null }[]; calls: MessageCall[] } | { ok: false; reason: ModelRefusal | 'no-vision' | 'no-search' | 'unsupported'; code?: string };
+  // Settings for one chat.model call, laid over the 설정 묶음 of the model called, each under the name and in the range
+  // the 묶음 shows: maxTokens the most tokens of the reply; stop the texts it stops at; reasoning off, an effort level
+  // (low, medium, high, … as the model names them), a budget in tokens, or adaptive. The 묶음's seed never reaches a
+  // plugin's call; a seed given here does. A model whose settings the app does not know is sent them as given.
+  type ModelSettings = {
+    temperature?: number; topP?: number; topK?: number; minP?: number; frequencyPenalty?: number; presencePenalty?: number; repetitionPenalty?: number;
+    seed?: number; maxTokens?: number; stop?: string[]; reasoning?: 'off' | { effort: string } | { budget: number } | { adaptive: true; effort?: string }; verbosity?: 'low' | 'medium' | 'high';
+  };
   // model: the embedding model that made the vectors; vectors from another model cannot be compared with them.
-  type EmbedAnswer = { ok: true; model: string; vectors: number[][] } | { ok: false; reason: ModelRefusal | 'too-large' };
+  // too-large: past what one call takes, checked before anything is sent: at most 64 texts (code too-many-texts), each
+  // at most 8,192 tokens (code text-too-long).
+  type EmbedAnswer = { ok: true; model: string; vectors: number[][] } | { ok: false; reason: ModelRefusal | 'too-large'; code?: 'too-many-texts' | 'text-too-long' };
   // A question a decision model answers without writing: instructions say what is asked of the input. noul: a yes or
   // no, criteria wording each side where the instructions alone do not. choice: one of 2 to 255 options, each an id and
   // what it means. score: a level of a rubric of 2 to 10, lowest first.
@@ -80,6 +94,11 @@ declare namespace Hazelle {
   // read. no-voice: no 목소리 is picked, or one is picked on another connection than that model's. code: with these
   // and failed, the cause as the app names it (no-voice, voice-elsewhere, undecided, unspoken, not-audio, …).
   type SpeakAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'no-voice'; code?: string };
+  // A voice as 목소리 lists it: id what chat.speak voice takes; labels what its provider says of it, where it does.
+  type Voice = { id: string; name: string; labels: { gender?: string; accent?: string; age?: string } };
+  // no-model: the chat has no 음성 모델 that can read (code no-speech-model, speech-model-gone). code: with failed, the
+  // cause as the app names it.
+  type VoicesAnswer = { ok: true; voices: Voice[] } | { ok: false; reason: 'not-allowed' | 'not-declared' | 'no-model' | 'failed'; code?: string };
   // refused: the relay or the app refused the call, code naming why (not-https, not-public, upstream-redirect,
   // upstream-not-api, relay-host-limit, relay-traffic-limit, …). A body is text, or bytes sent as they are, with POST
   // only; a redirect is not followed.
@@ -200,9 +219,26 @@ declare namespace Hazelle {
   // and name the model's own, samplers the ones a request may name, the default first. A request's tags, sampler and
   // options are written for it. characters: the most figures that model places in one picture (DrawRequest
   // characters), null where the chat has no such model.
+  // roles: see Roles.
   type Limits = { context: number | null; reply: number | null };
   type ImageModel = { type: string; id: string; name: string; samplers: { id: string; label: string }[] };
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
+  // USD for a million tokens; a cache rate null where the catalog states none.
+  type Rates = { input: number; output: number; cacheRead: number | null; cacheWrite: number | null };
+  // A model as Roles tells it. type: its connection's kind; id and name: the model's own. vision: it reads pictures
+  // (AskedMessage pictures). search: it can search the web as it answers (chat.model search). reasoning: it reasons
+  // before it answers. context and reply: the most tokens it reads and writes. price: its rates, with those over a
+  // prompt of more than above tokens. Each as its catalog, or the user, says it; null where neither does.
+  type ModelFacts = { type: string; id: string; name: string; vision: boolean | null; search: boolean | null; reasoning: boolean | null; context: number | null; reply: number | null; price: (Rates & { tiers: (Rates & { above: number })[] }) | null };
+  // characters: the most figures the model places in one picture (DrawRequest characters), null where unknown.
+  type DrawModel = ImageModel & { characters: number | null };
+  type SpeechModel = { type: string; id: string; name: string };
+  // The model each role a plugin's call names runs on in this chat, as a call made now would find it; null where none
+  // is set, or the one set cannot run. main and aux: as chat.model calls them; translate: chat.translate's 번역 모델;
+  // embed, decide: the account's 임베딩 모델 and 판단 모델; image: chat.draw's; speech: chat.speak's 음성 모델. own:
+  // each of the plugin's //@model, //@image-model and //@decide-model lines, by id. Which connection, key or account
+  // serves one is told to none.
+  type Roles = { main: ModelFacts | null; aux: ModelFacts | null; translate: ModelFacts | null; embed: ModelFacts | null; decide: ModelFacts | null; image: DrawModel | null; speech: SpeechModel | null; own: { [id: string]: ModelFacts | DrawModel | null } };
+  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; roles: Roles; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -259,30 +295,41 @@ declare namespace Hazelle {
     // signal: aborted, it stops the call, which rejects with the signal's reason, as fetch does.
     // search: the model may search the web as it answers, by its provider's own search, as a chat with 웹 검색 on
     // sends its turns; a provider may charge for each search.
-    // Throws on messages that are no AskedMessage list.
-    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal; search?: boolean }): Promise<ModelAnswer>;
+    // settings: laid over the model's own for this call (ModelSettings).
+    // Throws on messages that are no AskedMessage list, or settings that are no ModelSettings.
+    model(role: 'main' | 'aux' | (string & {}), messages: AskedMessage[], options?: { onText?: (text: string) => void; signal?: AbortSignal; search?: boolean; settings?: ModelSettings }): Promise<ModelAnswer>;
     // needs //@uses model, under the same answer. text put into language by the chat's 번역, as it translates a text of
     // no message: with its 번역 프롬프트, its 번역 모델 (the chat's 보조 모델 where none is picked) and the 번역가의 노트,
     // whether or not the chat's 번역 is on. language: its English name (Korean, Japanese); when absent, the one the
-    // chat's replies are translated into. onText and signal: as model's.
-    translate(text: string, options?: { language?: string; onText?: (text: string) => void; signal?: AbortSignal }): Promise<ModelAnswer>;
-    // needs //@uses embed. as: what the texts are for, which retrieval-tuned models embed differently.
-    embed(texts: string[], as?: 'query' | 'document'): Promise<EmbedAnswer>;
+    // chat's replies are translated into. onText and signal: as model's. role: a model in place of the 번역 모델, as
+    // model takes a role; throws on an id no //@model line declares.
+    translate(text: string, options?: { language?: string; onText?: (text: string) => void; signal?: AbortSignal; role?: 'main' | 'aux' | (string & {}) }): Promise<ModelAnswer>;
+    // needs //@uses embed. as: what the texts are for, which retrieval-tuned models embed differently. signal: as
+    // model's.
+    embed(texts: string[], as?: 'query' | 'document', options?: { signal?: AbortSignal }): Promise<EmbedAnswer>;
     // needs //@uses decide. The account's 판단 모델 reads input once and answers every question in one call, far sooner
     // and cheaper than a reply a model writes: who is in a scene, which entry applies, how strong a change was.
     // questions: 1 to 1,000, each under an id of letters, numbers, _ or -, at most 64 characters. Throws on questions
-    // outside those bounds.
-    decide(input: string, questions: { [id: string]: DecideQuestion }): Promise<DecideAnswer>;
+    // outside those bounds. role: the id of a //@decide-model line, the model the user picked for it on the plugin's
+    // page in place of the 판단 모델, which runs while none is picked; throws on an id no such line declares. signal:
+    // as model's.
+    decide(input: string, questions: { [id: string]: DecideQuestion }, options?: { role?: string; signal?: AbortSignal }): Promise<DecideAnswer>;
     // needs //@uses draw. One picture from the chat's image model, at the size and generation settings the user chose
     // for 삽화 unless the request gives its own. Nothing is saved: chat.picture puts it under a message. Throws on a
-    // request that is no DrawRequest.
-    draw(picture: DrawRequest): Promise<DrawAnswer>;
+    // request that is no DrawRequest. role: the id of an //@image-model line, the model the user picked for it on the
+    // plugin's page in place of the chat's image model, which draws while none is picked (Roles own tells which); throws
+    // on an id no such line declares. signal: as model's.
+    draw(picture: DrawRequest, options?: { role?: string; signal?: AbortSignal }): Promise<DrawAnswer>;
     // needs //@uses speak. text read aloud as the chat's 음성 reads a message: by its 음성 모델, in its 목소리, with its
     // 서술 목소리 and 배역 where the user set them (narration and each speaker's lines told apart as the app tells
     // them), whole and in the language it is written in. Answered as one file, sounded nowhere and kept nowhere: a
     // page plays it, or assets.save keeps it. Speech spends the user's credit with the voice's provider. Throws on an
-    // empty text.
-    speak(text: string, options?: { signal?: AbortSignal }): Promise<SpeakAnswer>;
+    // empty text. parts: what of it is read, as 읽을 부분 keeps a reading to them; language: what it is put into first by
+    // the chat's 번역 and read in, its English name, as 읽는 언어 does; voice: the id of one of voices', which reads all of
+    // it, the 목소리, 서술 목소리 and 배역 left out. Throws on parts that are none of these.
+    speak(text: string, options?: { signal?: AbortSignal; parts?: ('narration' | 'dialogue' | 'thought')[]; language?: string; voice?: string }): Promise<SpeakAnswer>;
+    // needs //@uses speak. The voices of the chat's 음성 모델's connection, as 목소리 lists them, for chat.speak voice.
+    voices(): Promise<VoicesAnswer>;
     // needs //@uses network, which the user allows once per module; through the app's relay. An aborted signal rejects
     // with its reason, as fetch does.
     fetch(url: string, init?: FetchInit): Promise<FetchAnswer>;

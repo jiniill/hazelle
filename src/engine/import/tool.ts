@@ -1,5 +1,5 @@
 import { isRecord } from '../../record';
-import { HEADER_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest } from '../../tool-api/manifest';
+import { HEADER_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest, type ToolUse } from '../../tool-api/manifest';
 import type { ToolIdentity } from '../../model/tool';
 import type { ImportFailure } from './types';
 
@@ -9,8 +9,10 @@ export const TOOL_FILE_BYTES = 8 * 1024 * 1024;
 export const TOOL_ACTIONS = 3;
 export const TOOL_ACTION_CHARS = 16;
 const TOOL_COMPOSER_CHARS = 8;
-// A plugin's own models (//@model), each a row on its page.
+// A plugin's own models (//@model, //@image-model, //@decide-model), each a row on its page, together at most this many.
 const TOOL_MODELS = 8;
+// The header word of each kind of a plugin's own model, and the use its line declares.
+const MODEL_LINES = { model: { kind: undefined, use: 'model' }, 'image-model': { kind: 'image', use: 'draw' }, 'decide-model': { kind: 'decide', use: 'decide' } } as const;
 const ROLES = ['main', 'aux'];
 export type ImportedTool = { manifest: ToolManifest; bytes: Uint8Array<ArrayBuffer> };
 export type ToolRead = { ok: true; tool: ImportedTool } | { ok: false; failure: ImportFailure };
@@ -112,6 +114,8 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
   const inputs = manifest.inputs!;
   const functions = manifest.functions!;
   const models = manifest.models!;
+  // A model of its own is a call of its kind.
+  const owned = new Set<ToolUse>();
   let unknown: string | null = null;
   // The first line that shows in the composer button, which //@composer must name.
   let shown: string | null = null;
@@ -142,10 +146,12 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
       const made = functionOf(json);
       if (!made || functions.some((each) => each.name === made.name)) return failed('tool-function', written);
       functions.push(made);
-    } else if (key === 'model') {
+    } else if (Object.hasOwn(MODEL_LINES, key)) {
       const item = /^(\S+)\s+(.+)$/.exec(value);
       if (!item || !identity(item[1]!) || ROLES.includes(item[1]!) || [...item[2]!].length > TOOL_ACTION_CHARS || models.length === TOOL_MODELS || models.some((each) => each.id === item[1])) return failed('tool-model', written);
-      models.push({ id: item[1]!, label: item[2]! });
+      const { kind, use } = MODEL_LINES[key as keyof typeof MODEL_LINES];
+      models.push({ id: item[1]!, label: item[2]!, ...(kind && { kind }) });
+      owned.add(use);
     } else if (key === 'composer') {
       if (!value || [...value].length > TOOL_COMPOSER_CHARS || manifest.composer) return failed('tool-composer', written);
       manifest.composer = { label: value };
@@ -156,8 +162,7 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
     } else if (HEADER_KEYS.has(key)) header.set(key, value);
     else unknown ??= written;
   }
-  // A model of its own is a model call.
-  if (models.length > 0 && !manifest.uses.includes('model')) manifest.uses.push('model');
+  for (const use of owned) if (!manifest.uses.includes(use)) manifest.uses.push(use);
   if (!manifest.composer && shown) return failed('tool-composer-needed', shown);
   if (header.get('api') !== '1') return failed('tool-api');
   // After the api check, so a file for another app is told it is not a tool at all.

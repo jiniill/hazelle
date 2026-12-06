@@ -310,13 +310,18 @@ export class Speaker {
     return { ok: true, ...made };
   }
 
-  // A plugin's text (Chat.speak), read as the chat reads a message, in its 음성 모델 and voices, whole whatever 읽을
-  // 부분 says and in the language it is written in, and handed back as one file: sounded nowhere, kept nowhere, its
-  // calls counted among the chat's bot calls.
-  async make(chat: string, text: string, signal: AbortSignal): Promise<Spoken | SpeechFailure | Stopped> {
+  // A plugin's text (Chat.speak), read as the chat reads a message, in its 음성 모델 and voices, and handed back as one
+  // file: sounded nowhere, kept nowhere, its calls counted among the chat's bot calls. Whole whatever 읽을 부분 says and
+  // in the language it is written in, unless the plugin asks for parts, a language (into) or one of the 음성 모델's
+  // voices, which then reads all of it, the 서술 목소리 and 배역 left out.
+  async make(chat: string, text: string, signal: AbortSignal, { parts = null, into, voice }: { parts?: readonly SpeechPart[] | null; into?: string; voice?: string } = {}): Promise<Spoken | SpeechFailure | Stopped> {
     const stored = this.deps.store.get('chat', chat)?.value;
     if (this.closed || !stored) return { kind: 'gone' };
-    const made = await this.whole(chatSpeech(this.deps.store, stored), text, null, signal, () => {}, { id: chat, chat: stored, into: undefined }, chat);
+    const switches = chatSpeech(this.deps.store, stored);
+    const route = speechRoute(this.deps.store, switches.model);
+    // name: a plugin's pick goes by its id alone and is shown nowhere.
+    const pick = voice === undefined || 'kind' in route ? switches : { model: switches.model, voice: { connection: route.connection.id, id: voice, name: voice } };
+    const made = await this.whole(pick, text, parts, signal, () => {}, { id: chat, chat: stored, into }, chat);
     noteStep(`speech-plugin:${'kind' in made ? made.kind : 'made'}`);
     return 'kind' in made ? made : made.spoken;
   }

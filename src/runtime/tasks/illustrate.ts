@@ -10,12 +10,12 @@ import { fold, shown, standing, type Chat, type Receipt } from '../../model/chat
 import { without } from '../../model/fields';
 import { finishedParagraphs, paragraphsOf, pictureCount, type Attached, type Illustration, type Scene } from '../../model/illustration';
 import { byName, type Stored } from '../../model/kinds';
-import { live } from '../../model/library';
+import { live, type PackOwner } from '../../model/library';
 import { likenessId, type Portrait } from '../../model/likeness';
 import type { IllustratePrompt } from '../../model/prompt';
 import { PICTURE_SLOTS } from '../../tool-api/manifest';
 import type { ApiFailure, ApiResult } from '../api';
-import type { Route, RouteFailure } from '../models/assignment';
+import { ownPick, type Route, type RouteFailure } from '../models/assignment';
 import { chatIllustrate } from './features';
 import { pinned, scopeOf } from '../chat/chat-context';
 import { withTurn, writingText, type Talk, type Turn } from '../chat/talk';
@@ -149,6 +149,10 @@ export function imageRoute(store: Pick<ObjectStore, 'list'>, ref: ModelRef | und
   if (!ref) return routes[0] ?? { kind: 'no-image-model' };
   return routes.find(({ connection, model }) => sameModelRef(refOf(connection.id, model), ref)) ?? { kind: 'image-model-gone' };
 }
+
+// What a script's picture is drawn by: the model picked for its plugin's own image model (role), else the chat's 삽화's.
+export const scriptImage = (store: Pick<ObjectStore, 'get' | 'list'>, chat: Chat, role: string | null, from: PackOwner) =>
+  imageRoute(store, (role === null ? undefined : ownPick(store, from, role)) ?? chatIllustrate(store, chat).model);
 
 // Several messages draw at once, each going on when its chat is left. A failure is kept for the session and never
 // tried again on its own.

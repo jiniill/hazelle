@@ -8,23 +8,24 @@ import type { Catalogs } from '../models/catalog';
 import type { HttpRequest } from '../../contracts/http';
 import type { ChatScope } from '../../engine/render';
 import { plainPicture } from '../../engine/illustrate';
-import type { DecideResult, DrawResult, EmbedResult, FetchResult, Host, ModelMessage, ModelRefusal, ModelResult, SpeakResult, ToolReach } from '../../engine/script-api';
-import type { Receipt } from '../../model/chat';
+import type { CalledResult, DecideResult, DrawResult, EmbedResult, FetchResult, Host, ModelMessage, ModelRefusal, SpeakAsked, SpeakResult, ToolReach, VoicesResult } from '../../engine/script-api';
+import type { Receipt, ReceiptError } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
-import { decideModel, embedModel, scriptModel, sharedModel, type Route } from '../models/assignment';
+import { decideModel, embedModel, ownPick, scriptModel, sharedModel, type Route } from '../models/assignment';
 import { setBackground } from '../library/pack';
 import { illustrationPrompt } from '../library/prompts';
-import { chatIllustrate } from '../tasks/features';
-import { drawPicture, imageRoute } from '../tasks/illustrate';
+import { chatIllustrate, chatSpeech } from '../tasks/features';
+import { drawPicture, scriptImage } from '../tasks/illustrate';
 import { translateForBot } from '../tasks/translate';
-import type { Speaker } from '../tasks/speech';
+import { speechRoute, voicesOf, type Speaker } from '../tasks/speech';
+import { tunedWriter } from '../tools/hands/models';
 import { translateSwitches } from '../library/characters';
 import { keepCall } from '../chat/chat-log';
 import type { Costs } from '../models/cost';
 import type { Credentials } from '../models/credential';
 import { decide } from '../models/decide';
 import { countTexts, embedTexts } from '../models/embed';
-import { gather, receiptOf } from '../models/generate';
+import { gather, receiptOf, type ReplyError } from '../models/generate';
 import { writerOf, type Writer } from '../models/profiles';
 import { relayRaw } from '../models/relay';
 import type { ReadModels } from '../store/read-model';
@@ -39,6 +40,9 @@ import { keepRow } from '../models/usage';
 // spend: the user's 그래도 생성, under which every picture of the run is drawn. unpaid: one was refused for its cost,
 // which the 삽화 run shows in place of the plugin's notice.
 export type Paid = { spend: boolean; unpaid(why: DrawCosts): void };
+
+// A failed call's cause as the app names it, never the provider's body.
+const codeOf = (error: ReplyError | ReceiptError | null | undefined) => (!error ? undefined : error.kind === 'refused' || error.kind === 'relay' || error.kind === 'app' ? error.code : error.kind);
 
 export class ScriptReach {
   constructor(
@@ -58,16 +62,17 @@ export class ScriptReach {
       say: (tone, text, from) => { if (!signal?.aborted) this.interactions.note(chat, { kind: 'said', tone, text, pressed }, from); },
       undoable: (text, from, undo) => !signal?.aborted && this.interactions.offer(chat, text, from, undo),
       ask: (question, from, callSignal) => this.interactions.ask(chat, question, from, either(callSignal)),
-      model: (role, messages, from, callSignal, onText, search) => this.model(chat, role, messages, from, deadline, either(callSignal), onText, search),
+      model: (role, messages, from, callSignal, onText, search, settings) => this.model(chat, role, messages, from, deadline, either(callSignal), onText, search, settings),
       embed: (texts, as, from, callSignal) => this.embed(chat, texts, as, from, deadline, either(callSignal)),
-      decide: (input, questions, from, callSignal) => this.decide(chat, input, questions, from, deadline, either(callSignal)),
-      draw: (picture, from, callSignal) => this.draw(chat, picture, from, deadline, either(callSignal), paid),
+      decide: (input, questions, from, callSignal, role = null) => this.decide(chat, input, questions, from, deadline, either(callSignal), role),
+      draw: (picture, from, callSignal, role = null) => this.draw(chat, picture, from, deadline, either(callSignal), paid, role),
       background: (html, from, callSignal) => this.background(chat, html, from, deadline, either(callSignal)),
       fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
       granted: (use, module, callSignal) => this.interactions.granted(chat, module, use, deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
-      speak: (text, from, callSignal) => this.speak(chat, text, from, deadline, either(callSignal)),
-      translate: (text, language, from, callSignal, onText) => this.translate(chat, text, language, from, deadline, either(callSignal), onText),
+      speak: (text, from, callSignal, asked) => this.speak(chat, text, from, deadline, either(callSignal), asked),
+      voices: (from, callSignal) => this.voices(chat, from, deadline, either(callSignal)),
+      translate: (text, language, from, callSignal, onText, role = null) => this.translate(chat, text, language, from, deadline, either(callSignal), onText, role),
     };
   }
 
@@ -88,9 +93,9 @@ export class ScriptReach {
 
   // Only consented spenders may call the chat's role model. Keep receipts on the last shown message for usage.
   // Keep failure reasons structured for tools; Lua formats them at its binding.
-  private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean): Promise<ModelResult> {
+  private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean, settings: Hazelle.ModelSettings = {}): Promise<CalledResult> {
     const { store } = this.session;
-    const refused = (reason: ModelRefusal | 'no-vision' | 'no-search', why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
+    const refused = (reason: Exclude<CalledResult, { success: true }>['reason'], why: string, code?: string): CalledResult => ({ success: false, reason, result: `Error: ${why}`, ...(code && { code }) });
     if (signal?.aborted || this.closing.aborted) return refused('failed', 'stopped');
     const stored = live(store.get('chat', chat));
     if (!stored || !live(store.get(from.kind, from.id))) return refused('failed', 'the chat or spender is gone');
@@ -103,11 +108,13 @@ export class ScriptReach {
       this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role: role === 'main' ? 'main' : 'aux', ...(own && { own: true }) }, from);
       return refused('no-model', 'no model is set');
     }
+    const tuned = tunedWriter(writer, settings);
+    if ('refused' in tuned) return refused('unsupported', `the model takes no ${tuned.refused} as asked`, tuned.refused);
     const sent = await this.pictured(writer, messages);
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
     const text = gather(onText);
-    const answer = await generateOnce(this.session, writer, { messages: sent, ...(search && { webSearch: true as const }), ...(await this.called(writer, chat, signal)), onText: text });
+    const answer = await generateOnce(this.session, tuned, { messages: sent, ...(search && { webSearch: true as const }), ...(await this.called(writer, chat, signal)), onText: text });
     if (answer.error?.kind === 'app' && answer.error.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return refused('flood', 'too many model calls in a minute');
@@ -115,22 +122,25 @@ export class ScriptReach {
     // Refused before anything was sent: no call to keep.
     if (answer.error?.kind === 'refused' && answer.error.code === 'web-search-unsupported') return refused('no-search', 'the model searches no web');
     // Kept in the chat, whose Costs settles a pending cost.
-    await keepCall(this.session, chat, 'script', receiptOf(callOf(writer.route), answer));
-    return answer.state === 'failed' ? refused('failed', answer.error?.kind ?? 'failed') : { success: true, result: text.value(), ...(answer.webSearch && { sources: answer.webSearch.sources }) };
+    const receipt = receiptOf(callOf(writer.route), answer);
+    await keepCall(this.session, chat, 'script', receipt);
+    return answer.state === 'failed' ? refused('failed', answer.error?.kind ?? 'failed', codeOf(answer.error)) : { success: true, result: text.value(), receipt, ...(answer.webSearch && { sources: answer.webSearch.sources }) };
   }
 
   // A text put into a language by the chat's 번역: its prompt, its model and the 번역가의 노트. Kept in the chat as a
-  // script's call.
-  private async translate(chat: string, text: string, language: string | null, from: PackOwner, deadline: boolean, signal?: AbortSignal, onText: (text: string) => void = () => {}): Promise<ModelResult> {
+  // script's call. role: the model a call under it runs on (model) in place of the 번역 모델.
+  private async translate(chat: string, text: string, language: string | null, from: PackOwner, deadline: boolean, signal?: AbortSignal, onText: (text: string) => void = () => {}, role: string | null = null): Promise<CalledResult> {
     const { store } = this.session;
-    const refused = (reason: ModelRefusal, why: string): ModelResult => ({ success: false, reason, result: `Error: ${why}` });
+    const refused = (reason: ModelRefusal, why: string, code?: string): CalledResult => ({ success: false, reason, result: `Error: ${why}`, ...(code && { code }) });
     const unadmitted = await this.unadmitted(chat, from, deadline, signal);
     if (unadmitted) return refused(unadmitted, unadmitted);
     const stored = store.get('chat', chat)!.value;
-    const made = await translateForBot(this.session, chat, stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText);
+    const own = role === null ? undefined : scriptModel(store, stored, role, from).runs;
+    const made = await translateForBot(this.session, chat, stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText, own);
     if (made.ok) {
-      await keepCall(this.session, chat, 'script', made.translation.receipt!);
-      return { success: true, result: made.translation.text };
+      const receipt = made.translation.receipt!;
+      await keepCall(this.session, chat, 'script', receipt);
+      return { success: true, result: made.translation.text, receipt };
     }
     const { failure } = made;
     noteStep(`script-translate:${failure.kind}`);
@@ -138,29 +148,31 @@ export class ScriptReach {
       this.interactions.tell(chat, 'no-model:translate', { kind: 'no-model', role: 'aux', ...(failure.kind !== 'no-model' && { own: true }) }, from);
       return refused('no-model', 'no model is set');
     }
-    if (failure.kind !== 'failed') return refused('failed', failure.kind);
+    if (failure.kind !== 'failed') return refused('failed', failure.kind, failure.kind);
     if (failure.receipt.error?.kind === 'app' && failure.receipt.error.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return refused('flood', 'too many model calls in a minute');
     }
     await keepCall(this.session, chat, 'script', failure.receipt);
-    return refused('failed', failure.receipt.error?.kind ?? 'failed');
+    return refused('failed', failure.receipt.error?.kind ?? 'failed', codeOf(failure.receipt.error));
   }
 
   // A studio test's model call, on the model its 테스트 picked (else the 보조 모델) whichever role the plugin asked for.
   // Turning 모델 부르기 on is the user's answer, so no plugin consent is asked; its receipt is kept outside any chat.
-  async tried(picked: ModelRef | null, messages: Hazelle.AskedMessage[], signal: AbortSignal, onText?: (text: string) => void): Promise<{ result: ModelResult; cost: Cost | null }> {
-    const refused = (reason: ModelRefusal | 'no-vision', why: string) => ({ result: { success: false, reason, result: `Error: ${why}` } as ModelResult, cost: null });
+  async tried(picked: ModelRef | null, messages: Hazelle.AskedMessage[], signal: AbortSignal, onText?: (text: string) => void, settings: Hazelle.ModelSettings = {}): Promise<{ result: CalledResult; cost: Cost | null }> {
+    const refused = (reason: Exclude<CalledResult, { success: true }>['reason'], why: string, code?: string) => ({ result: { success: false, reason, result: `Error: ${why}`, ...(code && { code }) } as CalledResult, cost: null });
     const route = sharedModel(this.session.store, 'aux', picked);
     const writer = 'kind' in route ? route : writerOf(this.session.store, route);
     if ('kind' in writer) return refused('no-model', 'no model is set');
+    const tuned = tunedWriter(writer, settings);
+    if ('refused' in tuned) return refused('unsupported', `the model takes no ${tuned.refused} as asked`, tuned.refused);
     const sent = await this.pictured(writer, messages);
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
     const text = gather(onText);
-    const { answer, receipt } = await taskCall(this.session, writer, { messages: sent, ...(await this.called(writer, null, signal)), onText: text });
+    const { answer, receipt } = await taskCall(this.session, tuned, { messages: sent, ...(await this.called(writer, null, signal)), onText: text });
     await keepRow(this.session.store, 'script', receipt, Date.now(), { chat: null, character: null });
-    return answer.state === 'failed' ? { ...refused('failed', answer.error?.kind ?? 'failed'), cost: receipt.cost } : { result: { success: true, result: text.value() }, cost: receipt.cost };
+    return answer.state === 'failed' ? { ...refused('failed', answer.error?.kind ?? 'failed', codeOf(answer.error)), cost: receipt.cost } : { result: { success: true, result: text.value(), receipt }, cost: receipt.cost };
   }
 
   // A call's messages as a codec takes them, each picture drawn within every codec's reach. no-vision: the model reads
@@ -221,14 +233,15 @@ export class ScriptReach {
     return signal?.aborted || !live(store.get('chat', chat)) || !live(store.get(from.kind, from.id)) ? 'failed' : null;
   }
 
-  // An account role's model for a spender's call; why not, where there is none to call.
-  private async accountModel(chat: string, role: 'embed' | 'decide', from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<Route | 'failed' | 'not-allowed' | 'no-model'> {
+  // An account role's model for a spender's call, or the one picked for its plugin's own decision model (own); why
+  // not, where there is none to call.
+  private async accountModel(chat: string, role: 'embed' | 'decide', from: PackOwner, deadline: boolean, signal?: AbortSignal, own: string | null = null): Promise<Route | 'failed' | 'not-allowed' | 'no-model'> {
     const { store } = this.session;
     const refused = await this.unadmitted(chat, from, deadline, signal);
     if (refused) return refused;
-    const route = role === 'embed' ? embedModel(store) : decideModel(store);
+    const route = role === 'embed' ? embedModel(store) : decideModel(store, own === null ? undefined : ownPick(store, from, own));
     if (!('kind' in route)) return route;
-    this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role }, from);
+    this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role, ...(route.kind !== 'no-model' && { own: true }) }, from);
     noteStep(`script-${role}:no-model`);
     return 'no-model';
   }
@@ -250,7 +263,7 @@ export class ScriptReach {
 
   // A picture from the chat's image model, sized and tuned as its 삽화 prompt says. One not known to cost nothing is
   // drawn only where the chat's 삽화 spends unasked. Image calls report no cost, so it leaves no receipt.
-  private async draw(chat: string, asked: Hazelle.DrawRequest, from: PackOwner, deadline: boolean, signal?: AbortSignal, paid?: Paid): Promise<DrawResult> {
+  private async draw(chat: string, asked: Hazelle.DrawRequest, from: PackOwner, deadline: boolean, signal?: AbortSignal, paid?: Paid, role: string | null = null): Promise<DrawResult> {
     const { store, credentials } = this.session;
     const began = performance.now();
     const ended = <T extends DrawResult>(answer: T): T => {
@@ -259,8 +272,9 @@ export class ScriptReach {
     };
     const refused = await this.unadmitted(chat, from, deadline, signal);
     if (refused) return { ok: false, reason: refused };
-    const setup = chatIllustrate(store, store.get('chat', chat)!.value);
-    const route = imageRoute(store, setup.model);
+    const stored = store.get('chat', chat)!.value;
+    const setup = chatIllustrate(store, stored);
+    const route = scriptImage(store, stored, role, from);
     if ('kind' in route) {
       this.interactions.tell(chat, 'no-model:image', { kind: 'no-model', role: 'image', ...(route.kind === 'image-model-gone' && { own: true }) }, from);
       return ended({ ok: false, reason: 'no-model' });
@@ -283,10 +297,10 @@ export class ScriptReach {
 
   // A text read aloud as the chat reads a message, answered as one file. A reading not made is told to the user as
   // the 음성 words it, once for each cause. Speech calls report no cost, so it leaves no receipt.
-  private async speak(chat: string, text: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<SpeakResult> {
+  private async speak(chat: string, text: string, from: PackOwner, deadline: boolean, signal?: AbortSignal, asked?: SpeakAsked): Promise<SpeakResult> {
     const refused = await this.unadmitted(chat, from, deadline, signal);
     if (refused) return { ok: false, reason: refused };
-    const made = await this.session.speaker.make(chat, text, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
+    const made = await this.session.speaker.make(chat, text, signal ? AbortSignal.any([this.closing, signal]) : this.closing, asked);
     if (!('kind' in made)) return { ok: true, type: made.type, bytes: made.bytes };
     noteStep(`script-speak:${made.kind}`);
     if (made.kind === 'stopped') return { ok: false, reason: 'failed', code: 'stopped' };
@@ -298,8 +312,19 @@ export class ScriptReach {
     return { ok: false, reason: made.kind === 'no-speech-model' || made.kind === 'speech-model-gone' ? 'no-model' : made.kind === 'no-voice' || made.kind === 'voice-elsewhere' ? 'no-voice' : 'failed', code: made.kind };
   }
 
-  private async decide(chat: string, input: string, questions: Record<string, DecideQuestion>, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<DecideResult> {
-    const route = await this.accountModel(chat, 'decide', from, deadline, signal);
+  // The voices of the chat's 음성 모델's connection, as 목소리 lists them; no call is kept, since listing spends nothing.
+  private async voices(chat: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<VoicesResult> {
+    const refused = await this.unadmitted(chat, from, deadline, signal);
+    if (refused) return { ok: false, reason: refused };
+    const route = speechRoute(this.session.store, chatSpeech(this.session.store, this.session.store.get('chat', chat)!.value).model);
+    if ('kind' in route) return { ok: false, reason: 'no-model', code: route.kind };
+    const listed = await voicesOf(this.session.credentials, route.connection, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
+    noteStep(`script-voices:${listed.ok ? 'done' : listed.failure.kind}`);
+    return listed.ok ? listed : { ok: false, reason: 'failed', code: listed.failure.kind };
+  }
+
+  private async decide(chat: string, input: string, questions: Record<string, DecideQuestion>, from: PackOwner, deadline: boolean, signal?: AbortSignal, role: string | null = null): Promise<DecideResult> {
+    const route = await this.accountModel(chat, 'decide', from, deadline, signal, role);
     if (typeof route === 'string') return { ok: false, reason: route };
     return this.spent(chat, 'decide', await decide(this.session, route, input, questions, { chat, purpose: 'script' }, signal ? AbortSignal.any([this.closing, signal]) : this.closing), from);
   }

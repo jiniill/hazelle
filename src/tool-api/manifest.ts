@@ -49,7 +49,8 @@ export type RisuScan = { verdict: 'all' | 'partial' | 'unread'; missing: string[
 // A //@tool line: a tool the chat model may call, answered by the 'tool' event. parameters: a JSON Schema object.
 export type ToolFunction = { name: string; description: string; parameters: { [key: string]: Json } };
 // A //@model line: a model of the plugin's own, called by its id (Chat.model) and picked by the user on the plugin's page.
-export type ToolModel = { id: string; label: string };
+// kind: an //@image-model line's (Chat.draw) or a //@decide-model line's (Chat.decide); absent, a //@model line's.
+export type ToolModel = { id: string; label: string; kind?: 'image' | 'decide' };
 // Older tools omit actions/inputs/composer/functions/models and declare none; risu selects the v3 adapter.
 // talks: the names of the plugins a RisuAI plugin lets talk with it (its //@allowed-ipc lines; Hazelle.Frame tell).
 export type ToolManifest = {

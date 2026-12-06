@@ -44,13 +44,17 @@ export const pinnedBy = (chat: Pick<Chat, 'models'>, prompt: PromptChoice) => (c
 // the role is gone for it, as one no longer added is.
 export function accountRole(store: Pick<ObjectStore, 'get'>, role: 'embed' | 'decide'): RolePick {
   const ref = accountSettings(store).models[role];
-  if (!ref) return { runs: { kind: 'no-model' }, from: null };
+  return ref ? { runs: served(store, ref, role), from: { layer: 'settings', role } } : { runs: { kind: 'no-model' }, from: null };
+}
+
+function served(store: Pick<ObjectStore, 'get'>, ref: ModelRef, role: 'embed' | 'decide'): Route | RouteFailure {
   const route = routeOf(store, ref);
-  return { runs: 'kind' in route || servesRole(route.connection.value, route.model, role) ? route : { kind: 'model-gone' }, from: { layer: 'settings', role } };
+  return 'kind' in route || servesRole(route.connection.value, route.model, role) ? route : { kind: 'model-gone' };
 }
 
 export const embedModel = (store: Pick<ObjectStore, 'get'>): Route | RouteFailure => accountRole(store, 'embed').runs;
-export const decideModel = (store: Pick<ObjectStore, 'get'>): Route | RouteFailure => accountRole(store, 'decide').runs;
+// own: one of a plugin's own decision models (//@decide-model) picked; without one, the account's.
+export const decideModel = (store: Pick<ObjectStore, 'get'>, own?: ModelRef): Route | RouteFailure => (own ? served(store, own, 'decide') : accountRole(store, 'decide').runs);
 
 // 설정 › 모델's own pick for a role, which no chat or prompt changes: what 번역기 calls with. own is a model picked for one call.
 export function sharedModel(store: Pick<ObjectStore, 'get'>, role: Role, own: ModelRef | null = null): Route | RouteFailure {
@@ -73,6 +77,9 @@ export function scriptModel(store: Pick<ObjectStore, 'get'>, chat: Chat, role: s
   const own = module?.models?.[role] ?? module?.model;
   return { runs: own ? taskModel(store, chat, own) : chatModel(store, chat, asked), own: own !== undefined };
 }
+
+// The model the user picked for one of a plugin's own models (//@model, //@image-model, //@decide-model) by its id.
+export const ownPick = (store: Pick<ObjectStore, 'get'>, from: PackOwner, id: string): ModelRef | undefined => (from.kind === 'module' ? store.get('module', from.id)?.value.models?.[id] : undefined);
 
 // 공용's alone, as these tasks' prompts are (runtime/library/prompts memoryPrompt).
 const ACCOUNT_TASKS = { memory: 'memoryModel', mascot: 'mascotModel', preread: 'prereadModel', status: 'statusModel' } as const satisfies Record<string, keyof Settings>;

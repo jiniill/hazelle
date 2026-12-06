@@ -4,7 +4,7 @@ import type { Model } from '../../connectors/types';
 import type { Stored } from '../../model/kinds';
 import { embedModel, type Route } from './assignment';
 import { Credentials } from './credential';
-import { embedTexts } from './embed';
+import { EMBED_TEXTS, EMBED_TOKENS, embedTexts } from './embed';
 import { testLog } from '../testing';
 
 const model: Model = { id: 'text-embedding-3-small', name: 'Small', input: ['text'], output: ['embedding'], contextLength: null, maxOutput: null, reasoning: null, tools: null, protocol: null, takes: { settings: null, reasoning: null }, price: { input: 0.02, output: 0, cacheRead: null, cacheWrite: null, tiers: [] } };
@@ -20,8 +20,10 @@ afterEach(() => vi.unstubAllGlobals());
 it('refuses too many texts or too long a text before any network call', async () => {
   const fetch = upstream({});
   vi.stubGlobal('fetch', fetch);
-  expect(await embedTexts(deps(), route, Array(65).fill('밤'), null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'too-large' }, receipt: null });
-  expect(await embedTexts(deps(8193), route, ['밤'], null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'too-large' }, receipt: null });
+  expect(await embedTexts(deps(), route, Array(EMBED_TEXTS + 1).fill('밤'), null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'too-large', code: 'too-many-texts' }, receipt: null });
+  expect(await embedTexts(deps(EMBED_TOKENS + 1), route, ['밤'], null, chat, true, live)).toEqual({ answer: { ok: false, reason: 'too-large', code: 'text-too-long' }, receipt: null });
+  // The reference tells a plugin these limits by number.
+  expect([EMBED_TEXTS, EMBED_TOKENS]).toEqual([64, 8192]);
   expect(fetch).not.toHaveBeenCalled();
 });
 

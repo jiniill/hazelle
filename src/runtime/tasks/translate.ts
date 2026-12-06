@@ -70,9 +70,10 @@ export function translateOnTool(session: Deps, text: string, language: string, s
 
 // A plugin's text (Chat.translate), translated as the chat translates a text of no message, whether or not its 번역 is
 // on, and counted among the chat's bot calls. Its receipt is the caller's to keep.
-export function translateForBot(session: Deps, id: string, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void) {
+// own: the model the plugin asked for in place of the 번역 모델 (Chat.translate role).
+export function translateForBot(session: Deps, id: string, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void, own?: Route | RouteFailure) {
   const { input, target } = looseAsk(session, chat, text, language, madeOf(translateSwitches(session.store, chat.character)));
-  return translate(session, input, { ...target, bot: id }, signal, onText).finally(() => endCall(session.store, target.id));
+  return translate(session, input, { ...target, bot: id }, signal, onText, own).finally(() => endCall(session.store, target.id));
 }
 
 // Non-story text must not receive a card/persona as its own translation context.
@@ -99,8 +100,8 @@ const loose = (translation: Translation) => ({ ...translation, receipt: unsettle
 // What a translation goes out with: a chat's (translatorOf, translatorNotes) or 번역기's (toolTranslatorOf).
 export type TranslateWith = { prompt: TranslatePrompt; route: Route; notes: string };
 
-export function translate(deps: Deps, input: TranslateInput, target: TranslationTarget, signal: AbortSignal, onText: (text: string) => void): Promise<Translated> {
-  const translator = translatorOf(deps.store, input.chat);
+export function translate(deps: Deps, input: TranslateInput, target: TranslationTarget, signal: AbortSignal, onText: (text: string) => void, own?: Route | RouteFailure): Promise<Translated> {
+  const translator = translatorOf(deps.store, input.chat, own);
   if (!translator.ok) return Promise.resolve(translator);
   return translateWith(deps, { ...translator, notes: translatorNotes(deps.store, input.chat.character) }, input, target, signal, onText);
 }
@@ -159,12 +160,14 @@ function translated(call: Stream['call'], answer: Reply, text: string, spans: re
   return { ok: true, translation: { text: restored.text.trim(), receipt, at: Date.now(), ...(of && { of }) }, language };
 }
 
-export function translatorOf(store: ObjectStore, chat: Chat): { ok: true; prompt: TranslatePrompt; route: Route } | { ok: false; failure: RouteFailure | { kind: 'prompt-missing'; own: boolean } } {
-  const switches = chatTranslate(store, chat);
-  const prompt = translationPrompt(store, switches.prompt);
+// The chat's 번역 모델: its own pick, else its 보조 모델.
+export const translateModel = (store: Pick<ObjectStore, 'get'>, chat: Chat) => taskModel(store, chat, chatTranslate(store, chat).model);
+
+// own: a model in place of the 번역 모델.
+export function translatorOf(store: ObjectStore, chat: Chat, own: Route | RouteFailure = translateModel(store, chat)): { ok: true; prompt: TranslatePrompt; route: Route } | { ok: false; failure: RouteFailure | { kind: 'prompt-missing'; own: boolean } } {
+  const prompt = translationPrompt(store, chatTranslate(store, chat).prompt);
   if (prompt.kind === 'missing') return { ok: false, failure: { kind: 'prompt-missing', own: prompt.own } };
-  const route = taskModel(store, chat, switches.model);
-  return 'kind' in route ? { ok: false, failure: route } : { ok: true, prompt: prompt.prompt.value, route };
+  return 'kind' in own ? { ok: false, failure: own } : { ok: true, prompt: prompt.prompt.value, route: own };
 }
 
 // 번역기 (user, 2026-10-20): a tool apart from every chat, for any text, so it takes neither the chat translation's

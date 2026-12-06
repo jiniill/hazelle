@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import { blankCard } from '../../engine/import/card';
 import { readTool } from '../../engine/import/tool';
 import type { ToolReach } from '../../engine/script-api';
-import { fold } from '../../model/chat';
+import { fold, type Receipt } from '../../model/chat';
 import { appendScripted, appendUserMessage, startChat } from '../chat/chat-log';
 import { setModuleAlways } from '../library/modules';
 import { setModels } from '../library/pack';
@@ -44,7 +44,8 @@ it('rolls the dice the chat model asks for, within their bounds, and keeps the l
 }));
 
 it('rewrites the typed text with the aux model in the direction its setting says, and leaves it on a refusal', () => official('polish', async (run) => {
-  const model = vi.fn<ToolReach['model']>(async () => ({ success: true, result: ' 그녀는 웃었다. ' }));
+  const receipt: Receipt = { id: 'r1', connection: 'c1', source: 'OpenRouter', model: 'm1', modelName: 'Model One', state: 'done', cut: null, error: null, finishReason: 'stop', usage: null, cost: null, replyId: null, firstTextMs: null, totalMs: 900, cache: null };
+  const model = vi.fn<ToolReach['model']>(async () => ({ success: true, result: ' 그녀는 웃었다. ', receipt }));
   expect(await run({ kind: 'input', item: 'polish', text: '그녀는 웃엇다' }, { model })).toMatchObject({ value: '그녀는 웃었다.' });
   expect(model.mock.calls[0]!.slice(0, 2)).toEqual(['aux', [{ role: 'system', content: expect.stringContaining('Fix awkward wording') }, { role: 'user', content: '그녀는 웃엇다' }]]);
   expect((await run({ kind: 'input', item: 'polish', text: '그녀는 웃엇다' }, { model: async () => ({ success: false, result: '', reason: 'no-model' }) })).value).toBeUndefined();

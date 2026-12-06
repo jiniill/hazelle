@@ -3,9 +3,10 @@ import { entryName, entryOf } from '../../connectors/types';
 import { servesRole } from '../../connectors/registry';
 import type { Stored } from '../../model/kinds';
 import type { Route } from '../../runtime/models/assignment';
+import { drawingModels } from '../../runtime/tasks/illustrate';
 import { ChipButton, Divider, Menu, MenuItem, PickCard, SettingRow } from '../ui';
 import { ModelChoices } from './ModelChoices';
-import { AUX_HELP, DECIDE_HELP, EMBED_HELP, follows, MAIN_HELP, MODEL_ROLES, MODEL_SETTINGS, NOT_STARRED, NOT_PICKED } from './words';
+import { AUX_HELP, DECIDE_HELP, EMBED_HELP, follows, IMAGE_MODEL, MAIN_HELP, MODEL_ROLES, MODEL_SETTINGS, NOT_STARRED, NOT_PICKED } from './words';
 
 // A role's own row in 공용: what it is for, and what it reads while unpicked.
 export const ROLE_ROWS: Record<Role, { help: string; follow: string | null }> = {
@@ -22,6 +23,11 @@ export function starredModels(connections: readonly Stored<'connection'>[], role
   );
 }
 
+// A picker's role: one of the account's, or 이미지 모델 (a plugin's own, //@image-model), which offers the models that draw.
+type Picked = Role | 'image';
+const offered = (connections: readonly Stored<'connection'>[], role: Picked): Route[] => (role === 'image' ? drawingModels(connections) : starredModels(connections, role));
+const nameOf = (role: Picked) => (role === 'image' ? IMAGE_MODEL : MODEL_ROLES[role]);
+
 export function findStarred(ref: ModelRef, connections: readonly Stored<'connection'>[]) {
   const connection = connections.find(({ id }) => id === ref.connection);
   const model = connection && entryOf(connection.value, ref.model);
@@ -36,7 +42,7 @@ function modelName(ref: ModelRef, connections: readonly Stored<'connection'>[]):
 
 // label: a task's own model is picked from 보조 모델's models under the task's name.
 type Props = {
-  role: Role;
+  role: Picked;
   label?: string;
   help?: string;
   description?: string;
@@ -50,7 +56,7 @@ type Props = {
   onPick: (ref: ModelRef | null) => void;
 };
 
-export function RolePicker({ role, label = MODEL_ROLES[role], help, description, error, own, follow, connections, onPick }: Props) {
+export function RolePicker({ role, label = nameOf(role), help, description, error, own, follow, connections, onPick }: Props) {
   const current = own ? modelName(own, connections) : (follow ?? NOT_PICKED);
   return (
     <SettingRow
@@ -72,7 +78,7 @@ export function RolePicker({ role, label = MODEL_ROLES[role], help, description,
 type CardProps = Omit<Props, 'label' | 'description' | 'error'> & { values?: string; open?: () => void };
 
 export function RoleCard({ role, help, own, follow, connections, onPick, values, open }: CardProps) {
-  const label = MODEL_ROLES[role];
+  const label = nameOf(role);
   const choice = own && findStarred(own, connections);
   return (
     <Menu
@@ -107,7 +113,7 @@ export function RoleChoices({ role, own, follow, connections, onPick, open }: Ca
       )}
       {follow && <MenuItem label={follow} checked={!own} onClick={() => onPick(null)} />}
       {own && !findStarred(own, connections) && <MenuItem label={NOT_STARRED} description={own.model} checked onClick={() => undefined} />}
-      <ModelChoices routes={starredModels(connections, role)} current={own ?? null} onPick={onPick} />
+      <ModelChoices routes={offered(connections, role)} current={own ?? null} onPick={onPick} />
     </>
   );
 }
