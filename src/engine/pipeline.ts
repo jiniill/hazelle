@@ -416,7 +416,7 @@ function conversation({ scope, seed, countTokens, budget, fit, continuing, answe
     description: additional,
     persona: scope.persona,
     lorebook: laid.lorebook,
-    authorNote: prompt ? authorNote(scope.note, prompt) : (scope.note ?? ''),
+    authorNote: authorNote(scope.note, prompt),
     postEverything: laid.last,
     agentNotes: notes,
     status,

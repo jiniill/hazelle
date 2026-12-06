@@ -15,7 +15,8 @@ import type { Session } from '../session';
 import type { StoreChange } from '../store/object-index';
 import type { ObjectStore } from '../store/store';
 import { Heartbeat } from '../worker';
-import { ToolApi, header, logged, type ToolServices } from './api';
+import { ToolApi, logged, type ToolServices } from './api';
+import { header } from './hands/account';
 import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, ToolRooms, ToolShown, ToolSlot, Tools } from './facade';
 import { toolFrame, type OpenFrame } from './frame';
 import type { DraftTrial } from './drafts';
@@ -257,13 +258,15 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     const cancel = new AbortController();
     const stop = AbortSignal.any([cancel.signal, frame.closing.signal, ...(signal ? [signal] : [])]);
     if (stop.aborted) throw aborted(stop);
+    const value = this.chatValue(chat);
+    if (!value) throw new ToolStopped();
     const id = ++this.ids;
     return new Promise<ScriptOutcome>((resolve, reject) => {
       const abort = () => { frame.pending.delete(id); reject(aborted(stop)); this.idle(entry); };
       stop.addEventListener('abort', abort, { once: true });
       frame.pending.set(id, { chat, scope, host, signal: stop, cancel, resolve, reject, stop: () => stop.removeEventListener('abort', abort), event: event.kind });
       this.idle(entry);
-      this.send(frame, { kind: 'event', id, event: event.kind, chat: header(chat, scope), ...eventFields(event) });
+      this.send(frame, { kind: 'event', id, event: event.kind, chat: header(this.session.store, chat, scope, value), ...eventFields(event) });
     });
   }
 
@@ -450,7 +453,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       if (page?.chat && !context) throw new ToolStopped();
       frame.loadTimer = setTimeout(() => this.stalled(frame), STUCK_MS);
       frame.heart.start(STUCK_MS);
-      this.send(frame, { kind: 'load', api: 1, role: page ? 'page' : isFrameTool(entry.tool) ? 'frame' : 'background', code, manifest: entry.tool.manifest, settings: entry.tool.settings, chat: context ? header(page!.chat!, context.scope) : null, theme: page?.theme ?? 'dark', ...(page && { colors: page.colors }), ...(entry.trial && { console: true as const }) });
+      this.send(frame, { kind: 'load', api: 1, role: page ? 'page' : isFrameTool(entry.tool) ? 'frame' : 'background', code, manifest: entry.tool.manifest, settings: entry.tool.settings, chat: context ? header(this.session.store, page!.chat!, context.scope) : null, theme: page?.theme ?? 'dark', ...(page && { colors: page.colors }), ...(entry.trial && { console: true as const }) });
     }).catch((error: unknown) => this.endFrame(frame, error instanceof Error ? error : new Error(String(error)), true));
     return frame;
   }

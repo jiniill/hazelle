@@ -174,18 +174,30 @@ declare namespace Hazelle {
   interface Requested { at: number; purpose: RequestPurpose; url: string; body: string | null; response: string | null; status: number | null }
   // The account's personas (current: the one chats start with; picture: its thumbnail as a data URL, null when it has
   // none), characters and plugins, read only; their chats are Api chats'.
+  // alias: a persona's or a character's 별명, which tells it apart from another of its name, null where it has none.
+  // modules: the ids of the modules a persona turns on in the chats that speak as it, in the order they were turned
+  // on. A character's picture: its avatar's thumbnail as a data URL, null when it has none; persona: the id of its
+  // 고정 페르소나, which its new chats speak as in place of the current one, null where it has none (an id no persona
+  // has: one removed since, and its new chats then have none).
   // shelf: the characters as the library lists them in its own order (직접): its folders, each with the folders it
-  // holds and then its characters, and then the characters in none, each by its id among characters.
-  // plugins: those installed, as 설정 › 플러그인 lists them. name and version: as its header gives them; displayName:
-  // as the library names it; id: its module's, as Setup modules names it where it is on; always: on for every chat
-  // (항상 켜기); risu: a RisuAI plugin, run through the adapter; talks: the plugins it lets talk with it (Frame tell).
+  // holds and then its characters, and then the characters in none, each by its id among characters. personaShelf: the
+  // personas as their list shows them, by name, the same way.
+  // plugins: those installed, as 설정 › 플러그인 lists them. name, version, description and author: as its header
+  // gives them; displayName: as the library names it; id: its module's, as Setup modules names it where it is on;
+  // always: on for every chat (항상 켜기); on: where else it is on; risu: a RisuAI plugin, run through the adapter;
+  // talks: the plugins it lets talk with it (Frame tell).
   // Their code, settings and data are their own and told to none.
   interface ShelfFolder { id: string; name: string; folders: ShelfFolder[]; characters: string[] }
+  interface PersonaFolder { id: string; name: string; folders: PersonaFolder[]; personas: string[] }
+  // Where a module or a plugin is on besides 항상 (사용처): the conversation prompts, by id and name, and the characters
+  // and the personas, by id, that turn it on in their chats.
+  type UsedIn = { prompts: { id: string; name: string }[]; characters: string[]; personas: string[] };
   interface Account {
-    personas: { id: string; name: string; description: string; picture: string | null; current: boolean }[];
-    characters: { id: string; name: string }[];
+    personas: { id: string; name: string; alias: string | null; description: string; picture: string | null; current: boolean; modules: string[] }[];
+    characters: { id: string; name: string; alias: string | null; picture: string | null; persona: string | null }[];
     shelf: { folders: ShelfFolder[]; loose: string[] };
-    plugins: { id: string; name: string; displayName: string; version: string; always: boolean; risu: boolean; talks: string[] }[];
+    personaShelf: { folders: PersonaFolder[]; loose: string[] };
+    plugins: { id: string; name: string; displayName: string; version: string; description: string; author: string; always: boolean; on: UsedIn; risu: boolean; talks: string[] }[];
   }
   // A regex script as written. flags: the custom flag string, <…> meta blocks included; null runs the default g.
   // translation: over a message's translation.
@@ -200,9 +212,41 @@ declare namespace Hazelle {
   // and name the model's own, samplers the ones a request may name, the default first. A request's tags, sampler and
   // options are written for it. characters: the most figures that model places in one picture (DrawRequest
   // characters), null where the chat has no such model.
+  // prompt: the conversation prompt the chat is set to, null where the one it names is gone. authorNote: the 작가의
+  // 노트 its requests take, the chat's own or else its prompt's. features: its 기능 switches as they stand on it, an
+  // experiment's off while its 실험실 switch is. webSearch: its replies search the web (웹 검색).
+  // translate: its 번역, each switch off while the 기능 is. replies and input: replies and the user's messages are
+  // translated; reverse: the model is sent what the screen shows, the translations (반전 모드); original: the original
+  // is shown beside a translation; beforeDisplay: a message is translated before its display scripts run; replyLanguage
+  // and inputLanguage: the English names of the languages each goes into; note: the 번역가의 노트 its translations take,
+  // chat.translate's among them.
+  // speech: its 음성. auto: a reply is read once saved, off while the 기능 is; parts: what of a message is read, null for
+  // the whole; original: the message's own text is read over a translation shown; language: what it is put into
+  // first and read in (읽는 언어), null for none; voice, narrator: the names of its 목소리 and 서술 목소리, null where none
+  // is picked; roles: its 배역, each the name it goes by and its voice's.
+  // hasModel: whether chat.translate, embed, decide and speak each have a model to call; one without answers no-model.
+  // character: the chat's character's own settings, null in a chat with none. botStyle: its bot's HTML and CSS are
+  // shown (봇 스타일); pictures: its tall pictures shown folded to their top (fold), at peek percent of the screen's
+  // height, and never wider than widest percent of the text's, each null where the device's stands; look: the name of
+  // the 디스플레이 preset its chats wear, null for none; backdrop: its background picture is drawn (shown), under the
+  // veil and blur named by their step, each null where the app's stands; keepThoughts: its replies keep their thinking
+  // in the text (추론을 본문에 표시); editCard and botModels: the user's answers for it, whether a card edit (editCard,
+  // its bot's scripts') goes through and whether its bot's Lua may call models, null while unasked: the first asks.
   type Limits = { context: number | null; reply: number | null };
   type ImageModel = { type: string; id: string; name: string; samplers: { id: string; label: string }[] };
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
+  type SpeechPart = 'narration' | 'dialogue' | 'thought';
+  interface Setup {
+    illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[];
+    prompt: { id: string; name: string } | null; authorNote: string;
+    features: { translate: boolean; illustrate: boolean; speech: boolean; memory: boolean; mascot: boolean; preread: boolean; agents: boolean; status: boolean }; webSearch: boolean;
+    translate: { replies: boolean; input: boolean; reverse: boolean; original: boolean; beforeDisplay: boolean; replyLanguage: string; inputLanguage: string; note: string };
+    speech: { auto: boolean; parts: SpeechPart[] | null; original: boolean; language: string | null; voice: string | null; narrator: string | null; roles: { name: string; voice: string }[] };
+    hasModel: { translate: boolean; embed: boolean; decide: boolean; speak: boolean };
+    character: {
+      botStyle: boolean; pictures: { fold: boolean; peek: number | null; widest: number | null }; look: string | null;
+      backdrop: { shown: boolean; veil: string | null; blur: string | null }; keepThoughts: boolean; editCard: boolean | null; botModels: boolean | null;
+    } | null;
+  }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -231,13 +275,23 @@ declare namespace Hazelle {
   }
   // A chat past the one open, as Api read hands it: what Chat reads of a chat, this tool's own state and data there
   // among it, and nothing that writes.
-  type ChatRead = Pick<Chat, 'id' | 'character' | 'persona' | 'length' | 'messages' | 'greeting' | 'card' | 'cast' | 'lorebook' | 'memory'>
+  type ChatRead = Pick<Chat, 'id' | 'character' | 'persona' | 'length' | 'title' | 'starred' | 'folder' | 'origin' | 'messages' | 'greeting' | 'card' | 'cast' | 'lorebook' | 'memory' | 'setup' | 'portraits' | 'inlay'>
     & { readonly state: Pick<ChatState, 'get'>; readonly variables: Pick<ChatVariables, 'get' | 'entries'>; readonly data: Pick<ChatData, 'get' | 'keys'> };
+  // character: id, as Account characters and Card give it; nickname: its 채팅 내 이름, null where it has none. persona: id
+  // and alias, as Account personas gives them; picture: its thumbnail as a data URL, null when it has none.
+  // title: the name the app lists the chat by. starred: marked 즐겨찾기. folder: the chat folder of its character's it
+  // is filed in, null in none. origin: the chat it was branched or copied (사본) from, which may be gone since, under the
+  // title it had then; after: the message of this chat it split after, null for a whole copy; null for a chat made
+  // neither way.
   interface Chat {
     readonly id: string;
-    readonly character: { name: string; description: string } | null;
-    readonly persona: { name: string; description: string } | null;
+    readonly character: { id: string; name: string; nickname: string | null; description: string } | null;
+    readonly persona: { id: string; name: string; alias: string | null; description: string; picture: string | null } | null;
     readonly length: number;
+    readonly title: string;
+    readonly starred: boolean;
+    readonly folder: { id: string; name: string } | null;
+    readonly origin: { id: string; name: string; after: string | null } | null;
     messages(from?: number, to?: number): Promise<Message[]>;
     greeting(): Promise<string | null>;         // the character's opening message, before index 0
     card(): Promise<Card | null>;               // null in a chat with no character
@@ -554,6 +608,13 @@ declare namespace Hazelle {
   // it, the JSON 모듈 가져오기 reads and 내보내기 writes, without its pictures; assets: those, each as a Card's are
   // told. always: on for every chat.
   interface MadeModule { id: string; always: boolean; file: { [key: string]: Json }; assets: CardAsset[] }
+  // A module of the user's library (Api libraryModules), told as MadeModule tells one. made: this tool made it. on:
+  // where it is on besides always.
+  interface LibraryModule extends MadeModule { made: boolean; on: UsedIn }
+  // A chat of Api chats. name: as the app lists it. at: when it was last written in, and preview: the line the list
+  // shows under its name, each null while the app has not read the chat since it was last written. starred, folder and
+  // origin: as Chat tells them.
+  type ListedChat = { id: string; name: string; at: number | null; preview: string | null } & Pick<Chat, 'starred' | 'folder' | 'origin'>;
   interface Api {
     // Unreleased until tools are published (design §6.10, phase 3): version 1 changes in place until then.
     readonly api: 1;
@@ -566,20 +627,23 @@ declare namespace Hazelle {
     setSetting(key: string, value: string | number | boolean): Promise<void>;   // one of its own fields; throws on a value the field cannot hold
     account(): Promise<Account>;
     // Both need //@uses chats, which the user allows once per plugin: the account's chats past the one open.
-    // chats: those of a character (Account characters), each with the name the app lists it by, in an order that
+    // chats: those of a character (Account characters), or with null the chats with no character, in an order that
     // holds: a chat keeps its place until one before it is removed. null while the user has not allowed it.
     // read: one of them, whole. Throws not-allowed, and gone for a chat the account no longer has.
-    chats(character: string): Promise<{ id: string; name: string }[] | null>;
+    chats(character: string | null): Promise<ListedChat[] | null>;
     read(chat: string): Promise<ChatRead>;
-    // The three need //@uses modules, which the user allows once per plugin: modules of this tool's own making, which
-    // the user finds in the library with every other and may turn off or remove.
+    // The four need //@uses modules, which the user allows once per plugin. The first three are of modules of this
+    // tool's own making, which the user finds in the library with every other and may turn off or remove.
     // modules: the ones it made; null while the user has not allowed it.
     // saveModule: makes one from a module file's JSON, or rewrites in place the one it made under the same id of the
     // file's, so it stays on wherever it was. pictures: its own saved assets (assets.save), each under the name the
     // module knows it by; one of them left out leaves the module. Answers the module's id. Throws not-allowed, and on
     // an asset it did not save.
     // setModuleAlways: turns one it made on for every chat, or off. Throws gone for a module that is none of its own.
+    // libraryModules: every module of the user's library, its own among them and plugins left out, to read; null while
+    // the user has not allowed it.
     modules(): Promise<MadeModule[] | null>;
+    libraryModules(): Promise<LibraryModule[] | null>;
     saveModule(file: { [key: string]: Json }, pictures?: SavedAsset[]): Promise<string>;
     setModuleAlways(id: string, on: boolean): Promise<void>;
     post(data: Json): void;

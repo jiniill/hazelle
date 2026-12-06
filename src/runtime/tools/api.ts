@@ -9,22 +9,19 @@ import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../e
 import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
 import { unsetValue } from '../../engine/cbs/tags';
-import { live, ownOrder } from '../../model/library';
-import { nest, type FolderTree } from '../../model/folders';
-import { ORDER_ID } from '../../model/order';
+import { live } from '../../model/library';
 import { isToggle } from '../../model/prompt';
-import { accountSettings } from '../account-settings';
 import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
 import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
 import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { imageSize } from '../../engine/import/card';
-import { called, type ChatHeader, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
+import { called, type Down, type Message, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
-import { limitsOf, packsOf, routeLimits } from '../chat/chat-context';
+import { packsOf, routeLimits } from '../chat/chat-context';
 import { scriptModel } from '../models/assignment';
 import type { Talk } from '../chat/talk';
 import type { ToolState } from '../evaluation/evaluation-core';
@@ -43,8 +40,6 @@ import type { ChatLog } from '../models/request-log';
 import { cardAssets } from '../library/characters';
 import { loreFoldersOf, toolLore } from '../library/lore';
 import { GRANTS } from '../library/pack';
-import { modulesAndPlugins } from '../library/modules';
-import { chatPersona } from '../library/personas';
 import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
 import type { ScriptJournal } from '../scripts/journal';
@@ -54,6 +49,7 @@ import { errorMessage } from '../../error-message';
 import { isFrameTool, type Context, type Entry, type EntryTrial, type Frame, type TrialCall } from './frame-state';
 import { decodeState, encodeState } from './state';
 import { madeModules, saveMadeModule, setMadeAlways } from './made';
+import { account, header, libraryModules, setupOf } from './hands/account';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 
 // The sandbox refuses story changes in these too (sandbox/api.ts); a page that posts its own outcome is not trusted to.
@@ -260,9 +256,7 @@ const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory
 const requestsOf = ({ entries }: ChatLog): Hazelle.Requested[] => entries.flatMap(({ at, purpose, request, response, receipt: { error } }) =>
   request ? [{ at, purpose, url: request.url, body: request.body, response, status: error?.kind === 'provider' && 'status' in error ? error.status : null }] : []).sort((a, b) => a.at - b.at);
 // What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
-const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys'] satisfies Method[]);
-
-export const header = (chat: string, scope: ChatScope): ChatHeader => ({ id: chat, character: scope.card && { name: scope.card.name, description: scope.card.description }, persona: scope.persona, length: scope.messages.length - (scope.greeting === null ? 0 : 1) });
+const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys', 'chat.setup', 'chat.portraits', 'chat.inlay'] satisfies Method[]);
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
 export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'place' | 'composer' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
@@ -365,7 +359,7 @@ export class ToolApi {
         if (!own) break;
         const chat = this.chatOf(frame);
         const context = chat && this.services.pages.pageContext(chat, entry.module, frame.closing.signal);
-        return context ? header(chat, context.scope) : null;
+        return context ? header(this.session.store, chat, context.scope) : null;
       }
       case 'frame.show':
         if (!own) break;
@@ -523,23 +517,9 @@ export class ToolApi {
         if (!saved.ok) throw new Error(saved.error);
         return;
       }
-      case 'account': {
-        const { store } = this.session;
-        const { persona: current, modules: always = [] } = accountSettings(store);
-        const characters = store.list('character').filter((each) => live(each));
-        const shelved = ownOrder(store.get('order', ORDER_ID)?.value.ids ?? [], characters, nest(store.list('folder'), 'character'), ({ value }) => value);
-        const folderOf = ({ id, value, children }: FolderTree): Hazelle.ShelfFolder => ({ id, name: value.name, folders: children.map(folderOf), characters: shelved.byFolder.get(id)!.direct.map((each) => each.id) });
-        return {
-          personas: store.list('persona').flatMap((each) => live(each) ? [{ id: each.id, name: each.value.name, description: each.value.description, picture: each.value.picture, current: each.id === current }] : []),
-          characters: characters.map(({ id, value }) => ({ id, name: value.card.name })),
-          shelf: { folders: shelved.folders.map(folderOf), loose: shelved.loose.map((each) => each.id) },
-          plugins: modulesAndPlugins(store).plugins.map(({ module: { id, value }, manifest }) => ({
-            id, name: manifest.name, displayName: value.name, version: manifest.version, always: always.includes(id), risu: manifest.risu !== undefined, talks: manifest.talks ?? [],
-          })),
-        } satisfies Hazelle.Account;
-      }
+      case 'account': return account(this.session.store);
       case 'chats':
-        if (typeof first !== 'string') break;
+        if (typeof first !== 'string' && first !== null) break;
         return await this.granted(frame, event, cancel, 'chats') ? this.services.pages.chatsOf(first) : null;
       case 'read': {
         const asked = args[2];
@@ -548,10 +528,12 @@ export class ToolApi {
         if (!live(this.session.store.get('chat', first))) throw new Error('gone');
         const { signal } = frame.closing;
         const of = { ...this.services.pages.readContext(first, signal), chat: first, signal };
-        return second === 'frame.chat' ? header(first, of.scope) : this.answer(frame, second, asked, undefined, cancel, part, of);
+        return second === 'frame.chat' ? header(this.session.store, first, of.scope) : this.answer(frame, second, asked, undefined, cancel, part, of);
       }
       case 'modules':
         return await this.granted(frame, event, cancel, 'modules') ? madeModules(this.session.store, entry.module) : null;
+      case 'libraryModules':
+        return await this.granted(frame, event, cancel, 'modules') ? libraryModules(this.session.store, entry.module) : null;
       case 'module.save': {
         if (!isRecord(first) || !isJson(first) || !isSaved(second)) break;
         if (!(await this.granted(frame, event, cancel, 'modules'))) throw new Error('not-allowed');
@@ -624,16 +606,14 @@ export class ToolApi {
         if (method === 'chat.setup') {
           const { store } = this.session;
           const chat = live(store.get('chat', context.chat))!.value;
-          const persona = chatPersona(store, chat);
           const { auto, pov, comic, model } = chatIllustrate(store, chat);
           const image = imageRoute(store, model);
           const draws = 'kind' in image ? null : { type: image.connection.value.type, id: image.model.id, name: image.model.name, samplers: image.draws.samplers.map(({ id, label }) => ({ id, label })) };
           return {
             illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, model: draws, characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
-            persona: persona.kind === 'persona' ? persona.persona.id : null,
-            limits: limitsOf(store, chat),
             models: Object.fromEntries(['aux', ...(entry.tool.manifest.models ?? []).map(({ id }) => id)].map((role) => [role, routeLimits(store, scriptModel(store, chat, role, { kind: 'module', id: holder(entry) }).runs)])),
             modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack), ...packOf(pack, context.scope.toggles) }] : []),
+            ...setupOf(store, chat, context.scope),
           } satisfies Hazelle.Setup;
         }
         if (method === 'chat.greeting') return context.scope.greeting === null ? null : (await this.state(frame, context)).texts[0]!;

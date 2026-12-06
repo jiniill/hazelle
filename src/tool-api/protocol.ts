@@ -1,7 +1,7 @@
 import type { Json, Settings, ToolManifest } from './manifest';
 
 export type EventName = keyof Hazelle.Events;
-export type ChatHeader = Pick<Hazelle.Chat, 'id' | 'character' | 'persona' | 'length'>;
+export type ChatHeader = Pick<Hazelle.Chat, 'id' | 'character' | 'persona' | 'length' | 'title' | 'starred' | 'folder' | 'origin'>;
 export type Message = Hazelle.Message;
 // data undefined deletes; badges use message indices with null to clear.
 // lore replaces chat-owned entries by name; variables writes shared bot variables, not tool state, undefined unsetting one.
@@ -12,7 +12,7 @@ export type ToolOutcome = {
 };
 export type Method =
   | 'chat.messages' | 'chat.greeting' | 'chat.card' | 'chat.cast' | 'chat.portraits' | 'chat.state.get' | 'chat.variables.get' | 'chat.variables.entries' | 'chat.data.get' | 'chat.data.keys' | 'chat.lorebook' | 'chat.memory' | 'chat.requests' | 'chat.open' | 'chat.inlay' | 'chat.asset' | 'chat.cbs' | 'chat.setup' | 'chat.picture' | 'chat.send' | 'chat.rendered' | 'chat.card.edit' | 'chat.portraits.edit' | 'model' | 'translate' | 'embed' | 'decide' | 'draw' | 'speak' | 'fetch' | 'ask' | 'say' | 'undoable' | 'progress' | 'tokens' | 'lore'
-  | 'storage.get' | 'storage.set' | 'storage.delete' | 'storage.keys' | 'assets.save' | 'assets.read' | 'settings' | 'settings.set' | 'account' | 'chats' | 'read' | 'modules' | 'module.save' | 'module.always' | 'post' | 'page.close' | 'frame.chat' | 'frame.show' | 'frame.hide' | 'frame.menu' | 'frame.actions' | 'frame.functions' | 'frame.tell' | 'frame.missing' | 'frame.layer' | 'frame.missed' | 'frame.rendered' | 'frame.composer' | 'frame.place' | 'frame.room' | 'frame.look';
+  | 'storage.get' | 'storage.set' | 'storage.delete' | 'storage.keys' | 'assets.save' | 'assets.read' | 'settings' | 'settings.set' | 'account' | 'chats' | 'read' | 'modules' | 'libraryModules' | 'module.save' | 'module.always' | 'post' | 'page.close' | 'frame.chat' | 'frame.show' | 'frame.hide' | 'frame.menu' | 'frame.actions' | 'frame.functions' | 'frame.tell' | 'frame.missing' | 'frame.layer' | 'frame.missed' | 'frame.rendered' | 'frame.composer' | 'frame.place' | 'frame.room' | 'frame.look';
 // A method as a plugin's code names it (hazelle.d.ts), for a test run's record of its calls; the arguments stay as sent.
 const ON_CHAT = new Set<string>(['model', 'translate', 'embed', 'decide', 'draw', 'speak', 'fetch', 'ask', 'say', 'undoable', 'progress', 'tokens', 'lore'] satisfies Method[]);
 const RENAMED: Partial<Record<string, string>> = { 'chat.card.edit': 'chat.editCard', 'chat.portraits.edit': 'chat.editPortraits', 'settings.set': 'hazelle.setSetting', 'module.save': 'hazelle.saveModule', 'module.always': 'hazelle.setModuleAlways' } satisfies Partial<Record<Method, string>>;

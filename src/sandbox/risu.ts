@@ -70,7 +70,7 @@ const chatOf = (id: string, messages: Hazelle.Message[], lorebook: Hazelle.LoreE
   scriptstate: Object.fromEntries(variables.map(([name, value]) => [`$${name}`, value])),
 });
 type RisuChat = ReturnType<typeof chatOf>;
-type Listed = NonNullable<Awaited<ReturnType<Hazelle.Api['chats']>>>[number];
+type Listed = Pick<NonNullable<Awaited<ReturnType<Hazelle.Api['chats']>>>[number], 'id' | 'name'>;
 // Risu's lore has no enabled flag; loreEntry's disabled is the only one a plugin meets.
 // The fields past the first five are written only where the entry holds them: one a plugin made without them leaves
 // the user's as they are.

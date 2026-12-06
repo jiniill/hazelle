@@ -2,6 +2,7 @@ import { moduleSource, readModule } from '../../engine/import/hazelle';
 import type { Json } from '../../engine/import/convert';
 import { unfiled } from '../../engine/import/status';
 import { sameJson, without } from '../../model/fields';
+import type { Stored } from '../../model/kinds';
 import type { Module } from '../../model/library';
 import type { ApiResult } from '../api';
 import { accountSettings } from '../account-settings';
@@ -16,11 +17,11 @@ import { savedAssets, toldAssets } from './store';
 // (Module.madeBy) and, as risu, the id its file gave it, by which a later write finds it again.
 const madeBy = (store: Pick<ObjectStore, 'list'>, maker: string) => modulesOf(store).filter(({ value }) => value.madeBy === maker);
 
-export const madeModules = (store: ObjectStore, maker: string): Promise<Hazelle.MadeModule[]> => {
-  const always = accountSettings(store).modules ?? [];
-  return Promise.all(madeBy(store, maker).map(async ({ id, value }) =>
-    ({ id, always: always.includes(id), file: moduleSource(moduleOf(store, id, value)) as Hazelle.MadeModule['file'], assets: await toldAssets(store, maker, store.children('asset', id)) })));
-};
+// A module as Hazelle.MadeModule tells it, its assets as maker saved them.
+export const moduleTold = async (store: ObjectStore, maker: string, { id, value }: Stored<'module'>): Promise<Hazelle.MadeModule> =>
+  ({ id, always: (accountSettings(store).modules ?? []).includes(id), file: moduleSource(moduleOf(store, id, value)) as Hazelle.MadeModule['file'], assets: await toldAssets(store, maker, store.children('asset', id)) });
+
+export const madeModules = (store: ObjectStore, maker: string): Promise<Hazelle.MadeModule[]> => Promise.all(madeBy(store, maker).map((module) => moduleTold(store, maker, module)));
 
 // What of olds no one of news is, and what of news no one of olds is, each paired once.
 function apart<O, N>(olds: O[], news: N[], is: (old: O, next: N) => boolean): { gone: O[]; come: N[] } {

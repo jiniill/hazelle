@@ -1,4 +1,5 @@
 import type { Stored } from '../../model/kinds';
+import { personaOrder } from '../../model/persona';
 
 export function aliased(name: string, alias: string | undefined): string {
   const note = alias?.trim();
@@ -6,9 +7,6 @@ export function aliased(name: string, alias: string | undefined): string {
 }
 
 type Named = { name: string; alias?: string };
-
-// One order wherever personas are faces to pick from, so each keeps its place.
-const byName = (a: Named, b: Named) => a.name.localeCompare(b.name, 'ko') || (a.alias ?? '').localeCompare(b.alias ?? '', 'ko');
 
 // The line under a face: its 별명, or, when another shares its name, that it has none, since the 별명 is what tells them
 // apart.
@@ -25,7 +23,7 @@ function aliasNotes(people: readonly Named[]): { note: string; faint: boolean }[
 export type PersonaFace = { persona: Stored<'persona'>; note: string; faint: boolean };
 
 export function personaFaces(personas: readonly Stored<'persona'>[]): PersonaFace[] {
-  const sorted = personas.toSorted((a, b) => byName(a.value, b.value));
+  const sorted = personas.toSorted((a, b) => personaOrder(a.value, b.value));
   const notes = aliasNotes(sorted.map(({ value }) => value));
   return sorted.map((persona, index) => ({ persona, ...notes[index]! }));
 }

@@ -6,6 +6,8 @@ import { allWritten } from '../api';
 import { cardAssets, editCharacter } from '../library/characters';
 import { cardLoreNamed, writeCardLore } from '../library/lore';
 import { savedAssets } from '../tools/store';
+import { listedChat } from '../tools/hands/account';
+import type { ChatSummary } from '../../model/chat';
 import { writePortraits } from '../tasks/likeness';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ScriptOutcome } from './lua/event';
@@ -35,7 +37,7 @@ export class ScriptPages {
   // rooms kept under them).
   private told: (chat: string, left: boolean) => void = () => {};
   // Every character's chats of a list as it was read: a plugin asks for each character's in turn.
-  private readonly listed = new WeakMap<object, Map<string | null, { id: string; name: string }[]>>();
+  private readonly listed = new WeakMap<object, Map<string | null, ChatSummary[]>>();
 
   constructor(
     private readonly session: { store: ObjectStore; read: ReadModels },
@@ -57,17 +59,16 @@ export class ScriptPages {
     return { scope, host: this.reach.host(chat, scope, signal, true) };
   }
 
-  // A character's chats, each with the name the app lists it by (Hazelle.Api chats). By id: an order no change of a
+  // A character's chats, or with null those with no character (Hazelle.Api chats). By id: an order no change of a
   // chat's own moves.
-  chatsOf(character: string): { id: string; name: string }[] {
+  chatsOf(character: string | null): Hazelle.ListedChat[] {
     const all = this.session.read.chats.snapshot();
     let listed = this.listed.get(all);
     if (!listed) {
-      const of = new Map(all.map(({ id, chat }) => [id, chat.character]));
-      listed = grouped(all.map(({ id, title }) => ({ id, name: title })).sort((a, b) => (a.id < b.id ? -1 : 1)), ({ id }) => of.get(id)!);
+      listed = grouped(all.toSorted((a, b) => (a.id < b.id ? -1 : 1)), ({ chat }) => chat.character);
       this.listed.set(all, listed);
     }
-    return listed.get(character) ?? [];
+    return (listed.get(character) ?? []).map((summary) => listedChat(this.session.store, summary));
   }
 
   screen(chat: string, screen: ChatScreen): () => void {
