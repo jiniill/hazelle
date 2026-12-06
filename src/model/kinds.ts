@@ -253,6 +253,7 @@ const SHAPES = {
     starred: listOf(shape({ id: str, name: str, entry: optStr, label: optStr, pictures: (value) => value === undefined || value === true, host: optStr })),
     retries: (value) => value === undefined || num(value),
     location: optStr,
+    longContext: (value) => value === undefined || value === true,
   }),
   settings: shape({ models: isRecord }),
   order: shape({ ids: listOf(str) }),
