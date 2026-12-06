@@ -22,13 +22,13 @@ export function BotNotes() {
         case 'said': {
           // Its chat or speaker was deleted while the script ran, and its words go with it.
           if (!live(store.get('chat', note.chat)) || !from) break;
-          // Its own failure is never filed unseen, whatever raised it.
-          const withdraw = toast.said(from, note.text, note.tone === 'error' ? 'warn' : 'plain', note.pressed || note.tone === 'error' ? undefined : 'quiet', note.undo?.run);
+          // Its own failure is a toast whatever raised it, but past its notices a minute (quiet): then it is filed unshown.
+          const withdraw = toast.said(from, note.text, note.tone === 'error' ? 'warn' : 'plain', !note.quiet && (note.pressed || note.tone === 'error') ? undefined : 'quiet', note.undo?.run);
           note.undo?.gone.addEventListener('abort', withdraw, { once: true });
           break;
         }
         case 'failed':
-          toast.error(`${from?.name ?? '봇'} 스크립트에 오류가 있어요. 대화는 계속돼요`, { detail: note.message, report: true });
+          toast.error(`${from?.name ?? '봇'} 스크립트에 오류가 있어요. 대화는 계속돼요`, { detail: note.message, report: true, ...(note.quiet && { rank: 'quiet' as const }) });
           break;
         case 'missing':
           toast.show(`${from?.name ?? '봇'}에서 지원하지 않는 기능을 썼어요`, { detail: note.names.join(', '), rank: 'quiet' });

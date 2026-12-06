@@ -14,7 +14,9 @@ import { setCardWrites } from '../library/characters';
 import { answerGrants, answersOf, GRANTS, grantsOf, setModels, type Grant } from '../library/pack';
 import { ToolLate, ToolStopped, ToolStuck, until } from './binding';
 import type { ObjectStore } from '../store/store';
-import { toolsOf, ToolRate, TOOL_NOTICES_PER_MINUTE, TOOL_UNDOS_PER_MINUTE } from '../tools/store';
+import { toolsOf } from '../tools/store';
+import { MinuteRate } from '../minute-rate';
+import { LIMITS } from '../../tool-api/limits';
 
 // said is script-authored text; other variants are app notices. late/stuck/held describe tool gates.
 // answer-unsaved must ask consent again. input-stop is told once per chat so a deliberately absent reply
@@ -41,7 +43,8 @@ type Note =
   | { kind: 'answer-unsaved'; failure: ApiFailure }
   | { kind: 'runaway' }
   | { kind: 'input-stop' };
-type ScriptNote = { id: number; chat: string; from: PackOwner | null } & Note;
+// quiet: a plugin's failure past its notices a minute in the chat, filed in 알림 with no toast.
+type ScriptNote = { id: number; chat: string; from: PackOwner | null; quiet?: true } & Note;
 // Save model consent on its spender, card-write consent on the character, plugin uses on the module. A card question
 // names its character, which a chat's 등장인물 is as well as its own.
 // Dismissal saves nothing. Plugin cards combine unanswered uses; hosts are Risu literal hosts, empty for Hazelle tools.
@@ -59,8 +62,8 @@ export class ScriptInteractions {
   private readonly consents = new Map<string, { question: number; deciding: Promise<boolean>; waiting: Set<string> }>();
   // The chat on screen, as claims last named it.
   private shown: string | null = null;
-  private readonly notices = new ToolRate(TOOL_NOTICES_PER_MINUTE);
-  private readonly undos = new ToolRate(TOOL_UNDOS_PER_MINUTE);
+  private readonly notices = new MinuteRate(LIMITS.noticesAMinute.value);
+  private readonly undos = new MinuteRate(LIMITS.undoablesAMinute.value);
 
   constructor(private readonly store: ObjectStore, private readonly closing: AbortSignal) {}
 
@@ -231,9 +234,12 @@ export class ScriptInteractions {
     return true;
   }
 
+  // A plugin's notices past its notices a minute in the chat: its words are dropped and its failures filed with no
+  // toast, so a failure, told once (tell), is never lost.
   note(chat: string, note: Note, from: PackOwner | null = null) {
-    if ((note.kind === 'said' || note.kind === 'failed') && from?.kind === 'module' && this.store.get('tool', toolId(from.id)) && !this.notices.take(`${chat}:${from.id}`)) return;
-    this.set({ ...this.state, notes: [...this.state.notes, { id: ++this.ids, chat, from, ...note }] });
+    const over = (note.kind === 'said' || note.kind === 'failed') && from?.kind === 'module' && this.store.get('tool', toolId(from.id)) !== undefined && !this.notices.take(`${chat}:${from.id}`);
+    if (over && note.kind === 'said' && note.tone !== 'error') return;
+    this.set({ ...this.state, notes: [...this.state.notes, { id: ++this.ids, chat, from, ...note, ...(over && { quiet: true as const }) }] });
   }
 
   private set(state: ScriptsState) {

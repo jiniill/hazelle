@@ -385,37 +385,6 @@ describe('guards', () => {
     expect((await post(`streams/${crypto.randomUUID()}`, { key: 'k', request: null }, cookie)).status).toBe(429);
   });
 
-  it('limits a bot’s own calls per chat, and leaves other chats and the user’s calls alone', async () => {
-    const body = signupBody();
-    const cookie = sessionCookie(await post('signup', body));
-    const chat = crypto.randomUUID();
-    for (let i = 0; i < 20; i++) t.env.limits.botCalls.limit(`${body.accountId}:${chat}`);
-    const start = (bot?: string) => post(`streams/${crypto.randomUUID()}`, { key: 'k', request: null, ...(bot && { bot }) }, cookie);
-    const refused = await start(chat);
-    expect(refused.status).toBe(429);
-    expect(await refused.json()).toEqual({ error: 'too-many-bot-calls' });
-    expect((await start(crypto.randomUUID())).status).toBe(400);
-    expect((await start()).status).toBe(400);
-  });
-
-  it('counts a relayed call that states its chat in that chat’s bot cap, and never sends the header upstream', async () => {
-    const body = signupBody();
-    const cookie = sessionCookie(await post('signup', body));
-    const chat = crypto.randomUUID();
-    const sent: Headers[] = [];
-    upstream = async (_url, init) => { sent.push(init.headers); return Response.json({ data: [] }); };
-    const envelope = JSON.stringify({ url: 'https://api.example.com/embeddings', method: 'POST', headers: {}, body: '{}' });
-    const call = (bot: string) => t.raw('relay', { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': String(envelope.length), cookie, 'x-account': body.accountId, 'x-hazelle-bot': bot }, body: envelope });
-    expect((await call(chat)).status).toBe(200);
-    expect([...sent[0]!.keys()].some((key) => key.toLowerCase() === 'x-hazelle-bot')).toBe(false);
-    for (let i = 0; i < 19; i++) t.env.limits.botCalls.limit(`${body.accountId}:${chat}`);
-    const refused = await call(chat);
-    expect(refused.status).toBe(429);
-    expect(await refused.json()).toEqual({ error: 'too-many-bot-calls' });
-    expect((await call(crypto.randomUUID())).status).toBe(200);
-    expect((await call('not an id')).status).toBe(400);
-  });
-
   it('answers the relay without a session with a 401 that carries no x-relay header', async () => {
     const response = await post('relay', { url: 'https://api.example.com/', method: 'GET', headers: {}, body: null });
     expect(response.status).toBe(401);

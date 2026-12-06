@@ -19,7 +19,7 @@ export const WAIT = 5;
 export type Retry = { times: number; statuses: readonly number[] };
 export const RETRY_MOST = 5;
 // A detached call's start (server/streams): key, the reader's public ECDH key; bot, the chat whose script makes the call.
-export type StreamStart = { key?: string; request: HttpRequest; bot?: string; retry?: Retry };
+export type StreamStart = { key?: string; request: HttpRequest; retry?: Retry };
 // A Retry-After past this is the provider saying no for now, and the failure is final.
 const WAIT_MOST_MS = 60_000;
 

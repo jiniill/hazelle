@@ -17,7 +17,7 @@ import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ObjectStore } from '../store/store';
 import type { Tools } from '../tools/facade';
 import { toolsOf } from '../tools/store';
-import { WRITING_TOLD_EVERY } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 
 export class ScriptCommands {
   // Presses queued behind an earlier run and not begun, by chat and button.
@@ -97,7 +97,7 @@ export class ScriptCommands {
   }
 
   // Called on each change of the turns: each plugin of a chat that listens for writing is told of the reply being
-  // written there once it has grown, beside the turn and off the plugin's line, WRITING_TOLD_EVERY apart at the least.
+  // written there once it has grown, beside the turn and off the plugin's line, LIMITS.writingEveryMs apart at the least.
   follow(talk: Pick<Talk, 'writing' | 'snapshot'>) {
     const writing = talk.writing();
     for (const chat of this.written.keys()) if (!writing.has(chat)) this.written.delete(chat);
@@ -116,7 +116,7 @@ export class ScriptCommands {
           const { scope, at } = this.writingAt(chat, now);
           await Promise.all([
             this.execution.dispatch(chat, { tool: unit, event: { kind: 'writing', writing: writingOf(now, at, writingText(now)) } }, scope, null, this.closing),
-            new Promise((resolve) => setTimeout(resolve, WRITING_TOLD_EVERY)),
+            new Promise((resolve) => setTimeout(resolve, LIMITS.writingEveryMs.value)),
           ]);
           return true;
         });

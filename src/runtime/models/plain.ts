@@ -57,7 +57,7 @@ export async function openPlain(
   };
   const stopped = (spent: Spent) => ({ reason: 'failed' as const, receipt: receipt({ state: 'cut', cut: 'stopped', error: null }, spent) });
   return {
-    // bot: counted among the chat's bot calls (contracts/http).
+    // bot: counted among the chat's bot calls (runtime/models/relay).
     send(request: HttpRequest, bot: boolean) {
       sent.push(request);
       return relayJson(withCredential(wire, request, credential.credential), signal, bot ? logged.chat : undefined, callLabel(PULSE_ROLE[logged.purpose], connection.value, model.id), wire.type);

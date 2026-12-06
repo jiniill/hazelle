@@ -1,5 +1,7 @@
 import { errorMessage } from '../error-message';
-import { dataBytes, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_ROW_BYTES, TOOL_VARIABLES, type Json, type Settings } from '../tool-api/manifest';
+import { handedLimits, LIMITS } from '../tool-api/limits';
+import { isLayerBoxes } from '../tool-api/layer-node';
+import { dataBytes, TOOL_LOG_CHARS, TOOL_VARIABLES, type Json, type Settings } from '../tool-api/manifest';
 import { LOG_LEVELS, QUIET, STORY_LOCKED, type ChatHeader, type Down, type EventName, type Message, type Method, type Port, type ToolOutcome, type Up } from '../tool-api/protocol';
 
 type Load = Extract<Down, { kind: 'load' }>;
@@ -17,8 +19,8 @@ const ANSWERS = new Set<EventName>(['replying', 'sending', 'requesting', 'wiring
 // What the host would refuse of the whole event's data once it ends (runtime/tools/store saveToolChat), told where it is
 // set, while the tool can still act on it.
 const held = (key: string, value: Json) => {
-  if (key.length > TOOL_KEY_CHARS) throw new Error('key-too-long');
-  if (dataBytes(key, value) > TOOL_ROW_BYTES) throw new Error('too-large');
+  if (key.length > LIMITS.keyChars.value) throw new Error('key-too-long');
+  if (dataBytes(key, value) > LIMITS.rowBytes.value) throw new Error('too-large');
 };
 // The name a plugin's code runs under, so a stack names its lines (lineOf), which are the file's.
 export const sourced = (code: string) => `${code}\n//# sourceURL=hazelle-plugin.js`;
@@ -258,6 +260,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         api: 1,
         tool: { name: data.manifest.name, author: data.manifest.author, displayName: data.manifest.displayName, version: data.manifest.version },
         context: data.role,
+        limits: handedLimits(),
         on: (event, handler) => {
           if (data.role === 'page' && event !== 'message') throw new Error('Only message listeners run on a page');
           const list = handlers.get(event) ?? [];
@@ -294,7 +297,10 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           actions: (items) => call('frame.actions', [items]),
           functions: (items) => call('frame.functions', [items]),
           missing: (name) => fire('frame.missing', [name]),
-          layer: (takes, shows) => fire('frame.layer', [takes, shows]),
+          layer: (takes, shows) => {
+            if (!isLayerBoxes(takes) || !isLayerBoxes(shows)) throw new Error(`A layer takes at most ${LIMITS.layerBoxes.value} boxes in each list, each four finite numbers`);
+            fire('frame.layer', [takes, shows]);
+          },
           missed: (what) => fire('frame.missed', [what]),
           layered: (listener) => { layered = listener; },
           pressed: (listener) => { pressed = listener; },

@@ -235,7 +235,7 @@ it('sends an accountâ€™s typed calls from the browser or through the proxy as ìš
   expect(transport.problem(copilot)).toEqual({ kind: 'app', code: 'needs-relay' });
   const reply = await transport.stream(mine, request, signal, null, undefined, openai);
   expect(reply instanceof Response && (await reply.text())).toBe('reply');
-  await transport.raw(request, signal, undefined, undefined, openai);
+  await transport.raw(request, signal, undefined, openai);
   await transport.raw(request, signal);
   await transport.stream({ id: held, key: {} }, null, signal);
   transport.drop(mine.id);
@@ -252,7 +252,7 @@ it('sends an accountâ€™s typed calls from the browser or through the proxy as ìš
   route = 'proxy';
   expect([transport.detached, transport.problem(copilot)]).toEqual([true, null]);
   await transport.stream({ id: crypto.randomUUID(), key: {}, public: 'k' }, request, signal, null, undefined, openai);
-  await transport.raw(request, signal, undefined, undefined, openai);
+  await transport.raw(request, signal, undefined, openai);
   await transport.raw(request, signal);
   const sent = fetch.mock.calls.slice(-3).map(([, init]) => JSON.parse(init.body as string) as { request?: { proxy?: true }; proxy?: true });
   expect([sent[0]!.request!.proxy, sent[1]!.proxy, sent[2]!.proxy]).toEqual([true, true, undefined]);

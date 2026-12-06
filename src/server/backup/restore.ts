@@ -158,7 +158,7 @@ export async function restoreGeneration(generation: string, dataDir: string, mig
     outbound,
     localProviders: new Set(),
     proxy: false,
-    limits: { relay, calls: tokenBucket(1), botCalls: tokenBucket(1), visitors: visitorLimits(), uploads: uploadBudget() },
+    limits: { relay, calls: tokenBucket(1), visitors: visitorLimits(), uploads: uploadBudget() },
     backups: backups(dataDir, 0, alerts(null)),
 
     pulse: openPulse(db),

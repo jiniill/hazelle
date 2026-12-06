@@ -15,7 +15,6 @@ export const RELAY_SOURCE = { upstream: 'upstream', error: 'error' } as const;
 export const STREAM_HEADER = 'x-stream';
 export const STREAM_FRAMES = 'frames';
 // The chat whose bot's script makes a relayed call (an embedding), counted in that chat's cap as its streams are.
-export const BOT_HEADER = 'x-hazelle-bot';
 // 헤이젤 나우's label (contracts/pulse), sent only while the account shares its usage.
 export const PULSE_HEADER = 'x-hazelle-pulse';
 // Who sent a request, as the public listener saw it (server/frontend-worker): the key of the per-visitor limits.
@@ -66,7 +65,6 @@ export type ServerError =
   | 'suspended'
   | 'too-large'
   | 'too-many-attempts'
-  | 'too-many-bot-calls'
   | 'too-many-calls'
   | 'too-many-comments'
   | 'too-many-pictures'

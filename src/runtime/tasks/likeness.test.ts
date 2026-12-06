@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { blankCard } from '../../engine/import/card';
-import { likenessId, PORTRAITS_MOST, type Portrait } from '../../model/likeness';
+import { likenessId, type Portrait } from '../../model/likeness';
+import { LIMITS } from '../../tool-api/limits';
 import { addCharacter } from '../library/characters';
 import { importPortraits, removeLikeness } from './likeness';
 import { testServer } from '../testing';
@@ -28,10 +29,10 @@ describe('importPortraits', () => {
 
   it('refuses past the most portraits a pack holds and writes nothing', async () => {
     const { store } = await server.account();
-    const portraits = Array.from({ length: PORTRAITS_MOST }, (_, at) => made(`인물 ${at}`));
+    const portraits = Array.from({ length: LIMITS.portraits.value }, (_, at) => made(`인물 ${at}`));
     const added = await addCharacter(store, { card: blankCard('루나'), folder: null, loreFolders: [] }, { avatar: null, assets: [], lore: [], likeness: { portraits, at: 1, receipt: null } }, () => {});
     const owner = added.ok ? added.data : '';
-    expect(await importPortraits(store, owner, [made('인물 0'), made('카엘')])).toEqual({ ok: false, error: 'too-many', count: PORTRAITS_MOST + 1 });
+    expect(await importPortraits(store, owner, [made('인물 0'), made('카엘')])).toEqual({ ok: false, error: 'too-many', count: LIMITS.portraits.value + 1 });
     expect(store.get('likeness', likenessId(owner))?.value.portraits).toEqual(portraits);
   });
 });

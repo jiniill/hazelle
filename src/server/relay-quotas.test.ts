@@ -70,7 +70,7 @@ it('shares the authenticated budget between direct calls and detached retries, w
     const { cookie } = await t.signUp();
     expect((await t.post('relay', { ...request, body: '한' }, cookie)).status).toBe(204);
     const { pair, id, key } = await call();
-    const started = await t.post(`streams/${id}`, { key, request: { ...request, body: 'x'.repeat(1024) }, bot: crypto.randomUUID(), retry: { times: 5, statuses: [429] } }, cookie);
+    const started = await t.post(`streams/${id}`, { key, request: { ...request, body: 'x'.repeat(1024) }, retry: { times: 5, statuses: [429] } }, cookie);
     await started.body!.cancel();
     await t.env.streams.settled();
     now = 86_400_000;

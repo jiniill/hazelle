@@ -31,7 +31,7 @@ export async function testApp(upstream: Upstream = () => Promise.reject(new Type
   const disk = { freePercent: 50 };
   const outbound: Upstream = (url, init) => upstream(url, init);
   const files = diskBucket(dir);
-  const limits = { relay, calls: tokenBucket(240), botCalls: tokenBucket(20), visitors: visitorLimits(), uploads: uploadBudget() };
+  const limits = { relay, calls: tokenBucket(240), visitors: visitorLimits(), uploads: uploadBudget() };
   const env: Services = {
     db,
     files,

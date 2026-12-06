@@ -2,15 +2,8 @@ import { isRecord } from '../../record';
 import { HEADER_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest, type ToolUse } from '../../tool-api/manifest';
 import type { ToolIdentity } from '../../model/tool';
 import type { ImportFailure } from './types';
+import { LIMITS } from '../../tool-api/limits';
 
-export const TOOL_FILE_BYTES = 8 * 1024 * 1024;
-// What a tool may draw in the chat, which the app draws for it (design §6.10, phase 2 D5).
-// A message's actions and the composer button's input items share these limits.
-export const TOOL_ACTIONS = 3;
-export const TOOL_ACTION_CHARS = 16;
-const TOOL_COMPOSER_CHARS = 8;
-// A plugin's own models (//@model, //@image-model, //@decide-model), each a row on its page, together at most this many.
-const TOOL_MODELS = 8;
 // The header word of each kind of a plugin's own model, and the use its line declares.
 const MODEL_LINES = { model: { kind: undefined, use: 'model' }, 'image-model': { kind: 'image', use: 'draw' }, 'decide-model': { kind: 'decide', use: 'decide' } } as const;
 const ROLES = ['main', 'aux'];
@@ -18,8 +11,7 @@ export type ImportedTool = { manifest: ToolManifest; bytes: Uint8Array<ArrayBuff
 export type ToolRead = { ok: true; tool: ImportedTool } | { ok: false; failure: ImportFailure };
 const HEADER_KEYS = new Set(['api', 'name', 'author', 'display-name', 'version', 'description', 'page']);
 export const identity = (value: string) => /^[\p{L}\p{N}_.-]+$/u.test(value);
-// What every provider takes as a tool name, with room for the per-plugin prefix the app adds on the wire.
-const FUNCTION_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/;
+const FUNCTION_NAME = new RegExp(`^[A-Za-z][A-Za-z0-9_-]{0,${LIMITS.toolNameChars.value - 1}}$`);
 // written: the line as the file has it, quoted back in a failure.
 export type HeaderLine = { key: string; value: string; written: string };
 // header: the leading //@ lines, blank lines between them skipped; body: the code after them.
@@ -47,7 +39,7 @@ function fieldOf(value: unknown): ToolField | null {
   if (value.type !== 'text' && value.type !== 'number' && value.type !== 'switch' && value.type !== 'choice') return null;
   if (value.type === 'choice' && (!Array.isArray(value.options) || value.options.length === 0 || !value.options.every((option) => typeof option === 'string'))) return null;
   if (value.composer !== undefined && value.composer !== true) return null;
-  if (value.lines !== undefined && !(value.type === 'text' && typeof value.lines === 'number' && Number.isInteger(value.lines) && value.lines >= 2 && value.lines <= 12)) return null;
+  if (value.lines !== undefined && !(value.type === 'text' && typeof value.lines === 'number' && Number.isInteger(value.lines) && value.lines >= 2 && value.lines <= LIMITS.settingLines.value)) return null;
   const field: ToolField = { key: value.key, label: value.label, type: value.type, ...(value.type === 'choice' && { options: value.options as string[] }), ...(value.composer === true && { composer: true }), ...(typeof value.lines === 'number' && { lines: value.lines }) };
   if (value.default !== undefined) {
     if (!fieldValue(field, value.default)) return null;
@@ -57,7 +49,7 @@ function fieldOf(value: unknown): ToolField | null {
 }
 
 export function toolText(bytes: Uint8Array<ArrayBuffer>): ToolText {
-  if (bytes.byteLength > TOOL_FILE_BYTES) return failed('tool-too-large');
+  if (bytes.byteLength > LIMITS.fileBytes.value) return failed('tool-too-large');
   let code: string;
   try { code = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { return failed('tool-encoding'); }
@@ -133,11 +125,11 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
       manifest.menu.push({ id: item[1]!, label: item[2]! });
     } else if (key === 'action') {
       const item = /^(\S+)\s+(.+)$/.exec(value);
-      if (!item || !identity(item[1]!) || [...item[2]!].length > TOOL_ACTION_CHARS || actions.length === TOOL_ACTIONS || actions.some((each) => each.id === item[1])) return failed('tool-action', written);
+      if (!item || !identity(item[1]!) || [...item[2]!].length > LIMITS.labelChars.value || actions.length === LIMITS.actions.value || actions.some((each) => each.id === item[1])) return failed('tool-action', written);
       actions.push({ id: item[1]!, label: item[2]! });
     } else if (key === 'input') {
       const item = /^(\S+)\s+(.+)$/.exec(value);
-      if (!item || !identity(item[1]!) || [...item[2]!].length > TOOL_ACTION_CHARS || inputs.length === TOOL_ACTIONS || inputs.some((each) => each.id === item[1])) return failed('tool-input', written);
+      if (!item || !identity(item[1]!) || [...item[2]!].length > LIMITS.labelChars.value || inputs.length === LIMITS.actions.value || inputs.some((each) => each.id === item[1])) return failed('tool-input', written);
       inputs.push({ id: item[1]!, label: item[2]! });
       shown ??= written;
     } else if (key === 'tool') {
@@ -148,12 +140,12 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
       functions.push(made);
     } else if (Object.hasOwn(MODEL_LINES, key)) {
       const item = /^(\S+)\s+(.+)$/.exec(value);
-      if (!item || !identity(item[1]!) || ROLES.includes(item[1]!) || [...item[2]!].length > TOOL_ACTION_CHARS || models.length === TOOL_MODELS || models.some((each) => each.id === item[1])) return failed('tool-model', written);
+      if (!item || !identity(item[1]!) || ROLES.includes(item[1]!) || [...item[2]!].length > LIMITS.labelChars.value || models.length === LIMITS.models.value || models.some((each) => each.id === item[1])) return failed('tool-model', written);
       const { kind, use } = MODEL_LINES[key as keyof typeof MODEL_LINES];
       models.push({ id: item[1]!, label: item[2]!, ...(kind && { kind }) });
       owned.add(use);
     } else if (key === 'composer') {
-      if (!value || [...value].length > TOOL_COMPOSER_CHARS || manifest.composer) return failed('tool-composer', written);
+      if (!value || [...value].length > LIMITS.composerChars.value || manifest.composer) return failed('tool-composer', written);
       manifest.composer = { label: value };
     } else if (key === 'uses') {
       const use = HEADER_USES.find((each) => each === value);

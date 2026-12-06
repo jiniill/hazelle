@@ -9,7 +9,8 @@ import type { ApiFailure } from '../api';
 import { embedModel, type Route } from '../models/assignment';
 import { keepCall } from '../chat/chat-log';
 import { chatMemory } from './memory-read';
-import { countTexts, EMBED_TEXTS, embedTexts, type Embedded } from '../models/embed';
+import { countTexts, embedTexts, type Embedded } from '../models/embed';
+import { LIMITS } from '../../tool-api/limits';
 import type { Session } from '../session';
 import type { ObjectStore } from '../store/store';
 
@@ -50,11 +51,11 @@ export async function embedKept(session: Reader, route: Route, texts: string[], 
   return embedded;
 }
 
-// texts as documents in EMBED_TEXTS batches, each batch's vectors handed to took, by where the batch starts, before the
+// texts as documents in LIMITS.embedTexts batches, each batch's vectors handed to took, by where the batch starts, before the
 // next is asked; stops at the first call that fails or the first failure took returns.
 export async function embedBatches<F = never>(session: Reader, route: Route, chat: string, texts: string[], signal: AbortSignal, took: (from: number, vectors: number[][]) => Promise<F | null> | null, progress?: (count: number) => void): Promise<EmbedFailure | F | null> {
-  for (let from = 0; from < texts.length; from += EMBED_TEXTS) {
-    const { answer, receipt } = await embedKept(session, route, texts.slice(from, from + EMBED_TEXTS), 'document', chat, signal, progress);
+  for (let from = 0; from < texts.length; from += LIMITS.embedTexts.value) {
+    const { answer, receipt } = await embedKept(session, route, texts.slice(from, from + LIMITS.embedTexts.value), 'document', chat, signal, progress);
     if (!answer.ok) return { kind: 'embed', reason: answer.reason, receipt };
     const failed = await took(from, answer.vectors);
     if (failed) return failed;
@@ -62,7 +63,7 @@ export async function embedBatches<F = never>(session: Reader, route: Route, cha
   return null;
 }
 
-// Embed missing/stale records in EMBED_TEXTS batches; preserve earlier vectors on failure and drop obsolete ones.
+// Embed missing/stale records in LIMITS.embedTexts batches; preserve earlier vectors on failure and drop obsolete ones.
 // Checkpoint long runs every SAVE_EVERY so retrieval/reloads can use partial progress.
 export async function indexRecords(session: Reader, chat: string, signal: AbortSignal, progress: (done: number) => void): Promise<Indexed> {
   const { store } = session;
@@ -78,7 +79,7 @@ export async function indexRecords(session: Reader, chat: string, signal: AbortS
       const record = records[from + index]!;
       items[record.id] = quantize(vector, record.at);
     });
-    if (from + EMBED_TEXTS >= records.length || Date.now() - saved < SAVE_EVERY) return null;
+    if (from + LIMITS.embedTexts.value >= records.length || Date.now() - saved < SAVE_EVERY) return null;
     const checkpoint = await save();
     saved = Date.now();
     return checkpoint.ok ? null : checkpoint;

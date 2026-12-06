@@ -16,7 +16,7 @@ import { modelsDev } from './models-dev';
 import { pulse } from './pulse';
 import { plugins } from './plugins';
 import { PUBLISH_BYTES, shares } from './shares';
-import { canCall, relayBot, requireSession } from './session';
+import { canCall, requireSession } from './session';
 import { streams } from './streams';
 import { vaults } from './vaults';
 import { diagnoses } from './diagnoses';
@@ -108,7 +108,7 @@ app.route('/models-dev', modelsDev);
 app.route('/pulse', pulse);
 app.route('/visits', visits);
 app.route('/diagnoses', diagnoses);
-app.post('/relay', requireSession, canCall, relayBot, relayCall);
+app.post('/relay', requireSession, canCall, relayCall);
 app.route('/streams', streams);
 app.notFound((c) => fail(c, 404, 'not-found'));
 

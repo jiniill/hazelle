@@ -51,7 +51,7 @@ export type TranslateFailure =
   | ProtectInvalid
   | RanAway;
 
-// bot: the chat among whose bot calls it counts (contracts/http), a plugin's own translation (translateForBot).
+// bot: the chat among whose bot calls it counts (runtime/models/relay), a plugin's own translation (translateForBot).
 export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream['for'], { kind: 'translation' | 'input' }>; bot?: string };
 
 type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens };

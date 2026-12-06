@@ -30,7 +30,7 @@ import { inProcessRisu, inProcessTools } from '../testing/tool-transport';
 import { ToolHost } from './host';
 import { UNLOAD_MS, type OpenFrame } from './frame';
 import type { TrialCalls } from './frame-state';
-import { TOOL_PROGRESS_CHARS, TOOL_ROW_BYTES } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 import { importTool, saveToolChat, setToolData, setToolSettings, toolChatData, toolData, toolDataId } from './store';
 
 const server = testServer();
@@ -124,7 +124,7 @@ it('tells whoever waits on its run what it says it is doing, trimmed and cut', (
     const context = f.context();
     const progress = vi.fn<ToolReach['progress']>();
     await host.run(f.chat, f.tool(), context.scope, { kind: 'prompt', turn: { memory: false, memoryBlock: true, ...TURNING } }, { ...context.host, progress });
-    await vi.waitFor(() => expect(progress.mock.calls).toEqual([['가'.repeat(TOOL_PROGRESS_CHARS)]]));
+    await vi.waitFor(() => expect(progress.mock.calls).toEqual([['가'.repeat(LIMITS.progressChars.value)]]));
   } finally { host.close(); }
 }));
 
@@ -471,9 +471,9 @@ it('offers a page\'s 되돌리기 as a notice under a cap of its own, runs it on
     expect(refused).toEqual(expect.objectContaining({ message: expect.stringContaining('An event ends before a press') }));
     const close = host.page(f.module, page(f.chat));
     const chat = await vi.waitFor(() => { expect(shown).toBeDefined(); return shown!; });
-    const answers = await Promise.all(Array.from({ length: 21 }, (_, at) => chat.undoable(`removed ${at}`, () => { undone.push(at); }).then(() => 'offered', (error: Error) => error.message)));
-    expect(answers).toEqual([...Array.from({ length: 20 }, () => 'offered'), 'flood']);
-    expect(offered()).toHaveLength(20);
+    const answers = await Promise.all(Array.from({ length: LIMITS.undoablesAMinute.value + 1 }, (_, at) => chat.undoable(`removed ${at}`, () => { undone.push(at); }).then(() => 'offered', (error: Error) => error.message)));
+    expect(answers).toEqual([...Array.from({ length: LIMITS.undoablesAMinute.value }, () => 'offered'), 'flood']);
+    expect(offered()).toHaveLength(LIMITS.undoablesAMinute.value);
     expect(offered()[3]).toMatchObject({ text: 'removed 3', pressed: true });
     offered()[3]!.run();
     await vi.waitFor(() => expect(undone).toEqual([3]));
@@ -818,7 +818,7 @@ describe('tool storage transport', () => {
     } finally { vi.useRealTimers(); close(); host.close(); }
   }));
 
-  it('permits at most thirty store writes per minute per tool', () => withTools(async (session, connect) => {
+  it('permits at most its writes a minute per tool', () => withTools(async (session, connect) => {
     const f = await fixture(session);
     const transport = inProcessTools(() => {});
     const host = connect(transport.open);
@@ -826,14 +826,14 @@ describe('tool storage transport', () => {
       await host.warm(f.chat);
       const api = transport.frames[0]!.api!;
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-      const writes = Array.from({ length: 31 }, (_, index) => api.storage.set(String(index), index));
+      const writes = Array.from({ length: LIMITS.writesAMinute.value + 1 }, (_, index) => api.storage.set(String(index), index));
       const settled = Promise.allSettled(writes);
       await vi.advanceTimersByTimeAsync(1001);
       vi.useRealTimers();
       const results = await settled;
-      expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(30);
+      expect(results.filter(({ status }) => status === 'fulfilled')).toHaveLength(LIMITS.writesAMinute.value);
       expect(results.filter(({ status }) => status === 'rejected')).toHaveLength(1);
-      expect(session.store.children('tooldata', f.module)).toHaveLength(30);
+      expect(session.store.children('tooldata', f.module)).toHaveLength(LIMITS.writesAMinute.value);
     } finally { vi.useRealTimers(); host.close(); }
   }));
 });
@@ -902,7 +902,7 @@ it('notifies a running tool after pulling a data change written on another devic
     expect(await account.store.pull()).toBeNull();
     await vi.waitFor(() => expect(changes).toHaveBeenCalledWith(['remote']));
     expect(await transport.frames[0]!.api!.storage.get('remote')).toEqual({ note: 'from another device' });
-    const big = 'r'.repeat(TOOL_ROW_BYTES);
+    const big = 'r'.repeat(LIMITS.rowBytes.value);
     expect((await setToolData({ store: peer, files: account.files }, added.data.id, 'remote', big)).ok).toBe(true);
     expect(await account.store.pull()).toBeNull();
     await vi.waitFor(() => expect(changes).toHaveBeenCalledTimes(2));
@@ -1045,7 +1045,7 @@ it('shares the write budget with forged page outcomes and bounds tool notices ac
     const frame = transport.frames[0]!;
     await expect(frame.api!.storage.set('x'.repeat(257), null)).rejects.toThrow('key-too-long');
     for (let i = 0; i < 1000; i++) frame.emit({ kind: 'done', id: 0, outcome: { writes: [], edits: [], removed: [], added: [{ role: 'char', text: 'flood' }], data: [], badges: [], lore: [], variables: [] } });
-    await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(30));
+    await vi.waitFor(() => expect(apply).toHaveBeenCalledTimes(LIMITS.writesAMinute.value));
     expect(frame.host.sent).toContainEqual(expect.objectContaining({ kind: 'answer', call: 0, ok: false, value: 'too-many-writes' }));
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const write = expect(frame.api!.storage.set('over-budget', true)).rejects.toThrow('too-many-writes');

@@ -39,7 +39,7 @@ import { openSession } from '../session';
 import { ObjectStore } from '../store/store';
 import { exportBackup, readBackup, restoreBackup } from '../testing/backup';
 import type { BackupOutput } from '../export/backup-zip';
-import { TOOL_ROW_BYTES } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 import { importTool, readToolAsset, saveToolAsset, saveToolChat, setToolData, toolChatId, toolData, toolDataId, toolFileId } from '../tools/store';
 import { changeSettings } from '../account-settings';
 
@@ -343,7 +343,7 @@ it('remaps inventory ids regardless of field names, preserving engine seeds, lit
     [source.character]: { self: await toolDataId(module, toolKey), unrelated: call },
     text: source.character, seed: source.message, replyId: source.message, fragment: `prefix ${source.character}`,
   })).ok).toBe(true);
-  expect((await setToolData(source, module, 'big', 'g'.repeat(TOOL_ROW_BYTES))).ok).toBe(true);
+  expect((await setToolData(source, module, 'big', 'g'.repeat(LIMITS.rowBytes.value))).ok).toBe(true);
   expect((await source.store.withChat(source.chat, () => saveToolChat(source.store, module, source.chat,
     [[toolKey, { replyId: source.message }]], [{ message: source.message, version: source.message, text: 'A badge' }],
   ))).ok).toBe(true);
@@ -426,7 +426,7 @@ it('remaps inventory ids regardless of field names, preserving engine seeds, lit
   expect(data.value).toEqual({ message: message.id, nested: [{ unrecognized: prompt.id }, profile.id, SETTINGS_ID], [character.id]: { self: await toolDataId(importedModule, toolKey), unrelated: call }, text: character.id, seed: message.id, replyId: message.id, fragment: `prefix ${source.character}` });
   expect(target.get('toolchat', await toolChatId(importedModule, chat.id, toolKey))?.value).toEqual({ module: importedModule, key: toolKey, value: { replyId: message.id } });
   expect(target.get('toolfile', await toolFileId(importedModule, 'big'))?.value.key).toBe('big');
-  expect(await toolData({ store: target, files: new Files(serverBackend(), target) }, importedModule, 'big')).toEqual({ ok: true, data: 'g'.repeat(TOOL_ROW_BYTES) });
+  expect(await toolData({ store: target, files: new Files(serverBackend(), target) }, importedModule, 'big')).toEqual({ ok: true, data: 'g'.repeat(LIMITS.rowBytes.value) });
   lease.release();
   expect(await serverBackend().readFile(source.ref.id)).toEqual(sealedPicture);
   expect(target.children('avatar', character.id)[0]!.value.file).toEqual(source.ref);

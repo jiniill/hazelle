@@ -17,23 +17,11 @@ export function isJson(value: unknown): value is Json {
 }
 // Where every tool's own chat state lives among the chat's variables; the bot's are the rest.
 export const TOOL_VARIABLES = 'tool:';
-// One stored value of a tool's data as a row: bound by the largest sealed body a batch takes (contracts/objects
-// BATCH_LIMITS.body). The sandbox refuses a chat value past it where it is set; the host holds it again (runtime/tools/store).
-export const TOOL_ROW_BYTES = 512 * 1024;
-export const TOOL_KEY_CHARS = 256;
-// What a tool says it is doing (Chat.progress), as the waiting mark shows it beside its name.
-export const TOOL_PROGRESS_CHARS = 40;
 // One line of a test run's record: a call's arguments, its answer, a console line.
 export const TOOL_LOG_CHARS = 200;
-// The least time, in ms, from one writing event to a plugin's next in a chat.
-export const WRITING_TOLD_EVERY = 250;
 const encoder = new TextEncoder();
 export const dataBytes = (key: string, value: Json) => encoder.encode(key).byteLength + encoder.encode(JSON.stringify(value)).byteLength;
 export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: string) => `${TOOL_VARIABLES}${manifest.author}/${manifest.name}:${key}`;
-// The most pictures a tool keeps on one message version, each under a slot of its own (Chat.picture).
-export const PICTURE_SLOTS = 8;
-// The most pictures one model call carries (Chat.model).
-export const MODEL_PICTURES = 6;
 export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'requests', 'body', 'modules', 'plugins'] as const;
 export type ToolUse = (typeof TOOL_USES)[number];
 // The uses a //@uses line may name. plugins is a RisuAI plugin's alone, read from its //@allowed-ipc lines: the words

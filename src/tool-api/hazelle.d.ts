@@ -108,7 +108,9 @@ declare namespace Hazelle {
   // A message about to be shown; at: null for the greeting. translated: text is the message's translation, which the
   // screen shows in its place.
   type Shown = { at: At | null; text: string; translated: boolean };
-  // flood: past 20 model, embed, decide, draw and fetch calls a minute in the chat, its bot's scripts and every tool counted together.
+  // flood: past 20 model, translate, embed, decide, draw, speak and fetch calls a minute in the chat, its bot's scripts and
+  // every tool counted together, whether a call leaves through the server or from the browser (브라우저 직접 요청); a
+  // reading counts each stretch it is read in.
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
   // no-vision: a message holds pictures and the model called reads none, so nothing was sent. no-search: search was
   // asked of a model that searches no web, so nothing was sent. sources: the pages a reply that searched the web
@@ -422,8 +424,9 @@ declare namespace Hazelle {
     delete(name: string): void;                 // unsets it, as a script's nil write does: it reads its default again, or as not held
   }
   // This tool's data for this chat: synced, goes with the chat and its branches, not versioned. A value is at most
-  // 512 KB of JSON, past which set throws too-large, and a tool's values in one chat 8 MB: an event whose writes pass
-  // that saves none of its data and badge writes, and the user is told. A set sends its whole value again, so what
+  // 512 KB of JSON, past which set throws too-large, a key 256 characters, past which it throws key-too-long, and a
+  // tool's values in one chat 8 MB: an event whose writes pass that saves none of its data and badge writes, and the
+  // user is told. A set sends its whole value again, so what
   // grows without end (a log, a history) goes under keys of its own, cut to size. Vectors keep best as base64 float32
   // or int8, not JSON numbers. A message id it holds that the chat no longer has is stale: a branch made while the tool
   // was off keeps the source chat's ids.
@@ -557,12 +560,13 @@ declare namespace Hazelle {
     ask(question: Question): Promise<string | null>;
     // A notice in the chat. Said in answer to the user's press (a menu's item, a message's, the composer's, a page's)
     // or in the error tone, it shows as a toast; said of itself with a reply, it is filed in 알림 with no toast. A
-    // tool's notices, its failures among them, are taken at most 3 a minute in a chat; the rest are dropped.
+    // tool's notices are taken at most 3 a minute in a chat: past them its words are dropped, and its failures are
+    // filed in 알림 with no toast.
     say(text: string, tone?: 'normal' | 'error'): void;
     // A notice with 되돌리기, for what the user has just removed on this tool's page or frame: the app's own notice,
     // as it follows a delete of the app's. Pressed, undo runs here. The notice goes when the page closes or the tool
     // stops, since nothing could then run it. Only on the chat a page or a frame holds: an event has ended before a
-    // press could reach it, so there it throws. At most 20 a minute in a chat: past them it rejects with flood, and
+    // press could reach it, so there it throws. At most 60 a minute in a chat: past them it rejects with flood, and
     // nothing is offered.
     undoable(text: string, undo: () => void | Promise<void>): Promise<void>;
     // What this tool is doing now, shown beside its name while a turn waits on it (sending, prompt, requesting,
@@ -594,8 +598,8 @@ declare namespace Hazelle {
     editPortraits(portraits: PortraitEdit[], cast?: string): Promise<PortraitsAnswer>;
   }
   // Tool data: synced, owned by the module. A value is at most 4 MB of JSON and a tool's values 32 MB; one past 512 KB is
-  // kept as a file counted in the account's picture budget, read when asked. set throws too-large past either, or
-  // files-full when the picture budget is spent.
+  // kept as a file counted in the account's picture budget, read when asked. set throws too-large past either,
+  // files-full when the picture budget is spent, and key-too-long for a key past 256 characters.
   interface Storage {
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
     set(key: string, value: Json): Promise<void>;
@@ -758,7 +762,8 @@ declare namespace Hazelle {
     // is up. layer: the layer's boxes, replacing the last: takes are the ones that take pointer input, shows the ones
     // that are only seen and are pressed through. missed: a pointer is on nothing of its own, so the app takes that
     // pointer. layered: told when the app shows the layer and in which mode, and again whenever the app has given its
-    // pointer input back.
+    // pointer input back. layer throws past 64 boxes in either list, or on a box that is not four finite numbers, and
+    // the last layer stands.
     layer(takes: LayerBox[], shows: LayerBox[]): void;
     missed(what: LayerMiss): void;
     layered(listener: (on: boolean, theme: 'dark' | 'light') => void): void;
@@ -811,11 +816,29 @@ declare namespace Hazelle {
   // shows under its name, each null while the app has not read the chat since it was last written. starred, folder and
   // origin: as Chat tells them.
   type ListedChat = { id: string; name: string; at: number | null; preview: string | null } & Pick<Chat, 'starred' | 'folder' | 'origin'>;
+  // Every number the app holds a tool to (Api limits), each in the unit its name ends in (Bytes, Chars, Ms, AMinute; a
+  // count otherwise) and told again beside the call it holds. callsInFlight: this tool's calls unanswered at once, past
+  // which one rejects with too-many-calls. rowBytes: a ChatData value, a Storage value kept in place, and a draft in
+  // 코드 편집. keyChars: a Storage or ChatData key and a Chat.picture slot. writesAMinute: the tool's saves, past which
+  // the call that saves throws too-many-writes (the README names what counts). actions, labelChars, composerChars,
+  // models, toolNameChars, settingLines: the header's lines. stuckMs: a tool that has not loaded, or has answered no
+  // heartbeat, this long is stopped; stalls: such stops in a row, after which it stays off until the app reloads.
+  // writingEveryMs: the least time from one writing event to the next. fileBytes: a plugin's file.
+  type ApiLimits = {
+    readonly modelCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly embedTexts: number; readonly embedTokens: number;
+    readonly decideQuestions: number; readonly decideIdChars: number; readonly decideOptions: number; readonly decideLevels: number;
+    readonly storageValueBytes: number; readonly storageBytes: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
+    readonly noticesAMinute: number; readonly undoablesAMinute: number; readonly badgeChars: number; readonly progressChars: number;
+    readonly actions: number; readonly labelChars: number; readonly composerChars: number; readonly models: number; readonly toolNameChars: number; readonly settingLines: number;
+    readonly pictureSlots: number; readonly portraits: number; readonly layerBoxes: number; readonly nodeMarks: number;
+    readonly deadlineMs: number; readonly stuckMs: number; readonly stalls: number; readonly writingEveryMs: number; readonly fileBytes: number;
+  };
   interface Api {
     // Unreleased until tools are published (design §6.10, phase 3): version 1 changes in place until then.
     readonly api: 1;
     readonly tool: { name: string; author: string; displayName: string; version: string };
     readonly context: 'background' | 'page' | 'frame';
+    readonly limits: ApiLimits;
     on<E extends keyof Events>(event: E, handler: Events[E]): void;   // events reach background and frame, except 'message'
     readonly storage: Storage;
     readonly assets: Assets;

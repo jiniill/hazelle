@@ -4,7 +4,7 @@ import { isRecord } from '../../record';
 import { RELAY_HEADER, RELAY_METHODS } from '../../contracts/http';
 import { Runaway } from '../../engine/cbs/evaluate';
 import { SIGNATURE } from '../../engine/assets';
-import { fieldValue, functionOf, TOOL_ACTION_CHARS, TOOL_ACTIONS } from '../../engine/import/tool';
+import { fieldValue, functionOf } from '../../engine/import/tool';
 import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../engine/script-api';
 import { defaultVariables, type ChatScope } from '../../engine/render';
 import type { Pack } from '../../engine/import/types';
@@ -15,11 +15,12 @@ import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
 import { namesOf } from '../../engine/likeness';
 import { isDrawRequest } from '../../engine/illustrate';
-import { isJson, MODEL_PICTURES, TOOL_KEY_CHARS, TOOL_LOG_CHARS, TOOL_PROGRESS_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
+import { isJson, TOOL_LOG_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 import { imageSize } from '../../engine/import/card';
 import { called, QUIET, STORY_LOCKED, type Down, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
-import { isLayerNode } from '../../tool-api/layer-node';
+import { isLayerBoxes, isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
 import { packsOf } from '../chat/chat-context';
 import type { Talk } from '../chat/talk';
@@ -65,11 +66,11 @@ function isQuestion(value: unknown): value is Question {
 function isModelMessages(value: unknown): value is ModelMessage[] {
   return Array.isArray(value) && value.every((message) => isRecord(message) && (message.role === 'system' || message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string' && (message.cache === undefined || message.cache === true));
 }
-// Pictures go with a user message alone, each one a picture by its header, MODEL_PICTURES in the call at most.
+// Pictures go with a user message alone, each one a picture by its header, LIMITS.modelPictures in the call at most.
 function isAsked(value: unknown): value is Hazelle.AskedMessage[] {
   if (!isModelMessages(value)) return false;
   const pictures = value.flatMap(({ role, pictures }: Hazelle.AskedMessage): unknown[] => pictures === undefined ? [] : role === 'user' && Array.isArray(pictures) ? pictures : [null]);
-  return pictures.length <= MODEL_PICTURES && pictures.every((bytes) => bytes instanceof Uint8Array && imageSize(bytes) !== null);
+  return pictures.length <= LIMITS.modelPictures.value && pictures.every((bytes) => bytes instanceof Uint8Array && imageSize(bytes) !== null);
 }
 // A tool's fetch as the sandbox sends it: one of the relay's methods, text headers, and a body of text or bytes, never
 // with GET.
@@ -355,8 +356,7 @@ export class ToolApi {
         this.runtime.publish();
         return;
       case 'frame.layer': {
-        const boxes = (value: unknown): value is Hazelle.LayerBox[] => Array.isArray(value) && value.length <= 64 && value.every((box) => Array.isArray(box) && box.length === 4 && box.every((edge) => typeof edge === 'number' && Number.isFinite(edge)));
-        if (!own || !boxes(first) || !boxes(args[1])) break;
+        if (!own || !isLayerBoxes(first) || !isLayerBoxes(args[1])) break;
         entry.region = { takes: first, shows: args[1] };
         this.runtime.lay(entry, false);
         return;
@@ -372,7 +372,7 @@ export class ToolApi {
         return;
       case 'frame.actions':
         if (!own || !isMenu(first)) break;
-        if (first.length > TOOL_ACTIONS || first.some(({ label }) => [...label].length > TOOL_ACTION_CHARS)) throw new Error(`At most ${TOOL_ACTIONS} message actions, each named in ${TOOL_ACTION_CHARS} characters`);
+        if (first.length > LIMITS.actions.value || first.some(({ label }) => [...label].length > LIMITS.labelChars.value)) throw new Error(`At most ${LIMITS.actions.value} message actions, each named in ${LIMITS.labelChars.value} characters`);
         entry.actions = first.map(({ id, label }) => ({ id, label }));
         this.runtime.publish();
         return;
@@ -454,7 +454,7 @@ export class ToolApi {
       case 'chat.picture': {
         const [, at, bytes, caption, paragraph, slot] = args;
         if (typeof first !== 'string' || !isRecord(at) || typeof at.id !== 'string' || typeof at.version !== 'string' || !(bytes instanceof Uint8Array) || (caption !== null && typeof caption !== 'string')
-          || (paragraph !== null && !(Number.isInteger(paragraph) && (paragraph as number) >= 0)) || typeof slot !== 'string' || slot.length > TOOL_KEY_CHARS) break;
+          || (paragraph !== null && !(Number.isInteger(paragraph) && (paragraph as number) >= 0)) || typeof slot !== 'string' || slot.length > LIMITS.keyChars.value) break;
         if (!this.runtime.allowed(first, entry.module)) throw new ToolStopped();
         this.storage.take(entry.module);
         const tool = { module: entry.module, name: live(this.session.store.get('module', entry.module))!.value.name };
@@ -669,7 +669,7 @@ export class ToolApi {
           this.runtime.publish();
           return;
         }
-        if (method === 'progress' && typeof first === 'string') return context.host.progress(first.trim().slice(0, TOOL_PROGRESS_CHARS));
+        if (method === 'progress' && typeof first === 'string') return context.host.progress(first.trim().slice(0, LIMITS.progressChars.value));
       }
     }
     throw new Error('Invalid tool call');
@@ -751,7 +751,7 @@ export class ToolApi {
       return (new Map(state!.variables).get(name) ?? UNSET) === unset ? [] : [[name, unset]];
     });
     const data = [...new Map(value.data)];
-    const badges = [...new Map(value.badges.map(({ index, text }) => [index, text]))].map(([index, text]) => ({ index, text }));
+    const badges = [...new Map(value.badges.map(({ index, text }) => [index, text]))].map(([index, text]) => ({ index, text: text && [...text].slice(0, LIMITS.badgeChars.value).join('') }));
     // A page's write takes its share of the write rate before it is converted (pageWrite).
     if (context.event && (data.length || badges.length || value.lore.length)) this.storage.take(frame.entry.module);
     const story = context.event && STORY_LOCKED.has(context.event) ? { edits: [], added: [] } : { edits: edits.map((edit) => ({ ...edit, wrote: state!.wrote[edit.index + greeting]! })), removed: value.removed.filter((index) => within({ index })), added: value.added.map((item) => ({ ...item, before: null })) };

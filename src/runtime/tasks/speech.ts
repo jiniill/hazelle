@@ -1,7 +1,7 @@
 import { refOf, sameModelRef, type ModelRef } from '../../connectors/assignment';
 import { joinAudio } from '../../connectors/audio';
 import { resolveConnection } from '../../connectors/registry';
-import { DECIDE_LIMITS } from '../../connectors/decide';
+import { LIMITS } from '../../tool-api/limits';
 import type { DecideQuestion, Decision, Model, Speaks, SpeechTurn, Spoken, Voice } from '../../connectors/types';
 import { readingOf } from '../../engine/display';
 import { markedSpeech, speechParts, speechRuns, speechText } from '../../engine/speech';
@@ -503,14 +503,14 @@ export class Speaker {
   }
 
   // 배역: who says each of a text's lines of 대사 and 속마음 (marked [1] to [lines] in input), a choice of the 판단 모델 each
-  // among the roles and anyone else, the likeliest taken as it is. As few calls as DECIDE_LIMITS lets, each kept in the
+  // among the roles and anyone else, the likeliest taken as it is. As few calls as LIMITS.decideQuestions lets, each kept in the
   // chat. Nothing is read where one fails: no voice is guessed.
   private async cast(chat: string, judge: Route, input: string, lines: number, roles: readonly SpeechRole[], signal: AbortSignal): Promise<string[] | SpeechFailure | Stopped> {
     const criteria = { ...Object.fromEntries(roles.map(({ name }, at) => [roleSpeaker(at), `The character ${name}.`])), [ANYONE]: 'Someone else, or the text does not tell.' };
     noteStep('speech:roles', lines);
     const whose: string[] = [];
-    for (let first = 1; first <= lines; first += DECIDE_LIMITS.questions) {
-      const asked = Array.from({ length: Math.min(DECIDE_LIMITS.questions, lines - first + 1) }, (_, at) => first + at);
+    for (let first = 1; first <= lines; first += LIMITS.decideQuestions.value) {
+      const asked = Array.from({ length: Math.min(LIMITS.decideQuestions.value, lines - first + 1) }, (_, at) => first + at);
       const questions = Object.fromEntries(asked.map((line): [string, DecideQuestion] => [`l${line}`, { type: 'choice', instructions: `Who says or thinks the line marked [${line}]?`, criteria }]));
       const { answer, receipt } = await decide(this.deps, judge, input, questions, { chat, purpose: 'speech' }, signal);
       if (receipt) await keepCall(this.deps, chat, 'speech', receipt);

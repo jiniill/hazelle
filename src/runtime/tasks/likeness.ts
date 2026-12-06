@@ -4,7 +4,8 @@ import { artistOf, importedPortraits, likenessRequest, parseLikeness, rebuiltPor
 import type { Chat, Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import { live, type Asset } from '../../model/library';
-import { likenessId, PORTRAITS_MOST, type Likeness, type Portrait } from '../../model/likeness';
+import { likenessId, type Likeness, type Portrait } from '../../model/likeness';
+import { LIMITS } from '../../tool-api/limits';
 import type { ApiFailure, ApiResult } from '../api';
 import type { RouteFailure } from '../models/assignment';
 import { illustrateSwitches } from '../library/characters';
@@ -64,7 +65,7 @@ export function editPortrait(store: ObjectStore, owner: string, at: PortraitAt, 
 // Into profiles already made: a pack given its first portrait by hand would get none built by the next 삽화.
 export function addPortrait(store: ObjectStore, owner: string): Promise<ApiResult<Stored<'likeness'>>> {
   const added: Portrait = { name: '', aliases: [], look: '', outfits: [], artist: '', source: 'user' };
-  return store.update('likeness', likenessId(owner), (current) => (current.portraits.length < PORTRAITS_MOST ? { ...current, portraits: [...current.portraits, added] } : null));
+  return store.update('likeness', likenessId(owner), (current) => (current.portraits.length < LIMITS.portraits.value ? { ...current, portraits: [...current.portraits, added] } : null));
 }
 
 // Deletion returns undo state. Removing one portrait does not regenerate it; removing all profiles enables next-draw build.
@@ -84,7 +85,7 @@ type PortraitsImported = { before: Stored<'likeness'> | null; replaced: number }
 export async function importPortraits(store: ObjectStore, owner: string, portraits: readonly Portrait[]): Promise<ApiResult<PortraitsImported> | { ok: false; error: 'too-many'; count: number }> {
   const before = store.get('likeness', likenessId(owner));
   const merged = importedPortraits(before?.value.portraits ?? [], portraits);
-  if (merged.portraits.length > PORTRAITS_MOST) return { ok: false, error: 'too-many', count: merged.portraits.length };
+  if (merged.portraits.length > LIMITS.portraits.value) return { ok: false, error: 'too-many', count: merged.portraits.length };
   const written = await writeLikeness(store, owner, { portraits: merged.portraits, at: Date.now(), receipt: null }, (current) => ({ ...current, portraits: importedPortraits(current.portraits, portraits).portraits }));
   return written.ok ? { ok: true, data: { before, replaced: merged.replaced } } : written;
 }
@@ -101,7 +102,7 @@ export function portraitOwners(store: ObjectStore, chat: Chat): string[] {
 // import, an owner given its first portraits here gets none built by the next 삽화.
 export async function writePortraits(store: ObjectStore, owner: string, written: readonly Omit<Portrait, 'source'>[]): Promise<ApiResult<string[]>> {
   const merged = toolPortraits(store.get('likeness', likenessId(owner))?.value.portraits ?? [], written);
-  if (merged.portraits.length > PORTRAITS_MOST) return { ok: false, error: 'too-many' };
+  if (merged.portraits.length > LIMITS.portraits.value) return { ok: false, error: 'too-many' };
   const saved = await writeLikeness(store, owner, { portraits: merged.portraits, at: Date.now(), receipt: null }, (current) => ({ ...current, portraits: toolPortraits(current.portraits, written).portraits }));
   return saved.ok ? { ok: true, data: merged.kept } : saved;
 }
@@ -199,7 +200,7 @@ export class Likenesses {
     const { texts, lore } = material;
     const save = async (value: Likeness) => {
       // Over what is there, the user's portraits stay: 다시 만들기, or another device's build met in a conflict.
-      const saved = await writeLikeness(store, owner, value, (current) => ({ ...value, portraits: rebuiltPortraits(current.portraits, value.portraits, PORTRAITS_MOST) }));
+      const saved = await writeLikeness(store, owner, value, (current) => ({ ...value, portraits: rebuiltPortraits(current.portraits, value.portraits, LIMITS.portraits.value) }));
       if (saved.ok && value.receipt) await keepRow(store, 'likeness', value.receipt, value.at, { chat: null, character: store.get('character', owner) ? owner : null });
       return saved.ok ? null : { kind: 'unsaved' as const, failure: saved };
     };
@@ -215,14 +216,14 @@ export class Likenesses {
     const held: Held[] = [...material.held, ...read.flatMap(({ picture, read }) => (read.ok ? [{ ...picture, bytes: read.data }] : []))];
     const prompts = held.flatMap(({ bytes }) => picturePrompt(bytes) ?? []);
     const shown = (await seesPicturesNow(this.deps, writer.route)) ? await shownPictures(held.slice(0, SHOWN_MOST)) : [];
-    const input = { name: material.name, user: material.user, texts, lore, prompts, pictures: shown.map(({ shown }) => shown), avatar: shown[0]?.avatar === true, most: PORTRAITS_MOST };
+    const input = { name: material.name, user: material.user, texts, lore, prompts, pictures: shown.map(({ shown }) => shown), avatar: shown[0]?.avatar === true, most: LIMITS.portraits.value };
     const sources = sourcesOf(input);
     if (!sources.length) return save(empty);
 
     const answer = await pageAnswer(this.deps, writer, 'likeness', null, likenessRequest(input), signal);
     if ('kind' in answer) return answer;
     const { receipt } = answer;
-    const parsed = parseLikeness(answer.text, { sources, artist: artistOf(prompts.map(({ prompt }) => artistTags(prompt))), most: PORTRAITS_MOST });
+    const parsed = parseLikeness(answer.text, { sources, artist: artistOf(prompts.map(({ prompt }) => artistTags(prompt))), most: LIMITS.portraits.value });
     return parsed.ok ? save({ portraits: parsed.portraits, at: Date.now(), receipt }) : { kind: 'invalid', receipt, reason: parsed.reason };
   }
 }

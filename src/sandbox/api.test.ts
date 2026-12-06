@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { TOOL_KEY_CHARS, TOOL_ROW_BYTES } from '../tool-api/manifest';
+import { LIMITS } from '../tool-api/limits';
 import type { Down, Up } from '../tool-api/protocol';
 import { connectApi } from './api';
 
@@ -74,8 +74,8 @@ it('refuses a chat value past a row, or under too long a key, where it is set an
   const port = new FakePort();
   const close = connectApi(port, (_code, api) => {
     api.on('reply', (chat) => {
-      expect(() => chat.data.set('wiki', '가'.repeat(TOOL_ROW_BYTES / 3))).toThrow('too-large');
-      expect(() => chat.data.set('k'.repeat(TOOL_KEY_CHARS + 1), 1)).toThrow('key-too-long');
+      expect(() => chat.data.set('wiki', '가'.repeat(LIMITS.rowBytes.value / 3))).toThrow('too-large');
+      expect(() => chat.data.set('k'.repeat(LIMITS.keyChars.value + 1), 1)).toThrow('key-too-long');
       chat.data.set('kept', 1);
     });
   });

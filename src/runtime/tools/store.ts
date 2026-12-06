@@ -10,9 +10,11 @@ import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
 import { live, type Asset, type Module } from '../../model/library';
 import { badgesOf, toolId, type Badges, type Tool, type ToolSource } from '../../model/tool';
-import { dataBytes, TOOL_KEY_CHARS, TOOL_ROW_BYTES, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
+import { dataBytes, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
+import { LIMITS } from '../../tool-api/limits';
 import { answerGrants, grantFields, GRANTS, grantsOf, type Answers, type Grant } from '../library/pack';
 import type { ApiResult } from '../api';
+import { MinuteRate } from '../minute-rate';
 import type { BackupOutput } from '../export/backup-zip';
 import { writeWhole } from '../export/export-file';
 import type { FileRef } from '../../vault/files';
@@ -23,33 +25,13 @@ import type { Write } from '../store/object-writes';
 
 // answered: the grants its dialog answered, which undoing it asks again.
 export type ToolImport = { id: string; previous: Tool | null; answered: Grant[] };
-// Values past a row (tool-api/manifest TOOL_ROW_BYTES) use toolfile: lazy reads avoid loading them at every account open.
+// Values past a row (LIMITS.rowBytes) use toolfile: lazy reads avoid loading them at every account open.
 // Their bytes count toward the picture budget.
-export const TOOL_VALUE_BYTES = 4 * 1024 * 1024;
-export const TOOL_DATA_BYTES = 32 * 1024 * 1024;
-export const TOOL_CHAT_BYTES = 8 * 1024 * 1024;
-const TOOL_WRITES_PER_MINUTE = 30;
-export const TOOL_NOTICES_PER_MINUTE = 3;
-export const TOOL_UNDOS_PER_MINUTE = 20;
 const WRITE_PAUSE_MS = 1000;
 // Past an upload's claim, so the sweep may release the file a write replaced.
 const SWEEP_AFTER_MS = CLAIM_SETTLE_MS + 60_000;
-const RATE_WINDOW_MS = 60_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-
-export class ToolRate {
-  private readonly sent = new Map<string, number[]>();
-  constructor(private readonly limit: number) {}
-
-  take(key: string): boolean {
-    const recent = (this.sent.get(key) ?? []).filter((at) => Date.now() - at < RATE_WINDOW_MS);
-    this.sent.set(key, recent);
-    if (recent.length >= this.limit) return false;
-    recent.push(Date.now());
-    return true;
-  }
-}
 
 export function toolSettings(manifest: ToolManifest, values: Settings): Settings {
   const defaults = Object.fromEntries(manifest.settings.flatMap((field) => field.default === undefined ? [] : [[field.key, field.default]]));
@@ -198,13 +180,13 @@ export const toolKeys = (store: ObjectStore, module: string): string[] =>
 
 export async function setToolData({ store, files }: Pick<Session, 'store' | 'files'>, module: string, key: string, value: Json): Promise<ApiResult<unknown>> {
   if (!live(store.get('module', module))) return { ok: false, error: 'gone' };
-  if (key.length > TOOL_KEY_CHARS) return { ok: false, error: 'key-too-long' };
+  if (key.length > LIMITS.keyChars.value) return { ok: false, error: 'key-too-long' };
   const bytes = dataBytes(key, value);
   const others = store.children('tooldata', module).reduce((sum, row) => sum + (row.value.key === key ? 0 : dataBytes(row.value.key, row.value.value)), 0)
     + store.children('toolfile', module).reduce((sum, row) => sum + (row.value.key === key ? 0 : encoder.encode(row.value.key).byteLength + row.value.size), 0);
-  if (bytes > TOOL_VALUE_BYTES || bytes + others > TOOL_DATA_BYTES) return { ok: false, error: 'too-large' };
+  if (bytes > LIMITS.storageValueBytes.value || bytes + others > LIMITS.storageBytes.value) return { ok: false, error: 'too-large' };
   const writes: Write[] = [];
-  if (bytes <= TOOL_ROW_BYTES) writes.push({ type: 'restore', kind: 'tooldata', id: await toolDataId(module, key), parent: module, value: { key, value } });
+  if (bytes <= LIMITS.rowBytes.value) writes.push({ type: 'restore', kind: 'tooldata', id: await toolDataId(module, key), parent: module, value: { key, value } });
   else {
     const json = encoder.encode(JSON.stringify(value));
     const saved = await files.save([json]);
@@ -213,7 +195,7 @@ export async function setToolData({ store, files }: Pick<Session, 'store' | 'fil
     if (!file) return { ok: false, error: 'files-full' };
     writes.push({ type: 'restore', kind: 'toolfile', id: await toolFileId(module, key), parent: module, value: { key, size: json.byteLength, file } });
   }
-  const other = bytes <= TOOL_ROW_BYTES ? fileOf(store, module, key) : rowOf(store, module, key);
+  const other = bytes <= LIMITS.rowBytes.value ? fileOf(store, module, key) : rowOf(store, module, key);
   if (other) writes.push({ type: 'remove', id: other.id });
   return store.batch(writes);
 }
@@ -279,8 +261,8 @@ export async function saveToolChat(store: ObjectStore, module: string, chat: str
   const stored = new Map(existing.map((row) => [row.value.key, row.id]));
   const rows = new Map(existing.map((row) => [row.value.key, row.value.value]));
   const changed = new Map<string | null, Json | undefined>(data);
-  if (data.some(([key]) => key.length > TOOL_KEY_CHARS)) return { ok: false, error: 'key-too-long' };
-  if (data.some(([key, value]) => value !== undefined && dataBytes(key, value) > TOOL_ROW_BYTES)) return { ok: false, error: 'too-large' };
+  if (data.some(([key]) => key.length > LIMITS.keyChars.value)) return { ok: false, error: 'key-too-long' };
+  if (data.some(([key, value]) => value !== undefined && dataBytes(key, value) > LIMITS.rowBytes.value)) return { ok: false, error: 'too-large' };
   if (badges.length) {
     const held = { ...toolBadges(store, module, chat) };
     for (const { message, version, text } of badges) {
@@ -293,7 +275,7 @@ export async function saveToolChat(store: ObjectStore, module: string, chat: str
     if (value === undefined) rows.delete(key);
     else rows.set(key, value);
   }
-  if ([...rows].reduce((sum, [key, value]) => sum + dataBytes(key ?? '', value), 0) > TOOL_CHAT_BYTES) return { ok: false, error: 'too-large' };
+  if ([...rows].reduce((sum, [key, value]) => sum + dataBytes(key ?? '', value), 0) > LIMITS.chatDataBytes.value) return { ok: false, error: 'too-large' };
   const writes: Write[] = [];
   for (const [key, value] of changed) {
     const id = await toolChatId(module, chat, key);
@@ -320,7 +302,7 @@ export class ToolStorage {
   // and retry once for files too recent to release on the first pass.
   private sweep: { timer: ReturnType<typeof setTimeout>; again: boolean } | null = null;
   private closed = false;
-  private readonly rate = new ToolRate(TOOL_WRITES_PER_MINUTE);
+  private readonly rate = new MinuteRate(LIMITS.writesAMinute.value);
 
   take(module: string) {
     if (this.closed) throw new Error('closed');
@@ -347,8 +329,8 @@ export class ToolStorage {
 
   private enqueue(module: string, key: string, value: Json | undefined): Promise<void> {
     if (this.closed) return Promise.reject(new Error('closed'));
-    if (key.length > TOOL_KEY_CHARS) return Promise.reject(new Error('key-too-long'));
-    if (value !== undefined && dataBytes(key, value) > TOOL_VALUE_BYTES) return Promise.reject(new Error('too-large'));
+    if (key.length > LIMITS.keyChars.value) return Promise.reject(new Error('key-too-long'));
+    if (value !== undefined && dataBytes(key, value) > LIMITS.storageValueBytes.value) return Promise.reject(new Error('too-large'));
     const queue = this.queues.get(module) ?? { pending: new Map(), timer: null, running: false };
     this.queues.set(module, queue);
     const promise = new Promise<void>((resolve, reject) => {
