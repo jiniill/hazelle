@@ -75,7 +75,7 @@ export type LuaDisplay = (version: string, text: string, stamp: string, translat
 // A version's translation as the reader reads it. passed: it went through the display stage (Translation of).
 export type Translated = { text: string; boxes: Box[]; passed: boolean };
 
-export const authorNote = (note: string | null, prompt: ConversationPrompt) => note ?? prompt.authorNote;
+export const authorNote = (note: string | null, prompt: ConversationPrompt | null) => note ?? prompt?.authorNote ?? '';
 const marked = (prompt: ConversationPrompt, mark: 'main' | 'globalNote') => prompt.blocks.find((block): block is TextBlock => block.kind === 'text' && block.mark === mark)?.text ?? '';
 
 // toggles: the bot's Lua reads them from its globals as they stand mid-run.

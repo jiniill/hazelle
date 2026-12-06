@@ -44,15 +44,19 @@ function fakeApi({ open = true } = {}) {
     { name: 'Ships', keys: ['ship'], text: 'Many ships.', always: false, on: false, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 100, priority: null, position: null, folder: null, owner: { kind: 'module', id: 'module-1' } },
   ];
   const account: Hazelle.Account = {
-    personas: [{ id: 'p0', name: 'Jin', description: 'A reader', picture: null, current: true }, { id: 'p1', name: 'Rook', description: 'A sailor too', picture: 'data:image/webp;base64,UklG', current: false }],
-    characters: [{ id: 'character-1', name: 'Mira' }],
+    personas: [{ id: 'p0', name: 'Jin', alias: null, description: 'A reader', picture: null, current: true, modules: [] }, { id: 'p1', name: 'Rook', alias: null, description: 'A sailor too', picture: 'data:image/webp;base64,UklG', current: false, modules: [] }],
+    characters: [{ id: 'character-1', name: 'Mira', alias: null, picture: null, persona: null }],
     shelf: { folders: [{ id: 'folder-1', name: 'Sea', folders: [{ id: 'folder-2', name: 'Deep', folders: [], characters: [] }], characters: ['character-1'] }], loose: [] },
     plugins: [
-      { id: 'module-1', name: 'harbor', displayName: 'Harbor', version: '1.2', always: true, risu: true, talks: ['test'] },
-      { id: 'module-2', name: 'tally', displayName: 'Tally', version: '', always: false, risu: false, talks: [] },
+      { id: 'module-1', name: 'harbor', displayName: 'Harbor', version: '1.2', description: '', author: '', always: true, on: { prompts: [], characters: [], personas: [] }, risu: true, talks: ['test'] },
+      { id: 'module-2', name: 'tally', displayName: 'Tally', version: '', description: '', author: '', always: false, on: { prompts: [], characters: [], personas: [] }, risu: false, talks: [] },
     ],
+    personaShelf: { folders: [], loose: ['p0', 'p1'] },
   };
-  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }], memory: { on: true, budget: 25000, window: 24000, batch: 12000, own: false } };
+  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }],
+    prompt: null, authorNote: '', features: { translate: true, illustrate: true, speech: false, memory: true, mascot: false, preread: false, agents: true, status: true }, webSearch: false,
+    translate: { replies: false, input: false, reverse: false, original: false, beforeDisplay: false, replyLanguage: 'Korean', inputLanguage: 'English', note: '' },
+    speech: { auto: false, parts: null, original: false, language: null, voice: null, narrator: null, roles: [] }, hasModel: { translate: false, embed: false, decide: false, speak: false }, character: null, memory: { on: true, budget: 25000, window: 24000, batch: 12000, own: false } };
   const settings: Hazelle.Settings = { image_base: 'none' };
   const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made' }));
   const send = vi.fn<Hazelle.Chat['send']>(async () => ({ ok: true }));
@@ -356,7 +360,8 @@ describe('the Risu adapter', () => {
 
   it('hands a plugin let read them a character\'s chats by id and name, the open one whole at its place, and another whole by that place', async () => {
     const fake = fakeApi();
-    fake.chats.mockResolvedValue([{ id: 'chat-0', name: 'Before' }, { id: 'chat-1', name: 'Harbor' }]);
+    const facts = { at: null, preview: null, starred: false, folder: null, origin: null };
+    fake.chats.mockResolvedValue([{ id: 'chat-0', name: 'Before', ...facts }, { id: 'chat-1', name: 'Harbor', ...facts }]);
     fake.read.mockResolvedValue({ ...fake.chat, id: 'chat-0', messages: async () => [{ index: 0, id: 'p0', version: 'v', role: 'user', text: 'old', raw: 'old', time: 1, translation: null, ...plain() }] });
     const { Risuai } = install(fake);
     const held = await Risuai.getCharacter!() as { chatPage: number; chats: { id: string; name: string; message?: unknown[] }[] };

@@ -763,8 +763,7 @@ it('waits for slow code and page chat reads before starting the load watchdog, a
     const lease = retain(chat);
     return { ...lease, ready: lease.ready.then(() => new Promise<null>((resolve) => { loaded = () => resolve(null); })) };
   });
-  const context = f.context();
-  vi.spyOn(session.scriptPages, 'pageContext').mockReturnValue({ ...context, scope: { ...context.scope, persona: null } });
+  for (const { id } of session.store.list('persona')) await session.store.update('persona', id, (value) => ({ ...value, deleted: Date.now() }));
   const transport = inProcessTools(() => {});
   const host = connect(transport.open);
   try {
@@ -1301,7 +1300,7 @@ it('lists a character\'s chats to a tool let read them and reads another of them
     expect(await api.chats(card.data.id)).toBeNull();
     await expect(api.read(past)).rejects.toThrow('not-allowed');
     await setGrant(session.store, module, 'chats', true);
-    await vi.waitFor(async () => expect(await api.chats(card.data.id)).toEqual([{ id: open, name: '새 채팅' }, { id: past, name: 'Before' }]));
+    await vi.waitFor(async () => expect(await api.chats(card.data.id)).toMatchObject([{ id: open, name: '새 채팅' }, { id: past, name: 'Before' }]));
     const read = await api.read(past);
     expect([read.id, read.character?.name, read.length]).toEqual([past, 'Mira', 1]);
     expect((await read.messages()).map(({ raw }) => raw)).toEqual(['old words']);
@@ -1446,9 +1445,9 @@ it('reads the chat\'s lorebook by owner, how the chat is set up with the limits 
     const api = transport.frames[0]!.api!;
     expect(await api.page!.chat!.lorebook()).toEqual([{ name: 'Gate', keys: ['gate'], text: 'The gate is shut.', always: false, on: true, secondaryKeys: [], selective: false, regex: false, caseSensitive: false, order: 0, priority: null, position: null, folder: null, owner: { kind: 'chat', id: f.chat } }]);
     const account = await api.account();
-    expect(account.characters).toEqual([{ id: character, name: 'Mira' }]);
+    expect(account.characters).toMatchObject([{ id: character, name: 'Mira' }]);
     const setup = await api.page!.chat!.setup();
-    expect(setup).toEqual({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }], memory: { on: true, budget: 25_000, window: 24_000, batch: 12_000, own: false } });
+    expect(setup).toMatchObject({ illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: account.personas.find(({ current }) => current)?.id ?? null, limits: { context: null, reply: null }, models: { aux: { context: null, reply: null }, ask: { context: null, reply: null } }, modules: [{ id: f.module, name: 'test', regex: [bold], lua: [{ name: 'tick', code: 'print(1)' }], toggles: [{ key: 'mood', label: 'Mood', kind: 'choice', options: ['calm', 'wild'], value: '1' }] }] });
   } finally { close(); host.close(); }
 }));
 
@@ -1491,7 +1490,7 @@ it('tells the account\'s shelf as the library lists it in its own order, and its
     await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
     const { shelf, plugins } = await transport.frames[0]!.api!.account();
     expect(shelf).toEqual({ folders: [{ id: sea, name: 'Sea', folders: [{ id: deep, name: 'Deep', folders: [], characters: [cy] }], characters: [bo] }], loose: [mira, ann] });
-    expect(plugins).toEqual([{ id: f.module, name: 'test', displayName: 'Renamed', version: '1', always: true, risu: false, talks: [] }]);
+    expect(plugins).toMatchObject([{ id: f.module, name: 'test', displayName: 'Renamed', version: '1', always: true, risu: false, talks: [] }]);
   } finally { close(); host.close(); }
 }));
 

@@ -12,7 +12,7 @@ class FakePort {
   receive(message: Down) { this.onmessage?.(new MessageEvent('message', { data: message })); }
 }
 const manifest = { api: 1 as const, name: 'test', author: 'jin', displayName: 'Test', version: '1', description: '', uses: [], page: null, menu: [], settings: [] };
-const chat = { id: 'chat', character: null, persona: { name: 'Jin', description: '' }, length: 2 };
+const chat = { id: 'chat', character: null, persona: { id: 'p0', name: 'Jin', alias: null, description: '', picture: null }, length: 2, title: '새 채팅', starred: false, folder: null, origin: null };
 const load = (role: 'background' | 'page' = 'background'): Extract<Down, { kind: 'load' }> => ({ kind: 'load', api: 1, role, code: '', manifest, settings: {}, chat, theme: 'dark' });
 
 it('buffers per-event changes, reads its own writes, and answers heartbeats while a host call is pending', async () => {

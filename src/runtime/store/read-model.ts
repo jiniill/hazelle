@@ -49,6 +49,8 @@ const memo = <K, V>(map: Map<K, V>, key: K, make: () => V): V => {
 };
 const sameItems =<T>(left: T[], right: T[]) => left.length === right.length && left.every((item, index) => item === right[index]);
 const sameSummary = (a: ChatSummary, b: ChatSummary) => a.chat === b.chat && a.count === b.count && a.title === b.title && a.preview === b.preview && a.at === b.at && a.order === b.order;
+// The name a chat goes by in the lists: its own title, its origin's, or the first line its saved summary read.
+export const listedTitle = (store: Pick<ObjectStore, 'get'>, id: string, chat: Chat) => chat.title ?? (chat.origin ? originTitle(chat.origin) : store.get('summary', summaryId(id))?.value.title ?? chatTitle(chat, [], []));
 // An equal one is kept, so the lists holding it stay the same.
 function place(map: Map<string, ChatSummary>, id: string, next: ChatSummary | null): boolean {
   if (!next) return map.delete(id);
@@ -222,11 +224,7 @@ export class ReadModels {
 
   private summarize({ id, value: chat, rev }: Stored<'chat'>): ChatSummary {
     const saved = this.store.get('summary', summaryId(id))?.value;
-    return {
-      id, chat, count: saved?.count ?? null,
-      title: chat.title ?? (chat.origin ? originTitle(chat.origin) : saved?.title ?? chatTitle(chat, [], [])),
-      preview: saved?.preview ?? null, at: saved?.at ?? null, order: saved?.order ?? rev,
-    };
+    return { id, chat, count: saved?.count ?? null, title: listedTitle(this.store, id, chat), preview: saved?.preview ?? null, at: saved?.at ?? null, order: saved?.order ?? rev };
   }
 
   private buildLibrary(): Library {
