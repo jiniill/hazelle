@@ -893,7 +893,7 @@ it('notifies a running tool after pulling a data change written on another devic
   await startChat(account.store, chat, { title: null, character: null, models: {} }, null);
   const changes = vi.fn();
   const transport = inProcessTools((api) => { api.storage.onChange(changes); });
-  const host = new ToolHost({ ...account, log: testLog() }, { journal: { report: () => {} }, turn: () => null, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, place: () => null, composer: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
+  const host = new ToolHost({ ...account, log: testLog() }, { journal: { report: () => {} }, turn: () => null, drawings: { landed: () => {} }, pages: { pageContext: () => null, readContext: () => { throw new Error('no chat is read here'); }, chatsOf: () => [], pageWrite: async () => {}, send: async () => ({ ok: true as const }), rendered: () => null, place: () => null, composer: () => null, onRedrawn: () => {}, editCard: async () => ({ ok: true as const }), editPortraits: async () => ({ ok: true as const, kept: [] }) } }, transport.open);
   try {
     await host.warm(chat);
     const peer = await account.open();

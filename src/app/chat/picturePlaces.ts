@@ -1,11 +1,12 @@
-import { byParagraph, type Scene } from '../../model/illustration';
+import { byParagraph, type Scene, type Shape } from '../../model/illustration';
 import type { Stored } from '../../model/kinds';
-import type { Drawing, IllustrateFailure } from '../../runtime/tasks/illustrate';
+import { sketchParagraph, type Drawing, type IllustrateFailure } from '../../runtime/tasks/illustrate';
 
-// What a place of a message holds: a scene being drawn or failed comes before its pictures. A run that failed with no
-// scene has no paragraph and goes at the message end. pictures: the place's, oldest first.
+// What a place of a message holds: a picture being drawn (a scene's, or one the plugin holding the chat's 삽화 sketched)
+// or a scene failed comes before its pictures. A run that failed with no scene has no paragraph and goes at the message
+// end. pictures: the place's, oldest first.
 export type PicturePlace = { paragraph: number | null } & (
-  | { kind: 'drawing'; scene: Scene }
+  | { kind: 'drawing'; shape: Shape }
   // slot: the run was for one picture of the plugin holding the chat's 삽화, which a retry asks for again.
   | { kind: 'failed'; failure: IllustrateFailure; version: string; scene: Scene | null; slot?: string }
   | { kind: 'picture'; paragraph: number; pictures: Stored<'illustration'>[] }
@@ -15,9 +16,9 @@ export type PicturePlace = { paragraph: number | null } & (
 export function picturePlaces(drawing: Drawing | null, pictures: Stored<'illustration'>[], text: string): PicturePlace[] {
   const places = new Map<number, PicturePlace>();
   for (const [paragraph, place] of byParagraph(pictures, text)) places.set(paragraph, { paragraph, kind: 'picture', pictures: place });
-  for (const { scene, failure } of drawing?.sketches ?? []) {
-    const { paragraph } = scene;
-    places.set(paragraph, failure ? { paragraph, kind: 'failed', failure, version: drawing!.version, scene } : { paragraph, kind: 'drawing', scene });
+  for (const sketch of drawing?.sketches ?? []) {
+    const paragraph = sketchParagraph(sketch);
+    places.set(paragraph, 'scene' in sketch && sketch.failure ? { paragraph, kind: 'failed', failure: sketch.failure, version: drawing!.version, scene: sketch.scene } : { paragraph, kind: 'drawing', shape: 'scene' in sketch ? sketch.scene.shape : sketch.shape });
   }
   const placed = [...places.values()].sort((a, b) => a.paragraph! - b.paragraph!);
   return drawing?.failure ? [...placed, { paragraph: null, kind: 'failed', failure: drawing.failure, version: drawing.version, scene: null, ...(drawing.slot !== undefined && { slot: drawing.slot }) }] : placed;

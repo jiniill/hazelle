@@ -135,6 +135,7 @@ describe('Illustrator', () => {
       await vi.waitFor(() => expect(session.illustrator.snapshot().get(reply.id)).toMatchObject({ writing: false, failure: null, sketches: [{ failure: { kind: 'costs', why: 'allowance' }, scene: { paragraph: 1 } }] }), { timeout: 5000 });
       expect(log).toHaveLength(3);
       const failed = session.illustrator.snapshot().get(reply.id)!.sketches[0]!;
+      if (!('scene' in failed)) throw new Error('a scene sketch');
       session.illustrator.draw(chat, reply.id, shown(reply).id, { scene: failed.scene, spend: true });
       await vi.waitFor(() => expect(session.store.children('illustration', chat)).toHaveLength(1));
       expect(log).toHaveLength(4);
@@ -165,7 +166,7 @@ describe('Illustrator', () => {
       expect(JSON.parse(log[1]!.sent.body!)).toMatchObject({ prompt: '1girl, rain', negative: 'text', characters: [], width: 1216, height: 832, seed: 7 });
       expect(session.store.children('illustration', chat)).toHaveLength(0);
 
-      expect(await draw({ prompt: '1girl' })).toEqual({ ok: false, reason: 'costs' });
+      expect(await draw({ prompt: '1girl' })).toEqual({ ok: false, reason: 'costs', why: 'allowance' });
       expect(log).toHaveLength(3);
       expect(session.scriptInteractions.snapshot().notes).toMatchObject([{ kind: 'unpaid', why: 'allowance' }]);
       await setIllustrate(session.store, null, { spend: true });
@@ -187,7 +188,7 @@ describe('Illustrator', () => {
       const log = stubRelay(inTurn([picture(), picture()]));
       expect(await draw({ prompt: '1girl', size: 'large', steps: 23, sampler: 'k_euler' })).toMatchObject({ ok: true });
       expect(JSON.parse(log[0]!.sent.body!)).toMatchObject({ width: 1024, height: 1536, steps: 23, sampler: 'k_euler', scale: null });
-      expect(await draw({ prompt: '1girl', steps: 99 })).toMatchObject({ ok: true });
+      expect(await draw({ prompt: '1girl', steps: 99 })).toMatchObject({ ok: true, sent: { width: 832, height: 1216, steps: 14 } });
       expect(JSON.parse(log[1]!.sent.body!)).toMatchObject({ steps: 14 });
       expect(await draw({ prompt: '3girls', characters: Array.from({ length: 3 }, () => ({ prompt: 'girl' })) })).toEqual({ ok: false, reason: 'failed', code: 'too-many-characters' });
       expect(log).toHaveLength(2);

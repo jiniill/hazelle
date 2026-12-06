@@ -170,6 +170,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       badge: (index, text) => { pending().badges.set(index, text); changed(); },
       // Bound to the chat, not the event: a picture often lands after its event has ended.
       picture: (at, bytes, options) => call('chat.picture', [header.id, at, bytes, options?.caption ?? null, options?.paragraph ?? null, options?.slot ?? '']),
+      sketch: (at, options) => call('chat.sketch', [at, options?.paragraph ?? null, options?.slot ?? '', options?.shape ?? 'portrait'], event),
       tokens: (text) => call('tokens', [text], event),
       cbs: (text) => call('chat.cbs', [text], event),
       lore: (reserve) => call('lore', [reserve ?? null], event),

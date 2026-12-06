@@ -39,7 +39,7 @@ async function chatWith(session: Session, value: Partial<Parameters<typeof start
 // A page of the plugin on chat, its api once loaded.
 async function opened(session: Session, module: string, chat: string) {
   const transport = inProcessTools(() => {});
-  const host = new ToolHost(session, { pages: session.scriptPages, journal: session.scriptJournal, turn: () => null }, transport.open);
+  const host = new ToolHost(session, { pages: session.scriptPages, journal: session.scriptJournal, turn: () => null, drawings: { landed: () => {} } }, transport.open);
   const close = host.page(module, { window: {} as Window, chat, theme: 'dark', colors: { page: '', surface: '', line: '', text: '', muted: '', accent: '', onAccent: '', current: '', warn: '' }, close: () => {} });
   await vi.waitFor(() => expect(transport.frames[0]?.api).not.toBeNull());
   return { api: transport.frames[0]!.api!, close: () => { close(); host.close(); } };

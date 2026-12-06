@@ -15,7 +15,8 @@ import { decideModel, embedModel, ownPick, scriptModel, sharedModel, type Route 
 import { setBackground } from '../library/pack';
 import { illustrationPrompt } from '../library/prompts';
 import { chatIllustrate, chatSpeech } from '../tasks/features';
-import { drawPicture, scriptImage } from '../tasks/illustrate';
+import { drawPicture, scriptImage, type Sketching } from '../tasks/illustrate';
+import { costlyOf, drawnOf, undrawnOf } from '../tools/hands/illustrate';
 import { translateForBot } from '../tasks/translate';
 import { speechRoute, voicesOf, type Speaker } from '../tasks/speech';
 import { tunedWriter } from '../tools/hands/models';
@@ -54,8 +55,9 @@ export class ScriptReach {
   // deadline: the run is under a tool deadline (LIMITS.deadlineMs), which would dismiss a card before anyone read it.
   // progress: who waits on the run and shows what it says it is doing; nobody does off a turn's stages.
   // paid: the run is the chat's 삽화 handed to a plugin (Illustrator), which answers for its pictures' cost.
+  // sketching: that run's or telling's message, where the plugin may show the app's 그리는 중.
   // pressed: the run answers the user's own press, as its words then do.
-  host(chat: string, scope: ChatScope, signal: AbortSignal | undefined, pressed: boolean, { deadline = false, progress = () => {}, paid }: { deadline?: boolean; progress?: ToolReach['progress']; paid?: Paid } = {}): ToolReach {
+  host(chat: string, scope: ChatScope, signal: AbortSignal | undefined, pressed: boolean, { deadline = false, progress = () => {}, paid, sketching }: { deadline?: boolean; progress?: ToolReach['progress']; paid?: Paid; sketching?: Sketching } = {}): ToolReach {
     const either = (callSignal?: AbortSignal) => (callSignal ? AbortSignal.any([...(signal ? [signal] : []), callSignal]) : signal);
     return {
       ...this.reads(chat, scope, () => this.interactions.tell(chat, 'runaway', { kind: 'runaway' })),
@@ -70,6 +72,7 @@ export class ScriptReach {
       fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
       granted: (use, module, callSignal) => this.interactions.granted(chat, module, use, deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
+      sketch: (at, place) => (sketching?.at.message !== at.id || sketching.at.version !== at.version ? 'not-illustrating' : signal?.aborted ? null : sketching.put(place)),
       speak: (text, from, callSignal, asked) => this.speak(chat, text, from, deadline, either(callSignal), asked),
       voices: (from, callSignal) => this.voices(chat, from, deadline, either(callSignal)),
       translate: (text, language, from, callSignal, onText, role = null) => this.translate(chat, text, language, from, deadline, either(callSignal), onText, role),
@@ -267,7 +270,7 @@ export class ScriptReach {
     const { store, credentials } = this.session;
     const began = performance.now();
     const ended = <T extends DrawResult>(answer: T): T => {
-      noteStep(`script-draw:${answer.ok ? 'done' : (answer.code ?? answer.reason)}`, Math.round(performance.now() - began));
+      noteStep(`script-draw:${answer.ok ? 'done' : (answer.code ?? answer.cause ?? answer.reason)}`, Math.round(performance.now() - began));
       return answer;
     };
     const refused = await this.unadmitted(chat, from, deadline, signal);
@@ -282,17 +285,17 @@ export class ScriptReach {
     const prompt = illustrationPrompt(store, setup.prompt);
     const picture = plainPicture(route.model, asked, prompt.kind === 'missing' ? undefined : prompt.prompt.value.picture, crypto.getRandomValues(new Uint32Array(1))[0]!);
     const drawn = await drawPicture(credentials, route, picture, { spend: setup.spend || paid?.spend === true, chat }, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
-    if (!('kind' in drawn)) return ended({ ok: true, type: drawn.type, bytes: drawn.bytes });
+    if (!('kind' in drawn)) return ended(drawnOf(drawn));
     if (drawn.kind === 'costs') {
       if (paid) paid.unpaid(drawn.why);
       else this.interactions.tell(chat, 'unpaid', { kind: 'unpaid', why: drawn.why }, from);
-      return ended({ ok: false, reason: 'costs' });
+      return ended(costlyOf(drawn.why));
     }
     if (drawn.kind === 'undrawn' && drawn.error.kind === 'app' && drawn.error.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return ended({ ok: false, reason: 'flood' });
     }
-    return ended({ ok: false, reason: 'failed', ...(drawn.kind === 'undrawn' && drawn.error.kind === 'refused' && { code: drawn.error.code }) });
+    return ended(drawn.kind === 'stopped' ? { ok: false, reason: 'failed', code: 'stopped' } : undrawnOf(drawn.kind === 'undrawn' ? drawn.error : drawn));
   }
 
   // A text read aloud as the chat reads a message, answered as one file. A reading not made is told to the user as

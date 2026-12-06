@@ -7,6 +7,7 @@ import { onLast } from './effects';
 import type { ScriptExecution } from './execution';
 import type { ScriptInteractions } from './interactions';
 import type { Paid } from './reach';
+import type { Sketching } from '../tasks/illustrate';
 import type { ScriptSchedule } from './schedule';
 import { atOf, scopeFor, unitFor } from './selection';
 import type { Attached } from '../../model/illustration';
@@ -60,7 +61,7 @@ export class ScriptCommands {
   // The chat's 삽화 handed to the plugin that holds it (runtime/tasks/illustrate), in the plugin's line, so after its
   // reply handler. It reads the story as it stood at the version, and writes on it. gone: the plugin, the message or
   // that version of it is no longer there; failed: the handler threw or was stopped.
-  illustrate(chat: string, module: string, of: { message: string; version: string }, ask: Omit<Hazelle.Illustrate, 'message' | 'paid'>, run: { paid: Paid; progress(text: string): void; signal: AbortSignal }): Promise<'done' | 'failed' | 'gone'> {
+  illustrate(chat: string, module: string, of: { message: string; version: string }, ask: Omit<Hazelle.Illustrate, 'message' | 'paid'>, run: { paid: Paid; progress(text: string): void; sketching: Sketching; signal: AbortSignal }): Promise<'done' | 'failed' | 'gone'> {
     const unit = unitFor(this.session.store, chat, module);
     if (!unit) return Promise.resolve('gone');
     const { store } = this.session;
@@ -75,14 +76,14 @@ export class ScriptCommands {
       const at = atOf(scope, of.message);
       if (at?.version !== of.version) return;
       ended = 'done';
-      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrate', ask: { message: at, ...ask, paid: run.paid.spend } }, progress: run.progress, paid: run.paid, failed: () => { ended = 'failed'; } }, scope, { version: at.version }, AbortSignal.any([this.closing, run.signal]));
+      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrate', ask: { message: at, ...ask, paid: run.paid.spend } }, progress: run.progress, paid: run.paid, sketching: run.sketching, failed: () => { ended = 'failed'; } }, scope, { version: at.version }, AbortSignal.any([this.closing, run.signal])).finally(run.sketching.end);
     }).then(() => ended);
   }
 
   // The plugin that holds the chat's 삽화 told ahead of a reply still being written (runtime/tasks/illustrate), beside
   // the turn and off the plugin's line, so that only its illustrate waits for it. One runs at a time for a plugin in a
   // chat; told again meanwhile, it runs once more with what told then answers, null once that reply is no longer written.
-  illustrating(chat: string, module: string, told: () => (Omit<Hazelle.Illustrating, 'message'> & { turn: Turn }) | null) {
+  illustrating(chat: string, module: string, told: () => (Omit<Hazelle.Illustrating, 'message'> & { turn: Turn }) | null, sketching: Sketching) {
     this.tellBeside('illustrating', chat, module, async (unit) => {
       const heard = told();
       if (!heard) return false;
@@ -90,7 +91,7 @@ export class ScriptCommands {
       const began = performance.now();
       let outcome = 'done';
       const { scope, at } = this.writingAt(chat, turn);
-      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: at, ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, failed: () => { outcome = 'failed'; } }, scope, null, this.closing);
+      await this.execution.dispatch(chat, { tool: unit, event: { kind: 'illustrating', ask: { message: at, ...ask } }, paid: { spend: false, unpaid: () => { outcome = 'costs'; } }, sketching, failed: () => { outcome = 'failed'; } }, scope, null, this.closing).finally(sketching.end);
       noteStep(`illustrate-ahead:${outcome}`, performance.now() - began);
       return true;
     });

@@ -14,7 +14,7 @@ import { isToggle } from '../../model/prompt';
 import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
 import { namesOf } from '../../engine/likeness';
-import { isDrawRequest } from '../../engine/illustrate';
+import { isDrawRequest, isShape } from '../../engine/illustrate';
 import { isJson, TOOL_LOG_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { LIMITS } from '../../tool-api/limits';
 import { imageSize } from '../../engine/import/card';
@@ -28,8 +28,8 @@ import type { ToolState } from '../evaluation/evaluation-core';
 import type { Lane } from '../evaluation/evaluation';
 import type { RanAway } from '../../engine/pipeline';
 import { changedTail } from '../evaluation/history-delta';
-import { attachIllustration, imageRoute } from '../tasks/illustrate';
-import { chatIllustrate } from '../tasks/features';
+import { attachIllustration, type Illustrator } from '../tasks/illustrate';
+import { illustrateOf } from './hands/illustrate';
 import { portraitOwners } from '../tasks/likeness';
 import { chatMemory } from '../tasks/memory-read';
 import { SPEECH_PART_ORDER } from '../../model/speech';
@@ -51,7 +51,7 @@ import { account, header, libraryModules, setupOf } from './hands/account';
 import { readToolAsset, saveToolAsset, setToolSettings, toldAssets, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 import { memoryOf, memorySettingsOf } from './hands/memory';
 import { detailsOf, fileOf, messagesOf, requestsOf, sameMessage, versionsOf } from './hands/message';
-import { handedVoice, imageModelOf, isModelSettings, modelAnswer, modelLimits, ownModel, rolesOf, textRole } from './hands/models';
+import { handedVoice, isModelSettings, modelAnswer, modelLimits, ownModel, rolesOf, textRole } from './hands/models';
 
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
@@ -237,8 +237,9 @@ function lorebookOf(store: Pick<Session['store'], 'get'>, chat: string, characte
 // What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
 const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys', 'chat.setup', 'chat.portraits', 'chat.inlay'] satisfies Method[]);
 
-// turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot).
-export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'place' | 'composer' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot'] };
+// turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot). drawings: told of a picture
+// put, which takes its plugin's sketch there away.
+export type ToolServices = { pages: Pick<ScriptPages, 'pageContext' | 'readContext' | 'chatsOf' | 'pageWrite' | 'send' | 'rendered' | 'place' | 'composer' | 'onRedrawn' | 'editCard' | 'editPortraits'>; journal: Pick<ScriptJournal, 'report'>; turn: Talk['snapshot']; drawings: Pick<Illustrator, 'landed'> };
 
 type FrameRuntime = {
   allowed(chat: string, module: string): boolean;
@@ -460,6 +461,7 @@ export class ToolApi {
         const tool = { module: entry.module, name: live(this.session.store.get('module', entry.module))!.value.name };
         const saved = await attachIllustration(this.session, this.services.turn(first), first, tool, { message: at.id, version: at.version }, new Uint8Array(bytes), { caption, paragraph: paragraph as number | null, slot });
         if (!saved.ok) throw new Error(saved.error);
+        this.services.drawings.landed(entry.module, { message: at.id, version: at.version }, slot);
         return;
       }
       case 'chat.send': {
@@ -590,10 +592,8 @@ export class ToolApi {
         if (method === 'chat.setup') {
           const { store } = this.session;
           const chat = live(store.get('chat', context.chat))!.value;
-          const { auto, pov, comic, model } = chatIllustrate(store, chat);
-          const image = imageRoute(store, model);
           return {
-            illustrate: { auto, note: chat.illustrateNote ?? '', pov, comic, model: 'kind' in image ? null : imageModelOf(image), characters: 'kind' in image ? null : image.draws.mostCharacters(image.model) },
+            illustrate: illustrateOf(store, chat),
             models: modelLimits(store, chat, entry.tool.manifest, { kind: 'module', id: holder(entry) }),
             roles: rolesOf(store, chat, entry.tool.manifest, { kind: 'module', id: holder(entry) }),
             modules: packsOf(store, chat).flatMap(({ id, pack, module }) => module ? [{ id, name: store.get('module', id)!.value.name, regex: scriptsOf(pack), ...packOf(pack, context.scope.toggles) }] : []),
@@ -670,6 +670,12 @@ export class ToolApi {
           return;
         }
         if (method === 'progress' && typeof first === 'string') return context.host.progress(first.trim().slice(0, LIMITS.progressChars.value));
+        if (method === 'chat.sketch' && isRecord(first) && typeof first.id === 'string' && typeof first.version === 'string' && (second === null || Number.isInteger(second) && (second as number) >= 0)
+          && typeof args[2] === 'string' && args[2].length <= LIMITS.keyChars.value && isShape(args[3])) {
+          const refused = context.host.sketch({ id: first.id, version: first.version }, { paragraph: second as number | null, slot: args[2], shape: args[3] });
+          if (refused) throw new Error(refused);
+          return;
+        }
       }
     }
     throw new Error('Invalid tool call');

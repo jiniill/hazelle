@@ -1,6 +1,7 @@
 import type { EmbedPurpose, Source, Voice } from '../connectors/types';
 import type { HttpRequest } from '../contracts/http';
 import type { Receipt } from '../model/chat';
+import type { Shape } from '../model/illustration';
 import type { Lore, PackOwner } from '../model/library';
 import type { SpeechPart } from '../model/speech';
 import type { Trigger } from './import/types';
@@ -41,6 +42,9 @@ export type Host = {
 // A notice's 되돌리기 as its sayer holds it. gone: aborted once nothing could run it, which withdraws the notice.
 export type Undo = { run(): void; gone: AbortSignal };
 
+// paragraph null: the last.
+export type SketchPlace = { slot: string; paragraph: number | null; shape: Shape };
+
 export type ToolReach = Omit<Host, 'model'> & {
   // false: past the cap on them, and nothing was offered.
   undoable(text: string, from: PackOwner, undo: Undo): boolean;
@@ -49,6 +53,8 @@ export type ToolReach = Omit<Host, 'model'> & {
   // the model's 설정 묶음 for this call.
   model(role: string, messages: Hazelle.AskedMessage[], spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean, settings?: Hazelle.ModelSettings): Promise<CalledResult>;
   progress(text: string): void;
+  // The app's 그리는 중 on the message a 삽화 run of the holder is for (Hazelle.Chat.sketch); what refused it, else null.
+  sketch(at: Pick<Hazelle.At, 'id' | 'version'>, place: SketchPlace): 'not-illustrating' | 'no-paragraph' | null;
   // By the chat's 번역, under the same answer as model. language: null for the one its replies are translated into.
   // role: a model's role as model takes it, in place of the 번역 모델; null for the 번역 모델.
   translate(text: string, language: string | null, spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, role?: string | null): Promise<CalledResult>;

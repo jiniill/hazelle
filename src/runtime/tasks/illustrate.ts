@@ -8,7 +8,7 @@ import { namesOf } from '../../engine/likeness';
 import type { IllustrationInput, RanAway } from '../../engine/pipeline';
 import { fold, shown, standing, type Chat, type Receipt } from '../../model/chat';
 import { without } from '../../model/fields';
-import { finishedParagraphs, paragraphsOf, pictureCount, type Attached, type Illustration, type Scene } from '../../model/illustration';
+import { finishedParagraphs, paragraphsOf, pictureCount, type Attached, type Illustration, type Scene, type Shape } from '../../model/illustration';
 import { byName, type Stored } from '../../model/kinds';
 import { live, type PackOwner } from '../../model/library';
 import { likenessId, type Portrait } from '../../model/likeness';
@@ -19,6 +19,7 @@ import { ownPick, type Route, type RouteFailure } from '../models/assignment';
 import { chatIllustrate } from './features';
 import { pinned, scopeOf } from '../chat/chat-context';
 import { withTurn, writingText, type Talk, type Turn } from '../chat/talk';
+import { replyMessage } from '../chat/chat-log';
 import { chatPersona } from '../library/personas';
 import { evaluatingTask } from '../evaluation/evaluation';
 import type { ReplyError } from '../models/generate';
@@ -34,6 +35,7 @@ import { chatPlace, receiptRow } from '../models/usage';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { ScriptCommands } from '../scripts/commands';
 import type { ToolUnit } from '../../model/tool';
+import type { SketchPlace } from '../../engine/script-api';
 import { toolsOf } from '../tools/store';
 
 // One scene call per message/run, then sequential image calls. Owns illustration writes, including tool pictures,
@@ -44,6 +46,10 @@ export type ImageRoute = Route & { draws: Draws };
 // 삭제: the picture goes at once, and 되돌리기 writes it back under its id.
 export const removeIllustration = (store: ObjectStore, id: string) => store.take('illustration', id);
 export const restoreIllustration = (store: ObjectStore, removed: Stored<'illustration'>) => store.restore(removed);
+
+// The most pictures a tool keeps on one version: the table's pictureSlots, or as many as the chat's 삽화 asks for at the most, so
+// a plugin holding it can put every one asked of it.
+const slotsMost = (store: Pick<ObjectStore, 'get'>, chat: Chat) => Math.max(LIMITS.pictureSlots.value, ...chatIllustrate(store, chat).ladder.map(({ count }) => count));
 
 // Replace only this tool's prior picture in the slot on the version; user deletion still applies. paragraph null: after
 // the last. no-paragraph: the version has no such paragraph. too-many-slots: the tool's slots on it are full.
@@ -61,14 +67,15 @@ export async function attachIllustration(
     const messages = withTurn(fold(store.children('entry', chat)), writing, chat);
     const message = messages.find(({ id }) => id === at.message);
     const version = message?.versions.find(({ id }) => id === at.version);
-    if (!live(store.get('chat', chat)) || !version) return { ok: false, error: 'gone' };
+    const stored = live(store.get('chat', chat));
+    if (!stored || !version) return { ok: false, error: 'gone' };
     if (message!.live === at.version) noteStep('illustrate-ahead:attached');
     const paragraphs = paragraphsOf(version.text);
     if (paragraph !== null && paragraph >= paragraphs.length) return { ok: false, error: 'no-paragraph' };
     const versions = standing(messages);
     const own = store.children('illustration', chat).filter(({ value }) => 'tool' in value && value.tool.module === tool.module && versions.get(value.version) === at.version);
     const held = own.find(({ value }) => ('tool' in value && value.slot || '') === slot);
-    if (!held && own.length >= LIMITS.pictureSlots.value) return { ok: false, error: 'too-many-slots' };
+    if (!held && own.length >= slotsMost(store, stored.value)) return { ok: false, error: 'too-many-slots' };
     const after = paragraph ?? Math.max(0, paragraphs.length - 1);
     const saved = await files.save([bytes]);
     if (!saved.ok) return saved;
@@ -121,8 +128,14 @@ export type IllustrateFailure =
   | { kind: 'held'; why: 'failed' | 'none'; name: string }
   | { kind: 'unsaved'; failure: ApiFailure };
 
-// A scene being drawn, or one whose picture failed, which a retry draws again without another scene call.
-type Sketch = { scene: Scene; failure: IllustrateFailure | null };
+// A scene being drawn, or one whose picture failed, which a retry draws again without another scene call; or where
+// the plugin holding the chat's 삽화 said it draws the picture of its slot (chat.sketch), which never fails: it goes
+// once that picture is put or the plugin's handler ends.
+type Sketch = { scene: Scene; failure: IllustrateFailure | null } | { module: string; slot: string; paragraph: number; shape: Shape; failure: null };
+export const sketchParagraph = (sketch: Sketch) => ('scene' in sketch ? sketch.scene.paragraph : sketch.paragraph);
+// The holder's sketches on the one version its 삽화 run or telling is for: put answers what refused one, and end takes
+// away what is left once the handler ends.
+export type Sketching = { at: { message: string; version: string }; put(place: SketchPlace): 'no-paragraph' | null; end(): void };
 // One run per message. Run-level failures have no scene and appear at message end;
 // sketches retain pending/failed scenes until saved pictures replace them.
 // by: the run is the plugin's that holds the chat's 삽화, which has no scene: writing while it runs, note what the
@@ -179,7 +192,29 @@ export class Illustrator {
   }
 
   private sketch(message: string, scene: Scene, failure: IllustrateFailure | null | 'drawn') {
-    this.update(message, (drawing) => ({ ...drawing, sketches: failure === 'drawn' ? drawing.sketches.filter((each) => each.scene !== scene) : drawing.sketches.map((each) => (each.scene === scene ? { scene, failure } : each)) }));
+    this.update(message, (drawing) => ({ ...drawing, sketches: failure === 'drawn' ? drawing.sketches.filter((each) => !('scene' in each) || each.scene !== scene) : drawing.sketches.map((each) => ('scene' in each && each.scene === scene ? { scene, failure } : each)) }));
+  }
+
+  // text: the version's as it stands, whose paragraphs a sketch is put after.
+  private sketching(chat: string, module: string, at: Sketching['at'], text: () => string): Sketching {
+    return {
+      at,
+      put: ({ slot, paragraph, shape }) => {
+        const paragraphs = paragraphsOf(text()).length;
+        if (paragraph !== null && paragraph >= paragraphs) return 'no-paragraph';
+        const drawing = this.state.snapshot().get(at.message);
+        const base = drawing?.version === at.version ? drawing : { chat, version: at.version, writing: false, failure: null, sketches: [] };
+        const others = base.sketches.filter((each) => !('slot' in each && each.module === module && each.slot === slot));
+        this.change(at.message, { ...base, sketches: [...others, { module, slot, paragraph: paragraph ?? Math.max(0, paragraphs - 1), shape, failure: null }] });
+        return null;
+      },
+      end: () => this.landed(module, at, null),
+    };
+  }
+
+  // A picture a plugin put in slot on the version takes away its sketch there; null, every sketch of its there.
+  landed(module: string, at: Sketching['at'], slot: string | null) {
+    this.update(at.message, (drawing) => (drawing.version === at.version ? { ...drawing, sketches: drawing.sketches.filter((each) => !('slot' in each) || each.module !== module || (slot !== null && each.slot !== slot)) } : drawing));
   }
 
   // Retry edited/failed scenes without another scene call, retaining other failed scenes.
@@ -195,7 +230,8 @@ export class Illustrator {
     const abort = new AbortController();
     this.aborts.set(message, abort);
     const previous = this.state.snapshot().get(message);
-    const kept = scene && previous?.version === version ? previous.sketches.filter((each) => each.scene !== scene) : [];
+    // A redrawn scene keeps the others; the holder's run keeps what it was told ahead still sketches.
+    const kept = previous?.version === version ? previous.sketches.filter((each) => ('scene' in each ? scene !== null && each.scene !== scene : holder !== null)) : [];
     this.change(message, { chat, version, writing: !scene, failure: null, sketches: [...kept, ...(scene ? [{ scene, failure: null }] : [])], ...by });
     const lease = this.deps.store.retainChat(chat);
     void lease.ready
@@ -205,8 +241,8 @@ export class Illustrator {
           if (outcome?.kind === 'stopped') return this.change(message, null);
           // A failure before any picture is drawn is every waiting scene's, or the run's when it has none.
           this.update(message, (drawing) => {
-            const waiting = drawing.sketches.some((each) => each.failure === null);
-            const sketches = outcome && waiting ? drawing.sketches.map((each) => (each.failure === null ? { ...each, failure: outcome } : each)) : drawing.sketches;
+            const waiting = drawing.sketches.some((each) => 'scene' in each && each.failure === null);
+            const sketches = outcome && waiting ? drawing.sketches.map((each) => ('scene' in each && each.failure === null ? { ...each, failure: outcome } : each)) : drawing.sketches;
             return { ...drawing, writing: false, failure: outcome && !waiting ? outcome : null, sketches };
           });
         },
@@ -247,13 +283,18 @@ export class Illustrator {
     if (this.closed || !stored) return;
     const switches = chatIllustrate(store, stored.value);
     const holder = switches.auto ? illustrateOwner(store, stored.value) : null;
-    if (!holder) return;
-    this.ahead(chat, holder.module, () => {
+    const writing = talk.snapshot(chat);
+    if (!holder || writing?.reply.id !== version) return;
+    const now = () => {
       const turn = talk.snapshot(chat);
-      if (turn?.reply.id !== version) return null;
+      return turn?.reply.id === version ? turn : null;
+    };
+    this.ahead(chat, holder.module, () => {
+      const turn = now();
+      if (!turn) return null;
       const text = writingText(turn);
       return { turn, paragraphs: finishedParagraphs(text), count: pictureCount(switches.ladder, text) };
-    });
+    }, this.sketching(chat, holder.module, { message: replyMessage(writing.reply), version }, () => writingText(now() ?? writing)));
   }
 
   // 닫기 on a failure: the run's, or one scene's. A run under way has none to close.
@@ -330,6 +371,7 @@ export class Illustrator {
     const ended = await this.hand(chat, holder.module, { message, version }, { paragraphs, count, auto, ...(slot !== undefined && { slot }) }, {
       paid: { spend, unpaid: (why) => { refused.why ??= why; } },
       progress: (note) => this.update(message, (drawing) => (drawing.by ? { ...drawing, by: { ...drawing.by, note } } : drawing)),
+      sketching: this.sketching(chat, holder.module, { message, version }, () => text),
       signal,
     });
     if (signal.aborted) return { kind: 'stopped' };

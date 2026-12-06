@@ -149,10 +149,11 @@ declare namespace Hazelle {
   // answers: one for each question, under the question's id. model: the decision model that answered.
   type DecideAnswer = { ok: true; model: string; answers: { [id: string]: Decision } } | { ok: false; reason: ModelRefusal };
   // A picture asked of the chat's image model (삽화's) in the tags or words that model takes, which Setup
-  // illustrate.model names. shape: portrait when absent. seed: 0 to 4294967295, random when absent.
-  // size, steps (1 or more), scale (the prompt guidance, 0 or more), rescale (0 to 1) and sampler each stand over what
-  // the user set for 삽화, and one left out keeps the user's: a look's own settings go with its tags. large, or more
-  // steps than the model draws free, makes a picture that costs. A sampler the model does not take fails with the code
+  // illustrate.model names. shape: portrait when absent. seed: 0 to 4294967295.
+  // size, steps (1 or more), scale (the prompt guidance, 0 or more), rescale (0 to 1), sampler and seed each stand over
+  // what the user set for 삽화 (Setup illustrate picture), and one left out keeps the user's, a seed unset there being
+  // a new one each picture: a look's own settings go with its tags. large, or more steps than the model draws free,
+  // makes a picture that costs. A sampler the model does not take fails with the code
   // unknown-sampler; a model that fixes a setting draws with its own. width and height, whole pixels given together,
   // stand in place of shape and size; a picture of a size the model does not take fails as its provider answers it.
   // characters: the figures of the picture, as many as the model places (Setup illustrate.characters; more fail with
@@ -172,10 +173,23 @@ declare namespace Hazelle {
   // center: where the figure stands, 0 to 1 from the top left. With no figure of the picture given one, the model
   // places them itself (NovelAI's AI's Choice); one given none among others that are stands in the middle.
   type DrawCharacter = { prompt: string; negative?: string; center?: { x: number; y: number } };
-  // costs: the picture is not known to cost nothing, and the chat's 삽화 draws such a picture only when asked.
+  // costs: the picture is not known to cost nothing, and the chat's 삽화 draws such a picture only when asked. why:
+  // with costs, what the connection found: plan (its plan draws none free), size or steps (past the free band, whose
+  // pixels are normal's at the most: Setup illustrate sizes), options (one not known to be free), allowance (the free
+  // allowance is used up), unknown (it cannot say).
   // code: with failed, why the app or the model's connection refused the request (too-many-characters,
-  // unknown-sampler, …); absent where the provider failed it.
-  type DrawAnswer = { ok: true; type: string; bytes: Uint8Array } | { ok: false; reason: ModelRefusal | 'costs'; code?: string };
+  // unknown-sampler, …); absent where the provider failed it. cause: with failed where the provider failed it or none
+  // reached it, what the app's own notice says of it: key (the key is wrong or lacks the right), balance (credit or a
+  // limit ran out), missing (no such address or model), busy (too many requests), server (the provider's server
+  // failed), refused (refused otherwise), offline (nothing reached it, or its answer was cut), not-a-picture (its
+  // answer held none). status: the HTTP status the provider answered with.
+  // sent: the picture as it was drawn, after what the model fixes: its pixels, steps, scale, rescale and sampler (null:
+  // the model's own) and the seed it was drawn with.
+  type DrawAnswer =
+    | { ok: true; type: string; bytes: Uint8Array; sent: DrawnPicture }
+    | { ok: false; reason: ModelRefusal | 'costs'; code?: string; why?: 'plan' | 'size' | 'steps' | 'options' | 'allowance' | 'unknown'; cause?: DrawCause; status?: number };
+  type DrawnPicture = { width: number; height: number; steps: number | null; scale: number | null; rescale: number | null; sampler: string | null; seed: number };
+  type DrawCause = 'key' | 'balance' | 'missing' | 'busy' | 'server' | 'refused' | 'offline' | 'not-a-picture';
   // A text read aloud (Chat.speak) as one audio file, type its MIME type. no-model: the chat has no 음성 모델 that can
   // read. no-voice: no 목소리 is picked, or one is picked on another connection than that model's. code: with these
   // and failed, the cause as the app names it (no-voice, voice-elsewhere, undecided, unspoken, not-audio, …).
@@ -346,12 +360,7 @@ declare namespace Hazelle {
   // lengths in tokens, null where unknown or no model is set. models: the same of the model chat.model calls under
   // each other role, aux and every //@model id of the plugin. modules: those on in the chat, in pack order, a
   // conversation prompt's own included, each with its regex scripts that are on, in its order. illustrate: the chat's
-  // 삽화 as the user set it. auto: the app draws a picture after each reply by itself (자동 삽화), so a plugin that
-  // draws on reply would add a second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. model: the
-  // image model the chat's pictures are drawn by, null where it has none: type is its connection's kind (novelai), id
-  // and name the model's own, samplers the ones a request may name, the default first. A request's tags, sampler and
-  // options are written for it. characters: the most figures that model places in one picture (DrawRequest
-  // characters), null where the chat has no such model.
+  // 삽화 as the user set it (IllustrateSetup).
   // prompt: the conversation prompt the chat is set to, null where the one it names is gone. authorNote: the 작가의
   // 노트 its requests take, the chat's own or else its prompt's. features: its 기능 switches as they stand on it, an
   // experiment's off while its 실험실 switch is. webSearch: its replies search the web (웹 검색).
@@ -379,6 +388,37 @@ declare namespace Hazelle {
   // roles: see Roles.
   type Limits = { context: number | null; reply: number | null };
   type ImageModel = { type: string; id: string; name: string; samplers: { id: string; label: string }[] };
+  // auto: the app draws a picture after each reply by itself (자동 삽화), so a plugin that draws on reply would add a
+  // second. note: the chat's 삽화 노트. pov, comic: 페르소나 시점 and 만화 형식. model: the image model the chat's
+  // pictures are drawn by, null where it has none: type is its connection's kind (novelai), id and name the model's
+  // own, samplers the ones a request may name, the default first. A request's tags, sampler and options are written for
+  // it. characters: the most figures that model places in one picture (DrawRequest characters), null where the chat
+  // has no such model. ladder: 삽화 수, the pictures a reply asks for by its length in visible characters (tags left
+  // out): one below the first rung, from each rung on its count, never more than the reply has paragraphs (Illustrate
+  // count). spend: 유료 생성 시 확인 생략, under which a picture that costs is drawn unasked; off, Chat.draw answers
+  // costs. picture: the 삽화 prompt's size tier and generation settings, which Chat.draw applies where a request gives
+  // none; null leaves one to the model, and a null seed is a new one each picture. sizes: each tier's pixels by shape.
+  // prompt: the 삽화 prompt chosen, null where it is gone, which leaves picture to the model at normal.
+  type IllustrateSetup = {
+    auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null;
+    ladder: { from: number; count: number }[]; spend: boolean; picture: PictureSettings; sizes: { normal: PictureSizes; large: PictureSizes };
+    prompt: IllustratePrompt | null;
+  };
+  type PictureSettings = { size: 'normal' | 'large'; steps: number | null; scale: number | null; rescale: number | null; sampler: string | null; seed: number | null };
+  type PictureSizes = { portrait: Pixels; landscape: Pixels; square: Pixels };
+  type Pixels = { width: number; height: number };
+  // A 삽화 prompt: how the app writes the scene of a picture it draws itself. tags: what it puts into each such picture,
+  // artist first, quality after the scene, negative as the negative prompt; Chat.draw leaves them out. blocks: what it
+  // sends, in order.
+  type IllustratePrompt = { name: string; tags: { artist: string; quality: string; negative: string }; blocks: PromptBlock[] };
+  // A block of a prompt: a text as written, its CBS unread (Chat.cbs reads it), or a slot the app fills as it sends:
+  // description (the characters'), persona (the user's character), lorebook, illustrateNote (the chat's 삽화 노트),
+  // recent (the count messages before the one drawn, translations false for their originals alone) and source (that
+  // message, its paragraphs numbered). wrapper: the text a slot goes in, {{slot}} standing for it, null where it goes
+  // bare. role: null for lorebook, whose entries carry their own.
+  type PromptBlock =
+    | { name: string | null; role: 'system' | 'user' | 'assistant'; text: string }
+    | { name: string | null; role: 'system' | 'user' | 'assistant' | null; slot: string; wrapper: string | null; count?: number; translations?: boolean };
   // USD for a million tokens; a cache rate null where the catalog states none.
   type Rates = { input: number; output: number; cacheRead: number | null; cacheWrite: number | null };
   // A model as Roles tells it. type: its connection's kind; id and name: the model's own. vision: it reads pictures
@@ -397,7 +437,7 @@ declare namespace Hazelle {
   type Roles = { main: ModelFacts | null; aux: ModelFacts | null; translate: ModelFacts | null; embed: ModelFacts | null; decide: ModelFacts | null; image: DrawModel | null; speech: SpeechModel | null; own: { [id: string]: ModelFacts | DrawModel | null } };
   type SpeechPart = 'narration' | 'dialogue' | 'thought';
   interface Setup {
-    illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; roles: Roles; modules: ({ id: string; name: string; regex: Script[] } & Pack)[];
+    illustrate: IllustrateSetup; persona: string | null; limits: Limits; models: { [role: string]: Limits }; roles: Roles; modules: ({ id: string; name: string; regex: Script[] } & Pack)[];
     prompt: { id: string; name: string } | null; authorNote: string;
     features: { translate: boolean; illustrate: boolean; speech: boolean; memory: boolean; mascot: boolean; preread: boolean; agents: boolean; status: boolean }; webSearch: boolean;
     translate: { replies: boolean; input: boolean; reverse: boolean; original: boolean; beforeDisplay: boolean; replyLanguage: string; inputLanguage: string; note: string };
@@ -527,14 +567,21 @@ declare namespace Hazelle {
     // Puts this tool's picture after a paragraph of the version, with storage's write rate. paragraph: which, from 0,
     // counting the lines of the version's raw text that hold words; the last when absent. slot: this picture's name
     // among the tool's pictures on the version, at most 256 characters: a picture put in a slot replaces the one there,
-    // and a tool keeps at most 8 slots on a version. Without a slot it is the tool's one unnamed picture. Pictures after
+    // and a tool keeps at most 8 slots on a version, or as many as the chat's 삽화 asks for at the most where that is
+    // more (Setup illustrate ladder). Without a slot it is the tool's one unnamed picture. Pictures after
     // the same paragraph show one at a time, the newest first.
     // May save after its event ends; resolves only once saved. caption substitutes where the image is unseen.
     // The version may be a reply still being written (Illustrating): its picture shows at once, and is seen no more
     // if the reply is never saved.
     // Throws for non-PNG/JPEG/GIF/WebP/AVIF bytes, a missing version (gone), a paragraph the version lacks
-    // (no-paragraph), a ninth slot (too-many-slots) or a refused file.
+    // (no-paragraph), a slot past the most (too-many-slots) or a refused file.
     picture(at: At, bytes: Uint8Array, options?: { caption?: string; paragraph?: number; slot?: string }): Promise<void>;
+    // In illustrate and illustrating alone (Events), on the message they name: the app's own 그리는 중 frame after a
+    // paragraph of it (the last when absent), shaped as shape (portrait when absent), for the picture this tool will
+    // put in slot ('' the unnamed one, as picture names it), in place of a sketch put there before. Nothing is saved:
+    // it goes once a picture is put in that slot or the handler ends. Throws outside those handlers or on another
+    // message (not-illustrating), or for a paragraph the text so far lacks (no-paragraph).
+    sketch(at: At, options?: { paragraph?: number; slot?: string; shape?: 'portrait' | 'landscape' | 'square' }): Promise<void>;
     tokens(text: string): Promise<number>;
     // text with its CBS read after the chat's messages, with the variables they leave, as a prompt's text is; its setvar
     // sets nothing.

@@ -67,7 +67,7 @@ it("hands a plugin's model calls its settings, its own models' roles, speech opt
     let embedding: AbortSignal | undefined;
     const model = vi.fn<ToolReach['model']>(async () => ({ success: true, result: 'ok', receipt }));
     const translate = vi.fn<ToolReach['translate']>(async () => ({ success: false, result: '', reason: 'failed', code: 'prompt-missing' }));
-    const draw = vi.fn<ToolReach['draw']>(async () => ({ ok: true, type: 'image/png', bytes: new Uint8Array([1]) }));
+    const draw = vi.fn<ToolReach['draw']>(async () => ({ ok: true, type: 'image/png', bytes: new Uint8Array([1]), sent: { width: 832, height: 1216, steps: null, scale: null, rescale: null, sampler: null, seed: 1 } }));
     const decide = vi.fn<ToolReach['decide']>(async () => ({ ok: true, model: 'd', answers: { q: { type: 'noul', noul: 0.9 } } }));
     const speak = vi.fn<ToolReach['speak']>(async () => ({ ok: true, type: 'audio/mpeg', bytes: new Uint8Array([2]) }));
     const voices = vi.fn<ToolReach['voices']>(async () => ({ ok: true, voices: [{ id: 'v1', name: 'Rachel', labels: { gender: 'female' }, preview: 'https://example.com/v1.mp3' }] }));

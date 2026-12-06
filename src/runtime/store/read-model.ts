@@ -3,7 +3,7 @@ import type { Display } from '../../engine/display';
 import type { ChatScope } from '../../engine/render';
 import { chatTitle, originTitle, shown, standing, type Chat, type ChatSummary, type Message } from '../../model/chat';
 import { placeOf, withMarks, withoutMarks } from '../../model/illustration';
-import type { Illustrating, Illustrator } from '../tasks/illustrate';
+import { sketchParagraph, type Illustrating, type Illustrator } from '../tasks/illustrate';
 import type { Translating, Translator } from '../tasks/translate';
 import { byName, type Kind, type Stored, type StoreRead } from '../../model/kinds';
 import { indexFolders, nest, type FolderIndex, type FolderTree } from '../../model/folders';
@@ -264,12 +264,12 @@ function placesOf(store: ObjectStore, chat: string, messages: readonly Message[]
     const text = version && texts.get(version);
     if (text !== undefined) add(version!, placeOf(value, text));
   }
-  for (const drawing of drawings.values()) if (drawing.chat === chat) for (const { scene } of drawing.sketches) add(drawing.version, scene.paragraph);
+  for (const drawing of drawings.values()) if (drawing.chat === chat) for (const sketch of drawing.sketches) add(drawing.version, sketchParagraph(sketch));
   return places;
 }
 
 const drawingKey = (chat: string, drawings: Illustrating) =>
-  [...drawings.values()].flatMap((drawing) => (drawing.chat === chat ? drawing.sketches.map(({ scene }) => `${drawing.version}:${scene.paragraph}`) : [])).sort().join(' ');
+  [...drawings.values()].flatMap((drawing) => (drawing.chat === chat ? drawing.sketches.map((sketch) => `${drawing.version}:${sketchParagraph(sketch)}`) : [])).sort().join(' ');
 
 function marked(messages: Shown[], places: Map<string, Set<number>>): Shown[] {
   if (!places.size) return messages;

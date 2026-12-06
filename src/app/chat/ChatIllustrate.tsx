@@ -17,7 +17,8 @@ type Props = {
   id: string | null;
   illustrate: IllustrateSetup;
   note: string | undefined;
-  sceneWriter: ReturnType<typeof sceneWriterOf>;
+  // null while a plugin holds the chat's 삽화.
+  sceneWriter: ReturnType<typeof sceneWriterOf> | null;
   card: { name: string } | null;
   // The plugin the chat's 삽화 is handed to, by name.
   holder: string | null;
@@ -53,16 +54,17 @@ function IllustrateForm({ id, illustrate, note, sceneWriter, card, holder, onCha
           <PerCharacter card={card} own={illustrate.own} onChange={onOwnChange} />
         </IllustrateRows>
         <Divider variant="menu" />
-        <NoteEditor id={id} note={note} prompt={illustrate.prompt} onSave={onSaveNote} />
+        <NoteEditor id={id} note={note} prompt={illustrate.prompt} held={holder !== null} onSave={onSaveNote} />
       </Stack>
     </Section>
   );
 }
 
-function NoteEditor({ id, note, prompt, onSave }: { id: string | null; note: string | undefined; prompt: string | undefined; onSave: Props['onSaveNote'] }) {
+// held: a plugin holds the chat's 삽화 and reads the note itself, whatever the 삽화 prompt sends.
+function NoteEditor({ id, note, prompt, held, onSave }: { id: string | null; note: string | undefined; prompt: string | undefined; held: boolean; onSave: Props['onSaveNote'] }) {
   const chosen = useCaptured((store) => illustrationPrompt(store, prompt), [prompt]);
   const { text, status, change } = useChatNote('illustrate-note', id, note, onSave, null, '');
-  const unsent = text.trim() !== '' && chosen.kind === 'prompt' && !sendsIllustrateNote(chosen.prompt.value);
+  const unsent = !held && text.trim() !== '' && chosen.kind === 'prompt' && !sendsIllustrateNote(chosen.prompt.value);
   return (
     <TextField
       label={ILLUSTRATE_NOTE}

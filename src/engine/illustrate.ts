@@ -145,6 +145,7 @@ export const numbered = (paragraphs: readonly string[]) => paragraphs.map((parag
 export type SceneInvalid = 'unreadable' | 'fields' | 'paragraph';
 
 const SHAPES: readonly Shape[] = ['portrait', 'landscape', 'square'];
+export const isShape = (value: unknown): value is Shape => SHAPES.includes(value as Shape);
 const isPlace = (value: unknown): value is number => typeof value === 'number' && value >= 0 && value <= 1;
 
 function figure(value: unknown): Figure | null {
@@ -163,11 +164,11 @@ type SceneRead = { ok: true; scene: Scene } | { ok: false; reason: SceneInvalid 
 function readScene(value: unknown, paragraphs: number): SceneRead {
   if (!isRecord(value)) return { ok: false, reason: 'unreadable' };
   const { after, shape, setting, framing, characters } = value;
-  if (typeof after !== 'number' || !SHAPES.includes(shape as Shape) || !isText(setting) || !isText(framing) || !Array.isArray(characters)) return { ok: false, reason: 'fields' };
+  if (typeof after !== 'number' || !isShape(shape) || !isText(setting) || !isText(framing) || !Array.isArray(characters)) return { ok: false, reason: 'fields' };
   const figures = characters.map(figure);
   if (figures.some((each) => each === null)) return { ok: false, reason: 'fields' };
   if (!Number.isInteger(after) || after < 1 || after > paragraphs) return { ok: false, reason: 'paragraph' };
-  return { ok: true, scene: { paragraph: after - 1, shape: shape as Shape, setting, framing, characters: figures as Figure[] } };
+  return { ok: true, scene: { paragraph: after - 1, shape, setting, framing, characters: figures as Figure[] } };
 }
 
 // paragraphs: how many the message holds. A field left out fails the scene; none is filled in.
@@ -192,7 +193,7 @@ export function parseScenes(text: string, paragraphs: number, count: number): { 
 
 // NovelAI's Normal and Large presets. normal stays inside Opus's free band (one picture of at most 1024×1024 pixels);
 // every large picture costs Anlas, which the connector's free check reports from the pixel count.
-const SIZES = {
+export const PICTURE_SIZES = {
   normal: {
     portrait: { width: 832, height: 1216 },
     landscape: { width: 1216, height: 832 },
@@ -206,7 +207,10 @@ const SIZES = {
 } as const satisfies Record<PictureSize, PictureSizes>;
 export type PictureSizes = Record<Shape, { width: number; height: number }>;
 
-export const pictureSizes = (prompt: Pick<IllustratePrompt, 'picture'>): PictureSizes => SIZES[prompt.picture?.size ?? 'normal'];
+// The size tier a prompt's pictures are drawn at.
+export const pictureSize = (picture: IllustratePrompt['picture']): PictureSize => picture?.size ?? 'normal';
+
+export const pictureSizes = (prompt: Pick<IllustratePrompt, 'picture'>): PictureSizes => PICTURE_SIZES[pictureSize(prompt.picture)];
 
 export const PICTURE_DEFAULTS: PictureTags = {
   artist: '',
@@ -214,12 +218,14 @@ export const PICTURE_DEFAULTS: PictureTags = {
   negative: 'lowres, bad anatomy, bad hands, missing fingers, extra digits, fewer digits, blurry, jpeg artifacts, signature, watermark, username, text, worst quality, low quality',
 };
 
+export const pictureTags = (prompt: Pick<IllustratePrompt, 'tags'>): PictureTags => prompt.tags ?? PICTURE_DEFAULTS;
+
 const tags = (...parts: string[]) => parts.map((part) => part.trim()).filter((part) => part !== '').join(', ');
 
 // Artist tags lead: prompt tags, else first drawn portrait. Unfixed seeds use random.
 // Match figures by profile name/alias and resolve outfit names; portraits arrive in pack order.
 export function pictureRequest(scene: Scene, prompt: IllustratePrompt, model: Model, random: number, portraits: readonly Portrait[]): PictureRequest {
-  const { artist, quality, negative } = prompt.tags ?? PICTURE_DEFAULTS;
+  const { artist, quality, negative } = pictureTags(prompt);
   const byName = portraitsByName(portraits);
   const matched = scene.characters.map(({ name }) => byName.get(nameKey(name)) ?? null);
   const drawn = portraits.find((portrait) => matched.includes(portrait) && portrait.artist.trim());
@@ -262,8 +268,8 @@ const isDrawCharacter = (value: unknown): value is Hazelle.DrawCharacter =>
 export const isDrawRequest = (value: unknown): value is Hazelle.DrawRequest =>
   isRecord(value) && typeof value.prompt === 'string' && value.prompt.trim() !== '' && (value.negative === undefined || typeof value.negative === 'string')
   && (value.characters === undefined || Array.isArray(value.characters) && value.characters.every(isDrawCharacter))
-  && (value.shape === undefined || typeof value.shape === 'string' && Object.hasOwn(SIZES.normal, value.shape))
-  && (value.size === undefined || typeof value.size === 'string' && Object.hasOwn(SIZES, value.size))
+  && (value.shape === undefined || isShape(value.shape))
+  && (value.size === undefined || typeof value.size === 'string' && Object.hasOwn(PICTURE_SIZES, value.size))
   && (value.width === undefined ? value.height === undefined : isPixels(value.width) && isPixels(value.height))
   && (value.sampler === undefined || typeof value.sampler === 'string' && value.sampler !== '')
   && (value.options === undefined || isRecord(value.options) && isJson(value.options))

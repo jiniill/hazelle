@@ -34,6 +34,12 @@ export type RelayFailure =
 
 export type JsonAnswer = { ok: true; data: unknown } | { ok: false; failure: RelayFailure };
 
+// What a provider's refusal comes to by its status, which the app's failure notice words and a plugin's draw answer
+// names.
+export type ProviderCause = 'key' | 'balance' | 'missing' | 'busy' | 'server' | 'refused';
+export const providerCause = (status: number): ProviderCause =>
+  status === 401 || status === 403 ? 'key' : status === 402 ? 'balance' : status === 404 ? 'missing' : status === 429 ? 'busy' : status >= 500 ? 'server' : 'refused';
+
 const lost = (signal?: AbortSignal): RelayFailure => (signal?.aborted ? { kind: 'stopped' } : { kind: 'offline' });
 
 export type Transport = {

@@ -27,6 +27,7 @@ import type { KeyFailure } from '../../runtime/models/connections';
 import type { ReplyError } from '../../runtime/models/generate';
 import type { MetersFailure } from '../../runtime/models/meters';
 import type { HostsFailure } from '../../runtime/models/hosts';
+import { providerCause, type ProviderCause } from '../../runtime/models/relay';
 import type { GrantFailure } from '../../runtime/account/grant';
 import type { SignInFailure } from '../../runtime/account/sign-in';
 import type { TranslateFailure, TranslatorFailure } from '../../runtime/tasks/translate';
@@ -236,20 +237,18 @@ const RELAY: Record<Exclude<RelayError, 'bad-envelope'>, string> & Partial<Recor
   'proxy-unreachable': `${withParticle(CALL_ROUTE.routes.proxy, '이/가')} 응답하지 않았어요. 잠시 후 다시 시도하거나 ${CHANGE_ROUTE}`,
 };
 
+const PROVIDER_CAUSES: Record<Exclude<ProviderCause, 'refused'>, string> = {
+  key: '키가 맞지 않거나 사용할 권한이 없어요.',
+  balance: '잔액이나 사용 한도가 부족해요.',
+  missing: '주소나 모델을 찾지 못했어요.',
+  busy: '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.',
+  server: '제공자 서버에 문제가 생겼어요.',
+};
+
 // The provider's own words follow ours, so an unfamiliar refusal still says what happened.
 function provider(status: number, detail: string): string {
-  const ours =
-    status === 401 || status === 403
-      ? '키가 맞지 않거나 사용할 권한이 없어요.'
-      : status === 402
-        ? '잔액이나 사용 한도가 부족해요.'
-        : status === 404
-          ? '주소나 모델을 찾지 못했어요.'
-          : status === 429
-            ? '요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요.'
-            : status >= 500
-              ? '제공자 서버에 문제가 생겼어요.'
-              : `제공자가 요청을 거절했어요 (${status}).`;
+  const cause = providerCause(status);
+  const ours = cause === 'refused' ? `제공자가 요청을 거절했어요 (${status}).` : PROVIDER_CAUSES[cause];
   return detail ? `${ours} ${detail}` : ours;
 }
 

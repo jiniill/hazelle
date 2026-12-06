@@ -27,7 +27,7 @@ export const LIMITS = {
   models: { value: 8, why: '//@model lines, each a row on the plugin\'s page where the user picks a model.' },
   toolNameChars: { value: 40, why: 'A //@tool name: what every provider takes as a tool name, with room for the prefix the app adds on the wire.' },
   settingLines: { value: 12, why: 'The tallest box a text //@setting is drawn as, in lines; 2 the least.' },
-  pictureSlots: { value: 8, why: 'Pictures a plugin keeps on one message version, each in a slot of its own. No reason was found for the number (audit C3).' },
+  pictureSlots: { value: 8, why: 'Pictures a plugin keeps on one message version, each in a slot of its own, against a plugin that never stops; a chat whose 삽화 수 asks for more takes that many.' },
   portraits: { value: 24, why: '삽화 프로필 one character holds (ruled 2026-11-09): the ones past it are written per scene, as before profiles.' },
   layerBoxes: { value: 64, why: 'Boxes in each list of frame.layer: the app redraws the layer\'s clip from them and tests every pointer move against them, on its own thread.' },
   nodeMarks: { value: 32, why: 'data- attributes a LayerNode names: frame.place matches each against every node of a message\'s row.' },
