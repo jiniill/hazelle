@@ -299,7 +299,7 @@ export class ScriptTurns {
       const [error] = outcome.errors;
       return error ? `The tool failed: ${'message' in error ? error.message : 'it ran too long'}` : outcome.handled ? 'The tool answered nothing.' : 'The tool did not run: its plugin has no tool handler.';
     });
-    const tools = units.flatMap(({ unit, functions }, at) => functions.map(({ name, description, parameters }) => ({ def: { name: toolWire(at, name), description, parameters }, run: run(unit, name) })));
+    const tools = units.flatMap(({ unit, functions }, at) => functions.map(({ name, description, parameters }) => ({ def: { name: toolWire(at, name), description, parameters }, run: run(unit, name), module: unit.module })));
     return { tools, writes };
   }
 

@@ -154,8 +154,8 @@ it('tells which entries fire for a prompt now, why, and where each went', () => 
     const fired = await f.page.loreFired();
     expect(fired).toHaveLength(2);
     expect(fired).toEqual(expect.arrayContaining([
-      { name: 'Sky', owner: { kind: 'character', id: f.character }, why: { kind: 'always' }, fate: { kind: 'in', tokens: expect.any(Number) as number } },
-      { name: 'Greet', owner: { kind: 'character', id: f.character }, why: { kind: 'keys', matched: [{ key: 'hello', of: 'keys', in: null }] }, fate: { kind: 'in', tokens: expect.any(Number) as number } },
+      { name: 'Sky', owner: { kind: 'character', id: f.character }, why: { kind: 'always' }, fate: { kind: 'in' } },
+      { name: 'Greet', owner: { kind: 'character', id: f.character }, why: { kind: 'keys', matched: [{ key: 'hello', of: 'keys', in: null }] }, fate: { kind: 'in' } },
     ]));
   } finally { f.done(); }
 }));

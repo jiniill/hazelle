@@ -46,7 +46,7 @@ import { readToolAsset, saveToolAsset, setToolSettings, toolChatData, toolChatKe
 import { memoryOf, memorySettingsOf } from './hands/memory';
 import { detailsOf, fileOf, messagesOf, requestsOf, sameMessage, versionsOf } from './hands/message';
 import { handedVoice, isModelSettings, modelAnswer, modelLimits, ownModel, rolesOf, textRole } from './hands/models';
-import { cardOf, chatAsset, isCardEdit, isLore, isSaved, loreFiredOf, loreFoldersIn, lorebookOf, packsSetup, portraitsOf } from './hands/card';
+import { cardOf, chatAsset, isCardEdit, isLore, isSaved, loreEntryOf, loreFiredOf, loreFoldersIn, lorebookOf, packsSetup, portraitsOf } from './hands/card';
 
 const isMenu = (value: unknown): value is MenuItem[] => Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.label === 'string');
 // A message version as chat.rendered asks the chat screen for it; undefined for anything else.
@@ -187,7 +187,7 @@ function trialCall(entry: Entry, trial: EntryTrial, method: string, first: unkno
   throw new Error('Invalid tool call');
 }
 // What read answers of a chat past the frame's own: its header, as frame.chat answers the frame's, and Chat's reads.
-const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.loreFolders', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys', 'chat.setup', 'chat.portraits', 'chat.inlay'] satisfies Method[]);
+const READS = new Set<string>(['frame.chat', 'chat.messages', 'chat.greeting', 'chat.card', 'chat.cast', 'chat.lorebook', 'chat.loreFolders', 'chat.memory', 'chat.state.get', 'chat.variables.get', 'chat.variables.entries', 'chat.data.get', 'chat.data.keys', 'chat.setup', 'chat.portraits', 'chat.inlay', 'chat.asset', 'chat.versions', 'chat.details', 'chat.file'] satisfies Method[]);
 
 // turn: the reply being written in a chat, which a picture may be put under (Talk.snapshot). drawings: told of a picture
 // put, which takes its plugin's sketch there away.
@@ -528,7 +528,7 @@ export class ToolApi {
         }
         if (method === 'chat.lorebook') return lorebookOf(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
         if (method === 'chat.loreFolders') return loreFoldersIn(this.session.store, context.chat, live(this.session.store.get('chat', context.chat))!.value, context.scope);
-        if (method === 'chat.loreFired') return loreFiredOf(await context.host.loreFired(), context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope);
+        if (method === 'chat.loreFired') return loreFiredOf(await context.host.loreFired(), loreEntryOf(context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope));
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
           const inlay = context.scope.inlays.find(({ name, type }) => name === first && type !== SIGNATURE);
@@ -541,7 +541,7 @@ export class ToolApi {
           const { store } = this.session;
           const chat = live(store.get('chat', context.chat))!.value;
           return {
-            illustrate: illustrateOf(store, chat),
+            illustrate: illustrateOf(store, chat, holder(entry)),
             models: modelLimits(store, chat, entry.tool.manifest, { kind: 'module', id: holder(entry) }),
             roles: rolesOf(store, chat, entry.tool.manifest, { kind: 'module', id: holder(entry) }),
             ...(await packsSetup(store, entry.module, chat, context.scope.toggles)),

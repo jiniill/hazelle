@@ -70,18 +70,8 @@ export const cardLedger = {
   postHistoryInstructions: true, creatorNotes: true, creator: true, version: true, tags: true, variables: true, utility: true, loreSettings: true, onboarding: true,
   bias: 'the app reads it nowhere', ...packLedger,
 } satisfies Ledger<StoredCard>;
-export const characterLedger = {
-  card: true, translatorNote: true, origin: true, modules: true,
-  changed: 'a stored stamp', alias: 'the library\'s, told by Account characters', folder: 'the library\'s shelf, told by Account shelf', loreFolders: 'told by Chat loreFolders',
-  toggles: 'the values the chat reads, told as each toggle\'s value', persona: 'the library\'s, not the card\'s', ownTranslate: 'a setting of its chats, not the card\'s',
-  ownIllustrate: 'a setting of its chats, not the card\'s', ownSpeech: 'a setting of its chats, not the card\'s', voices: 'a setting of its chats, not the card\'s',
-  decor: 'a display preference', botModels: 'the user\'s answer for its scripts', cardWrites: 'the user\'s answer for its scripts', pictures: 'a display preference',
-  look: 'a display preference', backdrop: 'a display preference', stateShown: 'a display preference', statusScripts: '상태창 stays behind its 실험실 switch',
-  keepThoughts: 'a display preference', translations: 'a cache of the card\'s texts translated', risu: 'the RisuAI id a move matches it by',
-  features: 'a setting of its chats, not the card\'s', agents: 'a setting of its chats, not the card\'s', deleted: 'a binned one is in no chat', purging: 'a binned one is in no chat',
-} satisfies Ledger<Character>;
 export const assetLedger = { name: true, type: true, use: true, size: 'the stored file\'s, read whole by Chat asset', file: 'the stored file\'s handle, read by Chat asset' } satisfies Ledger<Asset>;
-export const avatarLedger = { type: true, size: 'the stored file\'s, read whole by Chat asset', thumb: 'the library\'s small copy', file: 'the stored file\'s handle, read by Chat asset' } satisfies Ledger<Avatar>;
+export const avatarLedger = { type: true, thumb: true, size: 'the stored file\'s, read whole by Chat asset', file: 'the stored file\'s handle, read by Chat asset' } satisfies Ledger<Avatar>;
 
 // A character's card in a chat whose toggles read values: the chat's character's or a 등장인물's.
 export async function cardOf(store: ObjectStore, module: string, character: string, values: Values): Promise<Hazelle.Card> {
@@ -101,8 +91,8 @@ export async function cardOf(store: ObjectStore, module: string, character: stri
 }
 
 export const moduleLedger = {
-  name: true, description: true, namespace: true, madeBy: true, ...packLedger, loreFolders: 'told by Chat loreFolders', folder: 'the library\'s shelf',
-  risu: 'the id a module file names it by, for a move', model: 'which model the user picked for it', models: 'which model the user picked for it',
+  name: true, description: true, namespace: true, madeBy: true, ...packLedger, status: true, loreFolders: true, risu: true, folder: 'the library\'s shelf',
+  model: 'which model the user picked for it', models: 'which model the user picked for it',
   botModels: 'the user\'s answer for it', takesMemory: 'the user\'s answer for it', takesIllustrate: 'the user\'s answer for it', network: 'the user\'s answer for it',
   readsChats: 'the user\'s answer for it', readsRequests: 'the user\'s answer for it', rewritesBodies: 'the user\'s answer for it', makesModules: 'the user\'s answer for it',
   talksPlugins: 'the user\'s answer for it', deleted: 'a binned one is off', purging: 'a binned one is off',
@@ -181,21 +171,24 @@ type Matched = Extract<Why, { kind: 'keys' }>['matched'][number];
 export const firedLedger = { id: 'told as the entry\'s name and owner', why: true, fate: true } satisfies Ledger<Fired>;
 export const whyLedger = { kind: true, name: true, matched: true } satisfies Ledger<Why>;
 export const matchedLedger = { query: true, key: true, source: true } satisfies Ledger<Matched>;
-export const fateLedger = { kind: true, tokens: true, into: true, cause: true, target: 'the place its own text names' } satisfies Ledger<Fate>;
+export const fateLedger = { kind: true, into: true, cause: true, target: true, tokens: 'an estimate 응답 정보 › 로어북 does not show' } satisfies Ledger<Fate>;
 const QUERY = { primary: 'keys', secondary: 'secondaryKeys', additional: 'additional' } as const;
-const DROPPED = { probability: 'chance', budget: 'budget', 'no-target': 'target', 'no-block': 'place' } as const;
-// The entries that fired as the chat's lorebooks read now, by name and owner (Chat loreFired).
-export function loreFiredOf(fired: Fired[], chat: string, character: string | null, scope: ChatScope): Hazelle.LoreFired[] {
-  const owner = loreOwner(chat, character, scope);
-  const entries = new Map(scope.lore.map((entry) => [entry.id, entry]));
-  const name = (id: string) => entries.get(id)!.value.name;
+const DROPPED = { probability: 'chance', budget: 'budget', 'no-target': 'target' } as const;
+// Entries that fired (Hazelle.LoreFired), each told by what entry finds of it by its id: Chat loreFired's and a request's.
+export function loreFiredOf(fired: Fired[], entry: (id: string) => Pick<Hazelle.LoreFired, 'name' | 'owner'>): Hazelle.LoreFired[] {
   const why = (why: Why): Hazelle.LoreFired['why'] =>
     why.kind === 'constant' ? { kind: 'always' } : why.kind === 'decorator' ? { kind: why.name === 'activate' ? 'activate' : 'kept' }
-      : { kind: 'keys', matched: why.matched.map(({ query, key, source }) => ({ key, of: QUERY[query], in: source.kind === 'entry' ? name(source.id) : null })) };
+      : { kind: 'keys', matched: why.matched.map(({ query, key, source }) => ({ key, of: QUERY[query], in: source.kind === 'entry' ? entry(source.id).name : null })) };
   const fate = (fate: Fate): Hazelle.LoreFired['fate'] =>
-    fate.kind === 'placed' ? { kind: 'in', tokens: fate.tokens } : fate.kind === 'merged' ? { kind: 'merged', into: name(fate.into), tokens: fate.tokens }
-      : { kind: 'out', cause: DROPPED[fate.cause], tokens: 'tokens' in fate ? fate.tokens : null };
-  return fired.map((each) => ({ name: name(each.id), owner: owner(entries.get(each.id)!.parent!), why: why(each.why), fate: fate(each.fate) }));
+    fate.kind === 'placed' ? { kind: 'in' } : fate.kind === 'merged' ? { kind: 'merged', into: entry(fate.into).name }
+      : fate.cause === 'no-block' ? { kind: 'out', cause: 'place', place: fate.target } : { kind: 'out', cause: DROPPED[fate.cause] };
+  return fired.map((each) => ({ ...entry(each.id), why: why(each.why), fate: fate(each.fate) }));
+}
+// An entry of the chat's lorebooks by its id, by name and owner (Chat loreFired).
+export function loreEntryOf(chat: string, character: string | null, scope: ChatScope) {
+  const owner = loreOwner(chat, character, scope);
+  const entries = new Map(scope.lore.map(({ id, parent, value }) => [id, { name: value.name, owner: owner(parent!) }]));
+  return (id: string) => entries.get(id)!;
 }
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === 'string');

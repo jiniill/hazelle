@@ -127,9 +127,13 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
   return slot === -1 ? out.slice(0, index + 1) : out;
 }
 
-// A receipt's tools: each call with the text that answered it, null for one never run.
-const toolsAsked = (made: ToolCall[], results: ToolResult[]): Pick<Receipt, 'tools'> =>
-  made.length ? { tools: made.map(({ id, name, arguments: args }) => ({ id, name, arguments: args, result: results.find((each) => each.id === id)?.text ?? null })) } : {};
+// A receipt's tools: each call with the text that answered it, null for one never run, and the plugin of the tool it
+// named among those offered.
+const toolsAsked = (made: ToolCall[], results: ToolResult[], offered: Tool[]): Pick<Receipt, 'tools'> =>
+  made.length ? { tools: made.map(({ id, name, arguments: args }) => {
+    const module = offered.find(({ def }) => def.name === name)?.module;
+    return { id, name, arguments: args, result: results.find((each) => each.id === id)?.text ?? null, ...(module && { module }) };
+  }) } : {};
 // What a model that cannot take tools answers them with: the request refused whole, before any text.
 const toolsRefusal = (answer: Reply) => answer.state === 'failed' && answer.error?.kind === 'provider' && 'status' in answer.error && (answer.error.status === 400 || answer.error.status === 422);
 // A plugin's malformed schema is refused with the same status, so only a refusal that names tools is remembered.
@@ -308,6 +312,7 @@ export class Talk {
     });
     const batching = { waiting: () => this.change(held, { ...held.turn, whole: true, batch: true }), cancel: held.cancel.signal };
     const calling = ready.tools ?? null;
+    const toolsOffered = calling?.tools ?? [];
     // Each round after the first continues the one before it, as 이어 쓰기 does: its marker carries the text and the
     // receipts so far, so a reload saves the reply whole, and the earlier round's marker gives way to it.
     let continues = reply.continues;
@@ -320,10 +325,10 @@ export class Talk {
     let refused = false as boolean;
     let named = false as boolean;
     const rounds = accountSettings(this.store).toolRounds ?? TOOL_ROUNDS;
-    const looped = await toolLoop({ tools: calling?.tools ?? [], rounds, signal: abort.signal, onText: this.writer(held, true) }, async (exchange, offered, onText) => {
+    const looped = await toolLoop({ tools: toolsOffered, rounds, signal: abort.signal, onText: this.writer(held, true) }, async (exchange, offered, onText) => {
       if (last) {
         const results = exchange.at(-1)!.results!;
-        const receipt: Receipt = { ...receiptOf(callOf(route), last.answer), ...(continues && { continues: continues.receipt }), ...toolsAsked(last.answer.calls, results) };
+        const receipt: Receipt = { ...receiptOf(callOf(route), last.answer), ...(continues && { continues: continues.receipt }), ...toolsAsked(last.answer.calls, results, toolsOffered) };
         continues = { text: held.turn.text, receipt, seed: reply.continues?.seed ?? reply.id, ...(held.turn.reasoning && { reasoning: held.turn.reasoning }) };
       }
       let tools = offered;
@@ -403,7 +408,7 @@ export class Talk {
         if (causes.length) void keepCauses(this.store, first!.call, causes);
       });
     }
-    const written = this.written(held, ended, callOf(route), answer, Date.now(), forecast, ready.preread, ready.agents, { ...toolsAsked(answer.calls, lastRound.results), ...(remembered && { toolsRefused: true as const }) });
+    const written = this.written(held, ended, callOf(route), answer, Date.now(), forecast, ready.preread, ready.agents, { ...toolsAsked(answer.calls, lastRound.results, toolsOffered), ...(remembered && { toolsRefused: true as const }) });
     const opened = calls(written.receipt)[0]!;
     // The view is null where the request was not this page's, which a receipt without points does not tell apart.
     const kept = opening.cache && (cacheKept(opened) || prefixKept(this.store, chat, opened));
@@ -433,7 +438,7 @@ export class Talk {
         // Not Date.now(): the call may have ended long before this page read it, and the cache timer counts back from at.
         const at = stream.value.at + answer.totalMs;
         // A round that called tools ends here: the page that would have run them is gone.
-        if (!this.closed) await this.save(chat, await this.ending(held, this.written(held, reply, stream.value.call, answer, at, undefined, undefined, undefined, toolsAsked(answer.calls, []))), stream.id);
+        if (!this.closed) await this.save(chat, await this.ending(held, this.written(held, reply, stream.value.call, answer, at, undefined, undefined, undefined, toolsAsked(answer.calls, [], []))), stream.id);
       });
     } finally {
       this.unseat(held);

@@ -103,13 +103,12 @@ it('tells how a chat translates and reads aloud, its 기능 and 웹 검색, whic
     authorNote: 'Stay calm', webSearch: true, features: { translate: true, speech: true, preread: false },
     translate: { replies: true, input: false, reverse: false, replyLanguage: 'Japanese', inputLanguage: 'English', note: 'Keep names' },
     speech: { auto: true, parts: ['dialogue'], original: false, language: 'English', voice: 'Aria', narrator: null, roles: [{ name: 'Rook', voice: 'Bram' }] },
-    hasModel: { translate: true, embed: false, decide: false, speak: false },
     character: { botStyle: false, pictures: { fold: true, peek: 30, widest: null }, look: '밝은 서재', backdrop: { shown: false, veil: 'low', blur: null }, keepThoughts: true, editCard: false, botModels: null },
   });
   expect(setupOf(store, { title: null, character: null, models: {} }, scopeFor(session, chat)).character).toBeNull();
 }));
 
-it('reads another chat\'s setup, portraits and pictures under 다른 채팅 읽기, and the user\'s modules under 모듈 만들기', () => server.withSession(async (session) => {
+it('reads another chat\'s setup, portraits, pictures, versions and details under 다른 채팅 읽기, and the user\'s modules under 모듈 만들기', () => server.withSession(async (session) => {
   const { store } = session;
   await answerable(session);
   const module = await plugin(session);
@@ -131,6 +130,10 @@ it('reads another chat\'s setup, portraits and pictures under 다른 채팅 읽�
     expect((await read.setup()).webSearch).toBe(true);
     expect(await read.portraits()).toEqual(expect.any(Array));
     expect(await read.inlay('pic')).toEqual({ type: 'image/png', bytes });
+    const said = store.foldedChat(past).messages.at(-1)!.id;
+    expect(await read.versions(said)).toMatchObject({ id: said, shown: 0, versions: [{ version: said, raw: 'old words' }] });
+    expect(await read.details({ id: said, version: said })).toMatchObject({ tools: [], pictures: [] });
+    expect([await read.file('gone'), await read.asset('gone')]).toEqual([null, null]);
     expect(await api.libraryModules()).toBeNull();
     await setGrant(store, module, 'modules', true);
     const modules = await api.libraryModules();

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { illustratorPrompt, PICTURE_SIZES } from '../../../engine/illustrate';
 import { readTool } from '../../../engine/import/tool';
 import { setIllustrate } from '../../library/characters';
+import { setModuleAlways } from '../../library/modules';
 import { answerable, inTurn, pluginChat, png, speaking, stubRelay, testServer } from '../../testing';
 import { replyMessage, startChat } from '../../chat/chat-log';
 import { takeTurn } from '../../chat/turn';
@@ -13,22 +14,26 @@ import { costlyOf, drawnOf, illustrateOf, undrawnOf } from './illustrate';
 const server = testServer();
 
 describe('Setup illustrate', () => {
-  it("hands the chat's 삽화 as set: 삽화 수, 유료 생성 시 확인 생략, the 삽화 prompt's settings, tags and blocks, and each size's pixels", () =>
-    server.withSession(async ({ store }) => {
+  it("hands the chat's 삽화 as set: 삽화 수, 유료 생성 시 확인 생략, the 삽화 prompt's settings, tags, its blocks to the holder alone, and each size's pixels", () =>
+    server.withSession(async (session) => {
+      const { store } = session;
       const prompt = await store.create('prompt', { ...illustratorPrompt(), picture: { size: 'large' as const, steps: 23, seed: 7 }, tags: { artist: 'artist:ink', quality: 'best', negative: 'text' } });
       if (!prompt.ok) throw new Error(prompt.error);
       await setIllustrate(store, null, { prompt: prompt.data.id, ladder: [{ from: 3000, count: 2 }], spend: true });
       const chat = crypto.randomUUID();
       await server.hold(store, chat);
       await startChat(store, chat, { title: null, character: null, models: {} }, null);
-      const handed = illustrateOf(store, store.get('chat', chat)!.value);
+      const holder = await holding(session)();
+      await setModuleAlways(store, holder, true);
+      const handed = illustrateOf(store, store.get('chat', chat)!.value, holder);
       expect(handed).toMatchObject({ ladder: [{ from: 3000, count: 2 }], spend: true, picture: { size: 'large', steps: 23, scale: null, rescale: null, sampler: null, seed: 7 }, sizes: PICTURE_SIZES });
       expect(handed.prompt).toMatchObject({ name: '기본 삽화', tags: { artist: 'artist:ink', quality: 'best', negative: 'text' } });
-      expect(handed.prompt!.blocks[0]).toEqual({ name: '삽화 지시', role: 'system', text: expect.stringContaining('You direct the illustrations') });
-      expect(handed.prompt!.blocks.find((block) => 'slot' in block && block.slot === 'recent')).toEqual({ name: null, role: 'system', slot: 'recent', wrapper: expect.any(String), count: 2, translations: false });
+      expect(handed.prompt!.blocks![0]).toEqual({ name: '삽화 지시', role: 'system', text: expect.stringContaining('You direct the illustrations') });
+      expect(handed.prompt!.blocks!.find((block) => 'slot' in block && block.slot === 'recent')).toEqual({ name: null, role: 'system', slot: 'recent', wrapper: expect.any(String), count: 2, translations: false });
+      expect(illustrateOf(store, store.get('chat', chat)!.value, 'another').prompt).toEqual({ ...handed.prompt, blocks: null });
 
       await setIllustrate(store, null, { prompt: 'gone' });
-      expect(illustrateOf(store, store.get('chat', chat)!.value)).toMatchObject({ prompt: null, picture: { size: 'normal', steps: null, seed: null } });
+      expect(illustrateOf(store, store.get('chat', chat)!.value, 'any')).toMatchObject({ prompt: null, picture: { size: 'normal', steps: null, seed: null } });
     }));
 });
 

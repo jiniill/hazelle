@@ -94,7 +94,7 @@ it('reads what a version holds beyond the message, and the bytes of the pictures
   if (!drawn.ok || !own.ok || !other.ok || !reading.ok) throw new Error('fixture');
   const page = await read();
   expect(await page.details({ id: answered, version })).toEqual({
-    reasoning: 'Thinking it over.', unpolished: 'Raw.', search: null,
+    reasoning: 'Thinking it over.', unpolished: 'Raw.', search: null, tools: [],
     beside: [
       expect.objectContaining({ kind: 'agent', name: 'Planner', stage: 'pre', reused: false, note: 'Be brief.', memory: null }),
       expect.objectContaining({ kind: 'agent', name: 'Editor', stage: 'post', note: null, memory: 'kept' }),
@@ -115,6 +115,19 @@ it('reads what a version holds beyond the message, and the bytes of the pictures
   expect(await page.file(other.data.id)).toBeNull();
 }));
 
+it('tells a plugin its own tool calls on a reply whole, another plugin\'s only as there, and one of no known plugin as such', () => onPage(async (session, chat, module, read) => {
+  const asked = (name: string, owner?: string) => ({ id: name, name, arguments: '{"q":"tide"}', result: 'High.', ...(owner && { module: owner }) });
+  const first = call({ tools: [asked('p1_look', module), { ...asked('p1_look', module), arguments: 'not json', result: null }] });
+  const answered = await reply(session, chat, 'Reply.', call({ continues: first, tools: [asked('p2_other', 'another'), asked('p1_old')] }));
+  const version = shown(messages(session, chat)[2]!).id;
+  expect((await (await read()).details({ id: answered, version }))!.tools).toEqual([
+    { by: 'self', call: 0, name: 'look', args: { q: 'tide' }, result: 'High.' },
+    { by: 'self', call: 0, name: 'look', args: null, result: null },
+    { by: 'other', call: 1 },
+    { by: 'unknown', call: 1 },
+  ]);
+}));
+
 it('tells each logged call the version it went with, its facts and what the prompt of a chat reply held', () => onPage(async (session, chat) => {
   const agent = call();
   const written = call({ agents: [{ agent: 'a1', name: 'Planner', stage: 'pre', receipt: agent }] });
@@ -124,6 +137,7 @@ it('tells each logged call the version it went with, its facts and what the prom
     { id: 'l1', name: 'Port', why: { kind: 'keys', matched: [{ query: 'primary', key: 'port', source: { kind: 'message', id: answered } }] }, fate: { kind: 'placed', tokens: 10 } },
     { id: 'l2', name: 'Dock', why: { kind: 'keys', matched: [{ query: 'secondary', key: 'dock', source: { kind: 'entry', id: 'l1' } }] }, fate: { kind: 'merged', into: 'l1', tokens: 3 } },
     { id: 'l3', name: 'Sea', why: { kind: 'constant' }, fate: { kind: 'dropped', cause: 'budget', tokens: 99 } },
+    { id: 'l4', name: 'Bay', why: { kind: 'decorator', name: 'keep_activate_after_match' }, fate: { kind: 'dropped', cause: 'no-block', target: 'ending' } },
   ];
   const memory = { by: null, sent: ['r1'], found: ['r2'], records: { over: 0, stale: 0, forgotten: 0, deleted: 0, changed: 0, rendered: 0 }, unrecorded: 0, covered: 4, missing: 1, slot: true };
   const prompt = { lore, loreBudget: 500, memory, dropped: 2 } as unknown as Assembled;
@@ -133,9 +147,10 @@ it('tells each logged call the version it went with, its facts and what the prom
   expect(told[0]!.call).toMatchObject({ model: 'm1', state: 'done' });
   expect(told[0]!.sent).toEqual({
     lore: [
-      { name: 'Port', why: { kind: 'keys', matched: [{ query: 'primary', key: 'port', entry: null }] }, fate: { kind: 'placed' } },
-      { name: 'Dock', why: { kind: 'keys', matched: [{ query: 'secondary', key: 'dock', entry: 'Port' }] }, fate: { kind: 'merged', into: 'Port' } },
-      { name: 'Sea', why: { kind: 'always' }, fate: { kind: 'dropped', cause: 'budget' } },
+      { name: 'Port', owner: null, why: { kind: 'keys', matched: [{ key: 'port', of: 'keys', in: null }] }, fate: { kind: 'in' } },
+      { name: 'Dock', owner: null, why: { kind: 'keys', matched: [{ key: 'dock', of: 'secondaryKeys', in: 'Port' }] }, fate: { kind: 'merged', into: 'Port' } },
+      { name: 'Sea', owner: null, why: { kind: 'always' }, fate: { kind: 'out', cause: 'budget' } },
+      { name: 'Bay', owner: null, why: { kind: 'kept' }, fate: { kind: 'out', cause: 'place', place: 'ending' } },
     ],
     budget: 500, memory: { by: null, sent: ['r1'], found: ['r2'], covered: 4, missing: 1, slot: true }, dropped: 2,
   });

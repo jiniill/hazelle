@@ -118,7 +118,9 @@ export type Receipt = {
   continues?: Receipt;
   // The plugin tools this call asked for (//@tool), each with the text it answered; result null: never run, the page
   // having closed or the reply's rounds having run out. name: as sent (engine toolWire). Later turns send only the text.
-  tools?: { id: string; name: string; arguments: string; result: string | null }[];
+  // module: the plugin whose tool it named, absent for one that named none offered, one picked up after a reload, and
+  // on receipts from before it was kept.
+  tools?: { id: string; name: string; arguments: string; result: string | null; module?: string }[];
   // The model refused the plugins' tools, so the reply was asked for again without them.
   toolsRefused?: true;
   // The provider's own web search as the call told it: its queries, the pages it cites, the searches billed. Absent

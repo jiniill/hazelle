@@ -129,6 +129,13 @@ it('reads a connection’s retry count, location and long context as absent or t
   expect(isValue('connection', { ...connection, longContext: false })).toBe(false);
 });
 
+it('reads a reply\'s tool calls with the plugin each named or, saved before that was kept, without', () => {
+  const asked = { id: 'c1', name: 'p1_roll', arguments: '{}', result: null };
+  const version = { type: 'version', message: 'm', replaces: null, edit: false, at: 1, text: 'Rolled.', receipt: { tools: [asked] } };
+  expect(isValue('entry', version)).toBe(true);
+  expect(isValue('entry', { ...version, receipt: { tools: [{ ...asked, module: 'dice' }] } })).toBe(true);
+});
+
 it('requires stored vectors to have usable timestamps, quantization scales and canonical base64 bytes', () => {
   const vector = { at: 1, scale: 0.5, data: 'fwA=' };
   const vectors = { model: 'm', items: { record: vector } };

@@ -1,20 +1,11 @@
 import { conversationBlocks } from '../../../engine/pipeline';
 import type { ChatScope } from '../../../engine/render';
-import type { Chat, Receipt } from '../../../model/chat';
+import type { Chat } from '../../../model/chat';
 import type { Chapter, Change, Fact, Line, Memory, MemoryRecord, Source, Thread, Written } from '../../../model/memory';
 import type { ObjectStore } from '../../store/store';
 import { memorySetup } from '../../tasks/memory-read';
 import type { Ledger } from '../ledger';
 
-const UNSHOWN = 'the memory panel names the model alone';
-export const receiptLedger = {
-  modelName: true,
-  connection: 'a connection id',
-  account: 'the serving account',
-  calibration: UNSHOWN, id: UNSHOWN, tries: UNSHOWN, source: UNSHOWN, model: UNSHOWN, entry: UNSHOWN, state: UNSHOWN, cut: UNSHOWN, error: UNSHOWN, finishReason: UNSHOWN,
-  usage: UNSHOWN, cost: UNSHOWN, replyId: UNSHOWN, firstTextMs: UNSHOWN, totalMs: UNSHOWN, cache: UNSHOWN, forecast: UNSHOWN, discount: UNSHOWN, pdf: UNSHOWN, preread: UNSHOWN,
-  agents: UNSHOWN, continues: UNSHOWN, tools: UNSHOWN, toolsRefused: UNSHOWN, webSearch: UNSHOWN,
-} satisfies Ledger<Receipt>;
 export const sourceLedger = { message: true, version: true } satisfies Ledger<Source>;
 export const lineLedger = { speaker: true, text: true } satisfies Ledger<Line>;
 const writtenLedger = {
