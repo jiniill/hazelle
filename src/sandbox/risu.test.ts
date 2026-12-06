@@ -45,7 +45,7 @@ function fakeApi({ open = true } = {}) {
       { id: 'module-2', name: 'tally', displayName: 'Tally', version: '', always: false, risu: false, talks: [] },
     ],
   };
-  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }] };
+  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null, ladder: [], spend: false, picture: { size: 'normal', steps: null, scale: null, rescale: null, sampler: null, seed: null }, sizes: { normal: { portrait: { width: 832, height: 1216 }, landscape: { width: 1216, height: 832 }, square: { width: 1024, height: 1024 } }, large: { portrait: { width: 1024, height: 1536 }, landscape: { width: 1536, height: 1024 }, square: { width: 1472, height: 1472 } } }, prompt: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }] };
   const settings: Hazelle.Settings = { image_base: 'none' };
   const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made' }));
   const send = vi.fn<Hazelle.Chat['send']>(async () => ({ ok: true }));

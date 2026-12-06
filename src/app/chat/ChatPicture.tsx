@@ -37,7 +37,7 @@ export function ChatPicture({ place, message, running, draws, holder, sizes, onD
   const [paged, setPaged] = useState<Paged>(null);
   const url = useAssetUrl([place, paged]);
   if (place.kind === 'drawing') {
-    const { width, height } = sizes[place.scene.shape];
+    const { width, height } = sizes[place.shape];
     return <StoryPicture src={undefined} label={LABEL} width={width} height={height} status="그리는 중" />;
   }
   if (place.kind === 'failed') {

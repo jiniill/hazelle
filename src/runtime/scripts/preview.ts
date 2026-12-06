@@ -199,6 +199,7 @@ export class ScriptPreview {
       say: (tone, text) => { if (!signal.aborted) heard.said.push({ tone, text }); },
       undoable: () => false,
       progress: () => {},
+      sketch: () => null,
       ask: async (question) => { if (!signal.aborted) heard.asked.push(question); return null; },
       model: async () => { heard.calls.model++; return { success: false, reason: 'failed', result: NOT_REHEARSED }; },
       translate: async () => { heard.calls.model++; return { success: false, reason: 'failed', result: NOT_REHEARSED }; },

@@ -14,15 +14,16 @@ import { noOutcome, ToolLate, ToolStopped, until, type Binding, type LuaRunner }
 import type { Anchor, ScriptEffects } from './effects';
 import type { ScriptJournal } from './journal';
 import type { Paid, ScriptReach } from './reach';
+import type { Sketching } from '../tasks/illustrate';
 import type { ScriptSchedule } from './schedule';
 import { atOf, scopeFor, triggersOf } from './selection';
 import type { ObjectStore } from '../store/store';
 import type { Tools } from '../tools/facade';
 import { toolsOf } from '../tools/store';
 
-// progress, paid: who waits on the tool's run (ScriptReach.host). failed: told a run that did not end on its own, the
-// user's or the app's stop among them, which the outcome alone does not say.
-type Units = { lua: ScriptUnit[]; event: Event } | { tool: ToolUnit; event: ToolEvent; progress?: ToolReach['progress']; paid?: Paid; failed?: () => void };
+// progress, paid, sketching: who waits on the tool's run (ScriptReach.host). failed: told a run that did not end on its
+// own, the user's or the app's stop among them, which the outcome alone does not say.
+type Units = { lua: ScriptUnit[]; event: Event } | { tool: ToolUnit; event: ToolEvent; progress?: ToolReach['progress']; paid?: Paid; sketching?: Sketching; failed?: () => void };
 
 const ownerOf = (units: Units): PackOwner | null => 'tool' in units ? { kind: 'module', id: units.tool.module } : null;
 // What an event hands a tool to rewrite, in the shape of its answer; an event that hands nothing is answered an addition.
@@ -162,7 +163,7 @@ export class ScriptExecution {
     if (this.closing.aborted || signal?.aborted) return nothing;
     const from = ownerOf(units);
     try {
-      const host = this.reach.host(chat, scope, signal, pressed(event), { deadline, ...('tool' in units && { progress: units.progress, paid: units.paid }) });
+      const host = this.reach.host(chat, scope, signal, pressed(event), { deadline, ...('tool' in units && { progress: units.progress, paid: units.paid, sketching: units.sketching }) });
       const running = 'lua' in units
         ? this.bindings.lua().then((runner) => runner.run(chat, units.lua, scope, event, { ...host, model: this.calling(chat, scope, host.model) }, 'event'))
         : this.bindings.tools.run(chat, units.tool, scope, units.event, host, signal);
