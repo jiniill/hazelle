@@ -57,7 +57,7 @@ it('buffers chat data and badges, merges pending keys, carries the prompt answer
   });
   port.receive(load());
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'loaded')).toBe(true));
-  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: true } });
+  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: true, memoryBlock: true } });
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'call' && message.method === 'chat.data.keys')).toBe(true));
   const keys = port.sent.findLast((message) => message.kind === 'call')!;
   expect(keys).toMatchObject({ event: 1, args: [] });
@@ -98,7 +98,7 @@ it('hides a variable it unset from its own reads, and sends the unset with the o
   });
   port.receive(load());
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'loaded')).toBe(true));
-  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: false } });
+  port.receive({ kind: 'event', id: 1, event: 'prompt', chat, turn: { memory: false, memoryBlock: true } });
   await vi.waitFor(() => expect(port.sent.some((message) => message.kind === 'call')).toBe(true));
   const entries = port.sent.find((message) => message.kind === 'call')!;
   expect(entries).toMatchObject({ event: 1, method: 'chat.variables.entries' });

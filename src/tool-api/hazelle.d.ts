@@ -157,12 +157,25 @@ declare namespace Hazelle {
   type LoreWrite = Pick<LoreEntry, 'name' | 'keys' | 'text' | 'always' | 'on'> & Partial<Pick<LoreEntry, 'secondaryKeys' | 'selective' | 'regex' | 'caseSensitive' | 'order' | 'priority' | 'position'>>;
   // What the app's own 장기 기억 has written of a stretch of the chat, as its panel shows it. messages: the ids of the
   // messages it stands for, oldest first. when, where: null where the story names none. lines: what was said, word for
-  // word. pinned: the user keeps it in every request. forgotten: the user took it out of the requests.
-  interface MemoryRecord { id: string; messages: string[]; when: string | null; where: string | null; who: string[]; what: string; lines: { speaker: string; text: string }[]; outcome: string; pinned: boolean; forgotten: boolean }
-  // records: oldest first. chapters: each written over a run of records, by their ids, which it stands for in a
-  // request. facts: what holds now of someone or something (about), a field at a time. threads: what the story has
-  // left open. All empty in a chat the app's memory has written nothing of, one whose memory a plugin keeps among them.
-  interface Memory { records: MemoryRecord[]; chapters: (MemoryRecord & { records: string[] })[]; facts: { about: string; field: string; value: string }[]; threads: string[] }
+  // word. pinned: the user keeps it in every request. forgotten: the user took it out of the requests. versions: the
+  // version of each of messages it was written from, in their order. edited: the user rewrote it. at: when it was
+  // written, or last rewritten by the user. model: the name of the model that wrote it, as the panel shows it; null
+  // where the user wrote it or it was moved in from another app. from: that app ('risu'), null where it was not.
+  interface MemoryRecord { id: string; messages: string[]; when: string | null; where: string | null; who: string[]; what: string; lines: { speaker: string; text: string }[]; outcome: string; pinned: boolean; forgotten: boolean; versions: string[]; edited: boolean; at: number; model: string | null; from: 'risu' | null }
+  // records: oldest first. recalled: 원문 메시지 보내기, the user sends its messages in its place while they fit.
+  // changes: the facts it changed, value null where one stopped holding. opens, closes: the threads it opened and
+  // closed, by their text. chapters: each written over a run of records, by their ids, which it stands for in a
+  // request. facts: what holds now of someone or something (about), a field at a time; record: the record that last set
+  // it, null where the user did. threads: what the story has left open. openThreads: the same, each with the record that
+  // opened it, null where the user did. All empty in a chat the app's memory has written nothing of, one whose memory a
+  // plugin keeps among them.
+  interface Memory {
+    records: (MemoryRecord & { recalled: boolean; changes: { about: string; field: string; value: string | null }[]; opens: string[]; closes: string[] })[];
+    chapters: (MemoryRecord & { records: string[] })[];
+    facts: { about: string; field: string; value: string; record: string | null }[];
+    threads: string[];
+    openThreads: { text: string; record: string | null }[];
+  }
   // What a model call was for: a reply, a translation (of a message, of the text typed, of the 번역가의 노트), 장기
   // 기억, a bot's or a plugin's own call, a feature's (삽화, 삽화 프로필, 마스코트, 미리 읽기, 에이전트, 상태창), an
   // embedding or 배역's decision for 음성.
@@ -199,10 +212,14 @@ declare namespace Hazelle {
   // image model the chat's pictures are drawn by, null where it has none: type is its connection's kind (novelai), id
   // and name the model's own, samplers the ones a request may name, the default first. A request's tags, sampler and
   // options are written for it. characters: the most figures that model places in one picture (DrawRequest
-  // characters), null where the chat has no such model.
+  // characters), null where the chat has no such model. memory: the chat's 장기 기억 settings, which the app's own memory
+  // works by while no plugin holds the memory slot and the chat's 장기 기억 기능 is on. on: its 사용 switch.
+  // budget: the most tokens of memory a request sends. window: the tokens of the latest conversation always sent as it
+  // is. batch: the tokens of older conversation that wait before they are written into a record. own: the chat set its
+  // own; false: it follows 설정 › 장기 기억.
   type Limits = { context: number | null; reply: number | null };
   type ImageModel = { type: string; id: string; name: string; samplers: { id: string; label: string }[] };
-  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[] }
+  interface Setup { illustrate: { auto: boolean; note: string; pov: boolean; comic: boolean; model: ImageModel | null; characters: number | null }; persona: string | null; limits: Limits; models: { [role: string]: Limits }; modules: ({ id: string; name: string; regex: Script[] } & Pack)[]; memory: { on: boolean; budget: number; window: number; batch: number; own: boolean } }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -376,7 +393,10 @@ declare namespace Hazelle {
     read(name: string): Promise<Uint8Array | null>;   // null: none of this tool's by that name; throws when its file cannot be read
   }
   // memory: this tool holds the chat's memory slot this turn (//@uses memory, allowed by the user, first in pack order).
-  type Turn = { memory: boolean };
+  // memoryBlock: the chat's prompt has a 장기 기억 block, where memory goes. Without one what memory answers is not sent,
+  // no message leaves the request for it, and the memory panel tells the user; with one, its 감싸는 텍스트 can still leave
+  // it out under a toggle.
+  type Turn = { memory: boolean; memoryBlock: boolean };
   // memory goes in the memory slot, before the history, and should change only when a chunk closes: a text that
   // changes every turn re-sends the cached history every turn. Per-turn recall goes in tool, after the history.
   // through: the id of the last message memory stands for; it and every message before it, the greeting included,

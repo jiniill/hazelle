@@ -45,7 +45,7 @@ function fakeApi({ open = true } = {}) {
       { id: 'module-2', name: 'tally', displayName: 'Tally', version: '', always: false, risu: false, talks: [] },
     ],
   };
-  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }] };
+  const setup: Hazelle.Setup = { illustrate: { auto: false, note: '', pov: false, comic: false, model: null, characters: null }, persona: 'p1', limits: { context: 8000, reply: null }, models: {}, modules: [{ id: 'module-1', name: 'Harbor', regex: [{ name: 'bold', find: '\\*(.+?)\\*', replace: '<b>$1</b>', stage: 'display', flags: null }], lua: [], toggles: [] }], memory: { on: true, budget: 25000, window: 24000, batch: 12000, own: false } };
   const settings: Hazelle.Settings = { image_base: 'none' };
   const model = vi.fn<Hazelle.Chat['model']>(async () => ({ ok: true, text: 'made' }));
   const send = vi.fn<Hazelle.Chat['send']>(async () => ({ ok: true }));

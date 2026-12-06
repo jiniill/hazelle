@@ -27,7 +27,7 @@ const official = (name: string, test: (run: PluginRun, reply: Hazelle.At, sessio
 
 it('scores each reply with the decision model, keeps the sum in chat state, badges it and tells the prompt', () => official('affinity', async (run, reply) => {
   const decide = vi.fn<ToolReach['decide']>(async () => ({ ok: true, model: 'd', answers: { change: { type: 'score', score: 3.5, probabilities: [0, 0, 0, 0.5, 0.5] } } }));
-  expect(await run({ kind: 'prompt', turn: { memory: false } })).toMatchObject({ value: null });
+  expect(await run({ kind: 'prompt', turn: { memory: false, memoryBlock: true } })).toMatchObject({ value: null });
   expect(await run({ kind: 'reply', reply }, { decide })).toMatchObject({ tool: { badges: [{ index: 1, text: '♥8 ▲8' }] }, writes: [[expect.stringContaining(':affinity'), ' 8']] });
   expect(decide.mock.calls[0]!.slice(0, 2)).toEqual(['User: hello\n\nCharacter: The tide turns.', { change: expect.objectContaining({ type: 'score', criteria: expect.any(Array) }) }]);
   // No decision model: nothing is written, and the chat is told.

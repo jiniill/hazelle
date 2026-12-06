@@ -23,6 +23,7 @@ import type { Tool, ToolArgs } from '../models/tool-loop';
 import type { Wiring } from '../models/generate';
 import { heldChange } from '../../connectors/preparation';
 import { toolsOf } from '../tools/store';
+import { turnOf } from '../tools/hands/memory';
 import type { Blocked, TurnContext } from '../chat/turn-context';
 import type { ToolWait } from '../chat/turn-steps';
 
@@ -251,7 +252,7 @@ export class ScriptTurns {
         const name = unit.tool.manifest.displayName;
         if (heard.has(unit.module)) running(name);
         const scope = { ...turn.scope, pending: [...(first.scope.pending ?? []), ...writes] };
-        const { outcome, changed } = await this.execution.dispatch(chat, { tool: unit, event: { kind: 'prompt', turn: { memory: holds } }, progress: (text) => running(name, text) }, scope, null, stop);
+        const { outcome, changed } = await this.execution.dispatch(chat, { tool: unit, event: { kind: 'prompt', turn: turnOf(scope, holds) }, progress: (text) => running(name, text) }, scope, null, stop);
         // A turn stopped here sends nothing: what the tool last answered stays the forecast's.
         if (stop.aborted) break;
         writes.push(...outcome.writes);

@@ -23,9 +23,9 @@ it('opens the badge start as a draft of the account\'s own that counts a reply a
 }));
 
 it('answers the slot start\'s setting as the turn\'s prompt text', () => started('slot', async (run, _reply, session, module) => {
-  expect(await run({ kind: 'prompt', turn: { memory: false } })).toMatchObject({ value: '장면 묘사는 세 문단을 넘기지 않는다.' });
+  expect(await run({ kind: 'prompt', turn: { memory: false, memoryBlock: true } })).toMatchObject({ value: '장면 묘사는 세 문단을 넘기지 않는다.' });
   await setToolSettings(session, module, { note: '' });
-  expect(await run({ kind: 'prompt', turn: { memory: false } })).toMatchObject({ value: null });
+  expect(await run({ kind: 'prompt', turn: { memory: false, memoryBlock: true } })).toMatchObject({ value: null });
 }));
 
 it('wraps the typed text by the composer start\'s setting', () => started('composer', async (run, _reply, session, module) => {
