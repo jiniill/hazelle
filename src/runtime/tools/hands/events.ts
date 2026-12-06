@@ -1,10 +1,11 @@
-import type { Chat, Receipt } from '../../../model/chat';
+import type { Chat } from '../../../model/chat';
 import type { Attached } from '../../../model/illustration';
 import { continued, replyMessage, type Written } from '../../chat/chat-log';
 import { withTurn, type Turn } from '../../chat/talk';
 import type { TurnContext } from '../../chat/turn-context';
 import type { ObjectStore } from '../../store/store';
 import type { Ledger } from '../ledger';
+import { cutOf } from './message';
 
 // What a turn's reply is (Hazelle.ReplyKind), read off where it is saved: a continuation keeps the seed of the version
 // it continues (chat-log continued).
@@ -39,28 +40,17 @@ export function turning(store: ObjectStore, chat: string, { said, reply, scope }
 // The reply being written, as Events.writing tells it.
 export const writingOf = (turn: Turn, at: Hazelle.At, text: string): Hazelle.Writing => ({ message: at, text, reasoning: turn.reasoning, kind: turnKind(turn.reply) });
 
-const CUT = { length: 'length', 'no-terminal': 'broken', stopped: 'stopped', refused: 'refused', repeated: 'repeated' } as const satisfies Record<NonNullable<Receipt['cut']>, NonNullable<Hazelle.Replied['cut']>>;
-
 export const writtenLedger = {
-  id: true, message: true, replaces: true, seed: true, receipt: true, follows: 'where a new message joins, which at tells', at: 'Message time reads it', text: 'Chat.messages reads it',
-  before: 'the bot\'s writes, read through the chat', reasoning: 'a part of the message, read with it', status: 'what the reply wrote of 상태창, which is not handed',
+  id: true, message: true, replaces: true, seed: true, receipt: true, follows: 'where a new message joins, which at tells', at: true, text: true,
+  before: 'the bot\'s writes, read through the chat', reasoning: true, status: 'what the reply wrote of 상태창, which is not handed',
 } satisfies Ledger<Written>;
 
 // A reply saved, as Events.reply tells it.
-export const replied = (reply: Written, at: Hazelle.At): Hazelle.Replied => ({ ...at, kind: replyKind(reply), cut: reply.receipt.cut === null ? null : CUT[reply.receipt.cut] });
-
-export const originLedger = {
-  id: true, after: true, name: 'the title it was copied under, which the chat shows', shared: 'a count the cache keeps',
-} satisfies Ledger<NonNullable<Chat['origin']>>;
+export const replied = (reply: Written, at: Hazelle.At): Hazelle.Replied => ({ ...at, kind: replyKind(reply), cut: cutOf(reply.receipt.cut) });
 
 // What a branch or a copy tells its chat's tools (Events.branch).
 export const branchedOf = (origin: NonNullable<Chat['origin']>, messages: Record<string, string>, versions: Record<string, string>): Hazelle.Branched =>
   ({ from: origin.id, messages, versions, kind: origin.after === null ? 'copy' : 'branch', after: origin.after });
-
-export const pictureLedger = {
-  message: true, version: true, tool: true, slot: true, file: 'a stored file', type: 'read with the picture', size: 'read with the picture', at: 'a stored stamp', line: 'where it is placed, kept for edits',
-  paragraph: 'where its tool placed it', width: 'read with the picture', height: 'read with the picture', caption: 'its tool wrote it',
-} satisfies Ledger<Attached>;
 
 // A tool's picture the user deleted or brought back, told to that tool alone (Events.change).
 export const pictureChange = (at: Hazelle.At, picture: Attached, removed: boolean): Hazelle.Change => ({ ...at, version: picture.version, kind: 'picture', picture: { slot: picture.slot ?? '', removed } });

@@ -646,13 +646,13 @@ async function diceChat(session: Session) {
   const chat = crypto.randomUUID();
   await server.hold(session.store, chat);
   await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
-  return { chat, variable: toolVar(parsed.tool.manifest, 'last'), messages: () => fold(session.store.children('entry', chat)) };
+  return { chat, module: added.data.id, variable: toolVar(parsed.tool.manifest, 'last'), messages: () => fold(session.store.children('entry', chat)) };
 }
 const calling = (text: string, args: string) =>
   new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text, tool_calls: [{ index: 0, id: 'c1', type: 'function', function: { name: 'p1_roll', arguments: args } }] }, finish_reason: 'tool_calls' }] })}\n\ndata: [DONE]\n\n`, { headers: { [RELAY_HEADER]: 'upstream' } });
 
 describe('plugin tools in a chat turn', () => {
-  it('runs the calls the model makes, sends the results back, and saves one reply with its calls and the tool\'s writes', async () => {
+  it('runs the calls the model makes, sends the results back, and saves one reply with its calls, each call\'s plugin, and the tool\'s writes', async () => {
     let variable = '';
     const binding: Binding<ToolUnit> = { run: async (_chat, _unit, _scope, event) => ({ ...noOutcome(), ...(event.kind === 'tool' && { value: `${event.name} ${String(event.args.sides)}`, writes: [[variable, '"20"']] as [string, string][] }) }), close: () => {} };
     await server.withSession(async (session) => {
@@ -665,7 +665,7 @@ describe('plugin tools in a chat turn', () => {
       expect(reply.text).toBe('굴려 볼게요. 20이 나왔어요.');
       expect(reply.before).toEqual([[variable, '"20"']]);
       expect(reply.receipt!.tools).toBeUndefined();
-      expect(reply.receipt!.continues!.tools).toEqual([{ id: 'c1', name: 'p1_roll', arguments: '{"sides":20}', result: 'roll 20' }]);
+      expect(reply.receipt!.continues!.tools).toEqual([{ id: 'c1', name: 'p1_roll', arguments: '{"sides":20}', result: 'roll 20', module: fixture.module }]);
       const ledger = new Usage(session.store);
       const read = await ledger.read(new AbortController().signal);
       ledger.close();

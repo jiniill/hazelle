@@ -3,7 +3,7 @@ import type { Chat, ChatSummary } from '../../../model/chat';
 import type { Feature } from '../../../model/features';
 import { indexFolders, isChatFolderOf, nest, type Folder, type FolderIndex, type FolderTree } from '../../../model/folders';
 import type { Stored } from '../../../model/kinds';
-import { live, ownOrder, type Avatar, type Backdrop, type Character, type Module, type Pictures } from '../../../model/library';
+import { live, ownOrder, type Backdrop, type Character, type Pictures } from '../../../model/library';
 import { ORDER_ID } from '../../../model/order';
 import { personaOrder, type Persona } from '../../../model/persona';
 import { presetsOf, type SavedLook } from '../../../model/settings';
@@ -15,11 +15,9 @@ import { limitsOf, sharedLoreScan } from '../../chat/chat-context';
 import { translatorNotes, type SpeechSetup, type TranslateSetup } from '../../library/characters';
 import { modulesAndPlugins, modulesOf, moduleUses } from '../../library/modules';
 import { chatPersona } from '../../library/personas';
-import { decideModel, embedModel, taskModel } from '../../models/assignment';
 import { listedTitle } from '../../store/read-model';
 import type { ObjectStore } from '../../store/store';
 import { chatSpeech, chatTranslate, featuresOf } from '../../tasks/features';
-import { speechRoute } from '../../tasks/speech';
 import type { Ledger } from '../ledger';
 import { moduleTold } from '../made';
 import { loreSettingsOf } from './card';
@@ -69,7 +67,6 @@ export function account(store: ObjectStore): Hazelle.Account {
     })),
   };
 }
-export const avatarLedger = { thumb: true, type: 'the picture whole is not handed', size: 'the picture whole is not handed', file: 'the picture whole is not handed' } satisfies Ledger<Avatar>;
 export const manifestLedger = {
   name: true, author: true, version: true, description: true, risu: true, talks: true,
   displayName: 'the library\'s name for it stands in its place', api: 'one version yet', uses: 'its grants are its own',
@@ -80,15 +77,6 @@ export const manifestLedger = {
 // The user's modules, plugins left out (Hazelle.Api libraryModules).
 export const libraryModules = (store: ObjectStore, maker: string): Promise<Hazelle.LibraryModule[]> =>
   Promise.all(modulesAndPlugins(store).modules.map(async (module) => ({ ...(await moduleTold(store, maker, module)), made: module.value.madeBy === maker, on: usedIn(store, module.id) })));
-const FILED = 'in its file (MadeModule file)';
-const CONSENT = 'the user\'s answers to its plugin';
-export const moduleLedger = {
-  name: FILED, description: FILED, namespace: FILED, loreFolders: FILED, regex: FILED, triggers: FILED, background: FILED, toggles: FILED, togglePresets: FILED, status: FILED, risu: FILED,
-  madeBy: true,
-  botModels: CONSENT, takesMemory: CONSENT, takesIllustrate: CONSENT, network: CONSENT, readsChats: CONSENT, readsRequests: CONSENT, rewritesBodies: CONSENT, makesModules: CONSENT, talksPlugins: CONSENT,
-  model: 'which model a role holds (R1)', models: 'which model a role holds (R1)', folder: 'not handed yet',
-  deleted: 'binned ones are left out', purging: 'binned ones are left out',
-} satisfies Ledger<Module>;
 
 // Where a chat stands among its character's (Hazelle.Chat, Api chats): a folder gone or another character's is none.
 function placed(store: Reader, { starred, folder, origin, character }: Chat): Pick<Hazelle.Chat, 'starred' | 'folder' | 'origin'> {
@@ -113,12 +101,11 @@ export function header(store: Reader, chat: string, scope: Pick<ChatScope, 'card
     ...placed(store, value),
   };
 }
-const OPEN_CHAT = 'read through Chat\'s own calls';
 export const chatLedger = {
   title: true, character: true, persona: true, origin: true, folder: true, starred: true, prompt: true, note: true, features: true, webSearch: true,
-  cast: OPEN_CHAT, variables: OPEN_CHAT, loreFolders: OPEN_CHAT, illustrateNote: OPEN_CHAT,
-  models: 'which model a role holds (R1)', seed: 'a stored stamp', memory: 'not handed yet (O48)', bookmarks: 'not handed yet (O34)', agents: 'not handed yet',
-  sendsPrompt: 'not handed yet', movedPictures: 'not handed yet', rooms: 'how the user left plugins\' rooms, the app\'s own',
+  cast: true, variables: true, loreFolders: true, illustrateNote: true, memory: true, bookmarks: true,
+  models: 'which model a role holds (R1)', seed: 'a stored stamp', agents: 'the 에이전트 it stacks, which no read tells',
+  sendsPrompt: 'a pick of a chat with no character, which no read tells', movedPictures: 'whether moved inlays go to the model, which no read tells', rooms: 'how the user left plugins\' rooms, the app\'s own',
   deleted: 'binned ones are left out', purging: 'binned ones are left out',
 } satisfies Ledger<Chat>;
 
@@ -148,9 +135,6 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
       auto: reading.auto, parts: reading.parts ?? null, original: reading.as?.kind === 'original', language: reading.as?.kind === 'language' ? reading.as.language : null,
       voice: reading.voice?.name ?? null, narrator: reading.narrator?.name ?? null, roles: (reading.roles ?? []).map(({ name, voice }) => ({ name, voice: voice.name })),
     },
-    hasModel: {
-      translate: !('kind' in taskModel(store, chat, translating.model)), embed: !('kind' in embedModel(store)), decide: !('kind' in decideModel(store)), speak: !('kind' in speechRoute(store, reading.model)),
-    },
     character: character && {
       botStyle: character.decor !== false,
       pictures: { fold: character.pictures?.fold !== false, peek: character.pictures?.peek ?? null, widest: character.pictures?.widest ?? null },
@@ -173,12 +157,13 @@ export const speechLedger = {
 } satisfies Ledger<SpeechSetup>;
 export const voiceLedger = { name: true, id: 'the provider\'s own id', connection: 'a connection id' } satisfies Ledger<VoicePick>;
 export const roleLedger = { name: true, voice: true } satisfies Ledger<SpeechRole>;
-const CHARACTER_SETUP = 'told as the chat\'s setup';
+const CHARACTER_SETUP = 'a layer of its chats\' settings: Setup tells what they come to';
 export const characterLedger = {
-  card: true, alias: true, persona: true, decor: true, pictures: true, look: true, backdrop: true, keepThoughts: true, cardWrites: true, botModels: true, folder: true,
-  ownTranslate: CHARACTER_SETUP, ownIllustrate: CHARACTER_SETUP, ownSpeech: CHARACTER_SETUP, voices: CHARACTER_SETUP, translatorNote: CHARACTER_SETUP, features: CHARACTER_SETUP,
-  toggles: 'told as each toggle\'s value in a chat', loreFolders: 'told as each entry\'s folder', changed: 'a stored stamp', translations: 'a cache', risu: 'a stored stamp',
-  origin: 'not handed yet (O11)', modules: 'not handed yet (O11)', agents: 'not handed yet', stateShown: '상태창, an experiment (R15)', statusScripts: '상태창, an experiment (R15)',
+  card: true, alias: true, persona: true, folder: true, translatorNote: true, origin: true, modules: true, loreFolders: true,
+  decor: true, pictures: true, look: true, backdrop: true, keepThoughts: true, cardWrites: true, botModels: true,
+  ownTranslate: CHARACTER_SETUP, ownIllustrate: CHARACTER_SETUP, ownSpeech: CHARACTER_SETUP, voices: CHARACTER_SETUP, features: CHARACTER_SETUP,
+  toggles: 'the values its chats read, told as each toggle\'s value', changed: 'a stored stamp', translations: 'a cache of the card\'s texts translated',
+  risu: 'the RisuAI id a move matches it by', agents: 'the 에이전트 its chats stack, which no read tells', stateShown: '상태창, an experiment (R15)', statusScripts: '상태창, an experiment (R15)',
   deleted: 'binned ones are left out', purging: 'binned ones are left out',
 } satisfies Ledger<Character>;
 export const picturesLedger = { fold: true, peek: true, widest: true } satisfies Ledger<Pictures>;

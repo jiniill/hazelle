@@ -14,7 +14,7 @@ const shown = (name: string) => {
 const STATED: Record<string, string[]> = {
   'src/tool-api/hazelle.d.ts': [
     'at most {modelPictures} in a call',
-    'than {modelPictureBytes} of base64',
+    'more than {modelPictureBytes} of base64',
     'at most {embedTexts} texts (code too-many-texts)',
     'at most {embedTokens} tokens (code text-too-long)',
     'flood: past {modelCallsAMinute} model',

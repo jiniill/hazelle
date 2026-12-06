@@ -1,9 +1,9 @@
-import type { Cost, Usage, WebSearched } from '../../../connectors/types';
+import type { Cost, PictureRequest, Usage, WebSearched } from '../../../connectors/types';
 import type { Card } from '../../../engine/import/types';
-import type { Fired } from '../../../engine/lorebook/activate';
 import type { MemorySent } from '../../../engine/memory';
 import type { Assembled } from '../../../engine/pipeline';
 import type { ChatScope } from '../../../engine/render';
+import { toolShown } from '../../../engine/script-api';
 import { calls, handEdited, replyWebSearch, standing, translationOutdated, type AgentRun, type Bookmark, type Message, type Receipt, type ReceiptError, type Translation, type Version } from '../../../model/chat';
 import type { Stored } from '../../../model/kinds';
 import { live } from '../../../model/library';
@@ -12,20 +12,27 @@ import { MASCOTS, type Remark } from '../../../model/mascot';
 import type { Speech } from '../../../model/speech';
 import { greetingNow, greetingOf } from '../../chat/greetings';
 import type { ChatLog, LogEntry } from '../../models/request-log';
+import { argsOf } from '../../models/tool-loop';
 import type { ObjectStore } from '../../store/store';
 import type { Ledger } from '../ledger';
 import { toolBadges } from '../store';
+import { loreFiredOf } from './card';
 
 export const receiptLedger = {
   model: true, modelName: true, source: true, usage: true, cost: true, totalMs: true, firstTextMs: true, tries: true, discount: true, pdf: true, state: true, cut: true, error: true,
   finishReason: true, toolsRefused: true, continues: true, preread: true, agents: true, webSearch: true,
   id: 'a stored key', connection: 'a connection id', account: 'the serving account', entry: 'a routing key of the catalog', replyId: 'the provider\'s key its cost is booked by',
   calibration: 'the app\'s token fitting, a derived view', cache: 'what the cache forecast reads, a derived view', forecast: 'the cache forecast, a derived view',
-  tools: 'which plugin a call went to is not kept',
+  tools: true,
 } satisfies Ledger<Receipt>;
+export const toolCallLedger = { name: true, arguments: true, result: true, module: true, id: 'the provider\'s key pairing a call with its answer' } satisfies Ledger<NonNullable<Receipt['tools']>[number]>;
 export const usageLedger = { inputTokens: true, cachedInputTokens: true, cacheWriteInputTokens: true, outputTokens: true, reasoningTokens: true } satisfies Ledger<Usage>;
 export const costLedger = { unit: true, amount: true, source: true } satisfies Ledger<Cost>;
 export const errorLedger = { kind: true, code: true, status: true, detail: 'the provider\'s or the browser\'s own words', group: 'the name of a connection\'s account group' } satisfies Ledger<ReceiptError>;
+
+const CUT = { length: 'length', 'no-terminal': 'broken', stopped: 'stopped', refused: 'refused', repeated: 'repeated' } as const satisfies Record<NonNullable<Receipt['cut']>, Hazelle.Cut>;
+// Why a call stopped short, null for one that ended whole.
+export const cutOf = (cut: Receipt['cut']) => (cut === null ? null : CUT[cut]);
 
 const costOf = (cost: Cost | 'pending' | null) => (cost === null || cost === 'pending' ? null : { unit: cost.unit, amount: cost.amount, estimated: cost.source === 'price-list' });
 
@@ -33,7 +40,7 @@ const costOf = (cost: Cost | 'pending' | null) => (cost === null || cost === 'pe
 export const callOf = ({ model, modelName, source, usage, cost, totalMs, firstTextMs, tries, discount, pdf, state, cut, finishReason, error, toolsRefused }: Receipt): Hazelle.MessageCall => ({
   model, name: modelName, input: usage?.inputTokens ?? null, cached: usage?.cachedInputTokens ?? null, output: usage?.outputTokens ?? null, cost: costOf(cost), ms: totalMs,
   connection: source, firstMs: firstTextMs, cacheWrite: usage?.cacheWriteInputTokens ?? null, reasoning: usage?.reasoningTokens ?? null, tries: tries ?? null, discount: discount ?? null, pdf: pdf === true,
-  state, cut, finish: finishReason, error: error && { kind: error.kind, code: 'code' in error ? error.code : null, status: 'status' in error ? error.status : null }, toolsRefused: toolsRefused === true,
+  state, cut: cutOf(cut), finish: finishReason, error: error && { kind: error.kind, code: 'code' in error ? error.code : null, status: 'status' in error ? error.status : null }, toolsRefused: toolsRefused === true,
 });
 
 export const translationLedger = { text: true, receipt: true, sentIn: true, of: true, at: 'a stamp, which outdated reads' } satisfies Ledger<Translation>;
@@ -93,13 +100,19 @@ export const agentLedger = { name: true, stage: true, receipt: true, note: true,
 export const prereadLedger = { material: true, brief: true, receipt: true, reused: true, saved: true } satisfies Ledger<NonNullable<Receipt['preread']>>;
 export const searchLedger = { queries: true, sources: true, billed: true } satisfies Ledger<WebSearched>;
 export const pictureLedger = {
-  type: true, scene: true, receipt: true, sent: true, paragraph: true, width: true, height: true, caption: true, slot: true, tool: true,
-  message: 'where it stands', version: 'where it stands', file: 'Chat.file reads it', size: 'its byte count', at: 'a stamp', line: 'the text kept to place it, which paragraph tells',
+  type: true, scene: true, receipt: true, sent: true, paragraph: true, width: true, height: true, caption: true, slot: true, tool: true, message: true, version: true,
+  file: 'Chat.file reads it', size: 'its byte count', at: 'a stamp', line: 'the text kept to place it, which paragraph tells',
   model: 'a connection and model ref; Setup illustrate.model tells the image model',
 } satisfies Ledger<Illustration>;
 export const sceneLedger = { shape: true, setting: true, framing: true, characters: true, paragraph: 'told where it stands now, as the picture\'s' } satisfies Ledger<Scene>;
 export const figureLedger = { name: true, look: true, outfit: true, action: true, x: true, y: true } satisfies Ledger<Figure>;
-export const sentLedger = { prompt: true, negative: true, characters: true, width: true, height: true, seed: true, steps: true, scale: true, rescale: true, sampler: true } satisfies Ledger<Drawn['sent']>;
+export const sentLedger = {
+  prompt: true, negative: true, characters: true, width: true, height: true, steps: true, scale: true, rescale: true, sampler: true, seed: true,
+  model: 'Setup illustrate model', unplaced: 'a chat.draw request\'s own', options: 'a chat.draw request\'s own',
+} satisfies Ledger<PictureRequest>;
+// A picture as it was drawn (Hazelle.DrawnPicture): a setting it kept none of was the model's own.
+export const drawnPictureOf = ({ width, height, steps, scale, rescale, sampler, seed }: Drawn['sent']): Hazelle.DrawnPicture =>
+  ({ width, height, steps: steps ?? null, scale: scale ?? null, rescale: rescale ?? null, sampler: sampler ?? null, seed });
 export const speechLedger = { of: true, into: true, type: true, message: 'where it stands', version: 'where it stands', file: 'Chat.file reads it', size: 'its byte count', at: 'a stamp' } satisfies Ledger<Speech>;
 export const remarkLedger = {
   mascot: true, expression: true, line: true, message: 'where it stands', version: 'where it stands', at: 'a stamp',
@@ -117,13 +130,14 @@ function pictureOf(module: string, text: string) {
     return {
       by: 'app', id, paragraph, type: value.type, call: value.receipt && callOf(value.receipt),
       scene: { shape, setting, framing, characters: characters.map(({ name, look, outfit, action, x, y }) => ({ name, look, outfit, action, x, y })) },
-      sent: {
-        prompt: sent.prompt, negative: sent.negative, characters: sent.characters.map(({ prompt, negative, center }) => ({ prompt, negative, center: { x: center.x, y: center.y } })), width: sent.width, height: sent.height, seed: sent.seed,
-        steps: sent.steps ?? null, scale: sent.scale ?? null, rescale: sent.rescale ?? null, sampler: sent.sampler ?? null,
-      },
+      sent: { prompt: sent.prompt, negative: sent.negative, characters: sent.characters.map(({ prompt, negative, center }) => ({ prompt, negative, center: { x: center.x, y: center.y } })), ...drawnPictureOf(sent) },
     };
   };
 }
+
+// A //@tool call of the call-th of a reply's calls, told to module: its own whole, another plugin's only as there.
+const toolCallOf = (module: string, call: number) => ({ name, arguments: args, result, module: owner }: NonNullable<Receipt['tools']>[number]): Hazelle.ToolCall =>
+  owner === undefined ? { by: 'unknown', call } : owner === module ? { by: 'self', call, name: toolShown(name), args: argsOf(args), result } : { by: 'other', call };
 
 // What a version holds beyond Message, as its screen and 응답 정보 show it; null where the chat holds no such version.
 export function detailsOf(store: ObjectStore, chat: string, module: string, at: { id: string; version: string }): Hazelle.MessageDetails | null {
@@ -144,6 +158,7 @@ export function detailsOf(store: ObjectStore, chat: string, module: string, at: 
       ...(preread ? [{ kind: 'preread', call: callOf(preread.receipt), reused: preread.reused === true, material: preread.material, brief: preread.brief, saved: costOf(preread.saved) } satisfies Hazelle.BesideCall] : []),
       ...(translation?.receipt ? [{ kind: 'translation', call: callOf(translation.receipt) } satisfies Hazelle.BesideCall] : []),
     ],
+    tools: (receipt ? calls(receipt) : []).flatMap(({ tools = [] }, call) => tools.map(toolCallOf(module, call))),
     pictures: [...byParagraph(store.children('illustration', chat).filter(({ value }) => versions.get(value.version) === version.id), version.text).values()].flat().map(pictureOf(module, version.text)),
     readings: store.children('speech', chat).flatMap(({ id, value }) => (value.version === version.id ? [{ id, of: value.of, language: value.into ?? null, type: value.type }] : [])),
     mascot: remark ? { name: MASCOTS[remark.mascot].name, face: remark.expression, line: remark.line } : null,
@@ -168,12 +183,6 @@ export const assembledLedger = {
   messages: 'the request body holds them', parts: 'the request body holds them', blank: 'what the cache diagnosis reads', silent: 'entries that did not fire, which 응답 정보 does not show',
   invalidKeys: 'what the lorebook editor warns of', memoryShape: 'how the memory was laid out, which the body holds', problems: 'what the request view warns of', unseen: 'what the request view warns of',
 } satisfies Ledger<Assembled>;
-type Why = Fired['why'];
-type Matched = Extract<Why, { kind: 'keys' }>['matched'][number];
-export const firedLedger = { why: true, fate: true, id: 'a stored key; entries are told by name' } satisfies Ledger<Fired>;
-export const whyLedger = { kind: true, name: true, matched: true } satisfies Ledger<Why>;
-export const matchedLedger = { query: true, key: true, source: true } satisfies Ledger<Matched>;
-export const fateLedger = { kind: true, into: true, cause: true, target: true, tokens: 'an estimate 응답 정보 does not show' } satisfies Ledger<Fired['fate']>;
 export const memorySentLedger = {
   by: true, sent: true, found: true, text: true, covered: true, missing: true, slot: true, records: 'counts the 장기 기억 panel tells', unrecorded: 'counts the 장기 기억 panel tells',
 } satisfies Ledger<MemorySent>;
@@ -181,12 +190,8 @@ export const memorySentLedger = {
 // The lore and memory a chat reply's prompt held, as 응답 정보's 로어북 and 기억 tabs show them.
 function sentOf({ lore, loreBudget, memory, dropped }: Assembled): Hazelle.SentPrompt {
   const names = new Map(lore?.map(({ id, name }) => [id, name]));
-  const whyOf = (why: Why): Hazelle.SentEntry['why'] => (why.kind === 'constant' ? { kind: 'always' } : why.kind === 'decorator' ? { kind: 'decorator', name: why.name }
-    : { kind: 'keys', matched: why.matched.map(({ query, key, source }) => ({ query, key, entry: source.kind === 'entry' ? names.get(source.id)! : null })) });
-  const fateOf = (fate: Fired['fate']): Hazelle.SentEntry['fate'] => (fate.kind === 'placed' ? { kind: 'placed' } : fate.kind === 'merged' ? { kind: 'merged', into: names.get(fate.into)! }
-    : fate.cause === 'no-block' ? { kind: 'dropped', cause: fate.cause, target: fate.target } : { kind: 'dropped', cause: fate.cause });
   return {
-    lore: lore && lore.map(({ name, why, fate }) => ({ name, why: whyOf(why), fate: fateOf(fate) })), budget: loreBudget,
+    lore: lore && loreFiredOf(lore, (id) => ({ name: names.get(id)!, owner: null })), budget: loreBudget,
     memory: memory && { ...(memory.by === null ? { by: null, sent: memory.sent, found: memory.found } : { by: memory.by, text: memory.text }), covered: memory.covered, missing: memory.missing, slot: memory.slot },
     dropped,
   };

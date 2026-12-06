@@ -5,9 +5,10 @@ import { gather, type GenerateInput, type Reply } from './generate';
 
 // A tool the model may call. args: the call's arguments read as a JSON object; a call that names no offered tool or
 // whose arguments do not read so never reaches run. before: what the model wrote since the last call that ran. round:
-// the model call it came in, from 1.
+// the model call it came in, from 1. module: the plugin whose tool it is, which a reply's receipt keeps; absent for the
+// app's own.
 export type ToolArgs = { [key: string]: Json };
-export type Tool = { def: ToolDef; run: (args: ToolArgs, before: string, round: number) => Promise<string> };
+export type Tool = { def: ToolDef; run: (args: ToolArgs, before: string, round: number) => Promise<string>; module?: string };
 // One round's model call, made by the caller with its own call record, receipt and ledger row, on its messages
 // followed by exchange. tools is absent when none are offered. A result without an answer ends the loop as it is.
 export type Send<T> = (exchange: ChatMessage[], tools: ToolDef[] | undefined, onText: GenerateInput['onText']) => Promise<T>;

@@ -8,8 +8,9 @@ import type { ReplyError } from '../../models/generate';
 import { providerCause } from '../../models/relay';
 import type { ObjectStore } from '../../store/store';
 import { chatIllustrate } from '../../tasks/features';
-import { imageRoute } from '../../tasks/illustrate';
+import { illustrateOwner, imageRoute } from '../../tasks/illustrate';
 import type { Ledger } from '../ledger';
+import { drawnPictureOf } from './message';
 import { imageModelOf } from './models';
 
 export const illustrateLedger = {
@@ -33,11 +34,6 @@ export const blockLedger = {
   mark: "a conversation prompt's alone",
   range: "a conversation prompt's alone",
 } satisfies Ledger<Block>;
-export const sentLedger = {
-  width: true, height: true, steps: true, scale: true, rescale: true, sampler: true, seed: true,
-  model: 'Setup illustrate model',
-  prompt: "the request's own", negative: "the request's own", characters: "the request's own", unplaced: "the request's own", options: "the request's own",
-} satisfies Ledger<PictureRequest>;
 
 const blockOf = (block: Block): Hazelle.PromptBlock =>
   block.kind === 'text'
@@ -48,8 +44,9 @@ const settingsOf = (picture: PictureSettings | undefined): Hazelle.PictureSettin
   size: pictureSize(picture), steps: picture?.steps ?? null, scale: picture?.scale ?? null, rescale: picture?.rescale ?? null, sampler: picture?.sampler ?? null, seed: picture?.seed ?? null,
 });
 
-// The chat's 삽화 (Setup illustrate), as its popover shows it and the built-in reads it.
-export function illustrateOf(store: Pick<ObjectStore, 'get' | 'list'>, chat: Chat): Hazelle.IllustrateSetup {
+// The chat's 삽화 (Setup illustrate), as its popover shows it and the built-in reads it; its prompt's text only to the
+// module that holds it, which does the built-in's job.
+export function illustrateOf(store: ObjectStore, chat: Chat, module: string): Hazelle.IllustrateSetup {
   const { auto, spend, ladder, pov, comic, model, prompt } = chatIllustrate(store, chat);
   const image = imageRoute(store, model);
   const chosen = illustrationPrompt(store, prompt);
@@ -63,13 +60,11 @@ export function illustrateOf(store: Pick<ObjectStore, 'get' | 'list'>, chat: Cha
     spend,
     picture: settingsOf(held?.picture),
     sizes: PICTURE_SIZES,
-    prompt: held && tags && { name: held.name, tags: { artist: tags.artist, quality: tags.quality, negative: tags.negative }, blocks: held.blocks.map(blockOf) },
+    prompt: held && tags && { name: held.name, tags: { artist: tags.artist, quality: tags.quality, negative: tags.negative }, blocks: illustrateOwner(store, chat)?.module === module ? held.blocks.map(blockOf) : null },
   };
 }
 
-export const drawnOf = ({ type, bytes, sent }: Picture & { sent: PictureRequest }): Hazelle.DrawAnswer => ({
-  ok: true, type, bytes, sent: { width: sent.width, height: sent.height, steps: sent.steps, scale: sent.scale, rescale: sent.rescale, sampler: sent.sampler, seed: sent.seed },
-});
+export const drawnOf = ({ type, bytes, sent }: Picture & { sent: PictureRequest }): Hazelle.DrawAnswer => ({ ok: true, type, bytes, sent: drawnPictureOf(sent) });
 
 export const costlyOf = (why: Costs): Hazelle.DrawAnswer => ({ ok: false, reason: 'costs', why });
 
