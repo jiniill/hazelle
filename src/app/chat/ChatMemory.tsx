@@ -22,7 +22,7 @@ import { useToast } from '../toast';
 import { navigate } from '../shell/router';
 import { Button, Callout, ConfirmDialog, Empty, IconButton, List, MenuItem, MoreMenu, Progress, Row, Section, SidePanel, Stack, Text, TextField } from '../ui';
 import { MemoryRow, type ChatMemoryRecord } from './ChatMemoryRecord';
-import { answeredCall, factGroups, memoryRows, MessagePositions, overNote, ownFailure } from './memory';
+import { answeredCall, factGroups, LEAVING, memoryRows, MessagePositions, overNote, ownFailure } from './memory';
 import type { OpenChat } from './useChat';
 
 const NO_MEMORY = emptyMemory();
@@ -139,7 +139,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
       {unread}
       {owner && view && !view.slot && (
         <Callout tone="warn" action={onEditPrompt ? { label: '프롬프트 열기', onClick: onEditPrompt } : undefined}>
-          프롬프트에 장기 기억 블록이 없어서 기억을 보내지 않아요.
+          {LEAVING['no-slot'].why}
         </Callout>
       )}
       {view && owner?.kind === 'built-in' && <MemoryFill view={view} />}

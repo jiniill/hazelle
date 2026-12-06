@@ -22,6 +22,7 @@ import { editPortrait, removeLikeness, removePortrait, restoreLikeness } from '.
 import type { ChatScope } from '../../engine/render';
 import { ScriptReach } from '../scripts/reach';
 import { addPersona } from '../library/personas';
+import { LIMITS } from '../../tool-api/limits';
 
 const { PAINTER } = vi.hoisted(() => {
   const PAINTER: ConnectionType = {
@@ -158,7 +159,8 @@ describe('Illustrator', () => {
       const module = await painter(session);
       const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
       const draw = (picture: Hazelle.DrawRequest) => host.draw(picture, { kind: 'module', id: module });
-      const log = stubRelay(inTurn([free(true), picture(), free(false), picture(), Response.json({ error: 'too-many-bot-calls' }, { status: 429 })]));
+      const log = stubRelay(inTurn([free(true), picture(), free(false), ...Array.from({ length: LIMITS.modelCallsAMinute.value - 1 }, picture)]));
+      const drawnCalls = () => log.filter(({ sent }) => sent.url === 'https://image.example/generate').length;
       const drawn = await draw({ prompt: '1girl, rain', negative: 'text', shape: 'landscape', seed: 7 });
       expect(drawn).toMatchObject({ ok: true, type: 'image/png' });
       expect(drawn.ok && [...drawn.bytes]).toEqual([...PNG]);
@@ -172,7 +174,9 @@ describe('Illustrator', () => {
       await setIllustrate(session.store, null, { spend: true });
       expect(await draw({ prompt: '1girl' })).toMatchObject({ ok: true });
       expect(JSON.parse(log[3]!.sent.body!)).toMatchObject({ width: 832, height: 1216 });
+      while (drawnCalls() < LIMITS.modelCallsAMinute.value) expect(await draw({ prompt: '1girl' })).toMatchObject({ ok: true });
       expect(await draw({ prompt: '1girl' })).toEqual({ ok: false, reason: 'flood' });
+      expect(drawnCalls()).toBe(LIMITS.modelCallsAMinute.value);
 
       await session.store.update('module', module, (current) => ({ ...current, botModels: false }));
       expect(await draw({ prompt: '1girl' })).toEqual({ ok: false, reason: 'not-allowed' });

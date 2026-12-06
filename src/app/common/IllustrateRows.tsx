@@ -18,8 +18,8 @@ import { follows, NO_IMAGE_MODEL, NOT_STARRED, TASK_MODELS, IMAGE_MODEL } from '
 
 type Props = {
   illustrate: IllustrateSetup;
-  // null while a plugin holds the chat's 삽화 and writes no scene: 장면 작성 모델 is not shown.
-  sceneWriter: ReturnType<typeof sceneWriterOf> | null;
+  // held: 장면 작성 모델 is not shown.
+  sceneWriter: ReturnType<typeof sceneWriterOf>;
   card: { name: string } | null;
   opens: 'up' | 'down';
   onChange: (change: Partial<IllustrateSwitches>) => void;
@@ -52,7 +52,7 @@ export function IllustrateRows({ illustrate, sceneWriter, card, opens, onChange,
           )
         }
       />
-      {sceneWriter && (
+      {!('held' in sceneWriter) && (
         <TaskModelRow
           label={TASK_MODELS.illustrate}
           own={illustrate.sceneModel}

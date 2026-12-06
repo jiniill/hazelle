@@ -32,6 +32,7 @@ import { blankCard } from '../../engine/import/card';
 import { chatNow, evaluateChat } from '../chat/chat-context';
 import { NOT_REHEARSED } from './preview';
 import { SCRIPT_LOG_LIMITS } from './journal';
+import { LIMITS } from '../../tool-api/limits';
 import { triggersOf } from './selection';
 import type { TurnContext } from '../chat/turn-context';
 import { takeTurn } from '../chat/turn';
@@ -205,19 +206,19 @@ describe("a turn with the bot's Lua", () => {
       expect(session.store.get('character', character)!.value.card.background).toBe('<style>.b{}</style>');
     }));
 
-  it("tells the chat when the server turns its bot's model call away for coming too often", () =>
+  it("tells the chat when its bot's model calls come too often, the call past the minute's limit made nowhere", () =>
     server.withSession(async (session) => {
-      const { chat, messages } = await chatWith(session, `onOutput = async(function(id) setChatVar(id, 'made', LLM(id, { { role = 'user', content = 'sum' } }).result) end)`);
-      stubRelay(inTurn([saying('reply')]));
-      const served = globalThis.fetch;
-      let starts = 0;
-      vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
-        url.startsWith('/api/streams/') && init?.method === 'POST' && starts++ ? Promise.resolve(Response.json({ error: 'too-many-bot-calls' }, { status: 429 })) : served(url, init),
-      );
+      const { chat, messages } = await chatWith(session, `onOutput = async(function(id)
+        local made
+        for i = 1, ${LIMITS.modelCallsAMinute.value + 1} do made = LLM(id, { { role = 'user', content = 'sum' } }).result end
+        setChatVar(id, 'made', made)
+      end)`);
+      const log = stubRelay(() => saying('reply'));
       expect(await takeTurn(session, chat, { kind: 'send', text: '안녕' })).toBeNull();
       await expect.poll(() => session.scriptInteractions.snapshot().questions).toHaveLength(1);
       session.scriptInteractions.answer(session.scriptInteractions.snapshot().questions[0]!.id, 'yes');
       await expect.poll(() => shown(messages()[2]!).after).toEqual([['made', 'Error: too many model calls in a minute']]);
+      expect(log).toHaveLength(1 + LIMITS.modelCallsAMinute.value);
       expect(session.scriptInteractions.snapshot().notes).toMatchObject([{ chat, kind: 'flood' }]);
     }));
 

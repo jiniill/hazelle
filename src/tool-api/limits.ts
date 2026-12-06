@@ -1,5 +1,5 @@
 // Every number a plugin can meet, with what it protects: the checks of every layer read them here, a plugin reads them
-// as hazelle.limits (each in the unit its name ends in: Bytes, Chars, Ms, AMinute, ADay; a count otherwise), and
+// as hazelle.limits (each in the unit its name ends in: Bytes, Chars, Ms, AMinute; a count otherwise), and
 // runtime/tools/limits.test.ts holds what hazelle.d.ts and the README state to them.
 export const LIMITS = {
   modelCallsAMinute: { value: 20, why: 'Model, translate, embed, decide, draw, speak and fetch calls a minute in a chat, its bot\'s scripts and every plugin counted together, whichever route a call leaves by (a reading counts each stretch it is read in): they spend the user\'s credit with no press, so a loop stops here and not at the bill.' },

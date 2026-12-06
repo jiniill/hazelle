@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fold } from '../../model/chat';
 import { startChat } from '../chat/chat-log';
 import { projectGreetings } from '../chat/greetings';
-import { copyModule, createModule, editModule, importModule, modulesOf, pairWithPrompts, replaceModules, sameNamespace, setCharacterModule, setModuleAlways, setModuleAt, setModuleDeleted, setPromptModule } from './modules';
+import { copyModule, createModule, editModule, importModule, modulesOf, moduleUses, pairWithPrompts, replaceModules, sameNamespace, setCharacterModule, setModuleAlways, setModuleAt, setModuleDeleted, setPromptModule } from './modules';
 import { addPrompt, chatPrompt, ofSort, savePreset } from './prompts';
 import { convertPreset } from '../../engine/import/preset';
 import { answerable, png, saying, stubRelay, testServer } from '../testing';
@@ -82,6 +82,22 @@ describe('modules', () => {
     await setModuleAt(store, { kind: 'persona', id: persona.data.id }, worn, true);
     await setModuleAt(store, { kind: 'persona', id: persona.data.id }, own, true);
     expect(packsOf(store, { character: character.data.id, prompt: prompt.data.id, persona: persona.data.id }).map(({ id }) => id)).toEqual([both, always, character.data.id, own, worn]);
+  });
+
+  it('tells where a module is on: 항상, and the conversation prompts, characters and personas that name it, binned ones left out', async () => {
+    const { store } = await server.account();
+    const module = crypto.randomUUID();
+    const character = await store.create('character', { card: blankCard('루나'), folder: null, loreFolders: [], modules: [module] });
+    const binned = await store.create('character', { card: blankCard('별'), folder: null, loreFolders: [], modules: [module] });
+    const persona = await store.create('persona', { name: '나', description: '', picture: null, modules: [module] });
+    const prompt = await addPrompt(store, '짝', 'conversation');
+    if (!character.ok || !binned.ok || !persona.ok || !prompt.ok || !ofSort(prompt.data, 'conversation')) throw new Error('fixture');
+    await setPromptModule(store, prompt.data, module, true);
+    await store.update('character', binned.data.id, (current) => ({ ...current, deleted: 1 }));
+    await setModuleAlways(store, module, true);
+    const ids = ({ always, prompts, characters, personas }: ReturnType<ReturnType<typeof moduleUses>>) => ({ always, prompts: prompts.map(({ id }) => id), characters: characters.map(({ id }) => id), personas: personas.map(({ id }) => id) });
+    expect(ids(moduleUses(store)(module))).toEqual({ always: true, prompts: [prompt.data.id], characters: [character.data.id], personas: [persona.data.id] });
+    expect(ids(moduleUses(store)(crypto.randomUUID()))).toEqual({ always: false, prompts: [], characters: [], personas: [] });
   });
 
   it('puts a new version where each older one of its namespace is on, and deleting it and restoring them undoes that', async () => {

@@ -150,7 +150,10 @@ type Deps = Pick<Session, 'tokens' | 'store' | 'credentials' | 'log' | 'files' |
 
 const sceneWriter = (store: Deps['store'], chat: Chat) => taskWriter(store, chat, chatIllustrate(store, chat).sceneModel);
 
-export function sceneWriterOf(store: Deps['store'], chat: Chat): ReturnType<typeof taskWriter> | { kind: 'prompt-missing'; own: boolean } {
+// held: the plugin holding the chat's 삽화, for which the app writes no scene.
+export function sceneWriterOf(store: Deps['store'], chat: Chat): ReturnType<typeof taskWriter> | { kind: 'prompt-missing'; own: boolean } | { held: ToolUnit } {
+  const held = illustrateOwner(store, chat);
+  if (held) return { held };
   const prompt = illustrationPrompt(store, chatIllustrate(store, chat).prompt);
   return prompt.kind === 'missing' ? { kind: 'prompt-missing', own: prompt.own } : sceneWriter(store, chat);
 }

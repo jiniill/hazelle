@@ -3,7 +3,7 @@ import type { Chat, ChatSummary } from '../../../model/chat';
 import type { Feature } from '../../../model/features';
 import { indexFolders, isChatFolderOf, nest, type Folder, type FolderIndex, type FolderTree } from '../../../model/folders';
 import type { Stored } from '../../../model/kinds';
-import { isLive, live, ownOrder, type Avatar, type Backdrop, type Character, type Module, type Pictures } from '../../../model/library';
+import { live, ownOrder, type Avatar, type Backdrop, type Character, type Module, type Pictures } from '../../../model/library';
 import { ORDER_ID } from '../../../model/order';
 import { personaOrder, type Persona } from '../../../model/persona';
 import { presetsOf, type SavedLook } from '../../../model/settings';
@@ -13,9 +13,8 @@ import type { ChatHeader } from '../../../tool-api/protocol';
 import { accountSettings } from '../../account-settings';
 import { limitsOf, sharedLoreScan } from '../../chat/chat-context';
 import { translatorNotes, type SpeechSetup, type TranslateSetup } from '../../library/characters';
-import { modulesAndPlugins, modulesOf } from '../../library/modules';
+import { modulesAndPlugins, modulesOf, moduleUses } from '../../library/modules';
 import { chatPersona } from '../../library/personas';
-import { ofSort } from '../../library/prompts';
 import { decideModel, embedModel, taskModel } from '../../models/assignment';
 import { listedTitle } from '../../store/read-model';
 import type { ObjectStore } from '../../store/store';
@@ -48,12 +47,8 @@ export const folderLedger = {
 
 // 사용처: the conversation prompts, characters and personas that turn a module on in their chats.
 function usedIn(store: Reader, module: string): Hazelle.UsedIn {
-  const on = ({ modules }: { modules?: string[] }) => modules?.includes(module) === true;
-  return {
-    prompts: store.list('prompt').flatMap((prompt) => (live(prompt) && ofSort(prompt, 'conversation') && on(prompt.value) ? [{ id: prompt.id, name: prompt.value.name }] : [])),
-    characters: store.list('character').flatMap(({ id, value }) => (isLive(value) && on(value) ? [id] : [])),
-    personas: store.list('persona').flatMap(({ id, value }) => (isLive(value) && on(value) ? [id] : [])),
-  };
+  const { prompts, characters, personas } = moduleUses(store)(module);
+  return { prompts: prompts.map(({ id, value }) => ({ id, name: value.name })), characters: characters.map(({ id }) => id), personas: personas.map(({ id }) => id) };
 }
 
 export function account(store: ObjectStore): Hazelle.Account {

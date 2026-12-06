@@ -1,5 +1,6 @@
 import { refOf, sameModelRef, type ModelRef, type Role } from '../../connectors/assignment';
 import type { Chat } from '../../model/chat';
+import type { ToolUnit } from '../../model/tool';
 import { live } from '../../model/library';
 import { pinsModels } from '../../model/prompt';
 import { accountRole, accountTaskModel, chatRole, type Route, type RolePick } from '../models/assignment';
@@ -19,10 +20,11 @@ import { translatorOf, type TranslatorFailure } from './translate';
 
 type Failures = { translate: TranslatorFailure; illustrate: IllustrateFailure; memory: MemoryFailure; mascot: MascotFailure; preread: Exclude<PrereadFailure, { kind: 'stopped' }>; status: StatusFailure };
 type Task = keyof Failures;
-// draws: the image model 삽화 draws with; by: the plugin that keeps the memory, which runs on no model of the chat's.
-type Extra = { illustrate: { draws: ReturnType<typeof imageRoute> }; memory: { by: string | null } };
-// own: the feature's own model, undefined while it follows 보조 모델. apart: a character's own switches decide it.
-export type TaskRun = { [T in Task]: { feature: T; on: boolean; own: ModelRef | undefined; apart: boolean; runs: { route: Route } | Failures[T] } & (T extends keyof Extra ? Extra[T] : unknown) }[Task];
+// draws: the image model 삽화 draws with.
+type Extra = { illustrate: { draws: ReturnType<typeof imageRoute> } };
+// own: the feature's own model, undefined while it follows 보조 모델. apart: a character's own switches decide it. held:
+// the plugin that holds the feature in the chat, which then runs on no model of the chat's.
+export type TaskRun = { [T in Task]: { feature: T; on: boolean; own: ModelRef | undefined; apart: boolean; runs: { route: Route } | Failures[T] | { held: ToolUnit } } & (T extends keyof Extra ? Extra[T] : unknown) }[Task];
 
 export type Overview = {
   roles: Record<Role, RolePick>;
@@ -51,14 +53,14 @@ export function overviewOf(store: ObjectStore, chat: Chat | null): Overview {
   const tasks: TaskRun[] = [
     { feature: 'translate', on: on.translate, own: translate.model, apart: translate.own, runs: translator.ok ? { route: translator.route } : translator.failure },
     { feature: 'illustrate', on: on.illustrate, own: illustrate.sceneModel, apart: illustrate.own, runs: sceneWriterOf(store, place), draws: imageRoute(store, illustrate.model) },
-    { feature: 'memory', on: memory !== null, own: accountTaskModel(store, 'memory'), apart: false, runs: memoryWriter(store, place), by: memory?.kind === 'tool' ? memory.unit.tool.manifest.displayName : null },
+    { feature: 'memory', on: memory !== null, own: accountTaskModel(store, 'memory'), apart: false, runs: memory?.kind === 'tool' ? { held: memory.unit } : memoryWriter(store, place) },
     { feature: 'mascot', on: on.mascot, own: accountTaskModel(store, 'mascot'), apart: false, runs: mascotWriterOf(store, place) },
     { feature: 'preread', on: on.preread, own: accountTaskModel(store, 'preread'), apart: false, runs: briefWriterOf(store, place) },
     { feature: 'status', on: on.status, own: accountTaskModel(store, 'status'), apart: false, runs: statusWriterOf(store, place) },
   ];
   const reached = [
     ...Object.values(roles).map(({ runs }) => runs),
-    ...tasks.flatMap((task) => ['route' in task.runs ? task.runs.route : task.runs, ...(task.feature === 'illustrate' ? [task.draws] : [])]),
+    ...tasks.flatMap((task) => ['route' in task.runs ? task.runs.route : task.runs, ...(task.feature === 'illustrate' && !('held' in task.runs) ? [task.draws] : [])]),
   ].flatMap((runs) => ('connection' in runs ? [refOf(runs.connection.id, runs.model)] : []));
   const picked = prompts.flatMap((each) => (ofSort(each, 'conversation') ? Object.values(each.value.models) : ofSort(each, 'agent') && each.value.model ? [each.value.model] : []));
   const modules = chat ? [] : store.list('module').filter(live).flatMap(({ value }) => [...(value.model ? [value.model] : []), ...Object.values(value.models ?? {})]);

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Draws } from '../../connectors/types';
-import { PICTURE_DEFAULTS, PICTURE_NUMBERS } from '../../engine/illustrate';
+import { PICTURE_NUMBERS, pictureTags } from '../../engine/illustrate';
 import type { PictureNumber, PictureSettings, PictureSize, PictureTags } from '../../model/prompt';
 import { drawingModels } from '../../runtime/tasks/illustrate';
 import { typedText } from '../common/typed';
@@ -30,7 +30,7 @@ const TAG_FIELDS: { field: keyof PictureTags; label: string; placeholder?: strin
 // The tag fields show the app's tags while the prompt sets none, since those are what is sent; the first edit stores
 // all three, and an emptied field sends none rather than the app's.
 export function PicturePane({ tags, picture = {}, onTags, onPicture }: Props) {
-  const shown = tags ?? PICTURE_DEFAULTS;
+  const shown = pictureTags({ tags });
   const setTag = (field: keyof PictureTags) => (value: string) => onTags({ ...shown, [field]: value });
   const draws = drawingModels(useConnections())[0]?.draws;
   const [drafts, setDrafts] = useState<Partial<Record<PictureNumber, string>>>({});

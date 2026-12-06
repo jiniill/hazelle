@@ -40,7 +40,7 @@ it('runs each task on its feature’s own model, and on 보조 모델 while it h
     await store.update('connection', connection!.id, (current) => ({ ...current, starred: [...current.starred, ...ids.map((id) => ({ ...current.starred[0]!, id, name: id }))] }));
     const ref = (model: string) => ({ connection: connection!.id, model });
     const writers = () =>
-      [sceneWriterOf(store, SHARED_CHAT), memoryWriter(store, SHARED_CHAT), mascotWriterOf(store, SHARED_CHAT), briefWriterOf(store, SHARED_CHAT)].map((writer) => ('kind' in writer ? writer.kind : writer.route.model.id));
+      [sceneWriterOf(store, SHARED_CHAT), memoryWriter(store, SHARED_CHAT), mascotWriterOf(store, SHARED_CHAT), briefWriterOf(store, SHARED_CHAT)].map((writer) => ('kind' in writer ? writer.kind : 'route' in writer ? writer.route.model.id : writer.held.module));
     await setDefaultModel(store, 'aux', ref('aux'));
     expect(writers()).toEqual(['aux', 'aux', 'aux', 'aux']);
     await setIllustrate(store, null, { sceneModel: ref('scene') });

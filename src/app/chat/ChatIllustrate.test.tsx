@@ -15,7 +15,7 @@ const illustrate = { auto: false, spend: false, ladder: [], pov: false, comic: f
 // As the markup writes it.
 const UNSENT = ILLUSTRATE_NOTE_UNSENT.replaceAll("'", '&#x27;');
 const form = (holder: string | null) =>
-  renderToStaticMarkup(illustrateTool({ id: 'chat', illustrate, note: '잠옷 차림', sceneWriter: holder ? null : ({} as never), card: null, holder, onChange: () => {}, onOwnChange: () => {}, onSaveNote: async () => ({ ok: true }), onEditPrompt: () => {} }).open as ReactElement);
+  renderToStaticMarkup(illustrateTool({ id: 'chat', illustrate, note: '잠옷 차림', sceneWriter: holder ? { held: { tool: { manifest: { displayName: holder } } } as never } : ({} as never), card: null, onChange: () => {}, onOwnChange: () => {}, onSaveNote: async () => ({ ok: true }), onEditPrompt: () => {} }).open as ReactElement);
 
 it('shows no 장면 작성 모델 and no unsent-note warning while a plugin holds the chat’s 삽화', () => {
   expect(form(null)).toContain(TASK_MODELS.illustrate);

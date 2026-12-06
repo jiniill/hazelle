@@ -165,6 +165,7 @@ function TaskModel({ task }: { task: TaskRun }) {
   const store = useStore();
   const toast = useToast();
   const runs = saidOf(task);
+  if (!runs) return null;
   switch (task.feature) {
     case 'translate':
       return <TaskModelRow label={TASK_MODELS.translate} own={task.own} runs={runs} onPick={(ref) => toast.settled(setTranslate(store, null, { model: ref ?? undefined }))} />;
