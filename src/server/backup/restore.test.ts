@@ -13,6 +13,7 @@ import { r2Bucket } from '../files/r2-bucket';
 import { DAY_MS, sha256Hex, type Services } from '../http';
 import { beginRestore, cancelRestore, runRestore } from '../lifecycle';
 import { relayBudget, tokenBucket, uploadBudget, visitorLimits } from '../limits';
+import { LIMITS } from '../../tool-api/limits';
 import { openPulse } from '../pulse';
 import { streamRegistry } from '../stream-registry';
 import { streamStore } from '../db/streams-db';
@@ -231,7 +232,7 @@ it('restores a generation into an empty directory: logins, counts, pictures and 
     outbound,
     localProviders: new Set(),
     proxy: false,
-    limits: { relay, calls: tokenBucket(240), visitors: visitorLimits(), uploads: uploadBudget() },
+    limits: { relay, calls: tokenBucket(LIMITS.accountCallsAMinute.value), visitors: visitorLimits(), uploads: uploadBudget() },
     backups: backups(dir, 3, alerts(null)),
 
     pulse: openPulse(db),

@@ -120,7 +120,8 @@ declare namespace Hazelle {
   type Shown = { at: At | null; text: string; translated: boolean };
   // flood: past 20 model, translate, embed, decide, draw, speak and fetch calls a minute in the chat, its bot's scripts
   // and every tool counted together, whether a call leaves through the server or from the browser (브라우저 직접 요청); a
-  // reading counts each stretch it is read in.
+  // reading counts each stretch it is read in. A tool the user let take the chat's 삽화 or memory is counted apart there,
+  // past 240 of its own calls a minute.
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
   // sources: the pages a reply that searched the web cites, each once, in its order; absent where it searched none.
   // calls: the calls that answered, as Message calls tells them. no-vision: a message holds pictures and the model
@@ -938,9 +939,10 @@ declare namespace Hazelle {
   // the call that saves throws too-many-writes (the README names what counts). actions, labelChars, composerChars,
   // models, toolNameChars, settingLines: the header's lines. stuckMs: a tool that has not loaded, or has answered no
   // heartbeat, this long is stopped; stalls: such stops in a row, after which it stays off until the app reloads.
-  // writingEveryMs: the least time from one writing event to the next. fileBytes: a plugin's file.
+  // writingEveryMs: the least time from one writing event to the next. fileBytes: a plugin's file. accountCallsAMinute:
+  // what flood holds a tool to in a chat whose 삽화 or memory it has, in place of modelCallsAMinute.
   type ApiLimits = {
-    readonly modelCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly modelPictureBytes: number; readonly embedTexts: number; readonly embedTokens: number;
+    readonly modelCallsAMinute: number; readonly accountCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly modelPictureBytes: number; readonly embedTexts: number; readonly embedTokens: number;
     readonly decideQuestions: number; readonly decideIdChars: number; readonly decideOptions: number; readonly decideLevels: number;
     readonly storageValueBytes: number; readonly storageBytes: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
     readonly noticesAMinute: number; readonly undoablesAMinute: number; readonly badgeChars: number; readonly progressChars: number;

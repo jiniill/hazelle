@@ -97,14 +97,18 @@ export const holdTransport = (held: Transport) => { transport = held; };
 export const detachedReplies = () => transport.detached;
 export const accountBehind = () => transport.account;
 export const transportProblem = (type: ConnectionType | null | undefined) => transport.problem(type);
-// The calls of a chat's bot scripts and plugins (bot: the chat), counted here for every route a call may leave by, so
-// a call from the browser is held to them as one through the server is.
-const botCalls = new MinuteRate(LIMITS.modelCallsAMinute.value);
+// The calls of a chat's bot scripts and plugins, counted here for every route a call may leave by, so a call from the
+// browser is held to them as one through the server is. held: the spender is a plugin that holds the chat's 삽화 or
+// memory, whose calls there are counted apart, at the account's number.
+export type BotLane = { chat: string; held: boolean };
+const sharedCalls = new MinuteRate(LIMITS.modelCallsAMinute.value);
+const heldCalls = new MinuteRate(LIMITS.accountCallsAMinute.value);
+const taken = (bot: BotLane | undefined) => bot === undefined || (bot.held ? heldCalls : sharedCalls).take(bot.chat);
 const flood: RelayFailure = { kind: 'app', code: 'too-many-bot-calls' };
-export const relayRaw = async (request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel, type?: ConnectionType | null) =>
-  bot !== undefined && !botCalls.take(bot) ? flood : transport.raw(request, signal, pulse, type);
+export const relayRaw = async (request: HttpRequest, signal?: AbortSignal, bot?: BotLane, pulse?: PulseLabel, type?: ConnectionType | null) =>
+  taken(bot) ? transport.raw(request, signal, pulse, type) : flood;
 export const stream = async (call: StreamCall, request: HttpRequest | null, signal: AbortSignal, retry: Retry | null = null, pulse?: PulseLabel, type?: ConnectionType | null) =>
-  request && call.bot !== undefined && !botCalls.take(call.bot) ? flood : transport.stream(call, request, signal, retry, pulse, type);
+  request && !taken(call.bot) ? flood : transport.stream(call, request, signal, retry, pulse, type);
 export const stopStream = (id: string) => transport.stop(id);
 export const dropStream = (id: string) => transport.drop(id);
 
@@ -219,11 +223,11 @@ async function answered(response: Response | RelayFailure): Promise<Response | R
   return { kind: 'provider', status: response.status, detail: providerMessage(text), ...(code !== null && { code }), ...(retryAfter !== null && { retryAfter }) };
 }
 
-export async function relay(request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel, type?: ConnectionType | null): Promise<Response | RelayFailure> {
+export async function relay(request: HttpRequest, signal?: AbortSignal, bot?: BotLane, pulse?: PulseLabel, type?: ConnectionType | null): Promise<Response | RelayFailure> {
   return answered(await relayRaw(request, signal, bot, pulse, type));
 }
 
-export async function relayJson(request: HttpRequest, signal?: AbortSignal, bot?: string, pulse?: PulseLabel, type?: ConnectionType | null): Promise<JsonAnswer> {
+export async function relayJson(request: HttpRequest, signal?: AbortSignal, bot?: BotLane, pulse?: PulseLabel, type?: ConnectionType | null): Promise<JsonAnswer> {
   return readJson(await relay(request, signal, bot, pulse, type), signal);
 }
 
@@ -231,7 +235,7 @@ export type BytesAnswer = { ok: true; bytes: Uint8Array<ArrayBuffer>; type: stri
 
 // A body that is not text, such as a picture, with its content type. pulse: absent for a site's file, which is no
 // provider call. bot: as relay takes it.
-export async function relayBytes(request: HttpRequest, signal: AbortSignal, pulse?: PulseLabel, type?: ConnectionType | null, bot?: string): Promise<BytesAnswer> {
+export async function relayBytes(request: HttpRequest, signal: AbortSignal, pulse?: PulseLabel, type?: ConnectionType | null, bot?: BotLane): Promise<BytesAnswer> {
   const response = await relay(request, signal, bot, pulse, type);
   if (!(response instanceof Response)) return { ok: false, failure: response };
   try {
@@ -268,9 +272,9 @@ async function readJson(response: Response | RelayFailure, signal?: AbortSignal)
 
 // Detached calls outlive readers: a request starts one; no request replays it from the beginning (tech-spec §6).
 // key is private; public is sent at startup. started fires before reading, or with the accepted batch id.
-// retrying fires before each resend; bot identifies the chat for script-call limits. tries comes from the head;
-// took is server-measured duration, available only after the end.
-export type StreamCall = { preflight?: (settings: ModelSettings, signal: AbortSignal) => Promise<ApiResult<TokenFit>>; calibration?: CallCalibration; measure?: (prepared: PreparedChat) => Promise<InputMeasurement>; id: string; key: JsonWebKey; public?: string; started?: (batch?: string) => void; retrying?: () => void; bot?: string; took?: number; tries?: number };
+// retrying fires before each resend; bot: the count a bot script's or plugin's call is held to (BotLane). tries comes
+// from the head; took is server-measured duration, available only after the end.
+export type StreamCall = { preflight?: (settings: ModelSettings, signal: AbortSignal) => Promise<ApiResult<TokenFit>>; calibration?: CallCalibration; measure?: (prepared: PreparedChat) => Promise<InputMeasurement>; id: string; key: JsonWebKey; public?: string; started?: (batch?: string) => void; retrying?: () => void; bot?: BotLane; took?: number; tries?: number };
 
 // Until reader cancellation, retry recoverable read failures: a network failure
 // must not become the result of a still-running call. retry resends only before output; pulse labels starts, never resumes.

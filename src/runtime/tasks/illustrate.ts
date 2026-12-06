@@ -27,7 +27,7 @@ import { pageAnswer } from '../models/streams';
 import { taskWriter } from '../models/profiles';
 import { illustrationPrompt } from '../library/prompts';
 import { callLabel } from '../service/pulse';
-import { relayBytes, relayJson } from '../models/relay';
+import { relayBytes, relayJson, type BotLane } from '../models/relay';
 import type { Session } from '../session';
 import { KeyedSnapshot } from '../store/snapshot';
 import type { ObjectStore } from '../store/store';
@@ -449,10 +449,9 @@ export class Illustrator {
 
 type Undrawn = Extract<IllustrateFailure, { kind: 'undrawn' | 'costs' | 'not-a-picture' }>;
 
-// One image call. spend: leave to draw a picture not known to cost nothing. chat: the chat among whose bot calls it
-// counts (contracts/http), as a plugin's does. sent: the picture as it was asked of the model, fitted to what the
-// model fixes.
-export async function drawPicture(credentials: Deps['credentials'], { connection, draws }: ImageRoute, asked: PictureRequest, { spend, chat }: { spend: boolean; chat?: string }, signal: AbortSignal): Promise<(Picture & { sent: PictureRequest }) | Undrawn | Stopped> {
+// One image call. spend: leave to draw a picture not known to cost nothing. bot: the count a plugin's is held to
+// (runtime/models/relay). sent: the picture as it was asked of the model, fitted to what the model fixes.
+export async function drawPicture(credentials: Deps['credentials'], { connection, draws }: ImageRoute, asked: PictureRequest, { spend, bot }: { spend: boolean; bot?: BotLane }, signal: AbortSignal): Promise<(Picture & { sent: PictureRequest }) | Undrawn | Stopped> {
   const picture = draws.fits?.(asked) ?? asked;
   let request: HttpRequest;
   try {
@@ -476,7 +475,7 @@ export async function drawPicture(credentials: Deps['credentials'], { connection
     const why = draws.free.costs(asked.data, picture);
     if (why) return { kind: 'costs', why };
   }
-  const answer = await relayBytes({ ...request, headers: { ...request.headers, ...draws.authHeaders(credential) } }, signal, callLabel('image', connection.value, picture.model.id), resolved.type, chat);
+  const answer = await relayBytes({ ...request, headers: { ...request.headers, ...draws.authHeaders(credential) } }, signal, callLabel('image', connection.value, picture.model.id), resolved.type, bot);
   if (!answer.ok) return failed(answer.failure);
   const drawn = await draws.parse(answer.bytes, answer.type);
   return drawn ? { ...drawn, sent: picture } : { kind: 'not-a-picture' };

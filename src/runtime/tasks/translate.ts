@@ -19,6 +19,7 @@ import { appendTranslation, savedElsewhere, type Written } from '../chat/chat-lo
 import { routeFields } from '../models/connections';
 import type { Costs } from '../models/cost';
 import type { Credentials } from '../models/credential';
+import type { BotLane } from '../models/relay';
 import type { RequestLog } from '../models/request-log';
 import { gather, generate, receiptOf, resume, unsettled, type Reply } from '../models/generate';
 import { Snapshot } from '../store/snapshot';
@@ -51,8 +52,8 @@ export type TranslateFailure =
   | ProtectInvalid
   | RanAway;
 
-// bot: the chat among whose bot calls it counts (runtime/models/relay), a plugin's own translation (translateForBot).
-export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream['for'], { kind: 'translation' | 'input' }>; bot?: string };
+// bot: the count it is held to (runtime/models/relay), a plugin's own translation (translateForBot).
+export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream['for'], { kind: 'translation' | 'input' }>; bot?: BotLane };
 
 type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens };
 
@@ -69,11 +70,11 @@ export function translateOnTool(session: Deps, text: string, language: string, s
 }
 
 // A plugin's text (Chat.translate), translated as the chat translates a text of no message, whether or not its 번역 is
-// on, and counted among the chat's bot calls. Its receipt is the caller's to keep.
+// on, and counted as bot says. Its receipt is the caller's to keep.
 // own: the model the plugin asked for in place of the 번역 모델 (Chat.translate role).
-export function translateForBot(session: Deps, id: string, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void, own?: Route | RouteFailure) {
+export function translateForBot(session: Deps, bot: BotLane, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void, own?: Route | RouteFailure) {
   const { input, target } = looseAsk(session, chat, text, language, madeOf(translateSwitches(session.store, chat.character)));
-  return translate(session, input, { ...target, bot: id }, signal, onText, own).finally(() => endCall(session.store, target.id));
+  return translate(session, input, { ...target, bot }, signal, onText, own).finally(() => endCall(session.store, target.id));
 }
 
 // Non-story text must not receive a card/persona as its own translation context.
@@ -127,7 +128,7 @@ async function translateWith(
     log,
     ...routeFields(store, route, writer.settings),
     messages: assembled.messages,
-    call: { ...(await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } })), ...(target.bot !== undefined && { bot: target.bot }) },
+    call: { ...(await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } })), ...(target.bot && { bot: target.bot }) },
     signal,
     onText: text,
   });

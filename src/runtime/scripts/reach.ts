@@ -18,7 +18,8 @@ import { decideModel, embedModel, ownPick, scriptModel, sharedModel, type Route 
 import { setBackground } from '../library/pack';
 import { illustrationPrompt } from '../library/prompts';
 import { chatIllustrate, chatSpeech } from '../tasks/features';
-import { drawPicture, scriptImage, type Sketching } from '../tasks/illustrate';
+import { drawPicture, illustrateOwner, scriptImage, type Sketching } from '../tasks/illustrate';
+import { memoryOwner } from '../tasks/memory-read';
 import { costlyOf, drawnOf, undrawnOf } from '../tools/hands/illustrate';
 import { translateForBot } from '../tasks/translate';
 import { speechRoute, voicesOf, type Speaker } from '../tasks/speech';
@@ -31,7 +32,7 @@ import { decide } from '../models/decide';
 import { countTexts, embedTexts } from '../models/embed';
 import { gather, receiptOf, type ReplyError } from '../models/generate';
 import { writerOf, type Writer } from '../models/profiles';
-import { relayRaw } from '../models/relay';
+import { relayRaw, type BotLane } from '../models/relay';
 import type { ReadModels } from '../store/read-model';
 import type { RequestLog } from '../models/request-log';
 import type { ScriptInteractions } from './interactions';
@@ -44,6 +45,15 @@ import { keepRow } from '../models/usage';
 // spend: the user's 그래도 생성, under which every picture of the run is drawn. unpaid: one was refused for its cost,
 // which the 삽화 run shows in place of the plugin's notice.
 export type Paid = { spend: boolean; unpaid(why: DrawCosts): void };
+
+// The count a spender's calls in a chat are held to (runtime/models/relay): a plugin the user let take the chat's 삽화
+// or memory does a built-in feature's work there, so it is held apart from the chat's bot and its other plugins.
+function laneOf(store: ObjectStore, chat: string, from: PackOwner): BotLane {
+  const stored = store.get('chat', chat)?.value;
+  if (from.kind !== 'module' || !stored) return { chat, held: false };
+  const memory = memoryOwner(store, stored);
+  return { chat, held: illustrateOwner(store, stored)?.module === from.id || (memory?.kind === 'tool' && memory.unit.module === from.id) };
+}
 
 // A failed call's cause as the app names it, never the provider's body.
 const codeOf = (error: ReplyError | ReceiptError | null | undefined) => (!error ? undefined : error.kind === 'refused' || error.kind === 'relay' || error.kind === 'app' ? error.code : error.kind);
@@ -125,7 +135,7 @@ export class ScriptReach {
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
     if (sent === 'too-large') return refused('too-large', `the pictures come to more than ${LIMITS.modelPictureBytes.value} bytes`);
     const text = gather(onText);
-    const answer = await generateOnce(this.session, tuned, { messages: sent, ...(search && { webSearch: true as const }), ...(await this.called(writer, chat, signal)), onText: text });
+    const answer = await generateOnce(this.session, tuned, { messages: sent, ...(search && { webSearch: true as const }), ...(await this.called(writer, signal, laneOf(store, chat, from))), onText: text });
     if (answer.error?.kind === 'app' && answer.error.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return refused('flood', 'too many model calls in a minute');
@@ -147,7 +157,7 @@ export class ScriptReach {
     if (unadmitted) return refused(unadmitted, unadmitted);
     const stored = store.get('chat', chat)!.value;
     const own = role === null ? undefined : scriptModel(store, stored, role, from).runs;
-    const made = await translateForBot(this.session, chat, stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText, own);
+    const made = await translateForBot(this.session, laneOf(store, chat, from), stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText, own);
     if (made.ok) {
       const receipt = made.translation.receipt!;
       await keepCall(this.session, chat, 'script', receipt);
@@ -182,7 +192,7 @@ export class ScriptReach {
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
     if (sent === 'too-large') return refused('too-large', `the pictures come to more than ${LIMITS.modelPictureBytes.value} bytes`);
     const text = gather(onText);
-    const { answer, receipt } = await taskCall(this.session, tuned, { messages: sent, ...(await this.called(writer, null, signal)), onText: text });
+    const { answer, receipt } = await taskCall(this.session, tuned, { messages: sent, ...(await this.called(writer, signal)), onText: text });
     await keepRow(this.session.store, 'script', receipt, Date.now(), { chat: null, character: null });
     return answer.state === 'failed' ? { ...refused('failed', answer.error?.kind ?? 'failed', codeOf(answer.error)), cost: receipt.cost } : { result: { success: true, result: text.value(), receipt }, cost: receipt.cost };
   }
@@ -212,8 +222,8 @@ export class ScriptReach {
     return 'too-large';
   }
 
-  private async called({ route }: Writer, chat: string | null, signal?: AbortSignal) {
-    return { call: await pageCall(this.session, route, 'script', chat), signal: signal ? AbortSignal.any([this.closing, signal]) : this.closing };
+  private async called({ route }: Writer, signal?: AbortSignal, bot?: BotLane) {
+    return { call: await pageCall(this.session, route, 'script', bot?.chat ?? null, bot), signal: signal ? AbortSignal.any([this.closing, signal]) : this.closing };
   }
 
   // The chat's character's card, under that character's one answer (design §6.8).
@@ -225,14 +235,13 @@ export class ScriptReach {
     return (await setBackground(store, { kind: 'character', id: character }, html)).ok;
   }
 
-  // A tool's own call out (design §6.10), under its module's one answer, counted against the chat's bot calls as a model
-  // call is.
+  // A tool's own call out (design §6.10), under its module's one answer, counted as its model calls are.
   private async fetch(chat: string, request: HttpRequest, module: string, deadline: boolean, signal?: AbortSignal): Promise<FetchResult> {
     const from = { kind: 'module', id: module } as const;
     if (signal?.aborted || this.closing.aborted || !live(this.session.store.get('chat', chat))) return { ok: false, reason: 'stopped' };
     if (!(await this.interactions.granted(chat, module, 'network', deadline, signal))) return { ok: false, reason: 'not-allowed' };
     if (signal?.aborted) return { ok: false, reason: 'stopped' };
-    const response = await relayRaw(request, signal ? AbortSignal.any([this.closing, signal]) : this.closing, chat);
+    const response = await relayRaw(request, signal ? AbortSignal.any([this.closing, signal]) : this.closing, laneOf(this.session.store, chat, from));
     if (response instanceof Response) return { ok: true, response };
     if (response.kind === 'app' && response.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
@@ -275,7 +284,7 @@ export class ScriptReach {
     const { store, credentials, log } = this.session;
     const route = await this.accountModel(chat, 'embed', from, deadline, signal);
     if (typeof route === 'string') return { ok: false, reason: route };
-    return this.spent(chat, 'embed', await embedTexts({ credentials, log, count: countTexts(store) }, route, texts, as, chat, true, signal ? AbortSignal.any([this.closing, signal]) : this.closing), from);
+    return this.spent(chat, 'embed', await embedTexts({ credentials, log, count: countTexts(store) }, route, texts, as, chat, laneOf(store, chat, from), signal ? AbortSignal.any([this.closing, signal]) : this.closing), from);
   }
 
   // A picture from the chat's image model, sized and tuned as its 삽화 prompt says. One not known to cost nothing is
@@ -298,7 +307,7 @@ export class ScriptReach {
     }
     const prompt = illustrationPrompt(store, setup.prompt);
     const picture = plainPicture(route.model, asked, prompt.kind === 'missing' ? undefined : prompt.prompt.value.picture, crypto.getRandomValues(new Uint32Array(1))[0]!);
-    const drawn = await drawPicture(credentials, route, picture, { spend: setup.spend || paid?.spend === true, chat }, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
+    const drawn = await drawPicture(credentials, route, picture, { spend: setup.spend || paid?.spend === true, bot: laneOf(store, chat, from) }, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
     if (!('kind' in drawn)) return ended(drawnOf(drawn));
     if (drawn.kind === 'costs') {
       if (paid) paid.unpaid(drawn.why);
@@ -317,7 +326,7 @@ export class ScriptReach {
   private async speak(chat: string, text: string, from: PackOwner, deadline: boolean, signal?: AbortSignal, asked?: SpeakAsked): Promise<SpeakResult> {
     const refused = await this.unadmitted(chat, from, deadline, signal);
     if (refused) return { ok: false, reason: refused };
-    const made = await this.session.speaker.make(chat, text, signal ? AbortSignal.any([this.closing, signal]) : this.closing, asked);
+    const made = await this.session.speaker.make(laneOf(this.session.store, chat, from), text, signal ? AbortSignal.any([this.closing, signal]) : this.closing, asked);
     if (!('kind' in made)) return { ok: true, type: made.type, bytes: made.bytes };
     noteStep(`script-speak:${made.kind}`);
     if (made.kind === 'stopped') return { ok: false, reason: 'failed', code: 'stopped' };
@@ -343,6 +352,6 @@ export class ScriptReach {
   private async decide(chat: string, input: string, questions: Record<string, DecideQuestion>, from: PackOwner, deadline: boolean, signal?: AbortSignal, role: string | null = null): Promise<DecideResult> {
     const route = await this.accountModel(chat, 'decide', from, deadline, signal, role);
     if (typeof route === 'string') return { ok: false, reason: route };
-    return this.spent(chat, 'decide', await decide(this.session, route, input, questions, { chat, purpose: 'script' }, signal ? AbortSignal.any([this.closing, signal]) : this.closing), from);
+    return this.spent(chat, 'decide', await decide(this.session, route, input, questions, { chat, purpose: 'script' }, signal ? AbortSignal.any([this.closing, signal]) : this.closing, laneOf(this.session.store, chat, from)), from);
   }
 }

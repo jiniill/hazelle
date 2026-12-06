@@ -381,12 +381,12 @@ describe('음성 만들기', () => {
       const { chat, connection } = await replied(session);
       const { heard, player } = listener();
       const speaker = new Speaker({ ...session, player });
-      expect(await speaker.make(chat, 'Hello there.', page())).toEqual({ kind: 'no-voice' });
+      expect(await speaker.make({ chat, held: false }, 'Hello there.', page())).toEqual({ kind: 'no-voice' });
       await setVoices(session.store, null, { voice: { connection, id: 'chat-voice', name: 'Mina' } });
       await setSpeech(session.store, null, { parts: ['dialogue'] });
       const saved = vi.spyOn(session.files, 'save');
       const sent = stubRelay(inTurn([audio(1, 2), audio(3)]));
-      const made = await speaker.make(chat, `${'ㄱ'.repeat(100)}\n\n${'ㄴ'.repeat(200)}`, page());
+      const made = await speaker.make({ chat, held: false }, `${'ㄱ'.repeat(100)}\n\n${'ㄴ'.repeat(200)}`, page());
       if ('kind' in made) throw new Error(made.kind);
       expect({ bytes: [...made.bytes], type: made.type }).toEqual({ bytes: [1, 2, 3], type: 'audio/mpeg' });
       expect(sent.map(({ sent }) => sent.url)).toEqual(Array.from({ length: 2 }, () => 'https://api.elevenlabs.io/v1/text-to-speech/chat-voice?output_format=mp3_44100_64'));

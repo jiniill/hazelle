@@ -3,7 +3,8 @@ import type { HttpRequest } from '../../contracts/http';
 import { streamKey } from '../../vault/streams';
 import { holdAccount, holdPulse } from '../api';
 import { CONNECTION_TYPES } from '../../connectors/registry';
-import { accountTransport, directTransport, dropStream, relay, relayJson, stopStream, stream, type CallRoute } from './relay';
+import { LIMITS } from '../../tool-api/limits';
+import { accountTransport, directTransport, dropStream, relay, relayJson, relayRaw, stopStream, stream, type BotLane, type CallRoute } from './relay';
 
 const request: HttpRequest = { url: 'https://example.com/models', method: 'GET', headers: {}, body: null };
 const broken = () => new Response(new ReadableStream({ start: (controller) => controller.error(new TypeError('network error')) }), { headers: { 'x-relay': 'upstream' } });
@@ -12,6 +13,25 @@ afterEach(() => {
   vi.unstubAllGlobals();
   holdAccount(null);
   holdPulse(false);
+});
+
+describe('relayRaw', () => {
+  it("holds a chat's shared calls and its holder's each to its own number, neither spending the other", async () => {
+    vi.stubGlobal('fetch', async () => Response.json({}, { headers: { 'x-relay': 'upstream' } }));
+    const shared: BotLane = { chat: crypto.randomUUID(), held: false };
+    const held: BotLane = { ...shared, held: true };
+    const sent = async (bot: BotLane, times: number) => {
+      const answers = [];
+      for (let i = 0; i < times; i++) answers.push(await relayRaw(request, undefined, bot));
+      return answers.map((answer) => (answer instanceof Response ? 'sent' : answer));
+    };
+    const half = LIMITS.accountCallsAMinute.value / 2;
+    expect(await sent(held, half)).toEqual(Array(half).fill('sent'));
+    expect(await sent(shared, LIMITS.modelCallsAMinute.value)).toEqual(Array(LIMITS.modelCallsAMinute.value).fill('sent'));
+    expect(await sent(held, half)).toEqual(Array(half).fill('sent'));
+    expect(await sent(shared, 1)).toEqual([{ kind: 'app', code: 'too-many-bot-calls' }]);
+    expect(await sent(held, 1)).toEqual([{ kind: 'app', code: 'too-many-bot-calls' }]);
+  });
 });
 
 describe('relayJson', () => {

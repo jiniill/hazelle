@@ -22,7 +22,7 @@ it('asks once, and keeps a receipt and a log entry holding the answer as it came
   const fetch = upstream(answered);
   vi.stubGlobal('fetch', fetch);
   const log = testLog();
-  const { answer, receipt } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat, purpose: 'script' }, live);
+  const { answer, receipt } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat, purpose: 'script' }, live, { chat, held: false });
   expect(answer).toEqual({ ok: true, model: 'gemini-decision-1', answers: { present: { type: 'noul', noul: 0.99 } } });
   expect(receipt).toMatchObject({ connection: 'c', account: 'a', model: 'gemini-decision-1', state: 'done', error: null, usage: { inputTokens: 100, outputTokens: 0 }, cost: null });
   const [url, init] = fetch.mock.calls[0]!;
@@ -34,20 +34,20 @@ it('asks once, and keeps a receipt and a log entry holding the answer as it came
 it("counts 배역's call among no bot calls, and logs it as 음성's", async () => {
   vi.stubGlobal('fetch', upstream(answered));
   const full = crypto.randomUUID();
-  for (let i = 0; i < LIMITS.modelCallsAMinute.value; i++) await decide({ credentials: new Credentials(), log: testLog() }, route, 'x', questions, { chat: full, purpose: 'script' }, live);
+  for (let i = 0; i < LIMITS.modelCallsAMinute.value; i++) await decide({ credentials: new Credentials(), log: testLog() }, route, 'x', questions, { chat: full, purpose: 'script' }, live, { chat: full, held: false });
   const log = testLog();
   const { answer } = await decide({ credentials: new Credentials(), log }, route, '비 오는 밤.', questions, { chat: full, purpose: 'speech' }, live);
   expect(answer.ok).toBe(true);
   expect(log.of(full).entries).toEqual([expect.objectContaining({ purpose: 'speech' })]);
-  expect(await decide({ credentials: new Credentials(), log: testLog() }, route, 'x', questions, { chat: full, purpose: 'script' }, live)).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
+  expect(await decide({ credentials: new Credentials(), log: testLog() }, route, 'x', questions, { chat: full, purpose: 'script' }, live, { chat: full, held: false })).toEqual({ answer: { ok: false, reason: 'flood' }, receipt: null });
 });
 
 it('fails with a failed receipt on a refusal or an answer short of a question', async () => {
   const deps = () => ({ credentials: new Credentials(), log: testLog() });
   vi.stubGlobal('fetch', upstream({ error: { message: 'bad', code: 'invalid_request' } }, 400));
-  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'provider', status: 400 } } });
+  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live, { chat, held: false })).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'provider', status: 400 } } });
   vi.stubGlobal('fetch', upstream({ answers: {} }));
-  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live)).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'bad-event' } } });
+  expect(await decide(deps(), route, 'x', questions, { chat, purpose: 'script' }, live, { chat, held: false })).toMatchObject({ answer: { ok: false, reason: 'failed' }, receipt: { state: 'failed', error: { kind: 'bad-event' } } });
 });
 
 it('takes 판단 모델 from 공용 alone, and counts one whose connection serves no decisions as gone, before any network call', async () => {
@@ -60,6 +60,6 @@ it('takes 판단 모델 from 공용 alone, and counts one whose connection serve
   expect(decideModel(store({ connection: 'v', model: model.id }))).toEqual({ kind: 'model-gone' });
   const fetch = upstream({});
   vi.stubGlobal('fetch', fetch);
-  expect(await decide({ credentials: new Credentials(), log: testLog() }, { connection: vertex, model }, 'x', questions, { chat, purpose: 'script' }, live)).toEqual({ answer: { ok: false, reason: 'failed' }, receipt: null });
+  expect(await decide({ credentials: new Credentials(), log: testLog() }, { connection: vertex, model }, 'x', questions, { chat, purpose: 'script' }, live, { chat, held: false })).toEqual({ answer: { ok: false, reason: 'failed' }, receipt: null });
   expect(fetch).not.toHaveBeenCalled();
 });
