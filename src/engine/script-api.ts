@@ -5,12 +5,13 @@ import type { Shape } from '../model/illustration';
 import type { Lore, PackOwner } from '../model/library';
 import type { SpeechPart } from '../model/speech';
 import type { Trigger } from './import/types';
+import type { Fired } from './lorebook/activate';
 
 export type ScriptUnit = Trigger & { owner: PackOwner };
 export type ModelRefusal = Hazelle.ModelRefusal;
 // sources: the pages a reply that searched the web cites. code: with failed, why the app or the model's connection
 // refused it, as the app names it; with unsupported, the setting refused.
-export type ModelResult = { success: true; result: string; sources?: Source[] } | { success: false; result: string; reason: ModelRefusal | 'no-vision' | 'no-search' | 'unsupported'; code?: string };
+export type ModelResult = { success: true; result: string; sources?: Source[] } | { success: false; result: string; reason: ModelRefusal | 'no-vision' | 'no-search' | 'unsupported' | 'too-large'; code?: string };
 // A tool's call is told the call that answered it.
 export type CalledResult = Exclude<ModelResult, { success: true }> | (Extract<ModelResult, { success: true }> & { receipt: Receipt });
 
@@ -55,6 +56,8 @@ export type ToolReach = Omit<Host, 'model'> & {
   progress(text: string): void;
   // The app's 그리는 중 on the message a 삽화 run of the holder is for (Hazelle.Chat.sketch); what refused it, else null.
   sketch(at: Pick<Hazelle.At, 'id' | 'version'>, place: SketchPlace): 'not-illustrating' | 'no-paragraph' | null;
+  // The entries the chat's lorebooks fire for a prompt built now, as lore places them.
+  loreFired(): Promise<Fired[]>;
   // By the chat's 번역, under the same answer as model. language: null for the one its replies are translated into.
   // role: a model's role as model takes it, in place of the 번역 모델; null for the 번역 모델.
   translate(text: string, language: string | null, spender: PackOwner, signal?: AbortSignal, onText?: (text: string) => void, role?: string | null): Promise<CalledResult>;
@@ -130,7 +133,8 @@ export type Failure = { message: string } | { runaway: true };
 export type ScriptError = { script: string; from: PackOwner } & Failure;
 
 // Snapshot indices identify messages. handled means a listener/trigger existed; missing names unsupported calls.
-// lore replaces chat-local entries by name.
+// lore replaces chat-local entries by name; folder: the name of the folder to put one in, made where the lorebook has
+// none by it, null in none; absent leaves one written over in its own.
 export type Outcome = {
   value: unknown;
   stop: boolean;
@@ -141,7 +145,7 @@ export type Outcome = {
   // before: the snapshot index of the message it goes ahead of (insertChat); null after the last.
   added: { role: 'user' | 'char'; text: string; before: number | null }[];
   reload: boolean;
-  lore: Omit<Lore, 'folder'>[];
+  lore: (Omit<Lore, 'folder'> & { folder?: string | null })[];
   errors: ScriptError[];
   missing: string[];
 };

@@ -6,17 +6,16 @@ import type { Stored } from '../../../model/kinds';
 import { isLive, live, ownOrder, type Avatar, type Backdrop, type Character, type Module, type Pictures } from '../../../model/library';
 import { ORDER_ID } from '../../../model/order';
 import { personaOrder, type Persona } from '../../../model/persona';
-import type { ConversationPrompt } from '../../../model/prompt';
 import { presetsOf, type SavedLook } from '../../../model/settings';
 import type { SpeechRole, VoicePick } from '../../../model/speech';
 import type { ToolManifest } from '../../../tool-api/manifest';
 import type { ChatHeader } from '../../../tool-api/protocol';
 import { accountSettings } from '../../account-settings';
-import { limitsOf } from '../../chat/chat-context';
+import { limitsOf, sharedLoreScan } from '../../chat/chat-context';
 import { translatorNotes, type SpeechSetup, type TranslateSetup } from '../../library/characters';
 import { modulesAndPlugins, modulesOf } from '../../library/modules';
 import { chatPersona } from '../../library/personas';
-import { chatPrompt, ofSort } from '../../library/prompts';
+import { ofSort } from '../../library/prompts';
 import { decideModel, embedModel, taskModel } from '../../models/assignment';
 import { listedTitle } from '../../store/read-model';
 import type { ObjectStore } from '../../store/store';
@@ -24,6 +23,7 @@ import { chatSpeech, chatTranslate, featuresOf } from '../../tasks/features';
 import { speechRoute } from '../../tasks/speech';
 import type { Ledger } from '../ledger';
 import { moduleTold } from '../made';
+import { loreSettingsOf } from './card';
 
 type Reader = Pick<ObjectStore, 'get' | 'list'>;
 
@@ -56,13 +56,14 @@ function usedIn(store: Reader, module: string): Hazelle.UsedIn {
   };
 }
 
-export function account(store: Reader): Hazelle.Account {
+export function account(store: ObjectStore): Hazelle.Account {
   const { persona: current, modules: always = [] } = accountSettings(store);
   const characters = store.list('character').filter((each) => live(each));
   const personas = store.list('persona').filter((each) => live(each));
   const faces = new Map(store.list('avatar').map(({ parent, value }) => [parent, value.thumb]));
   const modules = new Set(modulesOf(store).map(({ id }) => id));
   return {
+    loreSettings: loreSettingsOf(sharedLoreScan(store)),
     personas: personas.map((persona) => ({ ...personaOf(persona), current: persona.id === current, modules: (persona.value.modules ?? []).filter((id) => modules.has(id)) })),
     characters: characters.map(({ id, value }) => ({ id, name: value.card.name, alias: aliasOf(value.alias), picture: faces.get(id) ?? null, persona: value.persona ?? null })),
     shelf: shelfOf(ownOrder(store.get('order', ORDER_ID)?.value.ids ?? [], characters, nest(store.list('folder'), 'character'), ({ value }) => value), 'characters'),
@@ -134,7 +135,6 @@ export const summaryLedger = {
 // What chat.setup tells besides the chat's 삽화, models, modules and memory.
 export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, 'note' | 'prompt'>) {
   const persona = chatPersona(store, chat);
-  const prompt = chatPrompt(store, chat);
   const { translate, illustrate, speech, memory, mascot, preread, agents, status } = featuresOf(store, chat);
   const translating = chatTranslate(store, chat);
   const reading = chatSpeech(store, chat);
@@ -142,7 +142,6 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
   return {
     persona: persona.kind === 'persona' ? persona.persona.id : null,
     limits: limitsOf(store, chat),
-    prompt: prompt.kind === 'prompt' ? { id: prompt.prompt.id, name: prompt.prompt.value.name } : null,
     authorNote: authorNote(scope.note, scope.prompt),
     features: { translate, illustrate, speech, memory, mascot, preread, agents, status },
     webSearch: chat.webSearch === true,
@@ -166,14 +165,8 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
       editCard: character.cardWrites ?? null,
       botModels: character.botModels ?? null,
     },
-  } satisfies Omit<Hazelle.Setup, 'illustrate' | 'models' | 'roles' | 'modules' | 'memory'>;
+  } satisfies Omit<Hazelle.Setup, 'illustrate' | 'models' | 'roles' | 'modules' | 'prompt' | 'memory'>;
 }
-export const promptLedger = {
-  name: true, authorNote: true, features: true,
-  modules: 'told as the chat\'s modules (Setup modules)', toggles: 'told as the packs\' toggles', togglePresets: 'not handed yet (O14)',
-  blocks: 'the prompt\'s text, not handed', models: 'which model a role holds (R1)', variables: 'read as the chat\'s variables', status: '상태창, an experiment (R15)',
-  agents: 'not handed yet', origin: 'not handed yet', imported: 'where it came from, the app\'s own', folder: 'not handed yet', companions: 'a Risu import\'s pairing key', task: 'a conversation prompt has none',
-} satisfies Ledger<ConversationPrompt>;
 export const featureLedger = { translate: true, illustrate: true, speech: true, memory: true, mascot: true, preread: true, agents: true, status: true } satisfies Ledger<Record<Feature, boolean>>;
 export const translateLedger = {
   replies: true, input: true, reverse: true, original: true, ofSource: true, replyLanguage: true, inputLanguage: true,

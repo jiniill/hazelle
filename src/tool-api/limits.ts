@@ -4,7 +4,8 @@
 export const LIMITS = {
   modelCallsAMinute: { value: 20, why: 'Model, translate, embed, decide, draw, speak and fetch calls a minute in a chat, its bot\'s scripts and every plugin counted together, whichever route a call leaves by (a reading counts each stretch it is read in): they spend the user\'s credit with no press, so a loop stops here and not at the bill.' },
   callsInFlight: { value: 128, why: 'Calls a frame holds unanswered at once: the app holds each open too, so a loop that never awaits stops here.' },
-  modelPictures: { value: 6, why: 'Pictures one chat.model call carries. No reason was found for the number (audit C2).' },
+  modelPictures: { value: 100, why: 'Pictures one chat.model call carries: Anthropic\'s most in a request, the fewest of the large providers; one that takes fewer refuses the call itself.' },
+  modelPictureBytes: { value: 30_000_000, why: 'What a call\'s pictures come to as sent, in base64 (each at most 5 MB once drawn within every codec\'s reach): six such, with room for the text under the 32 MiB a call carries through the relay (server/worker CALL_BYTES).' },
   embedTexts: { value: 64, why: 'Texts in one embed call, checked before the network the same on every connection, so a plugin learns what to split whatever its provider would have answered.' },
   embedTokens: { value: 8192, why: 'Tokens in one text of an embed call, checked as embedTexts is.' },
   decideQuestions: { value: 1000, why: 'Questions in one decide call: what every decision API here takes (Gemini\'s Decisions API and a live call, 2026-11-24; TypeSafe\'s, whose wire OpenRouter serves), so one set runs on any.' },
@@ -28,7 +29,7 @@ export const LIMITS = {
   toolNameChars: { value: 40, why: 'A //@tool name: what every provider takes as a tool name, with room for the prefix the app adds on the wire.' },
   settingLines: { value: 12, why: 'The tallest box a text //@setting is drawn as, in lines; 2 the least.' },
   pictureSlots: { value: 8, why: 'Pictures a plugin keeps on one message version, each in a slot of its own, against a plugin that never stops; a chat whose 삽화 수 asks for more takes that many.' },
-  portraits: { value: 24, why: '삽화 프로필 one character holds (ruled 2026-11-09): the ones past it are written per scene, as before profiles.' },
+  portraits: { value: 500, why: '삽화 프로필 one character, persona or module holds, the user\'s and a plugin\'s among them: a likeness is one row, and this many of the usual size (about 1 KB of tags each) stay inside one row\'s sealed body; a write past that body is refused whatever the count.' },
   layerBoxes: { value: 64, why: 'Boxes in each list of frame.layer: the app redraws the layer\'s clip from them and tests every pointer move against them, on its own thread.' },
   nodeMarks: { value: 32, why: 'data- attributes a LayerNode names: frame.place matches each against every node of a message\'s row.' },
   deadlineMs: { value: 5000, why: 'How long showing and calling wait for a plugin\'s answer before they go on as they came: nothing can stop that wait, and the chat\'s screen or the bot\'s own call stands behind it.' },

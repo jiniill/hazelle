@@ -1,3 +1,4 @@
+import { LIMITS } from '../../tool-api/limits';
 import type { ModelRef } from '../../connectors/assignment';
 import type { ChatMessage, Cost, Costs as DrawCosts, DecideQuestion, EmbedPurpose, InputPicture } from '../../connectors/types';
 import { toBase64 } from '../../base64';
@@ -7,8 +8,10 @@ import { seesPicturesNow } from '../models/connections';
 import type { Catalogs } from '../models/catalog';
 import type { HttpRequest } from '../../contracts/http';
 import type { ChatScope } from '../../engine/render';
+import type { RanAway } from '../../engine/pipeline';
+import type { Counted } from '../evaluation/evaluation-core';
 import { plainPicture } from '../../engine/illustrate';
-import type { CalledResult, DecideResult, DrawResult, EmbedResult, FetchResult, Host, ModelMessage, ModelRefusal, SpeakAsked, SpeakResult, ToolReach, VoicesResult } from '../../engine/script-api';
+import type { CalledResult, DecideResult, DrawResult, EmbedResult, FetchResult, ModelMessage, ModelRefusal, SpeakAsked, SpeakResult, ToolReach, VoicesResult } from '../../engine/script-api';
 import type { Receipt, ReceiptError } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
 import { decideModel, embedModel, ownPick, scriptModel, sharedModel, type Route } from '../models/assignment';
@@ -80,17 +83,21 @@ export class ScriptReach {
   }
 
   // What a script reads of the app, acting on nothing. ranAway: the lorebook's CBS ran away, and the script reads none.
-  reads(chat: string, scope: ChatScope, ranAway: () => void): Pick<Host, 'tokens' | 'lore'> {
+  reads(chat: string, scope: ChatScope, ranAway: () => void): Pick<ToolReach, 'tokens' | 'lore' | 'loreFired'> {
+    const read = async <T>(asked: Promise<Counted<T[] | RanAway>>): Promise<T[]> => {
+      const lore = await asked;
+      if (Array.isArray(lore)) return lore;
+      if (lore.kind === 'tokenizer') throw new Error('tokenizer');
+      ranAway();
+      return [];
+    };
     return {
       tokens: async (text) => (await countTexts(this.session.store)([text]))[0]!,
-      lore: async (reserve) => {
+      lore: (reserve) => {
         const context = scope.model?.maxContext ?? null;
-        const lore = await this.session.store.evaluation.lore({ asker: 'lore', chat }, scope, crypto.randomUUID(), reserve === null || context === null ? Infinity : context - reserve);
-        if (!('kind' in lore)) return lore;
-        if (lore.kind === 'tokenizer') throw new Error('tokenizer');
-        ranAway();
-        return [];
+        return read(this.session.store.evaluation.lore({ asker: 'lore', chat }, scope, crypto.randomUUID(), reserve === null || context === null ? Infinity : context - reserve));
       },
+      loreFired: () => read(this.session.store.evaluation.fired({ asker: 'lore', chat }, scope, crypto.randomUUID())),
     };
   }
 
@@ -116,6 +123,7 @@ export class ScriptReach {
     const sent = await this.pictured(writer, messages);
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
+    if (sent === 'too-large') return refused('too-large', `the pictures come to more than ${LIMITS.modelPictureBytes.value} bytes`);
     const text = gather(onText);
     const answer = await generateOnce(this.session, tuned, { messages: sent, ...(search && { webSearch: true as const }), ...(await this.called(writer, chat, signal)), onText: text });
     if (answer.error?.kind === 'app' && answer.error.code === 'too-many-bot-calls') {
@@ -172,6 +180,7 @@ export class ScriptReach {
     const sent = await this.pictured(writer, messages);
     if (sent === 'no-vision') return refused('no-vision', 'the model reads no pictures');
     if (sent === 'unread') return refused('failed', 'a picture could not be read');
+    if (sent === 'too-large') return refused('too-large', `the pictures come to more than ${LIMITS.modelPictureBytes.value} bytes`);
     const text = gather(onText);
     const { answer, receipt } = await taskCall(this.session, tuned, { messages: sent, ...(await this.called(writer, null, signal)), onText: text });
     await keepRow(this.session.store, 'script', receipt, Date.now(), { chat: null, character: null });
@@ -179,8 +188,9 @@ export class ScriptReach {
   }
 
   // A call's messages as a codec takes them, each picture drawn within every codec's reach. no-vision: the model reads
-  // none, known before anything is sent. unread: the browser draws one of them not.
-  private async pictured({ route }: Writer, messages: Hazelle.AskedMessage[]): Promise<ChatMessage[] | 'no-vision' | 'unread'> {
+  // none, known before anything is sent. unread: the browser draws one of them not. too-large: they come to more than a
+  // call carries (the table's modelPictureBytes).
+  private async pictured({ route }: Writer, messages: Hazelle.AskedMessage[]): Promise<ChatMessage[] | 'no-vision' | 'unread' | 'too-large'> {
     if (!messages.some(({ pictures }) => pictures)) return messages as ModelMessage[];
     if (!(await seesPicturesNow(this.session, route))) {
       noteStep('script-model:no-vision');
@@ -190,12 +200,16 @@ export class ScriptReach {
       const sent = await sentPicture({ bytes: new Uint8Array(bytes), type: imageSize(bytes)!.type });
       return { type: sent.type, data: toBase64(sent.bytes) };
     };
+    let sent: ChatMessage[];
     try {
-      return await Promise.all(messages.map(async ({ pictures, ...message }) => (pictures ? { ...message, pictures: await Promise.all(pictures.map(encoded)) } : message)));
+      sent = await Promise.all(messages.map(async ({ pictures, ...message }) => (pictures ? { ...message, pictures: await Promise.all(pictures.map(encoded)) } : message)));
     } catch {
       noteStep('script-model:picture-unread');
       return 'unread';
     }
+    if (sent.flatMap(({ pictures = [] }) => pictures).reduce((bytes, { data }) => bytes + data.length, 0) <= LIMITS.modelPictureBytes.value) return sent;
+    noteStep('script-model:pictures-too-large');
+    return 'too-large';
   }
 
   private async called({ route }: Writer, chat: string | null, signal?: AbortSignal) {

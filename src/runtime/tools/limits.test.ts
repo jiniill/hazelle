@@ -6,7 +6,7 @@ const shown = (name: string) => {
   if (name === 'relay.hosts') return String(RELAY_DAILY.hosts);
   if (name === 'relay.bytes') return `${RELAY_DAILY.bytes / 1e9} GB`;
   const { value } = LIMITS[name as LimitName];
-  if (name.endsWith('Bytes')) return value % (1024 * 1024) === 0 ? `${value / 1024 / 1024} MB` : `${value / 1024} KB`;
+  if (name.endsWith('Bytes')) return value % (1024 * 1024) === 0 ? `${value / 1024 / 1024} MB` : value % 1024 === 0 ? `${value / 1024} KB` : `${value.toLocaleString('en-US')} bytes`;
   if (name.endsWith('Ms')) return `${value / 1000} s`;
   return value.toLocaleString('en-US');
 };
@@ -14,6 +14,7 @@ const shown = (name: string) => {
 const STATED: Record<string, string[]> = {
   'src/tool-api/hazelle.d.ts': [
     'at most {modelPictures} in a call',
+    'than {modelPictureBytes} of base64',
     'at most {embedTexts} texts (code too-many-texts)',
     'at most {embedTokens} tokens (code text-too-long)',
     'flood: past {modelCallsAMinute} model',
@@ -38,6 +39,7 @@ const STATED: Record<string, string[]> = {
   ],
   'src/tool-api/README.md': [
     'lines, 2 to {settingLines}',
+    'at most {modelPictures} pictures, and past {modelPictureBytes} of them',
     'at most {embedTexts} texts of at most {embedTokens} tokens each',
     'at most {composerChars} characters',
     'at most {actions} of them, labels at most {labelChars} characters',

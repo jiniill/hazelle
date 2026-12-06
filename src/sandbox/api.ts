@@ -155,8 +155,8 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       edit: (index, text) => { story(); pending().edits.set(index, text); changed(); },
       add: (role, text) => { story(); pending().added.push({ role, text }); changed(); },
       remove: (index) => { story(); pending().removed.add(index); changed(); },
-      writeLore: ({ name, keys, text, always, on, secondaryKeys, selective, regex, caseSensitive, order, priority, position }) => {
-        pending().lore.set(name, { name, keys: [...keys], text, always, on, ...(secondaryKeys && { secondaryKeys: [...secondaryKeys] }), selective, regex, caseSensitive, order, priority, position });
+      writeLore: ({ name, keys, text, always, on, secondaryKeys, selective, regex, caseSensitive, order, priority, position, folder }) => {
+        pending().lore.set(name, { name, keys: [...keys], text, always, on, ...(secondaryKeys && { secondaryKeys: [...secondaryKeys] }), selective, regex, caseSensitive, order, priority, position, folder });
         changed();
       },
       model: (role, messages, { onText, signal, search, settings } = {}) => call('model', settings ? [role, messages, onText !== undefined, search === true, settings] : search ? [role, messages, onText !== undefined, true] : onText ? [role, messages, true] : [role, messages], event, signal, written(onText)),
@@ -175,13 +175,15 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       cbs: (text) => call('chat.cbs', [text], event),
       lore: (reserve) => call('lore', [reserve ?? null], event),
       lorebook: () => call('chat.lorebook', [], event),
+      loreFolders: () => call('chat.loreFolders', [], event),
+      loreFired: () => call('chat.loreFired', [], event),
       memory: () => call('chat.memory', [], event),
       requests: () => call('chat.requests', [], event),
       inlay: (name) => call('chat.inlay', [name], event),
       asset: (id) => call('chat.asset', [id], event),
       send: async (text) => { await landed(); return call('chat.send', [header.id, text]); },
       rendered: (at) => call('chat.rendered', [header.id, at]),
-      editCard: (edit) => call('chat.card.edit', [header.id, edit]),
+      editCard: (edit, cast) => call('chat.card.edit', [header.id, edit, cast ?? null]),
       editPortraits: (portraits, cast) => call('chat.portraits.edit', [header.id, portraits, cast ?? null]),
       setup: () => call('chat.setup', [], event),
       ask: (question) => call('ask', [question], event),
@@ -208,6 +210,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       card: () => ask('chat.card'),
       cast: () => ask('chat.cast'),
       lorebook: () => ask('chat.lorebook'),
+      loreFolders: () => ask('chat.loreFolders'),
       memory: () => ask('chat.memory'),
       setup: () => ask('chat.setup'),
       portraits: () => ask('chat.portraits'),

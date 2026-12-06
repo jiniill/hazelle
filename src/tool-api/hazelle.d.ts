@@ -101,7 +101,8 @@ declare namespace Hazelle {
   // most four, the first three and the last.
   interface ModelMessage { role: 'system' | 'user' | 'assistant'; content: string; cache?: true }
   // A message of chat.model. pictures: what the model looks at with a user message, as chat.asset and chat.inlay
-  // give them (PNG, JPEG, GIF, WebP or AVIF bytes), at most 6 in a call; one too large for a provider is sent smaller.
+  // give them (PNG, JPEG, GIF, WebP or AVIF bytes), at most 100 in a call, past which it throws; one too large for a
+  // provider is sent smaller.
   interface AskedMessage extends ModelMessage { pictures?: Uint8Array[] }
   // Retaining message on a replacement request message preserves its pictures.
   interface RequestMessage extends ModelMessage { message?: string }
@@ -114,12 +115,13 @@ declare namespace Hazelle {
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
   // no-vision: a message holds pictures and the model called reads none, so nothing was sent. no-search: search was
   // asked of a model that searches no web, so nothing was sent. sources: the pages a reply that searched the web
-  // cites, each once, in its order; absent where it searched none.
+  // cites, each once, in its order; absent where it searched none. too-large: the pictures, each as sent, come to more
+  // than 30,000,000 bytes of base64 together, so nothing was sent.
   // calls: the calls that answered, as Message calls tells them. unsupported: a setting asked (ModelSettings) the model
   // is known not to take, or not as given, so nothing was sent; code names it. code: with failed, the cause as the app
   // names it (a refusal's code such as too-many-bot-calls, or provider, network, offline, …; chat.translate's
   // prompt-missing, profile-missing, …).
-  type ModelAnswer = { ok: true; text: string; sources?: { url: string; title: string | null }[]; calls: MessageCall[] } | { ok: false; reason: ModelRefusal | 'no-vision' | 'no-search' | 'unsupported'; code?: string };
+  type ModelAnswer = { ok: true; text: string; sources?: { url: string; title: string | null }[]; calls: MessageCall[] } | { ok: false; reason: ModelRefusal | 'no-vision' | 'no-search' | 'unsupported' | 'too-large'; code?: string };
   // Settings for one chat.model call, laid over the 설정 묶음 of the model called, each under the name and in the range
   // the 묶음 shows: maxTokens the most tokens of the reply; stop the texts it stops at; reasoning off, an effort level
   // (low, medium, high, … as the model names them), a budget in tokens, or adaptive. The 묶음's seed never reaches a
@@ -223,18 +225,43 @@ declare namespace Hazelle {
   // further description, of which a request takes the paragraphs near the talk. creator, version: who made the card
   // and the version it gives itself. variables: the names its chats start with, each with its value. scripts: its
   // regex scripts that are on, in its order. lua, toggles: as Pack holds them. assets: the character's own pictures
-  // and videos, its backgrounds left out.
+  // and videos, its backgrounds left out. backgrounds: its 배경 pictures. avatar: its main picture, which Chat asset
+  // reads by its id as it does the others, null where it has none. utility: 유틸리티 봇, a card that talks as no
+  // character. loreSettings: how its lorebooks are read in its chats. onboarding: its 시작 전 설문, null where it has
+  // none. translatorNote: its own 번역가의 노트, '' where it has none. origin: the character it was copied from (사본),
+  // with that one's name as it was then, null for one that is no copy. modules: the modules it turns on in its chats
+  // (Setup modules on 'character'), by id, a missing or binned one left out.
   interface Card extends Pack {
     readonly id: string; name: string; nickname: string | null; description: string; personality: string; scenario: string; greeting: string | null;
     alternates: string[]; exampleDialogue: string; additionalText: string; systemPrompt: string; postHistoryInstructions: string;
     creatorNotes: string; creator: string; version: string; tags: string[]; variables: [name: string, value: string][]; scripts: Script[]; assets: CardAsset[];
+    backgrounds: CardAsset[]; avatar: { id: string; type: string } | null; utility: boolean; loreSettings: LoreSettings; onboarding: Onboarding | null;
+    translatorNote: string; origin: { id: string; name: string } | null; modules: string[];
   }
+  // How a chat reads its lorebooks: how many messages back keys are looked for, how many tokens the entries take at
+  // most, whether an entry's text can fire others, and whether a key matches whole words only. A card's null follows
+  // the account's (Account loreSettings).
+  type LoreSettings = { scanDepth: number | null; tokenBudget: number | null; recursive: boolean | null; wholeWords: boolean | null };
+  // A card's 시작 전 설문, which a new chat with it asks before the greeting. on: whether it is asked. form: its
+  // questions, each answer set to a chat variable (variable); html: its own page, html, which sets them itself.
+  // kind: one option, several, or a line typed; placeholder: what the line shows while empty.
+  interface Onboarding { on: boolean; mode: 'form' | 'html'; title: string; description: string; html: string; questions: OnboardingQuestion[] }
+  interface OnboardingQuestion { title: string; description: string; kind: 'single' | 'multiple' | 'text'; variable: string; required: boolean; placeholder: string; options: { label: string; value: string }[] }
   // What a card or a module brings a chat besides its regex scripts. lua: its Lua scripts that are on, in its order;
-  // its block triggers are not given. toggles: the switches it declares, in its order.
-  interface Pack { lua: { name: string; code: string }[]; toggles: Toggle[] }
+  // its block triggers are not given. backgroundHtml: its 배경 HTML, null where it has none. toggles, layout,
+  // togglePresets: as Toggles holds them.
+  interface Pack extends Toggles { lua: { name: string; code: string }[]; backgroundHtml: string | null }
+  // The switches a card, a module or a conversation prompt declares. toggles: the switches, in its order. layout: its
+  // whole panel in order, each switch by its key among the lines that set it out: a divider, a caption, and a group,
+  // which holds the lines after it up to the next group or a groupEnd. togglePresets: its 토글 프리셋, each a value
+  // for its switches by key, as saved.
+  interface Toggles { toggles: Toggle[]; layout: ToggleLayout[]; togglePresets: TogglePreset[] }
+  type ToggleLayout = { kind: 'toggle'; key: string } | { kind: 'divider' | 'caption' | 'group'; label: string } | { kind: 'groupEnd' };
+  type TogglePreset = { name: string; values: { [key: string]: string } };
   // A switch of a chat. value: what it holds in this chat, as CBS reads it: a check '0' or '1', a choice its option's
-  // place from 0, a text as typed; null for one the chat does not read, a 등장인물's.
-  type Toggle = { key: string; label: string; value: string | null } & ({ kind: 'check' } | { kind: 'choice'; options: string[] } | { kind: 'text' });
+  // place from 0, a text as typed; null for one the chat does not read, a 등장인물's. default: what it holds in a chat
+  // that never set it, read the same way. lines: a text typed in a box of several lines.
+  type Toggle = { key: string; label: string; value: string | null; default: string } & ({ kind: 'check' } | { kind: 'choice'; options: string[] } | { kind: 'text'; lines: boolean });
   // id: what Chat.asset reads it by. saved: the name of the asset this tool saved (Assets) that holds the same file,
   // null when it saved none such.
   interface CardAsset { id: string; name: string; type: string; saved: string | null }
@@ -246,20 +273,32 @@ declare namespace Hazelle {
   // else what the app made it from.
   interface Portrait { name: string; aliases: string[]; look: string; outfits: { name: string; tags: string }[]; artist: string; source: 'metadata' | 'vision' | 'text' | 'user' | 'tool' }
   // A 삽화 프로필 a tool writes. kept: the names it wrote none for, since the user wrote or changed the one there.
-  // too-many: the character would hold more than 24, and none was written. no-character: no cast was named and the
-  // chat has no character.
+  // too-many: the owner would hold more than 500, and none was written. too-large: they come to more than one owner's
+  // profiles are saved in, and none was written. no-character: no owner was named and the chat has no character.
   type PortraitEdit = Omit<Portrait, 'source'>;
-  type PortraitsAnswer = { ok: true; kept: string[] } | { ok: false; reason: 'not-allowed' | 'no-character' | 'too-many' | 'failed' };
+  type PortraitsAnswer = { ok: true; kept: string[] } | { ok: false; reason: 'not-allowed' | 'no-character' | 'too-many' | 'too-large' | 'failed' };
   // owner: whose profiles they are, with that one's id: the chat's character, one of its 등장인물, its persona, or a
-  // module on in it.
-  interface Portraits { owner: { kind: 'character' | 'cast' | 'persona' | 'module'; id: string }; portraits: Portrait[] }
+  // module on in it. made: whether its profiles were made, by the app, the user or a plugin; one not made yet holds
+  // none, and one made may hold none.
+  interface Portraits { owner: { kind: 'character' | 'cast' | 'persona' | 'module'; id: string }; portraits: Portrait[]; made: boolean }
   // What of a card a tool rewrites; greeting takes the place of the first. lore: entries of the character's lorebook,
   // each written over the one of its name, whose other settings stay, or added when it has none; a name the lorebook
   // or the edit holds more than once throws. assets: assets this tool saved, joining the character's under a name,
   // one that already holds that file under it left as it is. Neither takes anything out. no-character: the chat has
   // none.
+  // The rest each take the place of what Card reads, whole. backgroundHtml: null or '' takes it out; translatorNote: '' takes it out;
+  // onboarding: null takes it out. scripts, lua: the regex and Lua scripts that are on, in order, the first in the
+  // place of the first that is on, and so on; those past the card's go after its last, and of the card's past the
+  // edit's, those are taken out. A script switched off and a block trigger stay as they are. toggles: the whole
+  // panel, as ToggleWrite lines; a RisuAI line the app cannot read stays after them.
   type CardEdit = Partial<Pick<Card, 'name' | 'description' | 'personality' | 'scenario' | 'creatorNotes' | 'tags'>>
-    & { greeting?: string; lore?: LoreWrite[]; assets?: SavedAsset[] };
+    & { greeting?: string; lore?: LoreWrite[]; assets?: SavedAsset[] }
+    & Partial<Pick<Card, 'nickname' | 'alternates' | 'exampleDialogue' | 'additionalText' | 'systemPrompt' | 'postHistoryInstructions' | 'creator' | 'version' | 'variables'
+      | 'scripts' | 'lua' | 'togglePresets' | 'backgroundHtml' | 'utility' | 'loreSettings' | 'onboarding' | 'translatorNote'>> & { toggles?: ToggleWrite[] };
+  // A line of a toggle panel as a write gives it: a switch with its default, or a line of its layout. A key two
+  // switches share throws.
+  type ToggleWrite = ({ key: string; label: string; default: string } & ({ kind: 'check' } | { kind: 'choice'; options: string[] } | { kind: 'text'; lines?: boolean }))
+    | Exclude<ToggleLayout, { kind: 'toggle' }>;
   type CardAnswer = { ok: true } | { ok: false; reason: 'not-allowed' | 'no-character' | 'failed' };
   // A lorebook entry as written, before any activation. on: whether it is switched on. owner: whose lorebook holds it,
   // with that one's id: the chat's character, one of its 등장인물, the chat itself, or a module on in it.
@@ -274,8 +313,21 @@ declare namespace Hazelle {
     folder: string | null; owner: { kind: 'character' | 'cast' | 'chat' | 'module'; id: string };
   }
   // What a write of an entry takes. The fields from secondaryKeys on may be left out: a new entry's are then as the
-  // editor starts one.
-  type LoreWrite = Pick<LoreEntry, 'name' | 'keys' | 'text' | 'always' | 'on'> & Partial<Pick<LoreEntry, 'secondaryKeys' | 'selective' | 'regex' | 'caseSensitive' | 'order' | 'priority' | 'position'>>;
+  // editor starts one. folder: the name of its folder, made after the lorebook's others where it has none by that
+  // name; null in none; left out, one written over stays in its own and a new one goes in none.
+  type LoreWrite = Pick<LoreEntry, 'name' | 'keys' | 'text' | 'always' | 'on'> & Partial<Pick<LoreEntry, 'secondaryKeys' | 'selective' | 'regex' | 'caseSensitive' | 'order' | 'priority' | 'position' | 'folder'>>;
+  // A lorebook a chat reads, with its folders by name in its order, an empty one among them.
+  interface LoreFolders { owner: LoreEntry['owner']; folders: string[] }
+  // An entry that fired for a prompt, as 응답 정보 › 로어북 shows it, by its name and owner in Chat lorebook. why:
+  // always on, a decorator (@activate, or kept after a match), or keys met, each with which of its keys it was
+  // (additional: a key a decorator adds), and in: the name of the entry whose text held it, null for the messages.
+  // fate: in the prompt with its tokens, merged into another entry, or left out: by its chance, past the token most,
+  // for a target no entry is, or for a place the prompt has none of; tokens null where it was never counted.
+  interface LoreFired {
+    name: string; owner: LoreEntry['owner'];
+    why: { kind: 'always' | 'activate' | 'kept' } | { kind: 'keys'; matched: { key: string; of: 'keys' | 'secondaryKeys' | 'additional'; in: string | null }[] };
+    fate: { kind: 'in'; tokens: number } | { kind: 'merged'; into: string; tokens: number } | { kind: 'out'; cause: 'chance' | 'budget' | 'target' | 'place'; tokens: number | null };
+  }
   // What the app's own 장기 기억 has written of a stretch of the chat, as its panel shows it. messages: the ids of the
   // messages it stands for, oldest first. when, where: null where the story names none. lines: what was said, word for
   // word. pinned: the user keeps it in every request. forgotten: the user took it out of the requests. versions: the
@@ -340,7 +392,8 @@ declare namespace Hazelle {
   // gives them; displayName: as the library names it; id: its module's, as Setup modules names it where it is on;
   // always: on for every chat (항상 켜기); on: where else it is on; risu: a RisuAI plugin, run through the adapter;
   // talks: the plugins it lets talk with it (Frame tell).
-  // Their code, settings and data are their own and told to none.
+  // Their code, settings and data are their own and told to none. loreSettings: how chats read their lorebooks
+  // where the card sets none (설정 › 로어북).
   interface ShelfFolder { id: string; name: string; folders: ShelfFolder[]; characters: string[] }
   interface PersonaFolder { id: string; name: string; folders: PersonaFolder[]; personas: string[] }
   // Where a module or a plugin is on besides 항상 (사용처): the conversation prompts, by id and name, and the characters
@@ -352,6 +405,7 @@ declare namespace Hazelle {
     shelf: { folders: ShelfFolder[]; loose: string[] };
     personaShelf: { folders: PersonaFolder[]; loose: string[] };
     plugins: { id: string; name: string; displayName: string; version: string; description: string; author: string; always: boolean; on: UsedIn; risu: boolean; talks: string[] }[];
+    loreSettings: { [K in keyof LoreSettings]: NonNullable<LoreSettings[K]> };
   }
   // A regex script as written. flags: the custom flag string, <…> meta blocks included; null runs the default g.
   // translation: over a message's translation.
@@ -361,7 +415,8 @@ declare namespace Hazelle {
   // each other role, aux and every //@model id of the plugin. modules: those on in the chat, in pack order, a
   // conversation prompt's own included, each with its regex scripts that are on, in its order. illustrate: the chat's
   // 삽화 as the user set it (IllustrateSetup).
-  // prompt: the conversation prompt the chat is set to, null where the one it names is gone. authorNote: the 작가의
+  // prompt: the conversation prompt the chat is set to, null where the one it names is gone, with its own
+  // switches (Toggles). authorNote: the 작가의
   // 노트 its requests take, the chat's own or else its prompt's. features: its 기능 switches as they stand on it, an
   // experiment's off while its 실험실 switch is. webSearch: its replies search the web (웹 검색).
   // translate: its 번역, each switch off while the 기능 is. replies and input: replies and the user's messages are
@@ -437,8 +492,8 @@ declare namespace Hazelle {
   type Roles = { main: ModelFacts | null; aux: ModelFacts | null; translate: ModelFacts | null; embed: ModelFacts | null; decide: ModelFacts | null; image: DrawModel | null; speech: SpeechModel | null; own: { [id: string]: ModelFacts | DrawModel | null } };
   type SpeechPart = 'narration' | 'dialogue' | 'thought';
   interface Setup {
-    illustrate: IllustrateSetup; persona: string | null; limits: Limits; models: { [role: string]: Limits }; roles: Roles; modules: ({ id: string; name: string; regex: Script[] } & Pack)[];
-    prompt: { id: string; name: string } | null; authorNote: string;
+    illustrate: IllustrateSetup; persona: string | null; limits: Limits; models: { [role: string]: Limits }; roles: Roles; modules: SetupModule[];
+    prompt: ({ id: string; name: string } & Toggles) | null; authorNote: string;
     features: { translate: boolean; illustrate: boolean; speech: boolean; memory: boolean; mascot: boolean; preread: boolean; agents: boolean; status: boolean }; webSearch: boolean;
     translate: { replies: boolean; input: boolean; reverse: boolean; original: boolean; beforeDisplay: boolean; replyLanguage: string; inputLanguage: string; note: string };
     speech: { auto: boolean; parts: SpeechPart[] | null; original: boolean; language: string | null; voice: string | null; narrator: string | null; roles: { name: string; voice: string }[] };
@@ -449,6 +504,11 @@ declare namespace Hazelle {
     } | null;
     memory: { on: boolean; budget: number; window: number; batch: number; own: boolean };
   }
+  // A module on in a chat. namespace: the one its scripts write under, null where it has none. assets: its pictures,
+  // which Chat asset reads by id; a plugin's module holds none. on: every list that turns it on: the conversation
+  // prompt's, 항상 켜기, the character's, the persona's. madeBy: the id of the plugin that made it (Api modules), as
+  // Account plugins names it, null for one the user brought.
+  interface SetupModule extends Pack { id: string; name: string; description: string; namespace: string | null; regex: Script[]; assets: CardAsset[]; on: ('prompt' | 'always' | 'character' | 'persona')[]; madeBy: string | null }
 
   interface ChatState {                         // this tool's own per-chat variables, replayed with the story
     get<T extends Json = Json>(key: string): Promise<T | undefined>;
@@ -478,7 +538,7 @@ declare namespace Hazelle {
   }
   // A chat past the one open, as Api read hands it: what Chat reads of a chat, this tool's own state and data there
   // among it, and nothing that writes.
-  type ChatRead = Pick<Chat, 'id' | 'character' | 'persona' | 'length' | 'title' | 'starred' | 'folder' | 'origin' | 'messages' | 'greeting' | 'card' | 'cast' | 'lorebook' | 'memory' | 'setup' | 'portraits' | 'inlay'>
+  type ChatRead = Pick<Chat, 'id' | 'character' | 'persona' | 'length' | 'title' | 'starred' | 'folder' | 'origin' | 'messages' | 'greeting' | 'card' | 'cast' | 'lorebook' | 'memory' | 'setup' | 'portraits' | 'inlay' | 'loreFolders'>
     & { readonly state: Pick<ChatState, 'get'>; readonly variables: Pick<ChatVariables, 'get' | 'entries'>; readonly data: Pick<ChatData, 'get' | 'keys'> };
   // character: id, as Account characters and Card give it; nickname: its 채팅 내 이름, null where it has none. persona: id
   // and alias, as Account personas gives them; picture: its thumbnail as a data URL, null when it has none.
@@ -588,6 +648,10 @@ declare namespace Hazelle {
     cbs(text: string): Promise<string>;
     lore(reserve?: number): Promise<{ role: 'system' | 'user' | 'assistant'; text: string }[]>;
     lorebook(): Promise<LoreEntry[]>;           // every entry the chat's lorebooks hold, as written, in the prompt's order
+    loreFolders(): Promise<LoreFolders[]>;      // every lorebook the chat reads, an empty one among them, in lorebook's order
+    // The entries that fire for a prompt built now from the chat as it stands, in the order they fired, as 응답 정보
+    // › 로어북 shows a reply's.
+    loreFired(): Promise<LoreFired[]>;
     memory(): Promise<Memory>;                  // the chat's 장기 기억 as the app keeps it, read only; empty where it keeps none
     // needs //@uses requests, which the user allows once per plugin. The model calls the app made in this chat, kept on
     // this device, oldest first; one with no request (refused before it was built, picked up after a reload) is left
@@ -596,8 +660,8 @@ declare namespace Hazelle {
     // A picture the chat holds, by the name a message's raw text gives it in {{inlay::name}}: its MIME type and bytes.
     // null when the chat holds no picture by that name; throws when its file cannot be read.
     inlay(name: string): Promise<{ type: string; bytes: Uint8Array } | null>;
-    // An asset of the card or of a 등장인물's (cast), by its id, as inlay reads a picture. null when none of them has
-    // one by that id.
+    // An asset of the card or of a 등장인물's (cast), its backgrounds and its avatar among them, or of a module on in
+    // the chat (Setup modules), by its id, as inlay reads a picture. null when none of them has one by that id.
     asset(id: string): Promise<{ type: string; bytes: Uint8Array } | null>;
     // An entry of the chat's own lorebook, taking the place of every one of its name there, as Lua's
     // upsertLocalLoreBook does; lands with the event's outcome.
@@ -632,16 +696,19 @@ declare namespace Hazelle {
     // Bound to the chat, as picture is. at null: the greeting. null while the chat is not open on the screen, or the
     // version is not the one shown.
     rendered(at: At | null): Promise<Rendered | null>;
-    // Rewrites the chat's character's card, in every chat with it, under the user's one answer for this character's
-    // card, which the bot's own scripts share. Bound to the chat, as picture is; answers once saved.
-    editCard(edit: CardEdit): Promise<CardAnswer>;
+    // Rewrites the chat's character's card, or the card of the 등장인물 whose id cast gives, in every chat with it,
+    // under the user's one answer for that character's card, which the bot's own scripts share; the user is told
+    // when the edit rewrites scripts or Lua. Bound to the chat, as picture is; answers once saved. Throws on a cast
+    // the chat has no 등장인물 by.
+    editCard(edit: CardEdit, cast?: string): Promise<CardAnswer>;
     // Writes 삽화 프로필 of the chat's character, or of the 등장인물 whose id cast gives, in every chat with that
-    // character, under the user's one answer for its card, as editCard's is asked. Each takes
+    // character, under the user's one answer for its card, as editCard's is asked; cast may give instead the id of a
+    // module on in the chat that this plugin made (Setup modules madeBy), under its //@uses modules. Each takes
     // the place of the one that goes by its name or one of its aliases, or joins after the rest; none is taken out, and
     // one the user wrote or changed stays as it is. The user sees and changes them under 삽화 프로필 as any other. A
     // character given its first profiles here gets none made by the app until the user asks for them. Bound to the
     // chat, as picture is. Throws on portraits that are no PortraitEdit list, two that share a name, or a cast the
-    // chat has no 등장인물 by.
+    // chat has no 등장인물 or such module by.
     editPortraits(portraits: PortraitEdit[], cast?: string): Promise<PortraitsAnswer>;
   }
   // Tool data: synced, owned by the module. A value is at most 4 MB of JSON and a tool's values 32 MB; one past 512 KB is
@@ -872,7 +939,7 @@ declare namespace Hazelle {
   // heartbeat, this long is stopped; stalls: such stops in a row, after which it stays off until the app reloads.
   // writingEveryMs: the least time from one writing event to the next. fileBytes: a plugin's file.
   type ApiLimits = {
-    readonly modelCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly embedTexts: number; readonly embedTokens: number;
+    readonly modelCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly modelPictureBytes: number; readonly embedTexts: number; readonly embedTokens: number;
     readonly decideQuestions: number; readonly decideIdChars: number; readonly decideOptions: number; readonly decideLevels: number;
     readonly storageValueBytes: number; readonly storageBytes: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
     readonly noticesAMinute: number; readonly undoablesAMinute: number; readonly badgeChars: number; readonly progressChars: number;

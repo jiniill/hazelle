@@ -31,7 +31,7 @@ export function sample<T extends { name: string }>(pictures: readonly T[], most:
   return picked;
 }
 
-// Label owner texts; user marks persona material, avatar marks its first picture; most is LIMITS.portraits.
+// Label owner texts; user marks persona material, avatar marks its first picture; most is BUILT_MOST.
 export type LikenessInput = {
   name: string;
   user: boolean;

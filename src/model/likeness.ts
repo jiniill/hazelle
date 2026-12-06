@@ -17,6 +17,9 @@ export type Portrait = { name: string; aliases: string[]; look: string; outfits:
 // receipt: the call that wrote it. portraits empty: the pack describes no one's looks, which is kept so no draw asks again.
 export type Likeness = { portraits: Portrait[]; at: number; receipt: Receipt | null };
 
+// How many the app's own build writes of a pack. Ruled 2026-11-09: the characters past this are written per scene, as
+// before profiles.
+export const BUILT_MOST = 24;
 
 // Deterministic id makes concurrent creation conflict instead of duplicating profiles; same scheme as memoryId.
 export const likenessId = secondInverted;

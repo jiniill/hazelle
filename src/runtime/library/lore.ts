@@ -3,6 +3,7 @@ import type { Card, LoreEntry } from '../../engine/import/types';
 import type { Stored } from '../../model/kinds';
 import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
 import { allWritten, type ApiResult } from '../api';
+import type { Outcome } from '../../engine/script-api';
 import type { Write } from '../store/object-writes';
 import type { ObjectStore } from '../store/store';
 
@@ -39,30 +40,47 @@ const toolLoreGiven = ({ secondaryKeys, selective, regex, caseSensitive, order, 
   ...(secondaryKeys && { secondaryKeys }), ...(selective !== undefined && { selective }), ...(regex !== undefined && { useRegex: regex }), ...(caseSensitive !== undefined && { caseSensitive }),
   ...(order !== undefined && { insertionOrder: order }), ...(priority !== undefined && { priority }), ...(position !== undefined && { position }),
 });
-// The fields a tool writes, over a new entry's defaults.
-export const toolLore = (entry: Hazelle.LoreWrite): Omit<Lore, 'folder'> => ({
+// The fields a tool writes, over a new entry's defaults; folder by its name, as the write names it.
+export const toolLore = (entry: Hazelle.LoreWrite): Omit<Lore, 'folder'> & Pick<Hazelle.LoreWrite, 'folder'> => ({
   name: entry.name, keys: entry.keys, secondaryKeys: [], content: entry.text, enabled: entry.on, constant: entry.always, selective: false, useRegex: false, caseSensitive: false,
-  insertionOrder: DEFAULT_ORDER, priority: null, position: null, ...toolLoreGiven(entry),
+  insertionOrder: DEFAULT_ORDER, priority: null, position: null, ...toolLoreGiven(entry), ...(entry.folder !== undefined && { folder: entry.folder }),
 });
 
 // The folders of a lorebook, by the id of whichever holds it.
 export const loreFoldersOf = (store: Pick<ObjectStore, 'get'>, owner: string): LoreFolder[] => (store.get('character', owner) ?? store.get('module', owner) ?? store.get('chat', owner))?.value.loreFolders ?? [];
 
-// A tool's entry in a character's lorebook (Hazelle.CardEdit): over the one of its name, whose fields the write leaves
-// out (the user's secondary keys, order and place) stay with its folder, or new when the lorebook has none. A name it holds more than once
-// names no one entry, and nothing of the lorebook is ever taken out here: lore has no 휴지통.
-export const cardLoreNamed = (store: ObjectStore, character: string, name: string) => store.children('lore', character).filter(({ value }) => value.name === name);
-export function writeCardLore(store: ObjectStore, character: string, entry: Hazelle.LoreWrite): Promise<ApiResult<unknown>> {
-  const [held] = cardLoreNamed(store, character, entry.name);
-  const { keys, content, constant, enabled } = toolLore(entry);
-  return held ? store.update('lore', held.id, (current) => ({ ...current, keys, content, constant, enabled, ...toolLoreGiven(entry) })) : store.create('lore', { ...toolLore(entry), folder: null }, { parent: character });
+// The folder a script's write names by its name (Hazelle.LoreWrite folder): the lorebook's first by that name, or else a
+// new one after its others. null: in none; undefined: the write names none.
+async function filedIn(store: ObjectStore, owner: LoreOwner, name: string | null | undefined): Promise<ApiResult<string | null | undefined>> {
+  if (name === null || name === undefined) return { ok: true, data: name };
+  const held = loreFoldersOf(store, owner.id).find((folder) => folder.name === name);
+  if (held) return { ok: true, data: held.id };
+  const id = crypto.randomUUID();
+  const added = await setFolders(store, owner, (folders) => [...folders, { id, name }]);
+  return added.ok ? { ok: true, data: id } : added;
 }
 
-// Upsert chat lore by name, but keep the first match's id/folder so script writes do not undo user placement.
-export function upsertChatLore(store: ObjectStore, chat: string, entry: Omit<Lore, 'folder'>): Promise<ApiResult<null>> {
+// A tool's entry in a character's lorebook (Hazelle.CardEdit): over the one of its name, whose fields the write leaves
+// out (the user's secondary keys, order, place and folder) stay, or new when the lorebook has none. A name it holds more than once
+// names no one entry, and nothing of the lorebook is ever taken out here: lore has no 휴지통.
+export const cardLoreNamed = (store: ObjectStore, character: string, name: string) => store.children('lore', character).filter(({ value }) => value.name === name);
+export async function writeCardLore(store: ObjectStore, character: string, entry: Hazelle.LoreWrite): Promise<ApiResult<unknown>> {
+  const folder = await filedIn(store, { kind: 'character', id: character }, entry.folder);
+  if (!folder.ok) return folder;
+  const [held] = cardLoreNamed(store, character, entry.name);
+  const { keys, content, constant, enabled } = toolLore(entry);
+  const filed = folder.data === undefined ? {} : { folder: folder.data };
+  return held ? store.update('lore', held.id, (current) => ({ ...current, keys, content, constant, enabled, ...toolLoreGiven(entry), ...filed })) : store.create('lore', { ...toolLore(entry), folder: folder.data ?? null }, { parent: character });
+}
+
+// Upsert chat lore by name, but keep the first match's id, and its folder where the write names none, so script writes
+// do not undo user placement.
+export async function upsertChatLore(store: ObjectStore, chat: string, { folder: named, ...entry }: Outcome['lore'][number]): Promise<ApiResult<null>> {
+  const folder = await filedIn(store, { kind: 'chat', id: chat }, named);
+  if (!folder.ok) return folder;
   const [first, ...rest] = store.children('lore', chat).filter(({ value }) => value.name === entry.name);
   return allWritten([
-    first ? store.update('lore', first.id, (current) => ({ ...entry, folder: current.folder })) : store.create('lore', { ...entry, folder: null }, { parent: chat }),
+    first ? store.update('lore', first.id, (current) => ({ ...entry, folder: folder.data === undefined ? current.folder : folder.data })) : store.create('lore', { ...entry, folder: folder.data ?? null }, { parent: chat }),
     ...rest.map(({ id }) => store.take('lore', id)),
   ]);
 }

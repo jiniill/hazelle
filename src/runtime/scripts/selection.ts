@@ -3,7 +3,7 @@ import type { ScriptUnit } from '../../engine/script-api';
 import type { Message } from '../../model/chat';
 import { live } from '../../model/library';
 import type { ToolUnit } from '../../model/tool';
-import { packsOf, scopeOf } from '../chat/chat-context';
+import { scopeOf, type PackEntry } from '../chat/chat-context';
 import type { ReadModels } from '../store/read-model';
 import type { ObjectStore } from '../store/store';
 import { toolsOf } from '../tools/store';
@@ -11,7 +11,7 @@ import { toolsOf } from '../tools/store';
 // Keep pack/trigger order and literal block-trigger names for button dispatch.
 // Skip disabled/empty Lua so they cannot create engines or falsely mark a chat scripted; one with later effects runs
 // them.
-export const triggersOf = (packs: ReturnType<typeof packsOf>): ScriptUnit[] => packs.flatMap(({ id, pack, module }) =>
+export const triggersOf = (packs: PackEntry[]): ScriptUnit[] => packs.flatMap(({ id, pack, module }) =>
   pack.triggers.filter((trigger) => !trigger.off && (trigger.kind !== 'lua' || trigger.code.trim() || trigger.effects.length)).map((trigger) => ({
     ...trigger, ...(trigger.kind === 'lua' && { name: trigger.name || 'Lua' }), owner: { kind: module ? 'module' as const : 'character' as const, id },
   })),
@@ -23,7 +23,7 @@ export const atOf = (scope: ChatScope, message: string): Hazelle.At | null => {
 };
 
 // The Lua triggers whose own code runs, which alone hear edits and the display.
-export const scriptsOf = (packs: ReturnType<typeof packsOf>) => triggersOf(packs).filter((trigger): trigger is Extract<ScriptUnit, { kind: 'lua' }> => trigger.kind === 'lua' && trigger.code.trim() !== '');
+export const scriptsOf = (packs: PackEntry[]) => triggersOf(packs).filter((trigger): trigger is Extract<ScriptUnit, { kind: 'lua' }> => trigger.kind === 'lua' && trigger.code.trim() !== '');
 
 export function unitFor(store: ObjectStore, chat: string, module: string): ToolUnit | null {
   const stored = live(store.get('chat', chat));

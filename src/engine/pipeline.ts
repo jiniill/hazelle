@@ -239,8 +239,14 @@ function lay(scope: ChatScope, blocks: Block[], history: HistoryMessage[], varia
 export const activeLore = (scope: ChatScope, seed: string, countTokens: (text: string) => number): { role: Role; text: string }[] | RanAway =>
   stoppable(() => placedLore(scope, seed, countTokens));
 
+// The entries that fire for a prompt built now, in the order they fired, each with why and where it went.
+export const firedLore = (scope: ChatScope, seed: string, countTokens: (text: string) => number): Fired[] | RanAway =>
+  stoppable(() => laidNow(scope, seed, countTokens).activation?.fired ?? []);
+
+const laidNow = (scope: ChatScope, seed: string, countTokens: (text: string) => number) => lay(scope, conversationBlocks(scope), scope.messages, renderChat('prompt', scope).variables, seed, remembered(countTokens), null);
+
 function placedLore(scope: ChatScope, seed: string, countTokens: (text: string) => number): { role: Role; text: string }[] {
-  const laid = lay(scope, conversationBlocks(scope), scope.messages, renderChat('prompt', scope).variables, seed, remembered(countTokens), null);
+  const laid = laidNow(scope, seed, countTokens);
   return (laid.activation?.placed ?? []).flatMap(({ id, body, placement }) => {
     const text = laid.entry(id, body);
     return text ? [{ role: 'role' in placement ? placement.role : 'system', text }] : [];

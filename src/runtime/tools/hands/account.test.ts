@@ -106,7 +106,6 @@ it('tells how a chat translates and reads aloud, its 기능 and 웹 검색, whic
     hasModel: { translate: true, embed: false, decide: false, speak: false },
     character: { botStyle: false, pictures: { fold: true, peek: 30, widest: null }, look: '밝은 서재', backdrop: { shown: false, veil: 'low', blur: null }, keepThoughts: true, editCard: false, botModels: null },
   });
-  expect(setup.prompt?.name).toEqual(expect.any(String));
   expect(setupOf(store, { title: null, character: null, models: {} }, scopeFor(session, chat)).character).toBeNull();
 }));
 
