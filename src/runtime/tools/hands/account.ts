@@ -101,10 +101,11 @@ export function header(store: Reader, chat: string, scope: Pick<ChatScope, 'card
     ...placed(store, value),
   };
 }
+const ROLE_SETUP = 'a layer of the picks: Setup.roles tells what each role comes to';
 export const chatLedger = {
   title: true, character: true, persona: true, origin: true, folder: true, starred: true, prompt: true, note: true, features: true, webSearch: true,
   cast: true, variables: true, loreFolders: true, illustrateNote: true, memory: true, bookmarks: true,
-  models: 'which model a role holds (R1)', seed: 'a stored stamp', agents: 'the 에이전트 it stacks, which no read tells',
+  models: ROLE_SETUP, seed: 'a stored stamp', agents: 'the 에이전트 it stacks, which no read tells',
   sendsPrompt: 'a pick of a chat with no character, which no read tells', movedPictures: 'whether moved inlays go to the model, which no read tells', rooms: 'how the user left plugins\' rooms, the app\'s own',
   deleted: 'binned ones are left out', purging: 'binned ones are left out',
 } satisfies Ledger<Chat>;
@@ -133,7 +134,7 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
     },
     speech: {
       auto: reading.auto, parts: reading.parts ?? null, original: reading.as?.kind === 'original', language: reading.as?.kind === 'language' ? reading.as.language : null,
-      voice: reading.voice?.name ?? null, narrator: reading.narrator?.name ?? null, roles: (reading.roles ?? []).map(({ name, voice }) => ({ name, voice: voice.name })),
+      voice: reading.voice?.name ?? null, narrator: reading.narrator?.name ?? null, speakers: (reading.roles ?? []).map(({ name, voice }) => ({ name, voice: voice.name })),
     },
     character: character && {
       botStyle: character.decor !== false,
@@ -149,11 +150,11 @@ export function setupOf(store: ObjectStore, chat: Chat, scope: Pick<ChatScope, '
 export const featureLedger = { translate: true, illustrate: true, speech: true, memory: true, mascot: true, preread: true, agents: true, status: true } satisfies Ledger<Record<Feature, boolean>>;
 export const translateLedger = {
   replies: true, input: true, reverse: true, original: true, ofSource: true, replyLanguage: true, inputLanguage: true,
-  prompt: 'which 번역 프롬프트, not handed yet', model: 'which model a role holds (R1)', own: 'which layer holds them, not what they hold',
+  prompt: 'which 번역 프롬프트, not handed yet', model: ROLE_SETUP, own: 'which layer holds them, not what they hold',
 } satisfies Ledger<TranslateSetup>;
 export const speechLedger = {
   auto: true, parts: true, as: true, voice: true, narrator: true, roles: true,
-  model: 'which model a role holds (R1)', own: 'which layer holds them, not what they hold', voices: 'told resolved as voice, narrator and roles',
+  model: ROLE_SETUP, own: 'which layer holds them, not what they hold', voices: 'told resolved as voice, narrator and roles',
 } satisfies Ledger<SpeechSetup>;
 export const voiceLedger = { name: true, id: 'the provider\'s own id', connection: 'a connection id' } satisfies Ledger<VoicePick>;
 export const roleLedger = { name: true, voice: true } satisfies Ledger<SpeechRole>;
@@ -163,7 +164,7 @@ export const characterLedger = {
   decor: true, pictures: true, look: true, backdrop: true, keepThoughts: true, cardWrites: true, botModels: true,
   ownTranslate: CHARACTER_SETUP, ownIllustrate: CHARACTER_SETUP, ownSpeech: CHARACTER_SETUP, voices: CHARACTER_SETUP, features: CHARACTER_SETUP,
   toggles: 'the values its chats read, told as each toggle\'s value', changed: 'a stored stamp', translations: 'a cache of the card\'s texts translated',
-  risu: 'the RisuAI id a move matches it by', agents: 'the 에이전트 its chats stack, which no read tells', stateShown: '상태창, an experiment (R15)', statusScripts: '상태창, an experiment (R15)',
+  risu: 'the RisuAI id a move matches it by', agents: 'the 에이전트 its chats stack, which no read tells', stateShown: '상태창, an experiment', statusScripts: '상태창, an experiment',
   deleted: 'binned ones are left out', purging: 'binned ones are left out',
 } satisfies Ledger<Character>;
 export const picturesLedger = { fold: true, peek: true, widest: true } satisfies Ledger<Pictures>;

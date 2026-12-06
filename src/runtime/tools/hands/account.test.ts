@@ -102,7 +102,7 @@ it('tells how a chat translates and reads aloud, its 기능 and 웹 검색, whic
   expect(setup).toMatchObject({
     authorNote: 'Stay calm', webSearch: true, features: { translate: true, speech: true, preread: false },
     translate: { replies: true, input: false, reverse: false, replyLanguage: 'Japanese', inputLanguage: 'English', note: 'Keep names' },
-    speech: { auto: true, parts: ['dialogue'], original: false, language: 'English', voice: 'Aria', narrator: null, roles: [{ name: 'Rook', voice: 'Bram' }] },
+    speech: { auto: true, parts: ['dialogue'], original: false, language: 'English', voice: 'Aria', narrator: null, speakers: [{ name: 'Rook', voice: 'Bram' }] },
     character: { botStyle: false, pictures: { fold: true, peek: 30, widest: null }, look: '밝은 서재', backdrop: { shown: false, veil: 'low', blur: null }, keepThoughts: true, editCard: false, botModels: null },
   });
   expect(setupOf(store, { title: null, character: null, models: {} }, scopeFor(session, chat)).character).toBeNull();

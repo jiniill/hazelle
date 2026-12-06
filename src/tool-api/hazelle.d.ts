@@ -478,7 +478,7 @@ declare namespace Hazelle {
   // speech: its 음성. auto: a reply is read once saved, off while the 기능 is; parts: what of a message is read, null for
   // the whole; original: the message's own text is read over a translation shown; language: what it is put into first
   // and read in (읽는 언어), null for none; voice, narrator: the names of its 목소리 and 서술 목소리, null where none is picked;
-  // roles: its 배역, each the name it goes by and its voice's.
+  // speakers: its 배역 (a speaker read in a voice of their own), each the name it goes by and its voice's.
   // character: the chat's character's own settings, null in a chat with none. botStyle: its bot's HTML and CSS are
   // shown (봇 스타일); pictures: its tall pictures shown folded to their top (fold), at peek percent of the screen's
   // height, and never wider than widest percent of the text's, each null where the device's stands; look: the name of
@@ -495,7 +495,7 @@ declare namespace Hazelle {
     prompt: ({ id: string; name: string } & Toggles) | null; authorNote: string;
     features: { translate: boolean; illustrate: boolean; speech: boolean; memory: boolean; mascot: boolean; preread: boolean; agents: boolean; status: boolean }; webSearch: boolean;
     translate: { replies: boolean; input: boolean; reverse: boolean; original: boolean; beforeDisplay: boolean; replyLanguage: string; inputLanguage: string; note: string };
-    speech: { auto: boolean; parts: SpeechPart[] | null; original: boolean; language: string | null; voice: string | null; narrator: string | null; roles: { name: string; voice: string }[] };
+    speech: { auto: boolean; parts: SpeechPart[] | null; original: boolean; language: string | null; voice: string | null; narrator: string | null; speakers: { name: string; voice: string }[] };
     character: {
       botStyle: boolean; pictures: { fold: boolean; peek: number | null; widest: number | null }; look: string | null;
       backdrop: { shown: boolean; veil: string | null; blur: string | null }; keepThoughts: boolean; editCard: boolean | null; botModels: boolean | null;
