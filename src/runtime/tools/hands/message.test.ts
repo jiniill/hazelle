@@ -94,7 +94,7 @@ it('reads what a version holds beyond the message, and the bytes of the pictures
   if (!drawn.ok || !own.ok || !other.ok || !reading.ok) throw new Error('fixture');
   const page = await read();
   expect(await page.details({ id: answered, version })).toEqual({
-    reasoning: 'Thinking it over.', unpolished: 'Raw.', search: null, tools: [],
+    reasoning: 'Thinking it over.', unpolished: 'Raw.', direction: null, search: null, tools: [],
     beside: [
       expect.objectContaining({ kind: 'agent', name: 'Planner', stage: 'pre', reused: false, note: 'Be brief.', memory: null }),
       expect.objectContaining({ kind: 'agent', name: 'Editor', stage: 'post', note: null, memory: 'kept' }),

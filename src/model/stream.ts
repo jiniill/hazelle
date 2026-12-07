@@ -12,7 +12,7 @@ export type Stream = ({ key: JsonWebKey } | { batch: string }) & {
   result: string;
   for:
     // follows: as a message's (model/chat Entry), absent on a call begun before it.
-    | { kind: 'reply'; message: string | null; replaces: string | null; follows?: string | null; continues: { text: string; receipt: Receipt; seed: string; reasoning?: string } | null; before?: Writes }
+    | { kind: 'reply'; message: string | null; replaces: string | null; follows?: string | null; continues: { text: string; receipt: Receipt; seed: string; reasoning?: string } | null; before?: Writes; direction?: string }
     // spans: what the tokens in the translation's source stand for (engine/protect); absent on a call begun before it existed, or with none.
     // of: what the call translates, as its translation will say (model/chat Translation).
     | { kind: 'translation'; version: string; spans?: string[]; of?: 'source' }

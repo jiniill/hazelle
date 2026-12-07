@@ -27,7 +27,7 @@ export type CacheNotes = { until: number | null; recurrence: CacheRecurrence; re
 
 // The draft is read again after a store change it can follow settles, so an edit to the prompt, a lorebook or the model
 // shows in the forecast while it is open. unsaved: a new chat not saved yet, forecast as its first save will write it.
-export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, messages: Shown[], memory: Memory | null, text: string, busy: boolean): SendNotes {
+export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, messages: Shown[], memory: Memory | null, text: string, threads: readonly string[], busy: boolean): SendNotes {
   const session = useSession();
   const guard = useLab('cacheguard');
   const last = useMemo(() => lastCache(messages), [messages]);
@@ -55,7 +55,7 @@ export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, me
     const forecastOnce = (controller: AbortController) => {
       // A message sent translated goes out as its translation, which is not made yet, so it stands in as typed. Nothing
       // typed sends 응답 받기.
-      void forecastSend(session, id, text.trim() ? { kind: 'send', text } : { kind: 'answer' }, controller.signal, 'forecast', unsaved).then((result) => {
+      void forecastSend(session, id, { ...(text.trim() ? { kind: 'send', text } : { kind: 'answer' }), threads }, controller.signal, 'forecast', unsaved).then((result) => {
         if (controller.signal.aborted) return;
         setSending(result);
         const sending = result && 'turn' in result ? result : null;
@@ -101,7 +101,7 @@ export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, me
       stop();
       stopRun();
     };
-  }, [id, unsaved, chat, messages, memory, text, busy, guard]);
+  }, [id, unsaved, chat, messages, memory, text, threads, busy, guard]);
 
   const replies = useMemo(() => replyCalls(messages), [messages]);
   const recurrence = useMemo(() => cacheRecurrence(replies), [replies]);

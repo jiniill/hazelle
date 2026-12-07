@@ -5,7 +5,8 @@ import { PictureView } from '../overlays/PictureView';
 import styles from './Attachments.module.css';
 
 // Saving/failed pictures cannot send; text attachments are ready immediately. label names both remove action and alt text.
-export type Attached = { key: string; label: string; state: 'saving' | 'saved' | 'failed' } & ({ kind: 'picture'; url: string } | { kind: 'file'; detail: string });
+// note: something the message carries that is no file, such as what its reply is asked, under the icon given.
+export type Attached = { key: string; label: string; state: 'saving' | 'saved' | 'failed' } & ({ kind: 'picture'; url: string } | { kind: 'file'; detail: string } | { kind: 'note'; detail: string; icon: LucideIcon });
 
 // opens: a picture pressed shows large. No onRemove: what is attached stays. act: one more thing done to a saved picture,
 // at its foot.
@@ -16,7 +17,7 @@ export function Attachments({ items, onRemove, opens = false, act }: { items: re
     <>
     <ul className={styles.list} aria-label="첨부">
       {items.map((item) => (
-        <li key={item.key} className={`${item.kind === 'file' ? styles.file : styles.item} ${item.state === 'failed' ? styles.failed : ''}`}>
+        <li key={item.key} className={`${item.kind === 'picture' ? styles.item : styles.file} ${item.state === 'failed' ? styles.failed : ''}`}>
           {item.kind === 'picture' ? (
             opens ? (
               <button
@@ -32,7 +33,7 @@ export function Attachments({ items, onRemove, opens = false, act }: { items: re
             )
           ) : (
             <>
-              <Icon icon={FileText} size="sm" />
+              <Icon icon={item.kind === 'note' ? item.icon : FileText} size="sm" />
               <span className={styles.words}>
                 <span className={styles.name}>{item.label}</span>
                 <span className={styles.detail}>{item.detail}</span>

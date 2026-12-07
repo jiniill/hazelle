@@ -21,6 +21,8 @@ type Props = {
   label?: string;
   busy?: boolean;
   disabled?: boolean;
+  // A secondary button that turns something on and off: held down while it is on.
+  pressed?: boolean;
   popup?: 'menu' | 'dialog';
   expanded?: boolean;
   ref?: Ref<HTMLButtonElement>;
@@ -28,7 +30,7 @@ type Props = {
   children: ReactNode;
 };
 
-export function Button({ variant = 'primary', size = 'lg', type = 'button', icon, place = false, label, busy = false, disabled = false, popup, expanded, ref, onClick, children }: Props) {
+export function Button({ variant = 'primary', size = 'lg', type = 'button', icon, place = false, label, busy = false, disabled = false, pressed, popup, expanded, ref, onClick, children }: Props) {
   const slot = useContext(ButtonSlot);
   const classes = classNames(styles.button, styles[variant], styles[slot ?? size], busy && styles.busy);
   return (
@@ -39,6 +41,7 @@ export function Button({ variant = 'primary', size = 'lg', type = 'button', icon
       disabled={disabled || busy}
       aria-label={label}
       aria-busy={busy || undefined}
+      aria-pressed={pressed}
       aria-haspopup={popup}
       aria-expanded={expanded}
       onClick={onClick}

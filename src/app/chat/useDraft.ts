@@ -9,3 +9,10 @@ export function useDraft(chat: string | null, character: string | null) {
   const text = useSyncExternalStore(drafts.subscribe, () => drafts.text(key));
   return { key, text, set: (next: string) => drafts.set(key, next) };
 }
+
+// The open threads the draft's send asks its reply to take up (이번 턴에 다루기), by id, and the way to pick one.
+export function useTakenUp(key: string) {
+  const { drafts } = useSession();
+  const threads = useSyncExternalStore(drafts.subscribe, () => drafts.threads(key));
+  return { threads, take: (thread: string, on: boolean) => drafts.direct(key, thread, on) };
+}

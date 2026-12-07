@@ -464,6 +464,8 @@
   --scrollbar-size: 10px;
   --scrollbar-inset: 3px;
   --dot: 6px;
+  /* The mark a timeline's row stands on its line with (Timeline). */
+  --timeline-mark: 10px;
   --bar-height: 4px;
   --rank-place: 32px;
   --bar-height-thick: 8px;

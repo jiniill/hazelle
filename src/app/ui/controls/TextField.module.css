@@ -16,6 +16,11 @@
   margin-inline-end: auto;
 }
 
+.tag {
+  display: flex;
+  margin-inline-start: var(--space-8);
+}
+
 .label {
   composes: fieldLabel from '../foundation/type.module.css';
 }

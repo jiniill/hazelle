@@ -51,6 +51,14 @@
   color: var(--color-text);
 }
 
+/* Over fill's hover and press (three classes): what it turned on stays said under the pointer. */
+.secondary[aria-pressed='true'],
+.secondary[aria-pressed='true']:is(:hover, :active):not(:disabled) {
+  border-color: var(--color-accent-border);
+  background: var(--color-accent-bg);
+  color: var(--color-accent-text);
+}
+
 .ghost {
   composes: fill ink from '../foundation/hover.module.css';
   color: var(--color-text-muted);
@@ -86,7 +94,8 @@
   background: transparent;
 }
 
-.ghost.xs {
+.ghost.xs,
+.secondary.xs {
   padding: 0 var(--space-8);
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);

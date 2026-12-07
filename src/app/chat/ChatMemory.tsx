@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
-import { memoryWhole, untilSpan } from '../../engine/memory';
+import { factKey, memoryWhole, untilSpan } from '../../engine/memory';
 import type { Chat, ChatItem } from '../../model/chat';
-import { emptyMemory, type Fact, type MemorySettings, type Thread } from '../../model/memory';
+import { emptyMemory, type Fact, type Memory, type MemoryRecord, type MemorySettings, type Thread } from '../../model/memory';
 import { embedModel } from '../../runtime/models/assignment';
 import { memoryOwner, memorySetup, memoryWriter } from '../../runtime/tasks/memory-read';
 import { memoryView, type MemoryView } from '../../runtime/tasks/memory-view';
@@ -13,18 +13,20 @@ import { tokens } from '../common/receipt';
 import { AccountTaskModel } from '../common/TaskPrompt';
 import { taskRuns } from '../common/taskRuns';
 import { filled, typedText } from '../common/typed';
+import { count } from '../common/typedNumber';
 import { useAutosave } from '../common/useAutosave';
 import { useCopy } from '../common/useCopy';
 import { useLoad } from '../common/useLoaded';
-import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
+import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
 import { useCaptured, useChatMemory, usePrompts, useRemembering, useSession, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
-import { Button, Callout, ConfirmDialog, Disclosure, Empty, IconButton, List, MenuItem, MoreMenu, Progress, Row, Section, SidePanel, Stack, Text, TextField } from '../ui';
+import { Button, Callout, ConfirmDialog, Disclosure, Empty, IconButton, List, MenuItem, MoreMenu, Progress, Row, Section, SidePanel, Stack, Text, TextField, Timeline, TimelineItem, useWide } from '../ui';
 import { ChatMemoryLore, type LoreFrom } from './ChatMemoryLore';
 import { MemoryRow, type ChatMemoryRecord } from './ChatMemoryRecord';
-import { answeredCall, brought, factGroups, LEAVING, memoryRows, MessagePositions, overNote, ownFailure } from './memory';
+import { answeredCall, brought, factGroups, lastChanges, LEAVING, memoryRows, MessagePositions, messagesSince, overNote, ownFailure, placeOf, threadBoard, type ClosedThread, type OpenThread } from './memory';
 import type { OpenChat } from './useChat';
+import { useTakenUp } from './useDraft';
 
 const NO_MEMORY = emptyMemory();
 
@@ -38,12 +40,14 @@ type Props = Pick<OpenChat, 'messages' | 'busy' | 'stuck'> & {
   onEditPrompt: (() => void) | undefined;
   onRecord: (id: string | null) => void;
   onCarry: () => void;
+  // Shows the messages named, in the story.
+  onFind: (messages: string[]) => void;
   // Opens 점검's request log at a memory call's entry, by its receipt's id.
   onResponse: (call: string) => void;
   renderRecord: (record: Omit<ComponentProps<typeof ChatMemoryRecord>, 'actions'>) => ReactNode;
 };
 
-export function ChatMemory({ record, item, messages, busy, stuck, onClose, onTool, onEditPrompt, onRecord, onCarry, onResponse, renderRecord }: Props) {
+export function ChatMemory({ record, item, messages, busy, stuck, onClose, onTool, onEditPrompt, onRecord, onCarry, onFind, onResponse, renderRecord }: Props) {
   const { id, chat: own } = item;
   const session = useSession();
   const { store } = session;
@@ -69,6 +73,8 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
   // 상태 stands by whom it concerns, each subject's open until shut.
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
   const [putting, setPutting] = useState<LoreFrom | null>(null);
+  const [changedOnly, setChangedOnly] = useState(false);
+  const wide = useWide();
   const [resets, setResets] = useState(0);
   const save = useAutosave<MemorySettings>(`chat-memory:${id}`, (patch) => {
     const current = store.get('chat', id);
@@ -98,6 +104,14 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
   const over = view && !holder ? overNote(memory, view) : null;
   const whole = memoryWhole(memory);
   const carried = memory.records.filter(brought).length;
+  const changes = lastChanges(memory);
+  const changed = changes ? changes.set.size + changes.gone.length : 0;
+  const onlyChanged = changedOnly && changed > 0;
+  // A narrow panel covers the story, so it steps aside for the messages it points at.
+  const find = (found: string[]) => {
+    onFind(found);
+    if (!wide) onClose();
+  };
   const more = (
     <MoreMenu of={FEATURE_NAMES.memory}>
       <MenuItem label={ACTS.carry.label} onClick={onCarry} />
@@ -159,28 +173,48 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
         help="관계, 호칭, 소지품, 부상, 위치 같은 현재 상태예요."
       >
         {view && !holder && view.tokens.state > view.tokens.stateLimit && <Callout tone="warn">상태가 한도를 넘었어요. 필요 없는 상태를 삭제하거나 내용을 줄여 주세요.</Callout>}
-        {factGroups(memory.state).map(({ about, facts }) => (
-          <Disclosure
-            key={about}
-            label={`${about} · ${facts.length}개`}
-            open={!shut.has(about)}
-            onOpen={(open) => setShut((current) => new Set(open ? [...current].filter((each) => each !== about) : [...current, about]))}
-            menu={
-              <MoreMenu of={about}>
-                <MenuItem icon={ACTS.toLore.icon} label={ACTS.toLore.label} onClick={() => setPutting({ kind: 'facts', about, facts })} />
-              </MoreMenu>
-            }
-          >
-            <Stack gap="related">
-              {facts.map((fact) => <FactRow key={fact.field} chat={id} fact={fact} />)}
-            </Stack>
-          </Disclosure>
-        ))}
+        {changes && changed > 0 && (
+          <Row kind="toolbar">
+            <Button variant="secondary" size="sm" pressed={onlyChanged} onClick={() => setChangedOnly(!onlyChanged)}>
+              {`바뀐 것만 ${changed}`}
+            </Button>
+            <Button variant="link" size="sm" place onClick={() => onRecord(changes.record.id)}>
+              {`최근 기록 · ${placeOf(changes.record, positions).words}`}
+            </Button>
+          </Row>
+        )}
+        {factGroups(memory.state, changes?.gone).map(({ about, facts, gone }) => {
+          const marked = facts.filter((fact) => changes?.set.has(factKey(fact)));
+          const marks = marked.length + gone.length;
+          if (onlyChanged && marks === 0) return null;
+          return (
+            <Disclosure
+              key={about}
+              label={[about, `${facts.length}개`, ...(marks ? [`${marks}개 바뀜`] : [])].join(' · ')}
+              open={!shut.has(about)}
+              onOpen={(open) => setShut((current) => new Set(open ? [...current].filter((each) => each !== about) : [...current, about]))}
+              menu={
+                facts.length > 0 && (
+                  <MoreMenu of={about}>
+                    <MenuItem icon={ACTS.toLore.icon} label={ACTS.toLore.label} onClick={() => setPutting({ kind: 'facts', about, facts })} />
+                  </MoreMenu>
+                )
+              }
+            >
+              <Stack gap="related">
+                {(onlyChanged ? marked : facts).map((fact) => <FactRow key={fact.field} chat={id} fact={fact} change={changes?.set.get(factKey(fact))} />)}
+                {gone.map(({ field, was }) => (
+                  <TextField key={field} readOnly label={field} tag={{ words: '없어짐', tone: 'faint' }} value={was ?? ''} placeholder="이전 값을 알 수 없어요" onChange={() => {}} />
+                ))}
+              </Stack>
+            </Disclosure>
+          );
+        })}
         {memory.state.length === 0 && <Empty variant="section">기록된 상태가 없어요.</Empty>}
         {!holder && <NewFact chat={id} />}
       </Section>}
 
-      {(!holder || memory.threads.length > 0) && <Threads chat={id} threads={memory.threads} adding={!holder} />}
+      {(!holder || memory.threads.length > 0) && <Threads chat={id} memory={memory} positions={positions} adding={!holder} onFind={find} />}
 
       {(!holder || memory.records.length > 0) && <Section level={3} title="기록" note={`${rows.filter((each) => !each.forgotten).length}개`}>
         {view?.crowded ? <Callout tone="warn">고정한 기록이 한도를 다 채워서 나머지 기록은 보내지 않아요.</Callout> : over && <Callout tone="warn">{over}</Callout>}
@@ -258,8 +292,9 @@ function WriterRow({ chat }: { chat: Chat }) {
   return <AccountTaskModel task="memory" help={EVERY_CHAT} runs={taskRuns(writer, describeMemoryFailure)} />;
 }
 
-// Whom a fact concerns and which field stay, so a rename is a delete and an add.
-function FactRow({ chat, fact }: { chat: string; fact: Fact }) {
+// Whom a fact concerns and which field stay, so a rename is a delete and an add. change: what the latest record did to
+// it (lastChanges).
+function FactRow({ chat, fact, change }: { chat: string; fact: Fact; change: { was: string | null } | undefined }) {
   const store = useStore();
   const toast = useToast();
   const save = useAutosave<Pick<Fact, 'value'>>(`fact:${chat}:${fact.about}\n${fact.field}`, (patch) => setFact(store, chat, { ...fact, ...patch, record: null }, fact));
@@ -282,8 +317,10 @@ function FactRow({ chat, fact }: { chat: string; fact: Fact }) {
   return (
     <TextField
       label={fact.field}
+      tag={change && { words: change.was === null ? '새로 생김' : '바뀜', tone: 'accent' }}
       value={value}
       onChange={type}
+      hint={change && change.was !== null ? `이전: ${change.was}` : undefined}
       error={value.trim() ? undefined : '값을 입력해 주세요.'}
       action={<IconButton icon={ACTS.remove.icon} label={`${name} ${ACTS.remove.label}`} size="sm" onClick={() => void remove()} />}
     />
@@ -325,39 +362,92 @@ function NewFact({ chat }: { chat: string }) {
   );
 }
 
-// A blank new thread is page-only until first saved. Later deletion must not revive that draft.
-function Threads({ chat, threads, adding }: { chat: string; threads: Thread[]; adding: boolean }) {
+// 미해결 사건 as a board (design §6.2, 서사 보드). A blank new thread is page-only until first saved. Later deletion must
+// not revive that draft.
+function Threads({ chat, memory, positions, adding, onFind }: { chat: string; memory: Memory; positions: ReadonlyMap<string, number>; adding: boolean; onFind: (messages: string[]) => void }) {
+  const store = useStore();
+  const toast = useToast();
   const [drafts, setDrafts] = useState<Thread[]>([]);
-  const unsaved = drafts.filter((draft) => !threads.some(({ id }) => id === draft.id));
+  const { open, closed } = threadBoard(memory);
+  const unsaved = drafts.filter((draft) => !memory.threads.some(({ id }) => id === draft.id));
   if (unsaved.length !== drafts.length) setDrafts(unsaved);
-  const shown = [...threads, ...unsaved];
+  const shown = [...open.map((item) => ({ item, saved: true })), ...unsaved.map((thread) => ({ item: { thread, record: null }, saved: false }))];
+  const place = (record: MemoryRecord) => <Place record={record} positions={positions} onFind={onFind} />;
+  const reopen = ({ text, opened }: ClosedThread) => toast.settled(setThread(store, chat, { id: crypto.randomUUID(), text, opened: opened?.id ?? null }, false), SAVE_FAILED);
   return (
-    <Section level={3} title="미해결 사건" note={`${threads.length}개`} help="약속이나 복선처럼 아직 끝나지 않은 일이에요.">
-      {shown.map((thread, index) => (
-        <ThreadRow
-          key={thread.id}
-          chat={chat}
-          thread={thread}
-          name={`미해결 사건 ${index + 1}`}
-          onDrop={() => setDrafts((current) => current.filter(({ id }) => id !== thread.id))}
-        />
-      ))}
+    <Section level={3} title="미해결 사건" note={closed.length ? `열림 ${open.length}개 · 닫힘 ${closed.length}개` : `${open.length}개`} help="약속이나 복선처럼 아직 끝나지 않은 일이에요.">
+      {shown.length > 0 && (
+        <Timeline label="미해결 사건">
+          {shown.map(({ item, saved }, index) => (
+            <ThreadRow
+              key={item.thread.id}
+              chat={chat}
+              item={item}
+              saved={saved}
+              name={`미해결 사건 ${index + 1}`}
+              positions={positions}
+              place={place}
+              onDrop={() => setDrafts((current) => current.filter(({ id }) => id !== item.thread.id))}
+            />
+          ))}
+        </Timeline>
+      )}
       {shown.length === 0 && <Empty variant="section">미해결 사건이 없어요.</Empty>}
       {adding && <Row kind="actions">
         <Button variant="secondary" size="sm" icon={ACTS.create.icon} onClick={() => setDrafts((current) => [...current, { id: crypto.randomUUID(), text: '', opened: null }])}>
           {addOf('미해결 사건')}
         </Button>
       </Row>}
+      {closed.length > 0 && (
+        <Disclosure label={`닫힌 사건 ${closed.length}개`}>
+          <Timeline label="닫힌 사건">
+            {closed.map((each) => (
+              <TimelineItem
+                key={`${each.closed.id}:${each.text}`}
+                tone="muted"
+                control={
+                  <MoreMenu of={each.text}>
+                    <MenuItem label="다시 열기" onClick={() => reopen(each)} />
+                  </MoreMenu>
+                }
+                foot={
+                  <>
+                    {each.opened && place(each.opened)}
+                    {each.opened && '→'}
+                    {place(each.closed)}
+                  </>
+                }
+              >
+                {each.text}
+              </TimelineItem>
+            ))}
+          </Timeline>
+        </Disclosure>
+      )}
     </Section>
   );
 }
 
-// onDrop: it is a draft no more, deleted before anything of it was saved.
-function ThreadRow({ chat, thread, name, onDrop }: { chat: string; thread: Thread; name: string; onDrop: () => void }) {
+// Where a record's story stands, a way to its messages while any of them are here.
+function Place({ record, positions, onFind }: { record: MemoryRecord; positions: ReadonlyMap<string, number>; onFind: (messages: string[]) => void }) {
+  const { words, there } = placeOf(record, positions);
+  if (!there.length) return words;
+  return (
+    <Button variant="link" size="xs" onClick={() => onFind(there)}>
+      {words}
+    </Button>
+  );
+}
+
+// A thread reads as a line, and is a field from ⋯ › 수정 until 완료; one just added starts as a field. saved: the memory
+// holds it. onDrop: it is a draft no more, deleted before anything of it was saved.
+function ThreadRow({ chat, item: { thread, record }, saved, name, positions, place, onDrop }: { chat: string; item: OpenThread; saved: boolean; name: string; positions: ReadonlyMap<string, number>; place: (record: MemoryRecord) => ReactNode; onDrop: () => void }) {
   const store = useStore();
   const toast = useToast();
-  const save = useAutosave<Pick<Thread, 'text'>>(`thread:${chat}:${thread.id}`, (patch) => setThread(store, chat, { ...thread, ...patch }, true));
+  const takenUp = useTakenUp(chat);
+  const save = useAutosave<Pick<Thread, 'text'>>(`thread:${chat}:${thread.id}`, (patch) => setThread(store, chat, { ...thread, ...patch }, saved));
   const [typed, setTyped] = useState<string>();
+  const [editing, setEditing] = useState(!saved);
   const text = typedText(typed, filled, save.unsaved.text ?? thread.text, String);
 
   function type(next: string) {
@@ -365,20 +455,58 @@ function ThreadRow({ chat, thread, name, onDrop }: { chat: string; thread: Threa
     save.change({ text: next }, next.trim() !== '');
   }
 
+  function done() {
+    setEditing(false);
+    if (!saved && !text.trim()) onDrop();
+  }
+
   async function remove() {
     const removed = await save.remove(() => removeThread(store, chat, thread.id));
     if (!removed) return;
     if (!removed.ok) return removed.error === 'gone' ? onDrop() : toast.failed(removed, REMOVE_FAILED);
+    takenUp.take(thread.id, false);
     toast.undoable('미해결 사건을 삭제했어요.', () => setThread(store, chat, removed.data, false));
   }
 
+  if (editing) {
+    return (
+      <TimelineItem
+        action={
+          <Button variant="secondary" size="xs" onClick={done}>
+            완료
+          </Button>
+        }
+      >
+        <TextField label={name} showLabel={false} lines={2} focus value={text} onChange={type} />
+      </TimelineItem>
+    );
+  }
+  const on = takenUp.threads.includes(thread.id);
+  const since = record && messagesSince(record, positions);
   return (
-    <TextField
-      label={name}
-      lines={2}
-      value={text}
-      onChange={type}
-      action={<IconButton icon={ACTS.remove.icon} label={`${name} ${ACTS.remove.label}`} size="sm" onClick={() => void remove()} />}
-    />
+    <TimelineItem
+      selected={on}
+      control={
+        <MoreMenu of={name}>
+          <MenuItem label="수정" onClick={() => setEditing(true)} />
+          <MenuItem icon={ACTS.remove.icon} label={ACTS.remove.label} tone="warn" onClick={() => void remove()} />
+        </MoreMenu>
+      }
+      foot={
+        record ? (
+          <>
+            {place(record)}
+            {since ? `${count(since)}개 전` : null}
+          </>
+        ) : thread.opened === null ? '직접 추가' : '이어온 사건'
+      }
+      action={
+        <Button variant="secondary" size="xs" icon={ACTS.takeUp.icon} pressed={on} onClick={() => takenUp.take(thread.id, !on)}>
+          {TAKE_UP}
+        </Button>
+      }
+    >
+      {text}
+    </TimelineItem>
   );
 }

@@ -465,6 +465,15 @@ export function nextChapters(memory: Memory, held: Standing, shown: Source[], to
   return made;
 }
 
+// 이번 턴에 다루기: what a reply is asked of open threads, in the memory text's own word for them; '' for none. It asks
+// for no ending: the story closes a thread, and the next record says so.
+export const threadDirection = (threads: string[]): string =>
+  threads.length === 0
+    ? ''
+    : threads.length === 1
+      ? `(OOC: In your next reply, take up this open thread where it fits the story, without forcing it to a close: ${threads[0]})`
+      : `(OOC: In your next reply, take up these open threads where they fit the story, without forcing them to a close:\n${threads.map((thread) => `- ${thread}`).join('\n')})`;
+
 // Stored order, no clock or randomness: memory and recalled prompt text must render identically between commits for caching.
 function memoryText(state: Fact[], threads: string[], items: string[], heading = 'What happened, in the order of the chat:', stateHead = 'Current state:'): string {
   return [

@@ -24,7 +24,8 @@ import { answerInstructionOf, asSent, budgetOf, packsOf, tokenLimits, scopeOf, s
 import type { Said } from './chat-log';
 import { cacheViewOf } from '../models/generate';
 import { redacted, type SentRequest } from '../models/request-log';
-import { memoryFill } from '../tasks/memory-read';
+import { chatMemory, memoryFill } from '../tasks/memory-read';
+import { threadDirection } from '../../engine/memory';
 import { chatPersona, type PersonaSource } from '../library/personas';
 import { writerOf } from '../models/profiles';
 import { lastAdditional } from './additional';
@@ -35,14 +36,15 @@ import type { Ask, Turn } from './talk';
 
 type Reader = Pick<Session, 'store'>;
 
-// by: who began it where not the user (Hazelle.Turning).
+// by: who began it where not the user (Hazelle.Turning). threads: the open threads, by id, a new reply is asked to take up
+// (이번 턴에 다루기); a reply made again is asked what the version it stands for was.
 export type Target = (
   | { kind: 'send'; text: string }
   | { kind: 'answer' }
   | { kind: 'regenerate'; message: string }
   | { kind: 'retry'; message: string; version: string }
   | { kind: 'continue'; message: string; version: string }
-) & { by?: 'plugin' | 'autopilot' | 'app' };
+) & { by?: 'plugin' | 'autopilot' | 'app'; threads?: readonly string[] };
 
 // own says whether the missing one was the chat's (the model's) own or the default.
 export type Blocked = RouteFailure | { kind: 'prompt-missing'; own: boolean } | { kind: 'persona-missing'; from: PersonaSource } | { kind: 'profile-missing'; own: boolean };
@@ -95,6 +97,7 @@ export function gatherTurn(session: Pick<Session, 'store' | 'read'>, chat: strin
   // it continues nor the calls its receipt carries are dropped.
   const continues = version?.receipt && (target.kind === 'continue' || version.receipt.continues) ? { text: version.text, receipt: version.receipt, seed: version.seed, ...(version.reasoning && { reasoning: version.reasoning }) } : null;
   if (target.kind === 'continue' && !continues) return null;
+  const direction = message !== null ? (version ?? shown(messages[at]!)).direction : target.threads?.length && !unsaved ? threadDirection(chatMemory(session.store, chat).threads.filter(({ id }) => target.threads!.includes(id)).map(({ text }) => text)) : undefined;
   const end = messages.at(-1);
   const follows = end ? shown(end).id : null;
   const said: Said | null = target.kind === 'send' ? { id: ids.said, text: target.text, follows } : null;
@@ -115,7 +118,7 @@ export function gatherTurn(session: Pick<Session, 'store' | 'read'>, chat: strin
     memory: memoryFill(session.store, unsaved ? null : chat, value, scope.messages),
     pictures: { seen: seesPictures(route.model), moved: value.movedPictures === true },
     said,
-    reply: { id: ids.reply, message, replaces: 'version' in target ? target.version : null, ...(message === null && { follows: said ? said.id : follows }), continues, by: target.by ?? 'user' },
+    reply: { id: ids.reply, message, replaces: 'version' in target ? target.version : null, ...(message === null && { follows: said ? said.id : follows }), continues, ...(direction && { direction }), by: target.by ?? 'user' },
   };
 }
 
@@ -160,7 +163,7 @@ export async function forecastSend(session: Forecaster, chat: string, target: Ta
     const snapshot = await session.tokens.snapshot(turn.route, turn.settings, tokenLimits(turn.route.model, sentSettings(session.store, turn.route)), 'conversation', chat, signal ?? new AbortController().signal);
     if (!snapshot.ok) return null;
     const fit = providerFit(turn.route, turn.settings, snapshot.data.fit.allowance);
-    const input = { scope: turn.scope, seed: turn.reply.id, budget: turn.budget, fit, ...session.scriptTurns.cachedPrompt(chat, turn), additional: lastAdditional(session, chat, turn.scope), continuing: false, answerInstruction: answerInstructionOf(session.store), pictures: turn.pictures };
+    const input = { scope: turn.scope, seed: turn.reply.id, budget: turn.budget, fit, ...session.scriptTurns.cachedPrompt(chat, turn), additional: lastAdditional(session, chat, turn.scope), continuing: false, answerInstruction: answerInstructionOf(session.store), ...(turn.reply.direction && { direction: turn.reply.direction }), pictures: turn.pictures };
     const prompt = await session.store.evaluation.prompt({ asker, chat }, input, signal);
     if (signal?.aborted) return null;
     if ((!projection || session.store.loadedHead(chat) === projection.summary.head) && reads.every((read, at) => session.store.revision(read) === revisions[at])) return 'kind' in prompt ? prompt : { turn, prompt, calibration: snapshot.data, input };

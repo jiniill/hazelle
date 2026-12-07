@@ -47,7 +47,7 @@ export const translationLedger = { text: true, receipt: true, sentIn: true, of: 
 export const versionLedger = {
   id: true, text: true, receipt: true, edited: true, at: true, translation: true, reasoning: true, greeting: true, raw: true, memories: true,
   seed: 'a stored stamp', staged: 'a stored stamp', before: 'a stored stamp', after: 'a stored stamp', byHand: 'a stored stamp', earlier: 'the ids it had before an edit',
-  retouched: 'a stored stamp', calls: 'the bot\'s script calls, which the message does not show', status: '상태창 (실험실)', statusByHand: '상태창 (실험실)',
+  retouched: 'a stored stamp', calls: 'the bot\'s script calls, which the message does not show', status: '상태창 (실험실)', statusByHand: '상태창 (실험실)', direction: true,
 } satisfies Ledger<Version>;
 export const messageLedger = { id: true, role: true, at: true, versions: true, selected: true, after: 'a stored stamp' } satisfies Ledger<Message>;
 export const bookmarkLedger = { message: true, name: true } satisfies Ledger<Bookmark>;
@@ -152,6 +152,7 @@ export function detailsOf(store: ObjectStore, chat: string, module: string, at: 
   return {
     reasoning: version.reasoning ?? null,
     unpolished: version.raw !== undefined && version.raw !== version.text ? version.raw : null,
+    direction: version.direction ?? null,
     search: search && { queries: search.queries, sources: search.sources.map(({ url, title }) => ({ url, title })), billed: search.billed ?? null },
     beside: [
       ...agents.map(({ agent, name, stage, receipt, note, memory, reused }): Hazelle.BesideCall => ({ kind: 'agent', name, stage, call: callOf(receipt), reused: reused === true, note: note ?? null, memory: version.memories?.[agent] ?? memory ?? null })),

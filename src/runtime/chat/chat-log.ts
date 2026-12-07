@@ -459,7 +459,7 @@ export const appendUserMessage = (store: ObjectStore, chat: string, { id, text, 
 // at is the reply's own, never the time of the save, so saving it again (Talk.saveAgain) sends the same entry, and a
 // first try that landed unanswered is found as it is.
 // status: what the reply's own block changed in the chat's state, cut from its text (runtime/tasks/status cutStatus).
-export type Written = { id: string; message: string | null; replaces: string | null; follows?: string | null; at: number; text: string; receipt: Receipt; seed?: string; before?: Writes; reasoning?: string; status?: StatusWrite };
+export type Written = { id: string; message: string | null; replaces: string | null; follows?: string | null; at: number; text: string; receipt: Receipt; seed?: string; before?: Writes; reasoning?: string; status?: StatusWrite; direction?: string };
 // message null: a new message, whose id is the reply's own.
 export const replyMessage = ({ id, message }: Pick<Written, 'id' | 'message'>) => message ?? id;
 // The version a reply continues, in whose place it is saved; null for any other reply. A reply's seed is its own id
@@ -486,8 +486,8 @@ function cacheRows(store: ObjectStore, chat: string, rounds: Receipt[], at: numb
   return rounds.flatMap(({ id, forecast }) => (forecast ? [cacheRow(id, at, { forecast, prompt })] : []));
 }
 
-export function appendReply(store: ObjectStore, chat: string, { id, message, replaces, follows, at, text, receipt, seed, before, reasoning, status }: Written) {
-  const held = { at, text, receipt, ...(before && { before }), ...(reasoning && { reasoning }) };
+export function appendReply(store: ObjectStore, chat: string, { id, message, replaces, follows, at, text, receipt, seed, before, reasoning, status, direction }: Written) {
+  const held = { at, text, receipt, ...(before && { before }), ...(reasoning && { reasoning }), ...(direction && { direction }) };
   // A continued reply's receipt carries the one it continued, whose row its own save wrote; the rounds that called
   // plugin tools below it were saved by no reply of their own, so their rows go with this one.
   const rounds = [receipt];

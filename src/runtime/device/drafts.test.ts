@@ -26,6 +26,18 @@ it('puts a failed send back before what was typed since', () => {
   expect(drafts.text('chat')).toBe('보낸 말\n그동안 쓴 말');
 });
 
+it('takes the threads a send is to take up with it, and puts them back before the ones picked since', () => {
+  const drafts = new Drafts();
+  drafts.direct('chat', 'a', true);
+  drafts.direct('chat', 'b', true);
+  drafts.direct('chat', 'a', false);
+  const taken = drafts.take('chat');
+  expect([taken.threads, drafts.threads('chat')]).toEqual([['b'], []]);
+  drafts.direct('chat', 'c', true);
+  drafts.putBack('chat', taken);
+  expect(drafts.threads('chat')).toEqual(['b', 'c']);
+});
+
 it("moves a new chat's text under the id it was saved as", () => {
   const drafts = new Drafts();
   const fresh = draftKey(null, 'character');

@@ -1,5 +1,5 @@
-import { isChapter, type RecordStatus, type Staleness } from '../../engine/memory';
-import type { Chapter, Fact, Memory, MemoryRecord, Source, Written } from '../../model/memory';
+import { factKey, isChapter, type RecordStatus, type Staleness } from '../../engine/memory';
+import type { Chapter, Fact, Memory, MemoryRecord, Source, Thread, Written } from '../../model/memory';
 import type { LogEntry } from '../../runtime/models/request-log';
 import type { MemoryFailure } from '../../runtime/tasks/memory';
 import type { MemoryView } from '../../runtime/tasks/memory-view';
@@ -108,12 +108,76 @@ export function placeOf(item: MemoryRecord | Chapter, positions: ReadonlyMap<str
   return { words: from ? [from.name, ...(from.span ? [messagesAt(...from.span)] : [])].join(' · ') : CARRIED, there: [] };
 }
 
-export function factGroups(state: readonly Fact[]): { about: string; facts: Fact[] }[] {
-  const groups = new Map<string, Fact[]>();
-  for (const fact of state) {
-    const facts = groups.get(fact.about);
-    if (facts) facts.push(fact);
-    else groups.set(fact.about, [fact]);
+// How many messages the chat holds after an item's last one; null when none of its messages are here.
+export function messagesSince(item: Written, positions: ReadonlyMap<string, number>): number | null {
+  const at = item.sources.flatMap(({ message }) => positions.get(message) ?? []);
+  return at.length ? positions.size - 1 - Math.max(...at) : null;
+}
+
+// 상태 by whom it concerns, in the order each was first told of; gone: the fields of theirs the latest record took away
+// (lastChanges), a subject left with none standing after the rest.
+export function factGroups(state: readonly Fact[], gone: readonly Gone[] = []): { about: string; facts: Fact[]; gone: Gone[] }[] {
+  const groups = new Map<string, { facts: Fact[]; gone: Gone[] }>();
+  const of = (about: string) => groups.get(about) ?? groups.set(about, { facts: [], gone: [] }).get(about)!;
+  for (const fact of state) of(fact.about).facts.push(fact);
+  for (const each of gone) of(each.about).gone.push(each);
+  return [...groups].map(([about, group]) => ({ about, ...group }));
+}
+
+// was: the value the latest record replaced or took away, null where no record before it had set one (the user's own,
+// one carried in, or none at all).
+export type Gone = Pick<Fact, 'about' | 'field'> & { was: string | null };
+export type Changes = { record: MemoryRecord; set: ReadonlyMap<string, { was: string | null }>; gone: Gone[] };
+
+// What the latest record did to 상태 (design §6.2, 서사 보드), null with no record. set, by factKey: the facts that still
+// stand as it wrote them; one the user has written since is theirs and is told nothing. gone: the ones it took away
+// that have not come back.
+export function lastChanges({ records, state }: Memory): Changes | null {
+  const at = records.findLastIndex(({ forgotten }) => !forgotten);
+  const record = records[at];
+  if (!record) return null;
+  const was = (key: string) => {
+    for (const earlier of records.slice(0, at).reverse()) {
+      const change = earlier.state.findLast((each) => factKey(each) === key);
+      if (change) return change.value;
+    }
+    return null;
+  };
+  const standing = new Map(state.map((fact) => [factKey(fact), fact]));
+  const set = new Map<string, { was: string | null }>();
+  const gone: Gone[] = [];
+  for (const [key, { about, field, value }] of new Map(record.state.map((change) => [factKey(change), change]))) {
+    const fact = standing.get(key);
+    const before = was(key);
+    if (value === null) {
+      if (!fact) gone.push({ about, field, was: before });
+    } else if (fact?.record === record.id && before !== value) set.set(key, { was: before });
   }
-  return [...groups].map(([about, facts]) => ({ about, facts }));
+  return { record, set, gone };
+}
+
+// 미해결 사건 as a board (design §6.2, 서사 보드). open: in the order they opened, one whose record stayed in another chat
+// first (model/memory Thread), the user's own last. closed: what the records say they closed, latest first, each with
+// the record that opened it where one did under the same words; one open again, or deleted by hand, is not among them.
+export type OpenThread = { thread: Thread; record: MemoryRecord | null };
+export type ClosedThread = { text: string; opened: MemoryRecord | null; closed: MemoryRecord };
+export function threadBoard({ records, threads }: Pick<Memory, 'records' | 'threads'>): { open: OpenThread[]; closed: ClosedThread[] } {
+  const places = new Map(records.map((record, at) => [record.id, at]));
+  const rank = ({ opened }: Thread) => (opened === null ? records.length : (places.get(opened) ?? -1));
+  const open = threads.toSorted((a, b) => rank(a) - rank(b)).map((thread) => ({ thread, record: records[rank(thread)] ?? null }));
+  const opened = new Map<string, MemoryRecord>();
+  const closed = new Map<string, ClosedThread>();
+  for (const record of records) {
+    for (const text of record.closes) {
+      closed.delete(text);
+      closed.set(text, { text, opened: opened.get(text) ?? null, closed: record });
+      opened.delete(text);
+    }
+    for (const text of record.opens) {
+      closed.delete(text);
+      if (!opened.has(text)) opened.set(text, record);
+    }
+  }
+  for (const { text } of threads) closed.delete(text);
+  return { open, closed: [...closed.values()].reverse() };
 }
