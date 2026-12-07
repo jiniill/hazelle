@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { classNames } from '../foundation/classNames';
 import styles from './Timeline.module.css';
 
 export function Timeline({ label, children }: { label: string; children: ReactNode }) {
@@ -11,30 +10,22 @@ export function Timeline({ label, children }: { label: string; children: ReactNo
 }
 
 type Props = {
-  // muted: a thing over, its mark filled. selected: one picked of them, its mark in the accent.
+  // muted: a thing over, its mark filled.
   tone?: 'plain' | 'muted';
-  selected?: boolean;
-  control?: ReactNode;
-  // Under the words: where and when it stands, as links and quiet words, and one act at the line's end.
+  // Over the words: when and where it happened, as quiet words and tags.
+  head?: ReactNode;
+  // Under the words: where it stands, as links and quiet words.
   foot?: ReactNode;
-  action?: ReactNode;
   children: ReactNode;
 };
 
-export function TimelineItem({ tone = 'plain', selected = false, control, foot, action, children }: Props) {
+export function TimelineItem({ tone = 'plain', head, foot, children }: Props) {
   return (
-    <li className={classNames(styles.item, tone === 'muted' && styles.muted, selected && styles.selected)}>
+    <li className={tone === 'muted' ? `${styles.item} ${styles.muted}` : styles.item}>
       <span className={styles.mark} aria-hidden />
-      <div className={styles.head}>
-        <div className={styles.words}>{children}</div>
-        {control && <span className={styles.control}>{control}</span>}
-      </div>
-      {(foot || action) && (
-        <div className={styles.foot}>
-          <span className={styles.notes}>{foot}</span>
-          {action && <span className={styles.action}>{action}</span>}
-        </div>
-      )}
+      {head && <div className={styles.head}>{head}</div>}
+      <div className={styles.words}>{children}</div>
+      {foot && <div className={styles.foot}>{foot}</div>}
     </li>
   );
 }

@@ -7,11 +7,11 @@ import { EntryList } from '../common/EntryList';
 import { ago } from '../common/time';
 import { useAutosave } from '../common/useAutosave';
 import { withParticle } from '../common/particles';
-import { CARRIED, CHAPTER, REMOVE_FAILED, SAVE_FAILED, FEATURE_NAMES } from '../common/words';
+import { CHAPTER, REMOVE_FAILED, SAVE_FAILED, FEATURE_NAMES } from '../common/words';
 import { useSession, useStored } from '../session';
 import { useToast } from '../toast';
 import { Button, Callout, List, ListItem, PhraseField, Row, Section, SettingGroup, SettingRow, SidePanel, Stack, Switch, Text, TextField, useWide } from '../ui';
-import { brought, placeOf, recordScene, recordTitle, statusWord } from './memory';
+import { brought, placeOf, recordScene, recordTags, recordTitle } from './memory';
 import { ChatMemoryLore } from './ChatMemoryLore';
 import type { ChatActions } from './useChat';
 import { ACTS, addOf } from '../common/acts';
@@ -180,13 +180,12 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
 }
 
 export function MemoryRow({ item, view, positions, onOpen }: { item: MemoryRecord | Chapter; view: MemoryView | null; positions: ReadonlyMap<string, number>; onOpen: () => void }) {
-  const status = view?.records.get(item.id);
   const chapter = isChapter(item);
   return (
     <ListItem
       title={recordTitle(item)}
       description={[placeOf(item, positions).words, ...(chapter ? [`기록 ${item.records.length}개`] : []), recordScene(item)].filter(Boolean).join(' · ')}
-      tags={[...(chapter ? [CHAPTER] : []), ...(!chapter && item.carried ? [CARRIED] : []), ...(item.pinned ? ['고정'] : []), ...(!chapter && item.recalled && status === 'sent' ? ['원문 전송'] : []), ...statusWord(status, view?.stale.get(item.id))]}
+      tags={recordTags(item, view)}
       onClick={onOpen}
     />
   );

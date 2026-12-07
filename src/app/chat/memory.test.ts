@@ -3,7 +3,7 @@ import type { Receipt } from '../../model/chat';
 import type { Memory, MemoryRecord } from '../../model/memory';
 import type { LogEntry } from '../../runtime/models/request-log';
 import type { MemoryFailure } from '../../runtime/tasks/memory';
-import { answeredCall, factGroups, lastChanges, MessagePositions, messagesSince, overNote, ownFailure, placeOf, spanOf, threadBoard } from './memory';
+import { answeredCall, factGroups, lastChanges, MessagePositions, messagesSince, openThreads, overNote, ownFailure, placeOf, recordTags, spanOf } from './memory';
 
 const source = (message: string) => ({ message, version: `${message}-v` });
 const messages = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
@@ -44,39 +44,29 @@ describe('a record in the memory panel', () => {
   });
 });
 
-describe('the story board', () => {
+describe('the document', () => {
   const written = { print: 'p', when: null, where: null, who: [], what: '', lines: [], outcome: '', receipt: null, at: 0 };
   const record = (id: string, over: Partial<MemoryRecord> = {}): MemoryRecord => ({ ...written, id, sources: [source(id)], state: [], opens: [], closes: [], ...over });
   const fact = (field: string, value: string, by: string | null) => ({ about: '미라', field, value, record: by });
 
-  it('stands the open threads in the order they opened and lists what the records closed, latest first', () => {
-    const records = [record('a', { opens: ['약속', '다리', '상처'] }), record('b', { closes: ['다리'], opens: ['소문'] }), record('c', { closes: ['상처', '품삯'] })];
+  it('stands the open threads in the order they opened, one brought from another chat first and the user\'s own last', () => {
+    const records = [record('a'), record('b')];
     const thread = (id: string, text: string, opened: string | null) => ({ id, text, opened });
-    const board = threadBoard({ records, threads: [thread('1', '직접', null), thread('2', '소문', 'b'), thread('3', '이어옴', 'elsewhere'), thread('4', '약속', 'a')] });
-    expect(board.open.map(({ thread, record }) => [thread.text, record?.id ?? null])).toEqual([['이어옴', null], ['약속', 'a'], ['소문', 'b'], ['직접', null]]);
-    expect(board.closed.map(({ text, opened, closed }) => [text, opened?.id ?? null, closed.id])).toEqual([['품삯', null, 'c'], ['상처', 'a', 'c'], ['다리', 'a', 'b']]);
+    const open = openThreads({ records, threads: [thread('1', '직접', null), thread('2', '소문', 'b'), thread('3', '이어옴', 'elsewhere'), thread('4', '약속', 'a')] });
+    expect(open.map(({ text }) => text)).toEqual(['이어옴', '약속', '소문', '직접']);
   });
 
-  it('leaves out a closed thread that is open again, by a record or by hand', () => {
-    const records = [record('a', { opens: ['약속', '다리'] }), record('b', { closes: ['약속', '다리'] }), record('c', { opens: ['약속'] })];
-    expect(threadBoard({ records, threads: [] }).closed.map(({ text }) => text)).toEqual(['다리']);
-    expect(threadBoard({ records: records.slice(0, 2), threads: [{ id: '1', text: '다리', opened: 'a' }] }).closed.map(({ text }) => text)).toEqual(['약속']);
-  });
-
-  it('tells what the latest record changed, set anew and took away, and nothing of what the user wrote since', () => {
+  it('tells what a fact held before the latest record changed it, and nothing of a new one or of what the user wrote since', () => {
     const records = [
       record('a', { state: [{ about: '미라', field: '호칭', value: '레온 씨' }, { about: '미라', field: '부상', value: '왼팔 자상' }, { about: '미라', field: '위치', value: '야영지' }, { about: '미라', field: '말투', value: '존대' }] }),
       record('b', { state: [{ about: '미라', field: '호칭', value: '레온' }, { about: '미라', field: '부상', value: null }, { about: '미라', field: '아는 것', value: '반지' }, { about: '미라', field: '위치', value: '야영지' }, { about: '미라', field: '말투', value: '반말' }] }),
       record('c', { forgotten: true }),
     ];
     const state = [fact('호칭', '레온', 'b'), fact('아는 것', '반지', 'b'), fact('위치', '야영지', 'b'), fact('말투', '섞어 씀', null)];
-    const changes = lastChanges({ records, chapters: [], threads: [], state })!;
+    const changes = lastChanges({ records, state })!;
     expect(changes.record.id).toBe('b');
-    expect([...changes.set]).toEqual([['["미라","호칭"]', { was: '레온 씨' }], ['["미라","아는 것"]', { was: null }]]);
-    expect(changes.gone).toEqual([{ about: '미라', field: '부상', was: '왼팔 자상' }]);
-    expect(lastChanges({ records, chapters: [], threads: [], state: [...state, fact('부상', '다시 덧남', null)] })!.gone).toEqual([]);
-    expect(lastChanges({ records: [], chapters: [], threads: [], state })).toBeNull();
-    expect(factGroups(state, [...changes.gone, { about: '리안', field: '위치', was: null }]).map(({ about, facts, gone }) => [about, facts.length, gone.map(({ field }) => field)])).toEqual([['미라', 4, ['부상']], ['리안', 0, ['위치']]]);
+    expect([...changes.was]).toEqual([['["미라","호칭"]', '레온 씨']]);
+    expect(lastChanges({ records: [], state })).toBeNull();
   });
 
   it('counts the messages that came after a record', () => {
@@ -85,6 +75,14 @@ describe('the story board', () => {
     expect(messagesSince(record('d'), positions)).toBe(0);
     expect(messagesSince(record('x'), positions)).toBeNull();
   });
+
+  it('says what kind a record is and how it stands in a request', () => {
+    const view = { records: new Map([['a', 'sent'], ['b', 'over'], ['k', 'sent']] as const), stale: new Map([['a', 'changed']] as const) } as unknown as Parameters<typeof recordTags>[1];
+    expect(recordTags(record('a', { pinned: true, recalled: true }), view)).toEqual(['고정', '원문 전송', '원문 바뀜']);
+    expect(recordTags(record('b', { sources: [], carried: { name: '등대', span: null } }), view)).toEqual(['이어온 기록', '한도 넘음']);
+    expect(recordTags({ ...written, id: 'k', sources: [], records: [{ id: 'a', at: 0 }] }, view)).toEqual(['챕터']);
+    expect(recordTags(record('a'), null)).toEqual([]);
+  });
 });
 
 describe('the memory panel over the budget and after a failure', () => {
@@ -92,7 +90,7 @@ describe('the memory panel over the budget and after a failure', () => {
     const memory = { records: ['r1', 'r2', 'r3'].map((id) => ({ id }) as MemoryRecord), chapters: [], state: [], threads: [] } as Memory;
     const records = new Map([['r1', 'over'], ['r2', 'over'], ['r3', 'sent'], ['c1', 'over']] as const);
     const view = { records, slot: true, crowded: false, tokens: { budget: 25_000 }, setup: { budget: 25_000 } } as unknown as Parameters<typeof overNote>[1];
-    expect(overNote(memory, view)).toMatch(/^기록 2개를 보내지 않아요\. .* 아래 '기록' 설정에서 한도를 늘릴 수 있어요\.$/);
+    expect(overNote(memory, view)).toMatch(/^기록 2개를 보내지 않아요\. .* 설정의 '기록'에서 한도를 늘릴 수 있어요\.$/);
     expect(overNote(memory, { ...view, tokens: { ...view.tokens, budget: 16_000 } })).not.toContain('한도를 늘릴');
     expect(overNote(memory, { ...view, slot: false })).toBeNull();
     expect(overNote(memory, { ...view, crowded: true })).toBeNull();
