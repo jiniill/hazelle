@@ -1,0 +1,90 @@
+/* The action's room is kept on a line with none, so a column of them holds its values on one line down. */
+.line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 3fr) var(--control-chip);
+  column-gap: var(--space-8);
+  align-items: start;
+}
+
+/* Out by the value's own inset, so its words stand on the line of what is round it and its frame reaches past. */
+.bare {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-inline: calc(-1 * (var(--space-8) + var(--border-thin)));
+}
+
+.name {
+  composes: note from '../foundation/type.module.css';
+  padding-block: calc((var(--control-chip) - var(--one-line)) / 2);
+  overflow-wrap: anywhere;
+}
+
+.value {
+  composes: field from '../foundation/surface.module.css';
+  grid-column: 2;
+  width: 100%;
+  height: var(--autosize);
+  min-height: var(--control-chip);
+  padding: calc((var(--control-chip) - var(--one-line)) / 2 - var(--border-thin)) var(--space-8);
+  overflow: hidden;
+  color: var(--color-text);
+  font-size: max(var(--text-md), var(--text-entry-min));
+  line-height: var(--leading-normal);
+  resize: none;
+}
+
+.bare .value {
+  grid-column: 1;
+}
+
+/* Read as text until written in: the field's frame comes with the focus, and with a value that cannot stand. */
+.value:not(:focus, [aria-invalid='true']) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.value:read-only {
+  color: var(--color-text-muted);
+}
+
+@media (hover: hover) {
+  .value:hover:not(:focus, :read-only) {
+    background: var(--color-surface-hover);
+  }
+}
+
+.action {
+  composes: reveal from '../foundation/hover.module.css';
+  grid-column: 3;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  height: var(--control-chip);
+}
+
+.bare .action {
+  grid-column: 2;
+}
+
+/* Its words start on the value's. */
+.under {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+  min-height: var(--control-xs);
+  padding-inline-start: calc(var(--space-8) + var(--border-thin));
+}
+
+.bare .under {
+  grid-column: 1 / -1;
+}
+
+.hint {
+  composes: detail from '../foundation/type.module.css';
+  overflow-wrap: anywhere;
+}
+
+.error {
+  composes: error from '../foundation/type.module.css';
+}

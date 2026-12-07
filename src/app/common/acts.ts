@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRightFromLine, ArrowUp, BookUp, CircleArrowUp, CopyPlus, Copy, Crop, Crosshair, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowRightFromLine, ArrowUp, BookUp, CircleArrowUp, CopyPlus, Copy, Crop, Crosshair, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Settings, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
 import { EXPORT, SHARE, TAKE_UP } from './words';
 
 // Keep action icons synchronized across screens (lint-enforced). Retry, regenerate and restore are distinct acts.
@@ -18,6 +18,8 @@ export const ACTS = {
   // An open thread the next reply is asked to take up.
   takeUp: { label: TAKE_UP, icon: Crosshair },
   copy: { label: '복사', icon: Copy },
+  // The settings of what a panel shows, on a page of their own behind it.
+  settings: { label: '설정', icon: Settings },
   rename: { label: '이름 바꾸기', icon: Pencil },
   // A saved preset takes the values in use now.
   overwrite: { label: '현재 설정으로 덮어쓰기', icon: Save },

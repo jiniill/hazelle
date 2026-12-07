@@ -9,6 +9,7 @@ export type { CodeCompletion, CodeDoc, CodeItem, CodeLanguage, CodeProblem, Code
 export { FontPicker } from './FontPicker';
 export { Composer, ComposerTools, useAside, useToolRow } from './Composer';
 export { EditBox } from './EditBox';
+export { LineField } from './LineField';
 export { Cropper, type CropShape } from './Cropper';
 export { WHOLE, type Crop } from './crop';
 export { FileButton, pickFiles } from './FileButton';
