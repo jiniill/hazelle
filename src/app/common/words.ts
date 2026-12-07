@@ -498,7 +498,7 @@ export const BOOKMARK = '북마크';
 
 export const LINEAGE = '분기 지도';
 // A chat carried on from another (이어가기), and what it brought of that chat's memory.
-export const carriedOn = (from: string, left: number) => `${from}에서 이어짐 · 앞의 메시지 ${left}개는 기억으로`;
+export const carriedOn = (from: string, left: number) => `${from}에서 이어짐${left ? ` · 앞의 메시지 ${left}개는 기억으로` : ''}`;
 export const CARRIED = '이어온 기록';
 export const FORGET_ORIGIN = '원본 연결 끊기';
 export const deletedChat = (name: string) => `${deletedOf(THINGS.chat.noun)} '${name}'`;

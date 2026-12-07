@@ -281,7 +281,7 @@ function FactRow({ chat, fact }: { chat: string; fact: Fact }) {
 
   return (
     <TextField
-      label={name}
+      label={fact.field}
       value={value}
       onChange={type}
       error={value.trim() ? undefined : '값을 입력해 주세요.'}
