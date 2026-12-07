@@ -38,6 +38,9 @@ export type PromptInput = {
   continuing: boolean;
   // Account instruction appended as a user message for new replies after assistant text (see CONTINUE).
   answerInstruction: string;
+  // What this reply alone is asked (이번 턴에 다루기), said last as the user and kept in no message; absent is none. A
+  // continuation takes none: it goes on from the cut reply.
+  direction?: string;
   // null while the chat's memory is off.
   memory: MemoryFill | null;
   // Pre-agent notes (engine/agent agentNotes).
@@ -83,6 +86,8 @@ export type From =
   | { kind: 'depth'; id?: string; name: string; depth: number }
   | { kind: 'continue' }
   | { kind: 'answer' }
+  // PromptInput's direction.
+  | { kind: 'direction' }
   | { kind: 'retrieval' }
   | { kind: 'script' }
   | { kind: 'tool'; name: string }
@@ -403,7 +408,7 @@ const UTILITY: Block[] = [
 // A chat whose prompt is gone has no block for an @@inject_at entry to go into.
 export const conversationBlocks = (scope: ChatScope) => (scope.promptOut ? UTILITY : (scope.prompt?.blocks ?? []));
 
-function conversation({ scope, seed, countTokens, budget, fit, continuing, answerInstruction, memory, tools, notes = '', additional = [], pictures }: PromptInput): Assembled | TooLong {
+function conversation({ scope, seed, countTokens, budget, fit, continuing, answerInstruction, direction = '', memory, tools, notes = '', additional = [], pictures }: PromptInput): Assembled | TooLong {
   const { prompt } = scope;
   const blocks = conversationBlocks(scope);
   const chat = renderChat('prompt', scope);
@@ -442,6 +447,7 @@ function conversation({ scope, seed, countTokens, budget, fit, continuing, answe
   if (continuing) out({ message: { role: 'user', content: CONTINUE }, from: { kind: 'continue' } });
   // An empty chat is asked as after the model's message: a request with no user message has nothing to answer.
   else if (scope.messages.at(-1)?.role !== 'user') out({ message: { role: 'user', content: answerInstruction }, from: { kind: 'answer' } });
+  if (!continuing && direction.trim()) out({ message: { role: 'user', content: direction.trim() }, from: { kind: 'direction' } });
 
   // Read from each message's text as stored, since the prompt's rendering drops the tags (cbs/tags.ts).
   const sendable = new Map(scope.inlays.filter((inlay) => inlay.type !== SIGNATURE && (inlay.attached || pictures.moved)).map(({ name, id }) => [name, id]));

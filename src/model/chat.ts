@@ -186,13 +186,14 @@ export type TranslateSwitches = { replies: boolean; input: boolean; reverse?: bo
 // staged text has already passed scripts, even after edits. Replay before writes before rendering it.
 // reasoning never joins story text or future requests. greeting keeps the original card index.
 // raw preserves text from before post-agent polishing through edits (design §6.16).
+// direction: what the reply alone was asked (engine/pipeline PromptInput), which one made again in its place is asked too.
 export type Entry =
   // First version id equals the message id. follows names a version, including its historical ids, not a message.
   // Null starts a line; older entries without follows use the prior message's pre-existing versions in rev order.
-  | { type: 'message'; role: 'user' | 'assistant'; at: number; text: string; receipt: Receipt | null; follows?: string | null; seed?: string; translation?: Translation; staged?: true; before?: Writes; reasoning?: string; greeting?: number; raw?: string }
+  | { type: 'message'; role: 'user' | 'assistant'; at: number; text: string; receipt: Receipt | null; follows?: string | null; seed?: string; translation?: Translation; staged?: true; before?: Writes; reasoning?: string; greeting?: number; raw?: string; direction?: string }
   // replaces null appends a version; otherwise replace the same slot without growing the count.
   // Edits retain the replaced reply's receipt.
-  | { type: 'version'; message: string; replaces: string | null; edit: boolean; at: number; text: string; receipt: Receipt | null; seed?: string; translation?: Translation; staged?: true; before?: Writes; reasoning?: string; greeting?: number; raw?: string }
+  | { type: 'version'; message: string; replaces: string | null; edit: boolean; at: number; text: string; receipt: Receipt | null; seed?: string; translation?: Translation; staged?: true; before?: Writes; reasoning?: string; greeting?: number; raw?: string; direction?: string }
   | { type: 'select'; message: string; version: string; at: number }
   | { type: 'delete'; message: string; at: number }
   | { type: 'restore'; message: string; at: number }
@@ -229,7 +230,7 @@ export type Writes = [string, string][];
 // User-edited agent memories override generated ones. retouched blocks repolish that would undo edits (user, 2026-10-22).
 // status: the writes that stand, a later one in place of an earlier one's part for the definitions it names.
 // statusByHand adds up and is replayed after them (statusChanges is the one reader).
-export type Version = { id: string; seed: string; text: string; receipt: Receipt | null; edited: boolean; at: number; translation?: Translation; staged?: true; before?: Writes; after?: Writes; byHand?: Writes; calls?: BotCall[]; reasoning?: string; greeting?: number; earlier?: string[]; raw?: string; memories?: Record<string, string>; retouched?: true; status?: StatusWrite[]; statusByHand?: StatusChange[] };
+export type Version = { id: string; seed: string; text: string; receipt: Receipt | null; edited: boolean; at: number; translation?: Translation; staged?: true; before?: Writes; after?: Writes; byHand?: Writes; calls?: BotCall[]; reasoning?: string; greeting?: number; earlier?: string[]; raw?: string; memories?: Record<string, string>; retouched?: true; status?: StatusWrite[]; statusByHand?: StatusChange[]; direction?: string };
 type BotCall = { receipt: Receipt; at: number };
 // after: the writes that stay with the message (Entry vars), set after its shown version's own.
 export type Message = { id: string; role: 'user' | 'assistant'; at: number; versions: Version[]; selected: number; after?: Writes };
@@ -247,6 +248,7 @@ const versionOf = (id: string, entry: Extract<Entry, { type: 'message' | 'versio
   ...(entry.reasoning && { reasoning: entry.reasoning }),
   ...(entry.greeting !== undefined && { greeting: entry.greeting }),
   ...(entry.raw !== undefined && { raw: entry.raw }),
+  ...(entry.direction && { direction: entry.direction }),
 });
 
 type Order = { rev: number; pending?: number };
@@ -348,6 +350,7 @@ function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set
         if (edited.byHand) version.byHand = edited.byHand;
         if (edited.calls) version.calls = edited.calls;
         if (edited.reasoning) version.reasoning = edited.reasoning;
+        if (edited.direction) version.direction = edited.direction;
         if (edited.memories) version.memories = edited.memories;
         if (edited.status) version.status = edited.status;
         if (edited.statusByHand) version.statusByHand = edited.statusByHand;

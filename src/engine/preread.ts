@@ -53,6 +53,7 @@ function partOf(from: From): PrereadPart | null {
       return 'system';
     case 'continue':
     case 'answer':
+    case 'direction':
     case 'preread':
     case 'agents':
     case 'status':

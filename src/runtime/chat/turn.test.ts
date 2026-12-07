@@ -7,7 +7,9 @@ import { importTool } from '../tools/store';
 import { describe, expect, it, vi } from 'vitest';
 import { PLAIN_LUA, type Card } from '../../engine/import/types';
 import { fold, shown, type Receipt } from '../../model/chat';
+import { threadDirection } from '../../engine/memory';
 import { setDefaultModel, taskModel } from '../models/assignment';
+import { setThread } from '../tasks/memory';
 import { setTranslate } from '../library/characters';
 import { appendUserMessage, removeChat, startChat, type Written } from './chat-log';
 import { projectGreetings } from './greetings';
@@ -260,6 +262,31 @@ describe('이어 쓰기', () => {
       await vi.waitFor(() => expect(heard).toEqual([`reply-failed ${chat}`]));
       await takeTurn(session, chat, { kind: 'retry', message: reply().id, version: shown(reply()).id });
       await vi.waitFor(() => expect(heard).toEqual([`reply-failed ${chat}`, `reply-received ${chat}`]));
+    }));
+});
+
+describe('이번 턴에 다루기', () => {
+  it('asks the reply to take up the picked open threads, last and in no message, and asks one made again in its place the same', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+      await setThread(session.store, chat, { id: 'ring', text: '반지를 누가 가져갔는지', opened: null }, false);
+      const log = stubRelay(inTurn([saying('하나'), saying('둘'), saying('셋')]));
+      const direction = threadDirection(['반지를 누가 가져갔는지']);
+
+      expect(await takeTurn(session, chat, { kind: 'send', text: '안녕', threads: ['ring', 'gone'] })).toBeNull();
+      expect(lastTwo(log[0]!.sent.body)).toEqual([{ role: 'user', content: '안녕' }, { role: 'user', content: direction }]);
+      const [said, reply] = fold(session.store.children('entry', chat));
+      expect([shown(said!).direction, shown(reply!).direction]).toEqual([undefined, direction]);
+
+      expect(await takeTurn(session, chat, { kind: 'regenerate', message: reply!.id })).toBeNull();
+      expect(lastTwo(log[1]!.sent.body)[1]).toEqual({ role: 'user', content: direction });
+      expect(shown(fold(session.store.children('entry', chat))[1]!)).toMatchObject({ text: '둘', direction });
+
+      expect(await takeTurn(session, chat, { kind: 'send', text: '그래서?' })).toBeNull();
+      expect(lastTwo(log[2]!.sent.body)[1]).toEqual({ role: 'user', content: '그래서?' });
     }));
 });
 

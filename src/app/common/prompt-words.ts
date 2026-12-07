@@ -2,7 +2,7 @@ import { ArrowDownToLine, BookOpen, Bot, Brain, Gauge, History, IdCard, Language
 import type { From } from '../../engine/pipeline';
 import type { PromptSort, Role, SlotKind } from '../../model/prompt';
 import type { OutlineKind } from '../ui';
-import { ANSWER_INSTRUCTION_LABEL, FEATURE_NAMES, ILLUSTRATE_NOTE, inFeature, loreName, PRE_READ, TOOL, TRANSLATOR_NOTE } from './words';
+import { ANSWER_INSTRUCTION_LABEL, FEATURE_NAMES, ILLUSTRATE_NOTE, inFeature, loreName, PRE_READ, TAKE_UP, TOOL, TRANSLATOR_NOTE } from './words';
 
 export const SLOT = {
   tool: { name: TOOL, hint: `${TOOL}이 보탠 내용`, line: `켜 둔 ${TOOL}이 이번 대화에 덧붙인 내용이 들어가요.`, kind: 'note', icon: NotebookPen },
@@ -76,6 +76,8 @@ export function partName(from: From, role: Role): string {
       return '이어 쓰기 지시';
     case 'answer':
       return ANSWER_INSTRUCTION_LABEL;
+    case 'direction':
+      return TAKE_UP;
     case 'retrieval':
       return `${SLOT.memory.name} · 찾은 기록`;
     case 'tool':

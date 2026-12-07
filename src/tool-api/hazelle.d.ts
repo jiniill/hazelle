@@ -53,14 +53,15 @@ declare namespace Hazelle {
   // What a version holds beyond Message (Chat.details), as its screen and 응답 정보 show it.
   // reasoning: what the model thought before it wrote (추론), null where it sent none. unpolished: the reply as the model
   // wrote it before 다듬기 (a post agent) rewrote it, as 다듬기 전 응답 보기 shows it, null where nothing rewrote it; not Message
-  // raw, which is the text as stored, before scripts. search: its web search over every call that wrote it, each query
+  // raw, which is the text as stored, before scripts. direction: what the reply alone was asked, sent last in its
+  // request and kept in no message (이번 턴에 다루기), null where nothing was. search: its web search over every call that wrote it, each query
   // and page once, billed the searches charged (null where the provider told none); null where it searched none.
   // beside: the calls made with the reply that did not write it, as 응답 정보 lists them. tools: the //@tool calls it made
   // (ToolCall). pictures: under it, by paragraph and oldest first. readings: 음성's readings of it, each of its text or
   // its translation, language the one it was put into first, null where it was read as written; Chat.file reads one by
   // its id. mascot: the 마스코트's line on it, with its name and face, null where none.
   interface MessageDetails {
-    reasoning: string | null; unpolished: string | null; search: { queries: string[]; sources: Source[]; billed: number | null } | null;
+    reasoning: string | null; unpolished: string | null; direction: string | null; search: { queries: string[]; sources: Source[]; billed: number | null } | null;
     beside: BesideCall[]; tools: ToolCall[]; pictures: MessagePicture[]; readings: { id: string; of: 'text' | 'translation'; language: string | null; type: string }[];
     mascot: { name: string; face: string; line: string } | null;
   }

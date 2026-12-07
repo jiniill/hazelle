@@ -294,6 +294,15 @@ describe('assemble', () => {
     expect(assembledOf(assemble(input())).parts.some(({ from }) => from.kind === 'answer')).toBe(false);
   });
 
+  it('says what this reply alone is asked last, as the user, and nothing of it to a continuation', () => {
+    const messages = [message('u1', 'user', 'Hello.'), message('a1', 'assistant', 'Hi.')];
+    const asked = assembledOf(assemble({ ...input({ messages, greeting: null }), direction: ' Take up the ring. ' }));
+    expect(asked.messages.slice(-2)).toEqual([{ role: 'user', content: 'Go on.' }, { role: 'user', content: 'Take up the ring.' }]);
+    expect(asked.parts.slice(-2).map(({ from }) => from.kind)).toEqual(['answer', 'direction']);
+    expect(assembledOf(assemble({ ...input(), direction: 'Take up the ring.' })).messages.at(-1)).toEqual({ role: 'user', content: 'Take up the ring.' });
+    expect(assembledOf(assemble({ ...input({ messages, greeting: null }), continuing: true, direction: 'Take up the ring.' })).parts.some(({ from }) => from.kind === 'direction')).toBe(false);
+  });
+
   it("shows the model the user's attached pictures, the ones brought from Risu only when the chat lets them, and counts them where it sees none", () => {
     const messages = [message('u1', 'user', '{{inlay::old}}Look.'), message('a1', 'assistant', '{{inlay::drawn}}Here.'), message('u2', 'user', '{{inlay::mine}}')];
     const inlays = [{ id: 'row-old', name: 'old', type: 'image/png' }, { id: 'row-drawn', name: 'drawn', type: 'image/png', attached: true as const }, { id: 'row-mine', name: 'mine', type: 'image/webp', attached: true as const }];

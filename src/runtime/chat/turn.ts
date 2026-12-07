@@ -148,7 +148,7 @@ export type Starting = { greeting: string | null; saved: Promise<ApiFailure | nu
 // onSaid: the user's message is saved (Talk.run).
 export function takeTurn(session: Session, chat: string, target: Target, start: Starting | null = null, skip: Skip = {}, onSaid?: () => void): Promise<TurnFailure | null> {
   const ids = { said: crypto.randomUUID(), reply: crypto.randomUUID() };
-  const again = (answer: boolean) => gatheredTurn(session, chat, answer ? { kind: 'answer', ...(target.by && { by: target.by }) } : target, ids);
+  const again = (answer: boolean) => gatheredTurn(session, chat, answer ? { kind: 'answer', ...(target.by && { by: target.by }), ...(target.threads && { threads: target.threads }) } : target, ids);
   if (start) {
     const { greeting } = start;
     const said = target.kind === 'send' ? { id: ids.said, text: target.text, follows: greeting } : null;
@@ -220,7 +220,7 @@ async function prepare(session: Session, chat: string, gathered: TurnContext, si
   if (!snapshot.ok) return { kind: 'unsent', failure: snapshot, ...kept };
   const calibration = snapshot.data;
   const fit = providerFit(route, settings, calibration.fit.allowance);
-  const prompt = await evaluating(session.store.evaluation.prompt({ asker: 'send', chat }, { tools, scope, seed: reply.id, budget, fit, continuing: reply.continues !== null, answerInstruction: answerInstructionOf(session.store), memory, notes: agents.notes, additional, pictures: turn.pictures }, signal));
+  const prompt = await evaluating(session.store.evaluation.prompt({ asker: 'send', chat }, { tools, scope, seed: reply.id, budget, fit, continuing: reply.continues !== null, answerInstruction: answerInstructionOf(session.store), ...(reply.direction && { direction: reply.direction }), memory, notes: agents.notes, additional, pictures: turn.pictures }, signal));
   if ('kind' in prompt) return { ...prompt, ...kept };
   const requested = await session.scriptTurns.requesting(chat, turn, prompt, signal, toolRunning);
   if (signal.aborted) return { kind: 'halted' };

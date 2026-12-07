@@ -11,14 +11,15 @@ type DraftPicture = { kind: 'picture'; name: string; url: string; state: Picture
 type DraftFile = { kind: 'file'; value: TextFile };
 export type DraftAttachment = DraftPicture | DraftFile;
 const NONE: readonly DraftAttachment[] = [];
+const NO_THREADS: readonly string[] = [];
 const attachmentName =(attachment: DraftAttachment) => (attachment.kind === 'picture' ? attachment.name : attachment.value.name);
 
 // Vault-lifetime drafts outlive screens/sessions so failed background sends can return text.
 // Unsaved chats key by character until first save; move their text and attachments together.
 export const draftKey = (chat: string | null, character: string | null) => chat ?? (character ? `new-${character}` : 'new');
 const prepend = (text: string, typed: string) => typed ? `${text}\n${typed}` : text;
-// What a send took from a draft.
-export type Taken = { text: string; attachments: readonly DraftAttachment[] };
+// What a send took from a draft. threads: the open threads its reply is asked to take up (이번 턴에 다루기), by id.
+export type Taken = { text: string; attachments: readonly DraftAttachment[]; threads: readonly string[] };
 
 export class Drafts {
   private texts = new Map<string, string>();
@@ -26,6 +27,7 @@ export class Drafts {
   // typed since, so a page closed or reloaded mid-send finds it in the draft again.
   private sending = new Map<string, Taken>();
   private readonly held = new Map<string, readonly DraftAttachment[]>();
+  private readonly aimed = new Map<string, readonly string[]>();
   private readonly changes = new ChangeSignal();
   private device: DeviceDrafts | undefined;
 
@@ -95,6 +97,21 @@ export class Drafts {
     this.setAttachments(key, attachments.filter((each) => attachmentName(each) !== name));
   }
 
+  threads(key: string): readonly string[] {
+    return this.aimed.get(key) ?? NO_THREADS;
+  }
+
+  private setThreads(key: string, threads: readonly string[]) {
+    if (threads.length) this.aimed.set(key, threads);
+    else this.aimed.delete(key);
+    this.changes.notify();
+  }
+
+  direct(key: string, thread: string, on: boolean) {
+    const rest = this.threads(key).filter((each) => each !== thread);
+    this.setThreads(key, on ? [...rest, thread] : rest);
+  }
+
   release(attachments: readonly DraftAttachment[]) {
     for (const each of attachments) if (each.kind === 'picture') URL.revokeObjectURL(each.url);
   }
@@ -102,9 +119,10 @@ export class Drafts {
   // What a send takes: the text and the attachments leave the draft, the pictures' urls still standing for putBack, the
   // text still on the device until sent or putBack.
   take(key: string): Taken {
-    const taken = { text: this.text(key), attachments: this.attachments(key) };
+    const taken = { text: this.text(key), attachments: this.attachments(key), threads: this.threads(key) };
     if (taken.text) this.sending.set(key, taken);
     this.writeText(key, '');
+    this.aimed.delete(key);
     this.setAttachments(key, NONE);
     return taken;
   }
@@ -137,9 +155,10 @@ export class Drafts {
   // attachments.
   putBack(key: string, taken: Taken) {
     this.sent(taken);
-    const { text, attachments } = taken;
+    const { text, attachments, threads } = taken;
     if (text) this.set(key, prepend(text, this.text(key)));
     if (attachments.length) this.setAttachments(key, [...attachments, ...this.attachments(key)]);
+    if (threads.length) this.setThreads(key, [...new Set([...threads, ...this.threads(key)])]);
   }
 
   close() {
@@ -150,6 +169,7 @@ export class Drafts {
     this.texts = new Map();
     this.sending = new Map();
     this.held.clear();
+    this.aimed.clear();
     return flushed;
   }
 }

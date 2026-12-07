@@ -40,7 +40,7 @@ export type Turn = {
   chat: string;
   said: Said | null;
   // follows: what a new message continues (model/chat Entry).
-  reply: { id: string; message: string | null; replaces: string | null; follows?: string | null; continues: { text: string; receipt: Receipt; seed: string; reasoning?: string } | null; before?: Writes; by: Hazelle.Turning['by'] };
+  reply: { id: string; message: string | null; replaces: string | null; follows?: string | null; continues: { text: string; receipt: Receipt; seed: string; reasoning?: string } | null; before?: Writes; direction?: string; by: Hazelle.Turning['by'] };
   text: string;
   reasoning: string;
   // whole: asked for in one piece (ModelSettings streaming), so it is shown when it lands, not paced as bursts are.
@@ -101,7 +101,7 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
     }
     out.push(message);
   }
-  const version = { id: reply.id, seed: reply.continues?.seed ?? reply.id, text: writingText(turn), receipt: null, edited: false, at: now, ...(reply.before && { before: reply.before }), ...(turn.reasoning && { reasoning: turn.reasoning }) };
+  const version = { id: reply.id, seed: reply.continues?.seed ?? reply.id, text: writingText(turn), receipt: null, edited: false, at: now, ...(reply.before && { before: reply.before }), ...(turn.reasoning && { reasoning: turn.reasoning }), ...(reply.direction && { direction: reply.direction }) };
   const live = { live: reply.id, ...(turn.whole && { whole: true as const }), ...(turn.batch && { batch: true as const }), ...(turn.retrying && { retrying: true as const }), ...(turn.stopping && { stopping: true as const }), ...(turn.preparing && { preparing: turn.preparing }), ...(turn.reading && { reading: turn.reading }) };
   // A reply saved while its turn is held stays live until the turn ends, so nothing between its save and Talk's end
   // shows it settled (Translator.expect).
@@ -334,7 +334,7 @@ export class Talk {
       let tools = offered;
       let answer: Reply;
       for (;;) {
-        const target = { chat, result: reply.id, for: { kind: 'reply' as const, message: reply.message, replaces: reply.replaces, ...(reply.follows !== undefined && { follows: reply.follows }), continues, ...(before() && { before: before() }) } };
+        const target = { chat, result: reply.id, for: { kind: 'reply' as const, message: reply.message, replaces: reply.replaces, ...(reply.follows !== undefined && { follows: reply.follows }), continues, ...(before() && { before: before() }), ...(reply.direction && { direction: reply.direction }) } };
         const call = await newCall({ store: this.store, tokens: this.tokens }, route, { id: crypto.randomUUID(), ...target });
         if (last) {
           endCall(this.store, last.call);
@@ -425,7 +425,7 @@ export class Talk {
     const chat = stream.parent!;
     if (this.closed || purpose.kind !== 'reply' || this.turns.has(chat)) return;
     const lease = this.store.retainChat(chat);
-    const reply = { id: stream.value.result, message: purpose.message, replaces: purpose.replaces, ...(purpose.follows !== undefined && { follows: purpose.follows }), continues: purpose.continues, ...(purpose.before && { before: purpose.before }), by: null };
+    const reply = { id: stream.value.result, message: purpose.message, replaces: purpose.replaces, ...(purpose.follows !== undefined && { follows: purpose.follows }), continues: purpose.continues, ...(purpose.before && { before: purpose.before }), ...(purpose.direction && { direction: purpose.direction }), by: null };
     const held = this.seat(chat, null, reply);
     const reading = { at: stream.value.at, text: held.turn.text.length, reasoning: held.turn.reasoning.length };
     this.change(held, { ...held.turn, reading, ...('batch' in stream.value && { whole: true as const, batch: true as const }) });
@@ -477,6 +477,6 @@ export class Talk {
   private written({ turn }: Held, reply: Turn['reply'], call: Stream['call'], answer: Reply, at: number, forecast?: CacheForecast, preread?: Ask['preread'], agents?: AgentRun[], tools: Pick<Receipt, 'tools' | 'toolsRefused'> = {}): Written {
     const made: Receipt = { ...receiptOf(call, answer), ...(forecast && { forecast }), ...(reply.continues && { continues: reply.continues.receipt }), ...(agents?.length && { agents }), ...tools };
     const receipt: Receipt = preread ? { ...made, preread: preread(made) } : made;
-    return { id: reply.id, message: reply.message, replaces: reply.replaces, ...(reply.follows !== undefined && { follows: reply.follows }), at, text: turn.text, receipt, seed: reply.continues?.seed, ...(reply.before && { before: reply.before }), ...(turn.reasoning && { reasoning: turn.reasoning }) };
+    return { id: reply.id, message: reply.message, replaces: reply.replaces, ...(reply.follows !== undefined && { follows: reply.follows }), at, text: turn.text, receipt, seed: reply.continues?.seed, ...(reply.before && { before: reply.before }), ...(reply.direction && { direction: reply.direction }), ...(turn.reasoning && { reasoning: turn.reasoning }) };
   }
 }

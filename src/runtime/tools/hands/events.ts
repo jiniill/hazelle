@@ -28,6 +28,7 @@ export const turnLedger = {
 
 export const turnReplyLedger = {
   id: true, message: true, replaces: true, follows: 'where a new message joins, which reply tells', continues: true, before: 'the bot\'s writes, read through the chat', by: true,
+  direction: 'what the reply alone is asked, a message of the request (Events.requesting) and of its details once saved',
 } satisfies Ledger<Turn['reply']>;
 
 // The turn an event of a turn is told in (Hazelle.Turning), and where the user's message it sends will stand.
@@ -42,7 +43,7 @@ export const writingOf = (turn: Turn, at: Hazelle.At, text: string): Hazelle.Wri
 
 export const writtenLedger = {
   id: true, message: true, replaces: true, seed: true, receipt: true, follows: 'where a new message joins, which at tells', at: true, text: true,
-  before: 'the bot\'s writes, read through the chat', reasoning: true, status: 'what the reply wrote of 상태창, which is not handed',
+  before: 'the bot\'s writes, read through the chat', reasoning: true, status: 'what the reply wrote of 상태창, which is not handed', direction: 'what the reply alone was asked, which its details tell',
 } satisfies Ledger<Written>;
 
 // A reply saved, as Events.reply tells it.
