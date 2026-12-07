@@ -3,7 +3,7 @@ import type { Receipt } from '../../model/chat';
 import type { Memory, MemoryRecord } from '../../model/memory';
 import type { LogEntry } from '../../runtime/models/request-log';
 import type { MemoryFailure } from '../../runtime/tasks/memory';
-import { answeredCall, factGroups, MessagePositions, overNote, ownFailure, placeOf, spanOf } from './memory';
+import { answeredCall, factGroups, lastChanges, MessagePositions, messagesSince, overNote, ownFailure, placeOf, spanOf, threadBoard } from './memory';
 
 const source = (message: string) => ({ message, version: `${message}-v` });
 const messages = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
@@ -41,6 +41,49 @@ describe('a record in the memory panel', () => {
       ['하나', ['나이', '말투']],
       ['둘', ['사는 곳']],
     ]);
+  });
+});
+
+describe('the story board', () => {
+  const written = { print: 'p', when: null, where: null, who: [], what: '', lines: [], outcome: '', receipt: null, at: 0 };
+  const record = (id: string, over: Partial<MemoryRecord> = {}): MemoryRecord => ({ ...written, id, sources: [source(id)], state: [], opens: [], closes: [], ...over });
+  const fact = (field: string, value: string, by: string | null) => ({ about: '미라', field, value, record: by });
+
+  it('stands the open threads in the order they opened and lists what the records closed, latest first', () => {
+    const records = [record('a', { opens: ['약속', '다리', '상처'] }), record('b', { closes: ['다리'], opens: ['소문'] }), record('c', { closes: ['상처', '품삯'] })];
+    const thread = (id: string, text: string, opened: string | null) => ({ id, text, opened });
+    const board = threadBoard({ records, threads: [thread('1', '직접', null), thread('2', '소문', 'b'), thread('3', '이어옴', 'elsewhere'), thread('4', '약속', 'a')] });
+    expect(board.open.map(({ thread, record }) => [thread.text, record?.id ?? null])).toEqual([['이어옴', null], ['약속', 'a'], ['소문', 'b'], ['직접', null]]);
+    expect(board.closed.map(({ text, opened, closed }) => [text, opened?.id ?? null, closed.id])).toEqual([['품삯', null, 'c'], ['상처', 'a', 'c'], ['다리', 'a', 'b']]);
+  });
+
+  it('leaves out a closed thread that is open again, by a record or by hand', () => {
+    const records = [record('a', { opens: ['약속', '다리'] }), record('b', { closes: ['약속', '다리'] }), record('c', { opens: ['약속'] })];
+    expect(threadBoard({ records, threads: [] }).closed.map(({ text }) => text)).toEqual(['다리']);
+    expect(threadBoard({ records: records.slice(0, 2), threads: [{ id: '1', text: '다리', opened: 'a' }] }).closed.map(({ text }) => text)).toEqual(['약속']);
+  });
+
+  it('tells what the latest record changed, set anew and took away, and nothing of what the user wrote since', () => {
+    const records = [
+      record('a', { state: [{ about: '미라', field: '호칭', value: '레온 씨' }, { about: '미라', field: '부상', value: '왼팔 자상' }, { about: '미라', field: '위치', value: '야영지' }, { about: '미라', field: '말투', value: '존대' }] }),
+      record('b', { state: [{ about: '미라', field: '호칭', value: '레온' }, { about: '미라', field: '부상', value: null }, { about: '미라', field: '아는 것', value: '반지' }, { about: '미라', field: '위치', value: '야영지' }, { about: '미라', field: '말투', value: '반말' }] }),
+      record('c', { forgotten: true }),
+    ];
+    const state = [fact('호칭', '레온', 'b'), fact('아는 것', '반지', 'b'), fact('위치', '야영지', 'b'), fact('말투', '섞어 씀', null)];
+    const changes = lastChanges({ records, chapters: [], threads: [], state })!;
+    expect(changes.record.id).toBe('b');
+    expect([...changes.set]).toEqual([['["미라","호칭"]', { was: '레온 씨' }], ['["미라","아는 것"]', { was: null }]]);
+    expect(changes.gone).toEqual([{ about: '미라', field: '부상', was: '왼팔 자상' }]);
+    expect(lastChanges({ records, chapters: [], threads: [], state: [...state, fact('부상', '다시 덧남', null)] })!.gone).toEqual([]);
+    expect(lastChanges({ records: [], chapters: [], threads: [], state })).toBeNull();
+    expect(factGroups(state, [...changes.gone, { about: '리안', field: '위치', was: null }]).map(({ about, facts, gone }) => [about, facts.length, gone.map(({ field }) => field)])).toEqual([['미라', 4, ['부상']], ['리안', 0, ['위치']]]);
+  });
+
+  it('counts the messages that came after a record', () => {
+    const positions = new MessagePositions().read(messages);
+    expect(messagesSince(record('b'), positions)).toBe(2);
+    expect(messagesSince(record('d'), positions)).toBe(0);
+    expect(messagesSince(record('x'), positions)).toBeNull();
   });
 });
 

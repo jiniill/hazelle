@@ -79,7 +79,7 @@ it('renders the chat hooks for no unrelated write, while the forecast still runs
     useChatStatus(settings.chat, null, VIEW, [], new Set());
     useChatTranslation('chat', settings.chat, [], [], translate);
     useChatIllustrations('chat', 'chat', settings.chat, []);
-    useSendNotes('chat', null, settings.chat, [], null, '', false);
+    useSendNotes('chat', null, settings.chat, [], null, '', [], false);
     return null;
   }
   try {

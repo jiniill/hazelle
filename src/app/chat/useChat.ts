@@ -36,7 +36,7 @@ import { footPlace, storyPlace, useMenuHandle, useTimePin, useVeil, useViewport,
 import { nodeSelector } from '../../tool-api/layer-node';
 import { useSendNotes } from './useSendNotes';
 import { displayedRows } from './exportLog';
-import { useDraft } from './useDraft';
+import { useDraft, useTakenUp } from './useDraft';
 import { useToolInput } from './useToolInput';
 import { budgetCut } from './infoReply';
 import { toggleRows } from './toggles';
@@ -171,7 +171,8 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const { follow: toBottom, beforeTurn, seekTo, ...scroll } = useFollow(messages.length, busy, anchor, reply === 'stay');
   const story = useStorySteps(messages, scroll.scrollRef, seekTo, follow);
   const memory = useChatMemory(id);
-  const sendNotes = useSendNotes(chatId, unsaved, chat, messages, memory, draft.text, busy || displayPending === true);
+  const aimed = useTakenUp(draft.key);
+  const sendNotes = useSendNotes(chatId, unsaved, chat, messages, memory, draft.text, aimed.threads, busy || displayPending === true);
   // Ruled 2026-11-09: asked as a new chat opens and never after its first save, when it has begun from the answers.
   const onboarding = useMemo(() => (item === null ? activeOnboarding(card?.onboarding) : null), [item === null, card?.onboarding]);
   const modelMenu = useMenuHandle();
@@ -248,7 +249,10 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     if (busy || sending.current || toolInput.running) return;
     if (blocked(session, chat)) return setStopped(true);
     if (!draft.text.trim() && !attaching.attachments.draft.length) {
-      await turn({ kind: 'answer' }, skip);
+      const taken = drafts.take(draft.key);
+      const failure = await turn({ kind: 'answer', threads: taken.threads }, skip);
+      // A reply made and not saved was asked it already (다시 저장 keeps it).
+      if (failure && failure.kind !== 'unsaved') drafts.putBack(store.get('chat', chatId) ? chatId : draft.key, taken);
       return;
     }
     sending.current = true;
@@ -276,7 +280,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
             return;
           }
         }
-        const failure = await turn({ kind: 'send', text: withAttachments({ pictures: pictures.map(({ name }) => name), files: files.map(({ name }) => name) }, text) }, skip, () => {
+        const failure = await turn({ kind: 'send', text: withAttachments({ pictures: pictures.map(({ name }) => name), files: files.map(({ name }) => name) }, text), threads: taken.threads }, skip, () => {
           saved = true;
           drafts.sent(taken);
         });
@@ -345,7 +349,8 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   useEffect(() => { if (id !== null) session.scriptPages.redrawn(id); }, [id, toolRows, messages]);
 
   // A send's text went back to the draft, or was kept when its message was saved; either way the composer sends again.
-  const sendSkipping = ({ target, skip }: { target: Target; skip: Skip }) => (target.kind === 'send' ? void send(skip) : ask(target, skip));
+  // So does 응답 받기, whose taken-up threads went back.
+  const sendSkipping = ({ target, skip }: { target: Target; skip: Skip }) => (target.kind === 'send' || target.kind === 'answer' ? void send(skip) : ask(target, skip));
 
   function select(message: Shown, index: number) {
     if (!id) return;
@@ -461,6 +466,8 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     modelMenu,
     castMenu,
     draft,
+    // The open threads the next send asks its reply to take up (이번 턴에 다루기), and the way to let one go.
+    takenUp: { threads: (memory?.threads ?? []).filter(({ id }) => aimed.threads.includes(id)), take: aimed.take },
     states,
     stateShown,
     scroll,

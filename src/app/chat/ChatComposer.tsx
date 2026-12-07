@@ -5,6 +5,7 @@ import { refOf } from '../../connectors/assignment';
 import { importable } from '../../engine/import/extensions';
 import { previewLine, shown } from '../../model/chat';
 import { toolId } from '../../model/tool';
+import type { Thread } from '../../model/memory';
 import type { DraftAttachment } from '../../runtime/device/drafts';
 import { grantReturn } from '../../runtime/account/grant';
 import { leavingCauses } from '../../runtime/tasks/memory-view';
@@ -15,7 +16,7 @@ import { FEATURE_ICONS } from '../common/featureIcons';
 import { withParticle } from '../common/particles';
 import { ACTS } from '../common/acts';
 import { count } from '../common/typedNumber';
-import { ANSWER, NO_PICTURES, UNKNOWN_PICTURES, PICK_MODEL, MESSAGE_FIELD, REGEX_OFF } from '../common/words';
+import { ANSWER, NO_PICTURES, UNKNOWN_PICTURES, PICK_MODEL, MESSAGE_FIELD, REGEX_OFF, TAKE_UP } from '../common/words';
 import { LEAVING } from './memory';
 import type { PromptDoor } from '../common/TaskPrompt';
 import { navigate } from '../shell/router';
@@ -65,6 +66,8 @@ const attachedItem = (each: DraftAttachment): Attached =>
     ? { kind: 'picture', key: each.name, url: each.url, label: '이미지', state: each.state.kind }
     : { kind: 'file', key: each.value.name, label: each.value.title, detail: `${count(each.value.text.split('\n').length)}줄`, state: 'saved' };
 
+const takenUpItem = ({ id, text }: Thread): Attached => ({ kind: 'note', key: id, label: text, detail: TAKE_UP, icon: ACTS.takeUp.icon, state: 'saved' });
+
 function speechPlayer({ messages, texts, names: { character }, flipped, heard, actions }: OpenChat, reading: Reading): SpeechPlayer {
   const at = messages.findIndex(({ id }) => id === reading.message);
   return {
@@ -83,7 +86,7 @@ function speechPlayer({ messages, texts, names: { character }, flipped, heard, a
 
 // fold: ChatScreen's, which the frame's footer measures by, so the two never disagree.
 export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFold }) {
-  const { draft, attachments, messages, last, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
+  const { draft, attachments, takenUp, messages, last, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
   // A model whose own 모델 설정 is gone picks another on its page; a missing default is set in 설정 › 모델.
   const profilePage = problem?.kind === 'profile-missing' && problem.own && !('kind' in route) ? { kind: 'model' as const, ...refOf(route.connection.id, route.model) } : { kind: 'models' as const };
   const chips: Record<Chip, { onClick: () => void }> = {
@@ -209,7 +212,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
         onChange={draft.set}
         onKeyDown={onKey}
         placeholder={translate.input ? `${withParticle(sendLanguage, '으로/로')} 번역해서 보내요` : MESSAGE_FIELD}
-        attachments={<Attachments items={attachments.draft.map(attachedItem)} onRemove={actions.detach} />}
+        attachments={<Attachments items={[...attachments.draft.map(attachedItem), ...takenUp.threads.map(takenUpItem)]} onRemove={(key) => (takenUp.threads.some(({ id }) => id === key) ? takenUp.take(key, false) : actions.detach(key))} />}
         onFiles={actions.attach}
         tools={<ChatToolRow tools={rowTools} after={<ChatPinnedToggles toggles={chat.toggles} onFlip={actions.flip} />} />}
         more={<ChatToolMore tools={rowTools} foot={<PinnedTogglesLayout toggles={chat.toggles} />} />}

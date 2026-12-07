@@ -37,5 +37,6 @@ export { Table, type TableColumn, type TableRow } from './Table';
 export { StepList, type StepRow } from './StepList';
 export { Tabs } from './Tabs';
 export { Thread, ThreadEvent, ThreadItem } from './Thread';
+export { Timeline, TimelineItem } from './Timeline';
 export { WeekBars } from './WeekBars';
 export { ROWS_RESIZED, rowAt, Viewport, viewLines, type Seek } from './Viewport';

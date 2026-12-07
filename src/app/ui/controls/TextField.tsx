@@ -1,6 +1,7 @@
 import { useId, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
 import type { Chord } from '../foundation/keys';
 import { NO_AUTOFILL } from '../foundation/noAutofill';
+import { Tag } from '../foundation/Tag';
 import { Hint, type Help } from '../overlays/Hint';
 import type { CodeLanguage } from './codeLanguage';
 import { CodeField, type CodeAside } from './CodeField';
@@ -29,6 +30,8 @@ type Props = {
   // A short measure of the text, by the label and in its big editor.
   count?: string;
   help?: Help;
+  // A word by the label about the value as it stands, such as 바뀜 on one just changed.
+  tag?: { words: string; tone: 'accent' | 'faint' };
   error?: string;
   lines?: number;
   readOnly?: boolean;
@@ -45,7 +48,7 @@ type Props = {
   focus?: boolean | 'select';
 };
 
-export function TextField({ label, showLabel = true, kind = 'text', value, onChange, placeholder, hint, count, help, error, lines, readOnly, action, expand, language, aside, onFiles, focus = false }: Props) {
+export function TextField({ label, showLabel = true, kind = 'text', value, onChange, placeholder, hint, count, help, tag, error, lines, readOnly, action, expand, language, aside, onFiles, focus = false }: Props) {
   const id = useId();
   const noteId = `${id}-note`;
   const note = error ?? hint;
@@ -71,6 +74,11 @@ export function TextField({ label, showLabel = true, kind = 'text', value, onCha
               {label}
             </label>
             {help && <Hint label={label}>{help}</Hint>}
+            {tag && (
+              <span className={styles.tag}>
+                <Tag tone={tag.tone}>{tag.words}</Tag>
+              </span>
+            )}
           </span>
           {count && <span className={styles.hint}>{count}</span>}
           {action}

@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowRightFromLine, ArrowUp, BookUp, CircleArrowUp, CopyPlus, Copy, Crop, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
-import { EXPORT, SHARE } from './words';
+import { ArrowDown, ArrowRightFromLine, ArrowUp, BookUp, CircleArrowUp, CopyPlus, Copy, Crop, Crosshair, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
+import { EXPORT, SHARE, TAKE_UP } from './words';
 
 // Keep action icons synchronized across screens (lint-enforced). Retry, regenerate and restore are distinct acts.
 // Import means into the app, export to device; lucide Import visually conflicts with Download.
@@ -15,6 +15,8 @@ export const ACTS = {
   carry: { label: '이어가기', icon: ArrowRightFromLine },
   // What 장기 기억 holds as settled, made an entry of a lorebook.
   toLore: { label: '로어북에 넣기', icon: BookUp },
+  // An open thread the next reply is asked to take up.
+  takeUp: { label: TAKE_UP, icon: Crosshair },
   copy: { label: '복사', icon: Copy },
   rename: { label: '이름 바꾸기', icon: Pencil },
   // A saved preset takes the values in use now.
