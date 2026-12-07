@@ -401,12 +401,12 @@ function Threads({ chat, memory, positions, adding, onFind }: { chat: string; me
       {closed.length > 0 && (
         <Disclosure label={`닫힌 사건 ${closed.length}개`}>
           <Timeline label="닫힌 사건">
-            {closed.map((each) => (
+            {closed.map((each, index) => (
               <TimelineItem
                 key={`${each.closed.id}:${each.text}`}
                 tone="muted"
                 control={
-                  <MoreMenu of={each.text}>
+                  <MoreMenu of={`닫힌 사건 ${index + 1}`} place="end">
                     <MenuItem label="다시 열기" onClick={() => reopen(each)} />
                   </MoreMenu>
                 }
@@ -487,7 +487,7 @@ function ThreadRow({ chat, item: { thread, record }, saved, name, positions, pla
     <TimelineItem
       selected={on}
       control={
-        <MoreMenu of={name}>
+        <MoreMenu of={name} place="end">
           <MenuItem label="수정" onClick={() => setEditing(true)} />
           <MenuItem icon={ACTS.remove.icon} label={ACTS.remove.label} tone="warn" onClick={() => void remove()} />
         </MoreMenu>
