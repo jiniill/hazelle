@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isChapter } from '../../engine/memory';
 import type { Chapter, Memory, MemoryRecord } from '../../model/memory';
 import type { MemoryView } from '../../runtime/tasks/memory-view';
@@ -8,12 +8,13 @@ import { ago } from '../common/time';
 import { useAutosave } from '../common/useAutosave';
 import { withParticle } from '../common/particles';
 import { CARRIED, CHAPTER, REMOVE_FAILED, SAVE_FAILED, FEATURE_NAMES } from '../common/words';
-import { useSession } from '../session';
+import { useSession, useStored } from '../session';
 import { useToast } from '../toast';
 import { Button, Callout, List, ListItem, PhraseField, Row, Section, SettingGroup, SettingRow, SidePanel, Stack, Switch, Text, TextField, useWide } from '../ui';
 import { brought, placeOf, recordScene, recordTitle, statusWord } from './memory';
+import { ChatMemoryLore } from './ChatMemoryLore';
 import type { ChatActions } from './useChat';
-import { addOf } from '../common/acts';
+import { ACTS, addOf } from '../common/acts';
 
 const STALE = { changed: '대화 원문이 바뀌었어요.', rendered: '원문이 정리할 때와 달라요.', deleted: '원문 메시지가 삭제됐어요.', records: '기록이 바뀌었어요.' };
 
@@ -33,6 +34,8 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
   const { store } = session;
   const toast = useToast();
   const wide = useWide();
+  const character = useStored('chat', chat)?.value.character ?? null;
+  const [putting, setPutting] = useState(false);
   const save = useAutosave<RecordPatch>(`record:${chat}:${item.id}`, (patch) => editRecord(store, chat, item.id, patch));
   const shown = { ...item, ...save.unsaved };
   const span = placeOf(item, positions);
@@ -101,18 +104,24 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
           {`삭제한 ${withParticle(noun, '이에요/예요')}.`}
         </Callout>
       )}
-      {sourced && (
-        <Row kind="actions">
+      <Row kind="actions">
+        {sourced && (
           <Button variant="secondary" size="sm" disabled={span.there.length === 0} onClick={find}>
             원문 보기
           </Button>
-          {!item.forgotten && (
-            <Button variant="secondary" size="sm" onClick={rebuild}>
-              원문에서 다시 만들기
-            </Button>
-          )}
-        </Row>
-      )}
+        )}
+        {sourced && !item.forgotten && (
+          <Button variant="secondary" size="sm" onClick={rebuild}>
+            원문에서 다시 만들기
+          </Button>
+        )}
+        {!item.forgotten && (
+          <Button variant="secondary" size="sm" icon={ACTS.toLore.icon} onClick={() => setPutting(true)}>
+            {ACTS.toLore.label}
+          </Button>
+        )}
+      </Row>
+      {putting && <ChatMemoryLore chat={chat} character={character} from={{ kind: 'record', item }} onClose={() => setPutting(false)} />}
       <TextField label="내용" lines={5} value={shown.what} onChange={(what) => save.change({ what })} />
       {text('when', '시점')}
       {text('where', '장소')}

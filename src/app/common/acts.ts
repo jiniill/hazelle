@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowRightFromLine, ArrowUp, CircleArrowUp, CopyPlus, Copy, Crop, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
+import { ArrowDown, ArrowRightFromLine, ArrowUp, BookUp, CircleArrowUp, CopyPlus, Copy, Crop, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
 import { EXPORT, SHARE } from './words';
 
 // Keep action icons synchronized across screens (lint-enforced). Retry, regenerate and restore are distinct acts.
@@ -13,6 +13,8 @@ export const ACTS = {
   duplicate: { label: '사본 만들기', icon: CopyPlus },
   // A chat that goes on from this one with its 장기 기억 in the place of its messages.
   carry: { label: '이어가기', icon: ArrowRightFromLine },
+  // What 장기 기억 holds as settled, made an entry of a lorebook.
+  toLore: { label: '로어북에 넣기', icon: BookUp },
   copy: { label: '복사', icon: Copy },
   rename: { label: '이름 바꾸기', icon: Pencil },
   // A saved preset takes the values in use now.

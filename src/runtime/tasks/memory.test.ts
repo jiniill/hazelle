@@ -11,7 +11,7 @@ import { autoChat } from '../diagnostics/diagnostic-state';
 import { EvaluationStuck } from '../evaluation/evaluation';
 import * as retrieval from './retrieval';
 import { chatMemory } from './memory-read';
-import { editRecord, forgetRecord, removeFact, removeThread, setDefaultMemory, setFact, setThread } from './memory';
+import { editRecord, forgetRecord, removeFact, removeFacts, removeThread, restoreFacts, setDefaultMemory, setFact, setThread } from './memory';
 import { addPrompt, editPrompt } from '../library/prompts';
 import { ObjectStore } from '../store/store';
 import { openSession, type Session } from '../session';
@@ -335,6 +335,25 @@ describe('a deletion from memory', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the state 로어북에 넣기 takes', () => {
+  it('leaves memory together and comes back under its records, but for a fact set again meanwhile', async () => {
+    const { store } = await server.account();
+    const chat = crypto.randomUUID();
+    await server.hold(store, chat);
+    await startChat(store, chat, { title: null, character: null, models: {} }, null);
+    const [place, vow, coat] = [{ about: 'Luna', field: 'place', value: 'the pier', record: 'r0' }, { about: 'Luna', field: 'vow', value: 'to wait', record: null }, { about: 'jin', field: 'coat', value: 'grey', record: null }];
+    await store.create('memory', { records: [], chapters: [], state: [place, coat, vow], threads: [] }, { id: memoryId(chat), parent: chat });
+    const taken = await removeFacts(store, chat, [place, vow]);
+    expect(taken).toEqual({ ok: true, data: [place, vow] });
+    expect(chatMemory(store, chat).state).toEqual([coat]);
+    await setFact(store, chat, { ...vow, value: 'to leave' }, null);
+    if (!taken.ok) throw new Error(taken.error);
+    expect(await restoreFacts(store, chat, taken.data)).toMatchObject({ ok: true });
+    expect(chatMemory(store, chat).state).toEqual([coat, { ...vow, value: 'to leave' }, place]);
+    expect(await removeFacts(store, chat, [{ about: 'none', field: 'none' }])).toMatchObject({ ok: false });
   });
 });
 

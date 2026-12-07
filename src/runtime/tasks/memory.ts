@@ -4,7 +4,7 @@ import { entryName } from '../../connectors/types';
 import { chatMemory, memoryOwner, memorySetup, sourcesOf, memoryWriter, type Tools } from './memory-read';
 import { chatSent, type ChatSent } from './memory-view';
 import { MemorySchedule, type MemoryCheck } from './memory-schedule';
-import { chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBrought, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, recordText, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
+import { factKey, chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBrought, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, recordText, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
 import type { RanAway } from '../../engine/pipeline';
 import { fold, shown, type Message, type Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
@@ -95,7 +95,7 @@ export const forgetRecord = (store: ObjectStore, chat: string, record: string): 
 // The same id is the same kind.
 export const restoreRecord = (store: ObjectStore, chat: string, record: MemoryRecord | Chapter): Write => withItem(store, chat, record.id, <T,>() => record as T);
 
-const sameFact = (a: Pick<Fact, 'about' | 'field'>, b: Pick<Fact, 'about' | 'field'>) => a.about === b.about && a.field === b.field;
+const sameFact = (a: Pick<Fact, 'about' | 'field'>, b: Pick<Fact, 'about' | 'field'>) => factKey(a) === factKey(b);
 
 // replaces: the about and field of the fact being rewritten, null for a new one. A fact the user writes names no record.
 // A rewrite of a fact deleted meanwhile, on another device, is 'gone': an edit never makes it again.
@@ -117,6 +117,22 @@ export const removeFact = (store: ObjectStore, chat: string, fact: Pick<Fact, 'a
     (memory) => memory.state.find((each) => sameFact(each, fact)),
     (memory, found) => ({ ...memory, state: memory.state.filter((each) => each !== found) }),
   );
+
+// Several at once, as 로어북에 넣기 takes the ones it put there; restoreFacts (되돌리기) puts back those not set again
+// meanwhile, under the records that set them.
+export const removeFacts = (store: ObjectStore, chat: string, facts: readonly Pick<Fact, 'about' | 'field'>[]): Write<Fact[]> =>
+  taking(
+    store,
+    chat,
+    (memory) => {
+      const found = memory.state.filter((each) => facts.some((fact) => sameFact(each, fact)));
+      return found.length ? found : undefined;
+    },
+    (memory, found) => ({ ...memory, state: memory.state.filter((each) => !found.includes(each)) }),
+  );
+
+export const restoreFacts = (store: ObjectStore, chat: string, facts: readonly Fact[]): Write =>
+  changeMemory(store, chat, (memory) => ({ ...memory, state: [...memory.state, ...facts.filter((fact) => !memory.state.some((each) => sameFact(each, fact)))] }));
 
 // edit: a rewrite of a thread already there, 'gone' once deleted meanwhile; false adds it (되돌리기 after removeThread).
 export const setThread = (store: ObjectStore, chat: string, thread: Thread, edit: boolean): Write =>

@@ -150,7 +150,7 @@ export function memoryCarried(memory: Memory, picked: Carry, name: string, place
 // to be made from again, so it stays, with its chapters and the facts and threads no record of this chat set.
 export function memoryBrought(memory: Memory): Memory {
   const [brought, own] = [new Set<string>(), new Set<string>()];
-  for (const { id, carried } of memory.records) (carried ? brought : own).add(id);
+  for (const record of memory.records) (unsourced(record) ? brought : own).add(record.id);
   return {
     records: memory.records.filter(({ id }) => brought.has(id)),
     chapters: memory.chapters.filter((chapter) => chapter.records.every(({ id }) => brought.has(id))),

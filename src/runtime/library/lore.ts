@@ -1,4 +1,5 @@
 import { DEFAULT_ORDER } from '../../engine/import/convert';
+import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { Card, LoreEntry } from '../../engine/import/types';
 import type { Stored } from '../../model/kinds';
 import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
@@ -30,6 +31,28 @@ export const addLore = (store: ObjectStore, owner: string, folder: string | null
 // Only the fields given, so an edit to another field on another device survives.
 export const editLore = (store: ObjectStore, id: string, patch: Partial<Lore>): Promise<ApiResult<Stored<'lore'>>> =>
   store.update('lore', id, (current) => ({ ...current, ...patch }));
+
+export const blankLore = (store: Pick<ObjectStore, 'children'>, owner: string): Lore => newLore(store.children('lore', owner).map(({ value }) => value), null);
+
+// 로어북에 넣기 (design §6.2): what a chat's memory holds goes into a lorebook, as an entry of its own, or its text
+// added under that of the entry into. before: that entry as it was, for 되돌리기.
+export type LorePut = { kind: 'made'; id: string } | { kind: 'added'; before: Stored<'lore'> };
+
+export async function putLore(store: ObjectStore, owner: string, entry: Lore, into: string | null): Promise<ApiResult<LorePut>> {
+  if (into === null) {
+    const made = await store.create('lore', entry, { parent: owner });
+    noteStep(`lore-put:${made.ok ? 'made' : made.error}`);
+    return made.ok ? { ok: true, data: { kind: 'made', id: made.data.id } } : made;
+  }
+  const before = store.get('lore', into);
+  if (!before) return { ok: false, error: 'gone' };
+  const added = await store.update('lore', into, (current) => ({ ...current, content: [current.content, entry.content].filter((text) => text.trim() !== '').join('\n\n') }));
+  noteStep(`lore-put:${added.ok ? 'added' : added.error}`);
+  return added.ok ? { ok: true, data: { kind: 'added', before } } : added;
+}
+
+export const undoLorePut = (store: ObjectStore, put: LorePut) =>
+  put.kind === 'made' ? removeLore(store, put.id) : editLore(store, put.before.id, { content: put.before.value.content });
 
 // Lore has no 휴지통: it goes at once, and the toast's 되돌리기 writes it back under its id.
 export const removeLore = (store: ObjectStore, id: string) => store.take('lore', id);

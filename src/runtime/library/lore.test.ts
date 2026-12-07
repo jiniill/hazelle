@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ORDER } from '../../engine/import/convert';
 import { without } from '../../model/fields';
 import type { Character } from '../../model/library';
-import { addLore, addLoreFolder, editLore, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, upsertChatLore } from './lore';
+import { addLore, addLoreFolder, blankLore, editLore, putLore, undoLorePut, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, upsertChatLore } from './lore';
 import type { PackOwner } from '../../model/library';
 import type { ObjectStore } from '../store/store';
 import { testServer } from '../testing';
@@ -97,5 +97,24 @@ describe('upsertChatLore', () => {
       [first.id, { ...entry, folder: 'sea' }],
       [expect.any(String), { ...entry, name: '항구', folder: null }],
     ]);
+  });
+});
+
+describe('putLore', () => {
+  it('makes an entry of its own or adds its text under an entry already there, and 되돌리기 takes either back', async () => {
+    const { store } = await server.account();
+    const owner = await owned(store);
+    const texts = () => store.children('lore', owner.id).map(({ value }) => [value.name, value.keys, value.content]);
+    const made = await putLore(store, owner.id, { ...blankLore(store, owner.id), name: 'Luna', keys: ['Luna'], content: 'Luna\nplace: the pier' }, null);
+    if (!made.ok || made.data.kind !== 'made') throw new Error('made');
+    expect(texts()).toEqual([['Luna', ['Luna'], 'Luna\nplace: the pier']]);
+    const added = await putLore(store, owner.id, { ...blankLore(store, owner.id), name: 'Luna', keys: ['moon'], content: 'vow: to wait' }, made.data.id);
+    if (!added.ok) throw new Error(added.error);
+    expect(texts()).toEqual([['Luna', ['Luna'], 'Luna\nplace: the pier\n\nvow: to wait']]);
+    expect(await undoLorePut(store, added.data)).toMatchObject({ ok: true });
+    expect(texts()).toEqual([['Luna', ['Luna'], 'Luna\nplace: the pier']]);
+    expect(await undoLorePut(store, made.data)).toMatchObject({ ok: true });
+    expect(texts()).toEqual([]);
+    expect(await putLore(store, owner.id, blankLore(store, owner.id), made.data.id)).toEqual({ ok: false, error: 'gone' });
   });
 });

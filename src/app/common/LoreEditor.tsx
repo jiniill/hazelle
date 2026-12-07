@@ -7,7 +7,7 @@ import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
 import { loreGroups } from '../../model/lore';
 import { lorebookOf } from '../../runtime/export/card-file';
 import { sharedLoreScan } from '../../runtime/chat/chat-context';
-import { addLore, addLoreFolder, editLore, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, undoLoreImport } from '../../runtime/library/lore';
+import { addLore, addLoreFolder, editLore, loreFoldersOf, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, undoLoreImport } from '../../runtime/library/lore';
 import type { ObjectStore } from '../../runtime/store/store';
 import { useChildren, useSaves, useSettings, useStore, useStored } from '../session';
 import { SHORTCUTS } from '../shortcuts';
@@ -243,6 +243,14 @@ function FolderItem({ folder, count, actions, onName, children }: { folder: Lore
       detail={open && <Stack gap="related">{children}</Stack>}
     />
   );
+}
+
+// The entry's form over one not stored yet (로어북에 넣기), with its owner's trial beside its text.
+export function LoreDraft({ owner, entry, onChange }: { owner: LoreOwner; entry: Lore; onChange: (patch: Partial<Lore>) => void }) {
+  const store = useStore();
+  const trial = useTrial(owner);
+  const language = useMemo(() => cbsLanguage({ variables: trial.variables }), [trial.variables]);
+  return <EntryFields shown={entry} folders={loreFoldersOf(store, owner.id)} language={language} trial={trial.cbs} change={onChange} />;
 }
 
 const entryKey = (id: string) => `lore:${id}`;
