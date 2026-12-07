@@ -78,6 +78,7 @@ const GATES = {
   lore: 'press',
   tool: 'press',
   export: 'press',
+  carry: 'press',
   trial: 'press',
   onboarding: 'press',
 } as const satisfies Record<EvaluationAsker, 'display' | 'passive' | 'press'>;
@@ -170,11 +171,11 @@ export class Evaluation {
     return this.run(keyOf(lane), lane, scope, { kind: 'memory', input: rest }) as Promise<Counted<ReturnType<typeof assembleMemory>>>;
   }
 
-  read(lane: Lane<'memory' | 'view'>, scope: ChatScope, memory: Extract<EvaluationJob, { kind: 'read' }>['memory']): Promise<Counted<ChatTexts>> {
+  read(lane: Lane<'memory' | 'view' | 'carry'>, scope: ChatScope, memory: Extract<EvaluationJob, { kind: 'read' }>['memory']): Promise<Counted<ChatTexts>> {
     return this.run(keyOf(lane), lane, scope, { kind: 'read', memory }) as Promise<Counted<ChatTexts>>;
   }
 
-  state(lane: Lane<'tool' | 'export'>, scope: ChatScope, prefix: string, signal?: AbortSignal): Promise<ToolState | RanAway> {
+  state(lane: Lane<'tool' | 'export' | 'carry'>, scope: ChatScope, prefix: string, signal?: AbortSignal): Promise<ToolState | RanAway> {
     return this.run(keyOf(lane), lane, scope, { kind: 'state', prefix }, signal) as Promise<ToolState | RanAway>;
   }
 

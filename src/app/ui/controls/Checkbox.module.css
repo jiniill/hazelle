@@ -10,6 +10,7 @@
 .input {
   width: var(--control-mark);
   height: var(--control-mark);
+  flex-shrink: 0;
   margin: 0;
   accent-color: var(--color-accent);
 }

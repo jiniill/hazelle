@@ -120,6 +120,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
               onTool={actions.tool}
               onEditPrompt={prompt.kind === 'prompt' ? () => actions.side({ kind: 'prompts', id: prompt.prompt.id, pane: null }) : undefined}
               onRecord={actions.memory}
+              onCarry={() => actions.openDialog('carry')}
               onResponse={(call) => actions.openInspect('log', call)}
               renderRecord={(record) => <ChatMemoryRecord {...record} actions={actions} />}
             />

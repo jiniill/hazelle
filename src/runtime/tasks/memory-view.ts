@@ -1,5 +1,5 @@
 import type { GapCause } from '../../contracts/auto-diagnosis';
-import { memoryBudget, rawParts, speakersOf, type ChatRead, type RecordStatus, type Staleness, type Standing } from '../../engine/memory';
+import { memoryBudget, memoryCarried, rawParts, speakersOf, type Carry, type ChatRead, type RecordStatus, type Staleness, type Standing } from '../../engine/memory';
 import type { Assembled } from '../../engine/pipeline';
 import type { ChatScope } from '../../engine/render';
 import type { Chat } from '../../model/chat';
@@ -13,7 +13,7 @@ import { wouldSend } from '../chat/turn-context';
 // asker: background memory's lane or the memory panel's (turn-context wouldSend).
 export type ChatSent = { chat: Chat; scope: ChatScope; read: ChatRead; tokens: number[]; standing: Standing | null };
 
-export async function chatSent(session: Pick<Session, 'store' | 'read'>, id: string, asker: 'memory' | 'view', memory: Memory | null): Promise<ChatSent | { kind: 'tokenizer' } | null> {
+export async function chatSent(session: Pick<Session, 'store' | 'read'>, id: string, asker: 'memory' | 'view' | 'carry', memory: Memory | null): Promise<ChatSent | { kind: 'tokenizer' } | null> {
   if (!(await session.store.projections.evaluate(id))) return null;
   const stored = session.store.get('chat', id);
   const model = session.read.chat(id).snapshot();
@@ -55,6 +55,33 @@ export async function memoryView(session: Pick<Session, 'store' | 'read' | 'scri
     tokens: { ...held.tokens, waiting, recent },
     crowded: held.crowded,
   };
+}
+
+// 이어가기 before it is made (chat-log carryChat). left: how many messages the chat's records stand for, which would
+// stay behind; tail: the ones after them, which go word for word when asked. stale: the records and chapters that do
+// not read as their messages do now, which carrying would make read as fresh.
+export type CarryStart = { left: number; tail: { messages: number; tokens: number }; stale: ReadonlySet<string> };
+
+export async function carryStart(session: Pick<Session, 'store' | 'read'>, chat: string): Promise<CarryStart | null> {
+  const sent = await chatSent(session, chat, 'carry', chatMemory(session.store, chat));
+  if (!sent || 'kind' in sent) return null;
+  const { covered, status, stale } = sent.standing!;
+  const tail = sent.tokens.slice(covered);
+  return { left: covered, tail: { messages: tail.length, tokens: tail.reduce((sum, each) => sum + each, 0) }, stale: new Set([...stale.keys(), ...[...status].flatMap(([id, at]) => (at === 'stale' ? [id] : []))]) };
+}
+
+// What the chat it makes would send of the memory picked: no message of its own stands under a carried record, so
+// its first request sends this whatever comes with it.
+export type CarrySends = { tokens: Standing['tokens']; records: ReadonlyMap<string, RecordStatus> };
+
+export async function carrySends(session: Pick<Session, 'store'>, chat: string, picked: Carry): Promise<CarrySends | null> {
+  const stored = session.store.get('chat', chat);
+  if (!stored) return null;
+  const budget = memoryBudget(memorySetup(session.store, stored.value).budget, promptBudget(session.store, stored.value));
+  const memory = memoryCarried(chatMemory(session.store, chat), picked, '', new Map());
+  const texts = await session.store.evaluation.read({ asker: 'carry', chat }, scopeOf(session, chat, stored.value, []), { memory, shown: [], budget });
+  if ('kind' in texts) return null;
+  return { tokens: texts.standing!.tokens, records: texts.standing!.status };
 }
 
 export const leaving = (prompt: Assembled): number => (prompt.memory?.missing ?? 0) + prompt.dropped;

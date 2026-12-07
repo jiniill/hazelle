@@ -1,7 +1,7 @@
 import type { ChatSummary } from '../../model/chat';
 import { allWritten, type ApiResult } from '../../runtime/api';
-import { forgetOrigin as forgetChatOrigin, removeChat, renameChat, restoreChat, starChat } from '../../runtime/chat/chat-log';
-import { branchFrom, duplicateChat } from '../../runtime/chat/message-acts';
+import { forgetOrigin as forgetChatOrigin, removeChat, renameChat, restoreChat, starChat, type Carrying } from '../../runtime/chat/chat-log';
+import { branchFrom, carryOn, duplicateChat } from '../../runtime/chat/message-acts';
 import { NameDialog } from '../common/NameDialog';
 import { BIN_KEEPS, COPY_SAID, copyName } from '../common/words';
 import { useSession } from '../session';
@@ -48,7 +48,13 @@ export function useChatEdits() {
   };
   const branch = (chat: string, message: string) => copying(branchFrom(session, chat, message), { busy: '채팅 분기 중…', failed: '채팅을 분기하지 못했어요.', made: '새 채팅으로 분기했어요.' });
   const duplicate = ({ id, title }: Pick<ChatSummary, 'id' | 'title'>) => copying(duplicateChat(session, id, copyName(title)), COPY_SAID);
-  return { rename, star, drop, forgetOrigin, branch, duplicate };
+  // Opened once made: the story goes on there. Its sheet (ChatCarry) says a failure and asks again.
+  const carry = async (chat: string, carrying: Carrying) => {
+    const made = await carryOn(session, chat, carrying);
+    if (made.ok) navigate({ kind: 'chat', id: made.data });
+    return made;
+  };
+  return { rename, star, drop, forgetOrigin, branch, duplicate, carry };
 }
 
 // A branch or copy left untitled is named after its origin (chatTitle), not its first message.

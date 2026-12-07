@@ -4,10 +4,11 @@
 
 export type Stem = { key: string; length: number; current?: boolean; ghost?: boolean; children: Sprout[] };
 // at: the unit of the parent the child starts at, on a parent of length above 0; null hangs it from the parent's end.
-export type Sprout = { kind: 'branch' | 'copy'; at: number | null; stem: Stem };
+// carry: one that goes on from the parent's end, as a copy stands for its whole.
+export type Sprout = { kind: 'branch' | 'copy' | 'carry'; at: number | null; stem: Stem };
 
 // The mark the sprouts of one stem leave from: the unit they split at, a copy's, or a split whose unit is not known.
-type Pill = ({ kind: 'branch'; at: number } | { kind: 'copy' | 'unplaced'; at: null }) & { sprouts: Sprout[] };
+type Pill = ({ kind: 'branch'; at: number } | { kind: 'copy' | 'carry' | 'unplaced'; at: null }) & { sprouts: Sprout[] };
 // parent: the stem it stands on; onPath: a sprout under it leads to the current stem.
 export type PlacedPill = { pill: Pill; parent: Stem; x: number; y: number; onPath: boolean };
 
@@ -25,9 +26,11 @@ type Held = { from: number; to: number };
 
 const holdsCurrent = (stem: Stem): boolean => stem.current === true || stem.children.some(({ stem: child }) => holdsCurrent(child));
 
-const pillKey = ({ kind, at }: Sprout) => (kind === 'copy' ? 'copy' : at === null ? 'unplaced' : at);
-// Down the stem: the splits by unit, then from its end the copies, then the branches whose split is not known.
-const order = (pill: Pill): [number, number] => (pill.kind === 'branch' ? [0, pill.at] : [1, pill.kind === 'copy' ? 0 : 1]);
+const pillKey = ({ kind, at }: Sprout) => (kind !== 'branch' ? kind : at === null ? 'unplaced' : at);
+const ENDS = ['copy', 'carry', 'unplaced'] as const;
+// Down the stem: the splits by unit, then from its end the copies, the chats carried on, and the branches whose split
+// is not known.
+const order = (pill: Pill): [number, number] => (pill.kind === 'branch' ? [0, pill.at] : [1, ENDS.indexOf(pill.kind)]);
 
 // A stem's sprouts under their pills, in order down the stem; sprouts of one unit share a pill.
 function pillsOf(stem: Stem): Pill[] {

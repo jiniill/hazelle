@@ -8,7 +8,7 @@ import { isChatFolderOf } from '../../model/folders';
 import type { Illustration } from '../../model/illustration';
 import type { Remark } from '../../model/mascot';
 import { live, type Asset, type Lore, type TextFile } from '../../model/library';
-import { emptyMemory, memoryId, type Memory, type Source } from '../../model/memory';
+import { memoryId, type Memory, type Source } from '../../model/memory';
 import { statusReached, type StatusChange } from '../../model/status';
 import { badgesOf } from '../../model/tool';
 import type { ApiFailure, ApiResult } from '../api';
@@ -16,7 +16,7 @@ import { routeOf } from '../models/assignment';
 import { chatPrint } from '../diagnostics/cache';
 import type { ChatFile } from '../export/chat-file';
 import type { Session } from '../session';
-import { sourcesOf, storedMemory } from '../tasks/memory-read';
+import { chatMemory, sourcesOf, storedMemory } from '../tasks/memory-read';
 import { evaluationFailure } from '../evaluation/evaluation';
 import { scopeOf } from './chat-context';
 import { markDeleted } from '../library/removal';
@@ -130,7 +130,7 @@ export async function carryChat(store: ObjectStore, source: string, { picked, ta
   return store.withChat(source, async () => {
     const item = store.projections.get(source)?.model;
     if (!item) return { ok: false, error: 'gone' };
-    const memory = storedMemory(store, source)?.value ?? emptyMemory();
+    const memory = chatMemory(store, source);
     const places = placesOf(sourcesOf(item.messages));
     const left = tail ? coveredBy(memory, places) : item.messages.length;
     const begun = left ? await standingAfter(store, source, item.chat, item.messages.slice(0, left)) : null;
@@ -158,7 +158,7 @@ export async function carryChat(store: ObjectStore, source: string, { picked, ta
 // prompt's defaults, which a chat reads as they are now, and the 상태창.
 async function standingAfter(store: ObjectStore, id: string, chat: Chat, messages: Message[]): Promise<ApiResult<Pick<Chat, 'variables' | 'status'>>> {
   const scope = scopeOf({ store }, id, chat, messages);
-  const lane = { asker: 'export', chat: id } as const;
+  const lane = { asker: 'carry', chat: id } as const;
   try {
     const state = await store.evaluation.state(lane, scope, '');
     if ('kind' in state) return { ok: false, error: 'bot-stuck' };

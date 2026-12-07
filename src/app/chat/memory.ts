@@ -4,7 +4,7 @@ import type { LogEntry } from '../../runtime/models/request-log';
 import type { MemoryFailure } from '../../runtime/tasks/memory';
 import type { MemoryView } from '../../runtime/tasks/memory-view';
 import type { GapCause } from '../../contracts/auto-diagnosis';
-import { CHAPTER, MEMORY_BUDGET, MEMORY_GAP, MEMORY_WORKING } from '../common/words';
+import { CARRIED, CHAPTER, MEMORY_BUDGET, MEMORY_GAP, MEMORY_WORKING } from '../common/words';
 
 export const STALE = '원문 바뀜';
 
@@ -91,8 +91,21 @@ export function spanOf(sources: readonly Source[], positions: ReadonlyMap<string
   }
   const gone = sources.length - there.length;
   if (there.length === 0) return { words: `삭제된 메시지 ${gone}개`, there };
-  const span = from === to ? `${from}번째 메시지` : `메시지 ${from}~${to}`;
+  const span = messagesAt(from, to);
   return { words: gone ? `${span} · 삭제된 메시지 ${gone}개` : span, there };
+}
+
+// A record or chapter 이어가기 brought has no message here (engine memoryCarried).
+export const brought = (item: Written) => item.sources.length === 0;
+
+const messagesAt = (from: number, to: number) => (from === to ? `${from}번째 메시지` : `메시지 ${from}~${to}`);
+
+// Where an item's story stands: its messages here, or for one brought, the chat it came from and its messages there
+// (a chapter of such records says only that it was brought).
+export function placeOf(item: MemoryRecord | Chapter, positions: ReadonlyMap<string, number>): { words: string; there: string[] } {
+  if (!brought(item)) return spanOf(item.sources, positions);
+  const from = isChapter(item) ? undefined : item.carried;
+  return { words: from ? [from.name, ...(from.span ? [messagesAt(...from.span)] : [])].join(' · ') : CARRIED, there: [] };
 }
 
 export function factGroups(state: readonly Fact[]): { about: string; facts: Fact[] }[] {

@@ -26,6 +26,7 @@ export type { Sprout, Stem } from './stems';
 export { List, ListItem } from './List';
 export { NavGroup } from './NavGroup';
 export { NavRow } from './NavRow';
+export { CheckGroup, type CheckRow } from './CheckGroup';
 export { CheckList } from './CheckList';
 export { Outline, type OutlineKind, type OutlineStop } from './Outline';
 export { SettingGroup, SettingRow } from './SettingGroup';
