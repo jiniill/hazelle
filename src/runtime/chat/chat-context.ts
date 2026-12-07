@@ -172,7 +172,7 @@ export function scopeOf({ store }: Reader, id: string | null, chat: Chat, messag
       return { id: version.id, message: message.id, seed: version.seed, role: message.role, text: version.text, time: version.at, ...(version.staged && { staged: true }), ...(version.before && { before: version.before }), ...(after.length > 0 && { after }), ...(version.byHand && { byHand: version.byHand }) };
     }),
     variables: chat.variables ?? [],
-    status: { definitions, state: statusAfter(definitions, statusChanges(messages)) },
+    status: { definitions, state: statusAfter(definitions, statusChanges(chat, messages)) },
     greeting: card && greetingOf(messages),
     toggles: new Map(toggles.declared.map(({ key }) => [key, toggles.value(key)])),
     model: 'kind' in route ? null : botModel(route, sentSettings(store, route)),

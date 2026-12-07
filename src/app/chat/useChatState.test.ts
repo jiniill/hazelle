@@ -13,12 +13,12 @@ const hi = message('hi', 'assistant', null);
 const said = message('said', 'user', null);
 const none: StatusWriting = new Map();
 const hp = (messages: Message[], writing = none, busy = false) => {
-  const [state] = chatStates([definition], messages, writing, busy);
+  const [state] = chatStates({}, [definition], messages, writing, busy);
   return [state!.before.values.hp, state!.now.values.hp, state!.mark];
 };
 
 test('the latest reply is what moved the state; a greeting and the user message move and mark nothing', () => {
-  expect(chatStates([], [hi], none, false)).toEqual([]);
+  expect(chatStates({}, [], [hi], none, false)).toEqual([]);
   expect(hp([hi])).toEqual([5, 5, null]);
   const reply = message('r', 'assistant', receipt, [wrote([set(7)])]);
   expect(hp([hi, said, reply])).toEqual([5, 7, null]);

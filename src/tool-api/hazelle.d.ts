@@ -349,13 +349,15 @@ declare namespace Hazelle {
   interface MemoryRecord { id: string; messages: string[]; when: string | null; where: string | null; who: string[]; what: string; lines: { speaker: string; text: string }[]; outcome: string; pinned: boolean; forgotten: boolean; versions: string[]; edited: boolean; at: number; model: string | null; from: 'risu' | null }
   // records: oldest first. recalled: 원문 메시지 보내기, the user sends its messages in its place while they fit.
   // changes: the facts it changed, value null where one stopped holding. opens, closes: the threads it opened and
-  // closed, by their text. chapters: each written over a run of records, by their ids, which it stands for in a
+  // closed, by their text. carried: for one a chat carried on (이어가기) brought from another chat, that chat's title
+  // then and the record's messages there, counted from 1 (null where they were gone); such a record has no messages
+  // or versions here. null for the chat's own. chapters: each written over a run of records, by their ids, which it stands for in a
   // request. facts: what holds now of someone or something (about), a field at a time; record: the record that last set
   // it, null where the user did. threads: what the story has left open. openThreads: the same, each with the record
   // that opened it, null where the user did. All empty in a chat the app's memory has written nothing of, one whose
   // memory a plugin keeps among them.
   interface Memory {
-    records: (MemoryRecord & { recalled: boolean; changes: { about: string; field: string; value: string | null }[]; opens: string[]; closes: string[] })[];
+    records: (MemoryRecord & { recalled: boolean; carried: { name: string; span: [number, number] | null } | null; changes: { about: string; field: string; value: string | null }[]; opens: string[]; closes: string[] })[];
     chapters: (MemoryRecord & { records: string[] })[];
     facts: { about: string; field: string; value: string; record: string | null }[];
     threads: string[];
@@ -547,7 +549,8 @@ declare namespace Hazelle {
   // as Account personas gives it. title: the name the app lists the chat by. starred: marked 즐겨찾기. folder: the chat
   // folder of its character's it is filed in, null in none. origin: the chat it was branched or copied (사본) from, which
   // may be gone since, under the title it had then; after: the message of this chat it split after, null for a whole
-  // copy; null for a chat made neither way.
+  // copy; left: for a chat carried on from it with its memory (이어가기), how many of that chat's messages, from its
+  // first, stayed behind, null otherwise; null for a chat made in none of these ways.
   interface Chat {
     readonly id: string;
     readonly character: { id: string; name: string; nickname: string | null; description: string } | null;
@@ -556,7 +559,7 @@ declare namespace Hazelle {
     readonly title: string;
     readonly starred: boolean;
     readonly folder: { id: string; name: string } | null;
-    readonly origin: { id: string; name: string; after: string | null } | null;
+    readonly origin: { id: string; name: string; after: string | null; left: number | null } | null;
     messages(from?: number, to?: number): Promise<Message[]>;
     // A message's versions, the ones the user switches between, oldest first, by its id or the greeting's (null), as
     // the chat holds them now; null where it holds no such message or no greeting.
@@ -764,9 +767,10 @@ declare namespace Hazelle {
   // picture: told only to the tool whose picture it is, which the user deleted (removed) or brought back with 되돌리기,
   // on the version the change names, in its slot ('' the unnamed one).
   type Change = At & { kind: 'edit' | 'select' | 'delete' | 'restore' | 'polish' | 'unpolish' | 'picture'; replaced?: string; previous?: string; picture?: { slot: string; removed: boolean } };
-  // messages, versions: each copy's id by the original's. kind: a branch, the story up to a message (분기), or a copy
-  // of the whole chat (사본). after: in the new chat, the id of the message a branch splits after; null for a copy.
-  type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string>; kind: 'branch' | 'copy'; after: string | null };
+  // messages, versions: each copy's id by the original's. kind: a branch, the story up to a message (분기), a copy of
+  // the whole chat (사본), or a chat carried on with the memory (이어가기), which copies only the messages no record
+  // holds yet, or none. after: in the new chat, the id of the message a branch splits after; null for the others.
+  type Branched = { from: string; messages: Record<string, string>; versions: Record<string, string>; kind: 'branch' | 'copy' | 'carry'; after: string | null };
   // reply, opened, change, branch, menu, action, illustrate and input run one at a time for a tool in a chat, in the order they came. The
   // events of a turn (sending, requesting, prompt, wiring, tool, replying, writing, illustrating) do not wait for them: the next turn's
   // may run while a reply's handler is still under way.

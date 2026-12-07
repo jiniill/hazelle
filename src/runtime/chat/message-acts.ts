@@ -1,10 +1,11 @@
 import { shown, type Message } from '../../model/chat';
+import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { Attached } from '../../model/illustration';
 import type { Stored } from '../../model/kinds';
 import type { ApiResult } from '../api';
 import { removeIllustration, restoreIllustration } from '../tasks/illustrate';
 import { branchedOf } from '../tools/hands/events';
-import { copyChat, copyShown, editMessage, removeMessage, removeMessages, restoreMessage, restoreMessages, restoreRaw, selectVersion, type Copy } from './chat-log';
+import { carryChat, copyChat, copyShown, editMessage, removeMessage, removeMessages, restoreMessage, restoreMessages, restoreRaw, selectVersion, type Carrying, type Copy } from './chat-log';
 import type { Session } from '../session';
 
 // The user's own acts on a chat's messages, each told to the chat's tools once it is saved (Hazelle change and branch
@@ -78,15 +79,24 @@ const pictured = ({ scriptCommands }: Acting, { parent, value }: Stored<'illustr
   if ('tool' in value) scriptCommands.pictured(parent!, value satisfies Attached, removed);
 };
 
-// Either copy is a branch to the chat's tools: their data and badges come along, and the branch event names the copies.
-async function copied(session: Acting, chat: string, copy: Copy): Promise<ApiResult<string>> {
-  const made = await copyChat(session.store, chat, copy);
+// Every copy is a branch to the chat's tools: their data and badges come along, and the branch event names the copies.
+// A chat carried on is a copy to them, of the messages it took.
+function copied(session: Acting, made: Awaited<ReturnType<typeof copyChat>>): ApiResult<string> {
   if (!made.ok) return made;
   const { id, origin, messages, versions } = made.data;
   session.scriptCommands.branched(id, branchedOf(origin, messages, versions));
   return { ok: true, data: id };
 }
 
-export const branchFrom = (session: Acting, chat: string, message: string) => copied(session, chat, { kind: 'branch', at: message });
+const copies = async (session: Acting, chat: string, copy: Copy) => copied(session, await copyChat(session.store, chat, copy));
 
-export const duplicateChat = (session: Acting, chat: string, title: string) => copied(session, chat, { kind: 'duplicate', title });
+export const branchFrom = (session: Acting, chat: string, message: string) => copies(session, chat, { kind: 'branch', at: message });
+
+export const duplicateChat = (session: Acting, chat: string, title: string) => copies(session, chat, { kind: 'duplicate', title });
+
+// n: how many messages went with it.
+export async function carryOn(session: Acting, chat: string, carrying: Carrying) {
+  const made = await carryChat(session.store, chat, carrying);
+  noteStep(`carry:${made.ok ? (carrying.tail ? 'tail' : 'bare') : made.error}`, made.ok ? Object.keys(made.data.messages).length : null);
+  return copied(session, made);
+}

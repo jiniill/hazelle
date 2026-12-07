@@ -23,7 +23,7 @@ type Props = { chat: Pick<OpenChat, 'states' | 'messages' | 'id' | 'busy' | 'act
 // A field's course (design §6.1 상세): each value it took, newest first, a step pressed showing the message it was
 // written at.
 function Course({ state, place, messages, onShow }: { state: ChatStateOf; place: ShownPlace; messages: Props['chat']['messages']; onShow: (key: string) => void }) {
-  const steps = shownCourse(state.definition, statusCourse([state.definition], statusSteps(messages), { definition: state.definition.id, ...place }), place);
+  const steps = shownCourse(state.definition, statusCourse([state.definition], state.begun, statusSteps(messages), { definition: state.definition.id, ...place }), place);
   const where = (key: string | null) => {
     const at = messages.findIndex(({ id }) => id === key);
     return at === -1 ? STATUS_START : `#${at + 1} · ${day(messages[at]!.at)}`;

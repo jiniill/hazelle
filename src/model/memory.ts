@@ -34,7 +34,12 @@ export type Written = {
 
 // Remove facts only through explicit null-valued state changes.
 // recalled sends source messages while they fit and, like pinned, is user-owned.
-export type MemoryRecord = Written & { state: Change[]; opens: string[]; closes: string[]; recalled?: true };
+// carried: brought from another chat by 이어가기 (design §6.2, Carried on). It has no message in this chat: sources is
+// empty, print is that of none, so it reads as fresh and automatic work reads its text where it would read messages.
+export type MemoryRecord = Written & { state: Change[]; opens: string[]; closes: string[]; recalled?: true; carried?: Carried };
+
+// name: the chat it came from, as titled then. span: its messages there, counted from 1; null when they were gone.
+export type Carried = { name: string; span: [number, number] | null };
 
 // Chapters resummarize original messages, except that the oldest merge from their own text once they fill the budget:
 // one call could not hold their messages (design §6.2).
@@ -44,9 +49,10 @@ export type Chapter = Written & { records: { id: string; at: number }[] };
 export type Change = { about: string; field: string; value: string | null };
 
 // The old value lives on in the record that changed it. record: the record that last set it, null when the user did.
+// One that is not among the records set it before them all: a carried fact whose record stayed behind.
 export type Fact = { about: string; field: string; value: string; record: string | null };
 
-// opened: the record that opened it, null when the user did.
+// opened: the record that opened it, null when the user did; one not among the records, as Fact's record.
 export type Thread = { id: string; text: string; opened: string | null };
 
 export type Memory = { records: MemoryRecord[]; chapters: Chapter[]; state: Fact[]; threads: Thread[] };

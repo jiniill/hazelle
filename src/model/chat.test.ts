@@ -253,7 +253,7 @@ describe("fold with a version's state changes", () => {
       status: [{ of: ['b'], changes: [set('b', 2)], unread, receipt: null }, { of: ['a'], changes: [set('a', 3)], receipt: { ...paid, cost: booked } }],
       statusByHand: [set('a', 9)],
     });
-    expect(statusChanges([message!])).toEqual([set('b', 2), set('a', 3), set('a', 9)]);
+    expect(statusChanges({}, [message!])).toEqual([set('b', 2), set('a', 3), set('a', 9)]);
     const missed = entry('s3', { type: 'status', version: 'e1', of: ['a', 'b'], changes: [], receipt: null, at: rev, missed: true });
     expect(shown(fold([...entries, missed])[0]!).status).toMatchObject([{ of: ['a', 'b'], changes: [], missed: true }]);
     const retried = shown(fold([...entries, version('r1', 'b1', '다시', 'e1')])[0]!);

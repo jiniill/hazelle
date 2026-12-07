@@ -1,5 +1,5 @@
 import { isRecord } from '../record';
-import type { Change, Chapter, Fact, Line, Memory, MemoryRecord, Source, Thread, Written } from '../model/memory';
+import type { Carried, Change, Chapter, Fact, Line, Memory, MemoryRecord, Source, Thread, Written } from '../model/memory';
 import type { MemoryPrompt } from '../model/prompt';
 import { args } from './lorebook/decorators';
 import { answerJson, isText, ONE_OBJECT } from './answer-json';
@@ -82,13 +82,16 @@ export function coveredBy(memory: Memory, places: ReadonlyMap<string, number>): 
   return end;
 }
 
+export const factKey = ({ about, field }: Pick<Fact, 'about' | 'field'>) => JSON.stringify([about, field]);
+
 // Branches undo excluded records' fact changes and thread closures, but preserve current user edits/deletions.
 // Restore a missing fact/thread only if an excluded record explains its absence; otherwise it was the user's deletion.
 // Keep chapters only when all their records survive (design §6.2, Branches).
 export function memoryThrough(memory: Memory, kept: MemoryRecord[]): Memory {
   const carried = new Set(kept.map(({ id }) => id));
   const rest = memory.records.filter(({ id }) => !carried.has(id));
-  const key = ({ about, field }: Pick<Fact, 'about' | 'field'>) => JSON.stringify([about, field]);
+  const left = new Set(rest.map(({ id }) => id));
+  const key = factKey;
   const facts = new Map<string, Fact>();
   const opened = new Map<string, string>();
   for (const record of kept) {
@@ -99,8 +102,8 @@ export function memoryThrough(memory: Memory, kept: MemoryRecord[]): Memory {
     for (const text of record.closes) opened.delete(text);
     for (const text of record.opens) if (!opened.has(text)) opened.set(text, record.id);
   }
-  const state = memory.state.filter(({ record }) => record === null || carried.has(record));
-  const threads = memory.threads.filter((thread) => thread.opened === null || carried.has(thread.opened));
+  const state = memory.state.filter(({ record }) => record === null || !left.has(record));
+  const threads = memory.threads.filter((thread) => thread.opened === null || !left.has(thread.opened));
   const held = new Set(state.map(key));
   const open = new Set(threads.map(({ text }) => text));
   const changed = new Set(rest.flatMap((record) => record.state.map(key)));
@@ -112,6 +115,52 @@ export function memoryThrough(memory: Memory, kept: MemoryRecord[]): Memory {
     threads: [...threads, ...[...opened].filter(([text]) => closed.has(text) && !open.has(text)).map(([text, record]) => ({ id: crypto.randomUUID(), text, opened: record }))],
   };
 }
+
+// facts by factKey, threads and records by id. A chapter comes when every record of it does.
+export type Carry = { facts: ReadonlySet<string>; threads: ReadonlySet<string>; records: ReadonlySet<string> };
+
+// 이어가기 (design §6.2, Carried on): what a new chat takes of this memory. No message of that chat lies under a carried
+// record, so it keeps no sources and takes the print of none; 원문 메시지 보내기 needs the messages and stays behind. A
+// fact or thread keeps its record's id whether or not the record comes (model/memory Fact).
+// name, places: the chat carried from, for each record's mark of where it stood.
+export function memoryCarried(memory: Memory, picked: Carry, name: string, places: ReadonlyMap<string, number>): Memory {
+  const print = fingerprint([]);
+  const span = (sources: Source[]): Carried['span'] => {
+    const at = sources.flatMap(({ message }) => places.get(message) ?? []);
+    return at.length ? [Math.min(...at) + 1, Math.max(...at) + 1] : null;
+  };
+  const records = memory.records
+    .filter(({ id }) => picked.records.has(id))
+    .map((record) => {
+      const brought: MemoryRecord = { ...record, sources: [], print, carried: record.carried ?? { name, span: span(record.sources) } };
+      // 원문 메시지 보내기 has no messages to send here.
+      delete brought.recalled;
+      return brought;
+    });
+  const held = new Set(records.map(({ id }) => id));
+  return {
+    records,
+    chapters: memory.chapters.filter((chapter) => chapter.records.every(({ id }) => held.has(id))).map((chapter) => ({ ...chapter, sources: [], print })),
+    state: memory.state.filter((fact) => picked.facts.has(factKey(fact))),
+    threads: memory.threads.filter(({ id }) => picked.threads.has(id)),
+  };
+}
+
+// What 원문에서 전부 다시 만들기 starts over from: nothing this chat's own messages made. A carried record has no message
+// to be made from again, so it stays, with its chapters and the facts and threads no record of this chat set.
+export function memoryBrought(memory: Memory): Memory {
+  const [brought, own] = [new Set<string>(), new Set<string>()];
+  for (const { id, carried } of memory.records) (carried ? brought : own).add(id);
+  return {
+    records: memory.records.filter(({ id }) => brought.has(id)),
+    chapters: memory.chapters.filter((chapter) => chapter.records.every(({ id }) => brought.has(id))),
+    state: memory.state.filter(({ record }) => record !== null && !own.has(record)),
+    threads: memory.threads.filter(({ opened }) => opened !== null && !own.has(opened)),
+  };
+}
+
+// No message of the chat under it: a carried record, or a chapter of them.
+const unsourced = (item: Written) => item.sources.length === 0;
 
 export function staleness(item: Written, chat: ChatRead, places: ReadonlyMap<string, number>): Staleness | null {
   const at = item.sources.map(({ message }) => places.get(message));
@@ -310,7 +359,8 @@ export const chapterTarget = (costs: number[]) => Math.ceil(costs.reduce((sum, c
 // the model's context is unknown.
 export const chapterCap = (batch: number, limit: number | null) => Math.min(4 * batch, limit === null ? Infinity : Math.floor(limit / 2));
 
-// merged: the chapters' texts it reads in place of its messages, which one call could not hold.
+// merged: the texts it reads in place of its messages: chapters' that one call could not hold the messages of, or
+// carried records', which have none. Carried ones leave from and to at 0, a span of no message.
 type NextChapter = { from: number; to: number; records: string[]; target: number; merged?: string[] };
 
 const MOST_MERGED = 4;
@@ -330,9 +380,11 @@ export function nextMerge(memory: Memory, held: Standing, shown: Source[], setti
   if (room <= 0 || spent < room * HIGH) return null;
   const places = placesOf(shown);
   const records = new Map(memory.records.map((record) => [record.id, record]));
-  let run: { chapter: Chapter; from: number; to: number }[] = [];
+  // from null: a chapter of carried records, which stands next to the one before it in the list and is never merged
+  // with one of this chat's messages: the new chapter's messages would tell only part of what it holds.
+  let run: { chapter: Chapter; from: number | null; to: number }[] = [];
   const merge = (): NextChapter => ({
-    from: run[0]!.from,
+    from: run[0]!.from ?? 0,
     to: run.at(-1)!.to,
     records: run.flatMap(({ chapter }) => chapter.records.map(({ id }) => id)),
     target: chapterTarget(run.map(({ chapter }) => held.costs.get(chapter.id)!)),
@@ -347,12 +399,13 @@ export function nextMerge(memory: Memory, held: Standing, shown: Source[], setti
       continue;
     }
     const indices = chapter.sources.map(({ message }) => places.get(message)!);
-    const from = Math.min(...indices);
-    if (run.length && run.at(-1)!.to !== from) {
+    const from = unsourced(chapter) ? null : Math.min(...indices);
+    const last = run.at(-1);
+    if (last && ((from === null) !== (last.from === null) || (from !== null && last.to !== from))) {
       if (run.length >= 2) return merge();
       run = [];
     }
-    run.push({ chapter, from, to: Math.max(...indices) + 1 });
+    run.push({ chapter, from, to: from === null ? 0 : Math.max(...indices) + 1 });
     if (run.length === MOST_MERGED) return merge();
   }
   return run.length >= 2 ? merge() : null;
@@ -366,8 +419,11 @@ export function nextChapters(memory: Memory, held: Standing, shown: Source[], to
   const member = new Set(memory.chapters.flatMap(({ records }) => records.map(({ id }) => id)));
   const runs: MemoryRecord[][] = [[]];
   for (const record of memory.records) {
-    if (!record.forgotten && !owned(record) && !member.has(record.id) && !withheld(held.stale.get(record.id)) && !failed.has(record.id)) runs.at(-1)!.push(record);
-    else if (runs.at(-1)!.length) runs.push([]);
+    const run = runs.at(-1)!;
+    const free = !record.forgotten && !owned(record) && !member.has(record.id) && !withheld(held.stale.get(record.id)) && !failed.has(record.id);
+    // Carried records become a chapter from their own texts, so a run holds them or this chat's, never both.
+    if (run.length && (!free || unsourced(run[0]!) !== unsourced(record))) runs.push([]);
+    if (free) runs.at(-1)!.push(record);
   }
   const loose = runs.flat().reduce((sum, { id }) => sum + held.costs.get(id)!, 0);
   const room = recallRoom(held.tokens.budget - held.fixed, held.recalls).room - (held.free - loose);
@@ -376,25 +432,28 @@ export function nextChapters(memory: Memory, held: Standing, shown: Source[], to
   let left = loose;
   const done = () => left <= room * LOW;
   for (const run of runs) {
-    let picked: { id: string; indices: number[]; size: number; cost: number }[] = [];
+    let picked: { id: string; indices: number[]; size: number; cost: number; text: string }[] = [];
     const sum = (key: 'size' | 'cost') => picked.reduce((total, each) => total + each[key], 0);
     const close = () => {
       const indices = picked.flatMap((each) => each.indices);
       const target = chapterTarget(picked.map(({ cost }) => cost));
-      made.push({ from: Math.min(...indices), to: Math.max(...indices) + 1, records: picked.map(({ id }) => id), target });
+      const records = picked.map(({ id }) => id);
+      made.push(indices.length ? { from: Math.min(...indices), to: Math.max(...indices) + 1, records, target } : { from: 0, to: 0, records, target, merged: picked.map(({ text }) => text) });
       left -= sum('cost') - target;
       picked = [];
     };
-    for (const { id, sources } of run) {
-      const indices = sources.map(({ message }) => places.get(message)!);
-      const size = indices.reduce((total, at) => total + tokens[at]!, 0);
+    for (const record of run) {
+      const { id } = record;
+      const indices = record.sources.map(({ message }) => places.get(message)!);
+      // What the call reads: the record's messages, or a carried record's own text.
+      const size = unsourced(record) ? held.costs.get(id)! : indices.reduce((total, at) => total + tokens[at]!, 0);
       if (picked.length && sum('size') + size > cap) {
         if (picked.length >= 2) close();
         else picked = [];
         if (done()) return made;
       }
       if (size > cap) continue;
-      picked.push({ id, indices, size, cost: held.costs.get(id)! });
+      picked.push({ id, indices, size, cost: held.costs.get(id)!, text: recordText(record) });
       if (picked.length >= 2 && left - sum('cost') + chapterTarget(picked.map(({ cost }) => cost)) <= room * LOW) {
         close();
         return made;

@@ -3,7 +3,7 @@ import { serverBackend } from '../store/backend';
 import { fold, shown } from '../../model/chat';
 import { TokenSnapshot } from '../models/token-calibration';
 import { fingerprint } from '../../engine/memory';
-import { memoryId, type Chapter, type MemorySettings } from '../../model/memory';
+import { memoryId, type Chapter, type MemoryRecord, type MemorySettings } from '../../model/memory';
 import { appendUserMessage, editMessage, startChat } from '../chat/chat-log';
 import { api } from '../api';
 import { setDefaultModel } from '../models/assignment';
@@ -474,6 +474,35 @@ describe('chapters', () => {
       session.memory.rebuild(chat, merged.id);
       await vi.waitFor(() => expect(chatMemory(session.store, chat).chapters).toEqual([]));
       expect(chatMemory(session.store, chat).records.map(({ id }) => id)).toEqual(['r0', 'r1', 'r2']);
+    }));
+
+  it('makes a chapter of carried records from their own texts, holding no message, and keeps them when the whole memory is made again from the chat', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      await setDefaultMemory(session.store, { window: 1, batch: 1000, budget: 40 });
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+      const carried = ['Event 0.', 'Event 1.', 'jin promises to return.'].map((what, index): MemoryRecord => ({ id: `c${index}`, sources: [], print: fingerprint([]), when: null, where: 'the pier', who: ['Luna'], what, lines: [], outcome: '', state: [], opens: [], closes: [], receipt: null, at: 0, carried: { name: '등대', span: [index + 1, index + 1] } }));
+      const brought = { about: 'jin', field: 'vow', value: 'to return', record: 'c0' };
+      await session.store.create('memory', { records: carried, chapters: [], state: [brought], threads: [{ ...thread, opened: 'c2' }] }, { id: memoryId(chat), parent: chat });
+      const log = stubRelay(inTurn([saying(chapterAnswer)]));
+      session.memory.check(chat);
+      await vi.waitFor(() => expect(chatMemory(session.store, chat).chapters).toHaveLength(1));
+      await vi.waitFor(() => expect(session.store.list('stream')).toEqual([]));
+      const [chapter] = chatMemory(session.store, chat).chapters;
+      expect(chapter).toMatchObject({ sources: [], print: fingerprint([]), records: [{ id: 'c0', at: 0 }, { id: 'c1', at: 0 }, { id: 'c2', at: 0 }], lines: [{ speaker: 'jin', text: 'jin promises to return.' }] });
+      expect(log[0]!.sent.body).toContain('earlier chapters');
+      expect(log[0]!.sent.body).toContain('Event 1.');
+      expect(log).toHaveLength(1);
+
+      for (const text of said) await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text });
+      await setDefaultMemory(session.store, { batch: 1, budget: 100_000 });
+      stubRelay(inTurn([saying(summary('They meet.', 'We meet at the pier.'))]));
+      session.memory.rebuild(chat, null);
+      await vi.waitFor(() => expect(chatMemory(session.store, chat).records.length).toBeGreaterThan(3));
+      const again = chatMemory(session.store, chat);
+      expect([again.records.slice(0, 3), again.chapters, again.state.find(({ record }) => record === 'c0')]).toEqual([carried, [chapter], brought]);
     }));
 
   it('keeps sending a chapter whose message changed, spending nothing on it until the user asks', () =>

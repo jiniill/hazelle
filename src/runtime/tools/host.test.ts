@@ -445,7 +445,7 @@ it("asks a model call to search the web, answers the pages it cites, and reads t
     expect(answered).toEqual({ ok: true, text: 'Rain.', sources: [{ url: 'https://example.com/a', title: 'A' }], calls: [expect.objectContaining({ model: 'm1', name: 'Model One', input: null, cached: null, output: null, cost: null, ms: 900 })] });
     const shown = { messages: ['m1'], when: '밤', where: null, who: ['Mira'], what: 'Mira lit the lamp.', lines: [{ speaker: 'Mira', text: 'There.' }], outcome: 'The room is lit.', pinned: true, forgotten: false, versions: ['v1'], at: 1 };
     expect(memory).toEqual({
-      records: [{ id: 'r1', ...shown, edited: true, model: 'Gemini', from: null, recalled: true, changes: [{ about: 'Mira', field: 'mood', value: 'calm' }], opens: ['the letter'], closes: [] }],
+      records: [{ id: 'r1', ...shown, edited: true, model: 'Gemini', from: null, recalled: true, carried: null, changes: [{ about: 'Mira', field: 'mood', value: 'calm' }], opens: ['the letter'], closes: [] }],
       chapters: [{ id: 'c1', ...shown, edited: false, model: null, from: 'risu', records: ['r1'] }],
       facts: [{ about: 'Mira', field: 'mood', value: 'calm', record: 'r1' }],
       threads: ['the letter'],

@@ -4,7 +4,7 @@ import { entryName } from '../../connectors/types';
 import { chatMemory, memoryOwner, memorySetup, sourcesOf, memoryWriter, type Tools } from './memory-read';
 import { chatSent, type ChatSent } from './memory-view';
 import { MemorySchedule, type MemoryCheck } from './memory-schedule';
-import { chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
+import { chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBrought, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, recordText, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
 import type { RanAway } from '../../engine/pipeline';
 import { fold, shown, type Message, type Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
@@ -170,6 +170,8 @@ const takenWhole = (memory: Memory, records: string[]) => {
   return memory.chapters.filter((each) => each.records.every(({ id }) => taken.has(id)));
 };
 
+const textsOf = (memory: Memory, records: string[]) => [...takenWhole(memory, records), ...memory.records.filter(({ id }) => records.includes(id))].map(recordText);
+
 // The records a chapter summarizes again when it is made again: its own, but those the user deleted.
 const members = (memory: Memory, chapter: Chapter) => chapter.records.flatMap(({ id }) => (memory.records.find((record) => record.id === id)?.forgotten ? [] : [id]));
 
@@ -295,13 +297,13 @@ export class Rememberer {
   }
 
   // 원문에서 다시 만들기: one record or chapter from its source, or the whole chat's memory when record is null, which
-  // starts over from no memory at all.
+  // starts over from no memory of its own messages (engine memoryBrought).
   rebuild(chat: string, record: string | null) {
     this.unchaptered.delete(chat);
     this.change(chat, { failed: null, chapterFailed: null });
     if (record === null) {
       this.schedule.rebuild(chat, null);
-      void changeMemory(this.session.store, chat, () => emptyMemory()).then(() => this.start(chat, 'full'));
+      void changeMemory(this.session.store, chat, memoryBrought).then(() => this.start(chat, 'full'));
       return;
     }
     this.schedule.rebuild(chat, record);
@@ -558,7 +560,8 @@ export class Rememberer {
     const receipt = unsettled(receiptOf(call, answer));
     const outcome = await (async (): Promise<Outcome> => {
       if (answer.state !== 'done') return { kind: 'failed', receipt };
-      const texts = span.map(({ text }) => text);
+      // A chapter of carried records read their texts, and the texts of the chapters it replaces: its key lines are theirs.
+      const texts = job.chapter && !job.sources.length ? textsOf(chatMemory(store, chat), job.chapter) : span.map(({ text }) => text);
       const records = job.chapter ? null : parseRecords(text, texts);
       const parsed = records ?? parseChapter(text, texts);
       // A refused answer still gives new messages the records read before the refusal, and the rest of the span stays

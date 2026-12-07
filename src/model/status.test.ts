@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { stateShownWith, statusAfter, statusCourse, statusViews, type StatusChange, type StatusDefinition, type StatusView } from './status';
+import { stateShownWith, statusAfter, statusCourse, statusReached, statusViews, type StatusChange, type StatusDefinition, type StatusView } from './status';
 
 const definition: StatusDefinition = {
   id: 'd',
@@ -108,9 +108,9 @@ test('a course is where a place started and each step after which it stood diffe
     { key: 'e', changes: [{ ...at, kind: 'move', field: 'love', by: -9, member: { group: 'cast', id: 'jun' } }, { ...at, kind: 'move', field: 'love', by: -5 }] as StatusChange[] },
     { key: 'f', changes: [{ ...at, kind: 'leave', group: 'cast', member: 'jun' }] as StatusChange[] },
   ];
-  expect(statusCourse([definition], steps, { ...at, field: 'love' })).toEqual([{ key: null, value: 50 }, { key: 'a', value: 55 }, { key: 'e', value: 50 }]);
-  expect(statusCourse([definition], steps, { ...at, field: 'love', member: { group: 'cast', id: 'jun' } })).toEqual([{ key: null, value: undefined }, { key: 'd', value: 0 }, { key: 'e', value: -9 }, { key: 'f', value: undefined }]);
-  expect(statusCourse([definition], steps, { definition: 'gone', field: 'love' })).toEqual([]);
+  expect(statusCourse([definition], [], steps, { ...at, field: 'love' })).toEqual([{ key: null, value: 50 }, { key: 'a', value: 55 }, { key: 'e', value: 50 }]);
+  expect(statusCourse([definition], [], steps, { ...at, field: 'love', member: { group: 'cast', id: 'jun' } })).toEqual([{ key: null, value: undefined }, { key: 'd', value: 0 }, { key: 'e', value: -9 }, { key: 'f', value: undefined }]);
+  expect(statusCourse([definition], [], steps, { definition: 'gone', field: 'love' })).toEqual([]);
 });
 
 test('a 상태창 folded or pinned says so, unfolded or unpinned says nothing, and a view is picked per definition', () => {
@@ -118,4 +118,29 @@ test('a 상태창 folded or pinned says so, unfolded or unpinned says nothing, a
   expect(shown).toEqual({ folded: true, pinned: true, views: { d: 'hud' } });
   expect(stateShownWith(stateShownWith(shown, { folded: false }), { view: { definition: 'e', view: 'card' } })).toEqual({ pinned: true, views: { d: 'hud', e: 'card' } });
   expect(stateShownWith({ pinned: true }, { pinned: false })).toEqual({});
+});
+
+test('the changes a state is reached by make it again from the starts, and a course starts after what the chat began with', () => {
+  const changes: StatusChange[] = [
+    { ...at, kind: 'move', field: 'love', by: 5 },
+    { ...at, kind: 'set', field: 'bag', value: [{ text: '열쇠' }] },
+    { ...at, kind: 'join', group: 'cast', member: { id: 'jun', name: '준' } },
+    { ...at, kind: 'leave', group: 'cast', member: 'seoha' },
+    { ...at, kind: 'join', group: 'cast', member: { id: 'seoha', name: '서하' } },
+    { ...at, kind: 'move', field: 'love', by: -9, member: { group: 'cast', id: 'jun' } },
+    { ...at, kind: 'row', log: 'events', values: { what: '만남' } },
+  ];
+  const reached = statusReached([definition], statusAfter([definition], changes));
+  expect(reached).toEqual([
+    { ...at, kind: 'set', field: 'love', value: 55 },
+    { ...at, kind: 'set', field: 'bag', value: [{ text: '열쇠' }] },
+    { ...at, kind: 'leave', group: 'cast', member: 'seoha' },
+    { ...at, kind: 'join', group: 'cast', member: { id: 'jun', name: '준' } },
+    { ...at, kind: 'set', field: 'love', value: -9, member: { group: 'cast', id: 'jun' } },
+    { ...at, kind: 'join', group: 'cast', member: { id: 'seoha', name: '서하' } },
+    { ...at, kind: 'row', log: 'events', values: { what: '만남' } },
+  ]);
+  expect(statusAfter([definition], reached)).toEqual(statusAfter([definition], changes));
+  expect(statusReached([definition], statusAfter([definition], []))).toEqual([]);
+  expect(statusCourse([definition], reached, [{ key: 'a', changes: [{ ...at, kind: 'move', field: 'love', by: 1 }] as StatusChange[] }], { ...at, field: 'love' })).toEqual([{ key: null, value: 55 }, { key: 'a', value: 56 }]);
 });
