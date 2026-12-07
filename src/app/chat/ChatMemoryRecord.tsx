@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { isChapter } from '../../engine/memory';
 import type { Chapter, Memory, MemoryRecord } from '../../model/memory';
 import type { MemoryView } from '../../runtime/tasks/memory-view';
@@ -7,13 +7,14 @@ import { EntryList } from '../common/EntryList';
 import { ago } from '../common/time';
 import { useAutosave } from '../common/useAutosave';
 import { withParticle } from '../common/particles';
-import { CHAPTER, REMOVE_FAILED, SAVE_FAILED, FEATURE_NAMES } from '../common/words';
-import { useSession } from '../session';
+import { CARRIED, CHAPTER, REMOVE_FAILED, SAVE_FAILED, FEATURE_NAMES } from '../common/words';
+import { useSession, useStored } from '../session';
 import { useToast } from '../toast';
 import { Button, Callout, List, ListItem, PhraseField, Row, Section, SettingGroup, SettingRow, SidePanel, Stack, Switch, Text, TextField, useWide } from '../ui';
-import { recordScene, recordTitle, spanOf, statusWord } from './memory';
+import { brought, placeOf, recordScene, recordTitle, statusWord } from './memory';
+import { ChatMemoryLore } from './ChatMemoryLore';
 import type { ChatActions } from './useChat';
-import { addOf } from '../common/acts';
+import { ACTS, addOf } from '../common/acts';
 
 const STALE = { changed: '대화 원문이 바뀌었어요.', rendered: '원문이 정리할 때와 달라요.', deleted: '원문 메시지가 삭제됐어요.', records: '기록이 바뀌었어요.' };
 
@@ -33,9 +34,13 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
   const { store } = session;
   const toast = useToast();
   const wide = useWide();
+  const character = useStored('chat', chat)?.value.character ?? null;
+  const [putting, setPutting] = useState(false);
   const save = useAutosave<RecordPatch>(`record:${chat}:${item.id}`, (patch) => editRecord(store, chat, item.id, patch));
   const shown = { ...item, ...save.unsaved };
-  const span = spanOf(item.sources, positions);
+  const span = placeOf(item, positions);
+  // Nothing here to make it from again, nor to send in its place.
+  const sourced = !brought(item);
   const chapter = isChapter(item) ? item : null;
   const record = isChapter(item) ? null : item;
   const noun = chapter ? CHAPTER : '기록';
@@ -95,27 +100,35 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
       {status === 'chaptered' && <Text variant="note">{`이 기록 대신 ${CHAPTER}를 보내요.`}</Text>}
       {holder && view?.records.get(holder.id) === 'sent' && (status === 'sent' || status === 'recall-over') && <Text variant="note">{`${CHAPTER}와 함께 보내요.`}</Text>}
       {item.forgotten && (
-        <Callout tone="warn" action={{ label: '원문에서 다시 만들기', onClick: rebuild }}>
+        <Callout tone="warn" action={sourced ? { label: '원문에서 다시 만들기', onClick: rebuild } : undefined}>
           {`삭제한 ${withParticle(noun, '이에요/예요')}.`}
         </Callout>
       )}
       <Row kind="actions">
-        <Button variant="secondary" size="sm" disabled={span.there.length === 0} onClick={find}>
-          원문 보기
-        </Button>
-        {!item.forgotten && (
+        {sourced && (
+          <Button variant="secondary" size="sm" disabled={span.there.length === 0} onClick={find}>
+            원문 보기
+          </Button>
+        )}
+        {sourced && !item.forgotten && (
           <Button variant="secondary" size="sm" onClick={rebuild}>
             원문에서 다시 만들기
           </Button>
         )}
+        {!item.forgotten && (
+          <Button variant="secondary" size="sm" icon={ACTS.toLore.icon} onClick={() => setPutting(true)}>
+            {ACTS.toLore.label}
+          </Button>
+        )}
       </Row>
+      {putting && <ChatMemoryLore chat={chat} character={character} from={{ kind: 'record', item }} onClose={() => setPutting(false)} />}
       <TextField label="내용" lines={5} value={shown.what} onChange={(what) => save.change({ what })} />
       {text('when', '시점')}
       {text('where', '장소')}
       <SettingGroup label={noun}>
         <SettingRow label="인물" wide control={<PhraseField label="인물" phrases={shown.who} onChange={(who) => save.change({ who })} />} />
         <SettingRow label="고정" help="원문이 바뀌어도 다른 기록보다 먼저 보내요." control={<Switch label="고정" checked={item.pinned === true} onChange={pin} />} />
-        {record && (
+        {record && sourced && (
           <SettingRow
             label="원문 메시지 보내기"
             help="기록 대신 원문 메시지를 보내요."
@@ -172,8 +185,8 @@ export function MemoryRow({ item, view, positions, onOpen }: { item: MemoryRecor
   return (
     <ListItem
       title={recordTitle(item)}
-      description={[spanOf(item.sources, positions).words, ...(chapter ? [`기록 ${item.records.length}개`] : []), recordScene(item)].filter(Boolean).join(' · ')}
-      tags={[...(chapter ? [CHAPTER] : []), ...(item.pinned ? ['고정'] : []), ...(!chapter && item.recalled && status === 'sent' ? ['원문 전송'] : []), ...statusWord(status, view?.stale.get(item.id))]}
+      description={[placeOf(item, positions).words, ...(chapter ? [`기록 ${item.records.length}개`] : []), recordScene(item)].filter(Boolean).join(' · ')}
+      tags={[...(chapter ? [CHAPTER] : []), ...(!chapter && item.carried ? [CARRIED] : []), ...(item.pinned ? ['고정'] : []), ...(!chapter && item.recalled && status === 'sent' ? ['원문 전송'] : []), ...statusWord(status, view?.stale.get(item.id))]}
       onClick={onOpen}
     />
   );

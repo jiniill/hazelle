@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Chapter, Memory, MemoryRecord } from '../model/memory';
-import { chapterFormat, fingerprint, memoryBefore, memoryBudget, memoryFormat, nextChapters, nextMerge, nextSpan, parseChapter, parseRecords, printOf, rawParts, recordsTarget, recordText, memoryWhole, standing, untilSpan, windowStart, type ChatRead, memoryShape } from './memory';
+import { factKey, memoryBrought, memoryCarried, memoryThrough, placesOf, chapterFormat, fingerprint, memoryBefore, memoryBudget, memoryFormat, nextChapters, nextMerge, nextSpan, parseChapter, parseRecords, printOf, rawParts, recordsTarget, recordText, memoryWhole, standing, untilSpan, windowStart, type ChatRead, memoryShape } from './memory';
 
 const span = ['Luna: "I will  wait\nfor you until spring."', 'jin leaves the lighthouse.', 'Spring comes. Luna lights the lamp.'];
 const record = (to: number, lines: { speaker: string; text: string }[] = []) => ({
@@ -272,6 +272,64 @@ describe('chapters and recall in what memory sends', () => {
     const recalling = standing(recalled, read, 10, count);
     const room = recalling.fixed + recalling.recalls[0]! + recalling.free;
     expect(nextChapters(recalled, standing(recalled, read, room, count), read.shown, tokens, Infinity, new Set())).toEqual([expect.objectContaining({ records: ['r1', 'r2', 'r3', 'r4'] })]);
+  });
+  it('carries the picked memory into a chat that holds none of its messages, where it reads as fresh, survives a branch and outlives a rebuild', () => {
+    const [r0, r1, r2, r3] = [record('r0', [0, 1], 'They arrive.', { recalled: true }), record('r1', [2], 'jin promises.'), record('r2', [3], 'Luna nods.'), record('r3', [4], 'Morning.')];
+    const origin: Memory = {
+      records: [r0, r1, r2, r3],
+      chapters: [chapter('c0', [r0, r1], 'They arrive, and jin promises.'), chapter('c1', [r2, r3], 'Luna nods at morning.')],
+      state: [{ about: 'Luna', field: 'place', value: 'lighthouse', record: 'r0' }, { about: 'jin', field: 'vow', value: 'return', record: 'r3' }, { about: 'jin', field: 'coat', value: 'grey', record: null }],
+      threads: [{ id: 't1', text: 'The promise.', opened: 'r1' }, { id: 't2', text: 'The lamp.', opened: null }],
+    };
+    const picked = { facts: new Set([factKey({ about: 'Luna', field: 'place' }), factKey({ about: 'jin', field: 'vow' })]), threads: new Set(['t1']), records: new Set(['r0', 'r1', 'r2']) };
+    const carried = memoryCarried(origin, picked, 'Lighthouse', placesOf(read.shown));
+    expect(carried.records.map(({ id, sources, carried: from, recalled }) => [id, sources, from, recalled])).toEqual([
+      ['r0', [], { name: 'Lighthouse', span: [1, 2] }, undefined],
+      ['r1', [], { name: 'Lighthouse', span: [3, 3] }, undefined],
+      ['r2', [], { name: 'Lighthouse', span: [4, 4] }, undefined],
+    ]);
+    expect(carried.chapters.map(({ id, sources }) => [id, sources])).toEqual([['c0', []]]);
+    expect([carried.state.map(({ record: from }) => from), carried.threads.map(({ id }) => id)]).toEqual([['r0', 'r3'], ['t1']]);
+    expect(memoryCarried(carried, picked, 'Lighthouse · 이어서', new Map()).records[0]!.carried).toEqual({ name: 'Lighthouse', span: [1, 2] });
+
+    const here: ChatRead = { shown: [{ message: 'n0', version: 'w0' }], roles: ['user'], speakers: ['jin'], texts: ['Later, far away.'] };
+    const sent = standing(carried, here, 10_000, count);
+    expect([sent.covered, sent.sent, [...sent.stale]]).toEqual([0, ['c0', 'r2'], []]);
+    expect(memoryThrough(carried, carried.records).state).toEqual(carried.state);
+
+    const own: MemoryRecord = { ...record('o1', [], 'Later.'), sources: here.shown, print: printOf(here, [0]) };
+    const grown: Memory = {
+      ...carried,
+      records: [...carried.records, own],
+      state: [carried.state[0]!, { about: 'jin', field: 'vow', value: 'kept', record: 'o1' }],
+      threads: [...carried.threads, { id: 't3', text: 'A letter.', opened: 'o1' }, { id: 't4', text: 'A debt.', opened: null }],
+    };
+    expect(memoryBrought(grown)).toEqual({ ...carried, state: [carried.state[0]] });
+    expect(memoryBrought(origin)).toEqual({ records: [], chapters: [], state: [], threads: [] });
+  });
+
+  it('makes chapters of carried records from their own texts, and merges their chapters, apart from the chat’s own', () => {
+    const from = { name: 'Lighthouse', span: null };
+    const brought = ['a', 'b', 'c'].map((id) => record(id, [], `Old event ${id} happens.`, { carried: from }));
+    const own = [record('r0', [0], 'Event 0 happens.'), record('r1', [1], 'Event 1 happens.')];
+    const tokens = texts.map(count);
+    const loose = memoryOf([...brought, ...own]);
+    const flat = standing(loose, read, 10, count);
+    const made = nextChapters(loose, standing(loose, read, flat.fixed + flat.free, count), read.shown, tokens, Infinity, new Set());
+    expect(made[0]).toEqual({ from: 0, to: 0, records: ['a', 'b', 'c'], target: Math.ceil(brought.reduce((sum, { id }) => sum + flat.costs.get(id)!, 0) / 4), merged: brought.map(recordText) });
+    expect(made.slice(1)).toEqual([expect.objectContaining({ from: 0, to: 2, records: ['r0', 'r1'] })]);
+    expect(made[1]).not.toHaveProperty('merged');
+    const small = flat.costs.get('a')! + flat.costs.get('b')!;
+    expect(nextChapters(loose, standing(loose, read, flat.fixed + flat.free, count), read.shown, tokens, small, new Set())[0]).toMatchObject({ records: ['a', 'b'] });
+
+    const told = memoryOf([...brought.slice(0, 2), ...own], [...brought.slice(0, 2), ...own].map((each) => chapter(`c${each.id}`, [each], `Chapter ${each.id}. `.repeat(20))));
+    const held = standing(told, read, 10, count);
+    const full = held.fixed + held.free;
+    expect(nextMerge(told, standing(told, read, full, count), read.shown, full, new Set())).toMatchObject({ from: 0, to: 0, records: ['a', 'b'], merged: told.chapters.slice(0, 2).map(recordText) });
+    const later = memoryOf([brought[0]!, ...own], [brought[0]!, ...own].map((each) => chapter(`c${each.id}`, [each], `Chapter ${each.id}. `.repeat(20))));
+    const laterHeld = standing(later, read, 10, count);
+    const laterFull = laterHeld.fixed + laterHeld.free;
+    expect(nextMerge(later, standing(later, read, laterFull, count), read.shown, laterFull, new Set())).toMatchObject({ from: 0, to: 2, records: ['r0', 'r1'] });
   });
 });
 

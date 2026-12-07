@@ -84,10 +84,10 @@ function placed(store: Reader, { starred, folder, origin, character }: Chat): Pi
   return {
     starred: starred === true,
     folder: filed && isChatFolderOf(filed.value, character) ? { id: filed.id, name: filed.value.name } : null,
-    origin: origin ? { id: origin.id, name: origin.name, after: origin.after } : null,
+    origin: origin ? { id: origin.id, name: origin.name, after: origin.after, left: origin.left ?? null } : null,
   };
 }
-export const originLedger = { id: true, name: true, after: true, shared: 'how far the two held in common, a stored count' } satisfies Ledger<NonNullable<Chat['origin']>>;
+export const originLedger = { id: true, name: true, after: true, left: true, shared: 'how far the two held in common, a stored count' } satisfies Ledger<NonNullable<Chat['origin']>>;
 
 // value: the chat as stored, or the one a new chat's screen holds before its first send.
 export function header(store: Reader, chat: string, scope: Pick<ChatScope, 'card' | 'messages' | 'greeting'>, value: Chat = live(store.get('chat', chat))!.value): ChatHeader {
@@ -104,7 +104,7 @@ export function header(store: Reader, chat: string, scope: Pick<ChatScope, 'card
 const ROLE_SETUP = 'a layer of the picks: Setup.roles tells what each role comes to';
 export const chatLedger = {
   title: true, character: true, persona: true, origin: true, folder: true, starred: true, prompt: true, note: true, features: true, webSearch: true,
-  cast: true, variables: true, loreFolders: true, illustrateNote: true, memory: true, bookmarks: true,
+  cast: true, variables: true, status: 'where its 상태창 starts, which no read tells', loreFolders: true, illustrateNote: true, memory: true, bookmarks: true,
   models: ROLE_SETUP, seed: 'a stored stamp', agents: 'the 에이전트 it stacks, which no read tells',
   sendsPrompt: 'a pick of a chat with no character, which no read tells', movedPictures: 'whether moved inlays go to the model, which no read tells', rooms: 'how the user left plugins\' rooms, the app\'s own',
   deleted: 'binned ones are left out', purging: 'binned ones are left out',

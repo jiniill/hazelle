@@ -31,12 +31,17 @@ export type Chat = Mark & {
   // title and for the split mark once the original is gone; while it lives, the mark shows its name as it is now.
   // shared: how many messages the two held in common at the copy, which places the split on the original's line
   // without opening either; copies made before it was kept have none.
-  origin?: { id: string; name: string; after: string | null; shared?: number };
+  // left: a chat carried on from it (이어가기, design §6.2): how many of the origin's messages, from its first, stayed
+  // behind, their memory brought in their place. It has no split; its mark stands before its first message.
+  origin?: { id: string; name: string; after: string | null; shared?: number; left?: number };
   // A branch keeps its original's, so the history it copied reads the same.
   seed?: string;
   memory?: MemorySettings;
   // The variables it starts from, over the card's defaults: a chat brought from Risu keeps Risu's.
   variables?: [string, string][];
+  // The 상태창 changes it starts from, over its definitions' starts: a chat carried on (이어가기) stands where the
+  // messages left behind did.
+  status?: StatusChange[];
   // Added-order cast, excluding the chat's own character; missing or binned characters read as absent.
   cast?: string[];
   // Keep marked order and hidden/deleted targets so undo restores their bookmarks (bookmarkRows).
@@ -614,7 +619,8 @@ export const statusSteps = (messages: readonly Message[]): { key: string; change
     return { key: message.id, changes: [...status.flatMap(({ changes }) => changes), ...statusByHand] };
   });
 
-export const statusChanges = (messages: readonly Message[]): StatusChange[] => statusSteps(messages).flatMap(({ changes }) => changes);
+// With what the chat started from (Chat.status) before them.
+export const statusChanges = (chat: Pick<Chat, 'status'>, messages: readonly Message[]): StatusChange[] => [...(chat.status ?? []), ...statusSteps(messages).flatMap(({ changes }) => changes)];
 
 // Resolve historical ids to current versions so attached data (e.g. illustrations) follows edits.
 export const standing = (messages: readonly Message[]): Map<string, string> =>
@@ -664,7 +670,7 @@ export function previewLine(text: string, story: string): string {
 }
 
 // An untitled branch's or copy's title: its origin's name as kept, with which of the two it is.
-export const originTitle = ({ name, after }: NonNullable<Chat['origin']>) => `${name} · ${after === null ? '사본' : '분기'}`;
+export const originTitle = ({ name, after, left }: NonNullable<Chat['origin']>) => `${name} · ${left !== undefined ? '이어서' : after === null ? '사본' : '분기'}`;
 
 // texts: each message's text as it is displayed (engine/render, which the model cannot call).
 export function chatTitle(chat: Chat, messages: Message[], texts: string[]): string {

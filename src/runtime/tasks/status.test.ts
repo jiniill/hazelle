@@ -54,7 +54,7 @@ describe('a reply written with its state', () => {
       // A reply with no block changes nothing and says so, never guessed.
       await takeTurn(session, id, { kind: 'answer' });
       expect(shown(messages(session, id)[2]!)).toMatchObject({ text: '네.', status: [{ of: ['d'], changes: [], missed: true }] });
-      expect(statusChanges(messages(session, id))).toEqual([set('hp', 7), set('place', '등대')]);
+      expect(statusChanges({}, messages(session, id))).toEqual([set('hp', 7), set('place', '등대')]);
     }));
 
   it('keeps its text whole in a chat that asks for no block, and writes nothing when it did not end whole', () =>
@@ -108,7 +108,7 @@ describe('StatusWriter', () => {
       expect(ledger.ok && ledger.data.some(({ call }) => call.id === write!.receipt!.id)).toBe(true);
 
       session.statusWriter.write(id, reply.id, shown(reply).id, true);
-      await vi.waitFor(() => expect(statusChanges(messages(session, id))).toEqual([set('hp', 6)]), { timeout: 5000 });
+      await vi.waitFor(() => expect(statusChanges({}, messages(session, id))).toEqual([set('hp', 6)]), { timeout: 5000 });
       expect(log[2]!.sent.body).toContain('HP: 5');
       expect(log[2]!.sent.body).not.toContain('HP: 7');
       expect(shown(messages(session, id)[1]!).text).toBe('그녀가 등대로 갔다.');

@@ -1,7 +1,7 @@
 import { conversationBlocks } from '../../../engine/pipeline';
 import type { ChatScope } from '../../../engine/render';
 import type { Chat } from '../../../model/chat';
-import type { Chapter, Change, Fact, Line, Memory, MemoryRecord, Source, Thread, Written } from '../../../model/memory';
+import type { Carried, Chapter, Change, Fact, Line, Memory, MemoryRecord, Source, Thread, Written } from '../../../model/memory';
 import type { ObjectStore } from '../../store/store';
 import { memorySetup } from '../../tasks/memory-read';
 import type { Ledger } from '../ledger';
@@ -12,7 +12,8 @@ const writtenLedger = {
   id: true, sources: true, when: true, where: true, who: true, what: true, lines: true, outcome: true, receipt: true, from: true, at: true, edited: true, pinned: true, forgotten: true,
   print: 'a stamp of the source text; the panel tells only that it went stale',
 } satisfies Ledger<Written>;
-export const recordLedger = { ...writtenLedger, recalled: true, state: true, opens: true, closes: true } satisfies Ledger<MemoryRecord>;
+export const recordLedger = { ...writtenLedger, recalled: true, state: true, opens: true, closes: true, carried: true } satisfies Ledger<MemoryRecord>;
+export const carriedLedger = { name: true, span: true } satisfies Ledger<Carried>;
 export const chapterLedger = { ...writtenLedger, records: true } satisfies Ledger<Chapter>;
 export const chapterRecordLedger = { id: true, at: 'the stamp a chapter goes stale by' } satisfies Ledger<Chapter['records'][number]>;
 export const changeLedger = { about: true, field: true, value: true } satisfies Ledger<Change>;
@@ -28,7 +29,7 @@ const writtenOf = ({ id, sources, when, where, who, what, lines, outcome, pinned
 });
 
 export const memoryOf = ({ records, chapters, state, threads }: Memory): Hazelle.Memory => ({
-  records: records.map((record) => ({ ...writtenOf(record), recalled: record.recalled === true, changes: record.state.map(({ about, field, value }) => ({ about, field, value })), opens: record.opens, closes: record.closes })),
+  records: records.map((record) => ({ ...writtenOf(record), recalled: record.recalled === true, carried: record.carried ? { name: record.carried.name, span: record.carried.span } : null, changes: record.state.map(({ about, field, value }) => ({ about, field, value })), opens: record.opens, closes: record.closes })),
   chapters: chapters.map((chapter) => ({ ...writtenOf(chapter), records: chapter.records.map(({ id }) => id) })),
   facts: state.map(({ about, field, value, record }) => ({ about, field, value, record })),
   threads: threads.map(({ text }) => text),

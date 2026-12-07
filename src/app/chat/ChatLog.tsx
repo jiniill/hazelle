@@ -2,7 +2,7 @@ import { GitBranch } from 'lucide-react';
 import { Fragment, useLayoutEffect, useMemo, useRef } from 'react';
 import { ACTS } from '../common/acts';
 import { day } from '../common/time';
-import { deletedChat, FORGET_ORIGIN, LINEAGE, SEE_ORIGINAL, CHAT_LOADING, CHAT_SHOW_FAILED } from '../common/words';
+import { carriedOn, deletedChat, FORGET_ORIGIN, LINEAGE, SEE_ORIGINAL, CHAT_LOADING, CHAT_SHOW_FAILED } from '../common/words';
 import { useChatSummary } from '../session';
 import { navigate } from '../shell/router';
 import { Callout, Divider, Empty, Progress, Text, TimePinContext, Viewport } from '../ui';
@@ -24,12 +24,21 @@ export function ChatLog({ chat }: { chat: OpenChat }) {
   // The origin's name as it is now; the one kept at branch time only once the origin is gone.
   const originChat = useChatSummary(item?.chat.origin?.id ?? null);
   const origin = item?.chat.origin;
+  const from = origin && (originChat !== null ? `'${originChat.title}'` : deletedChat(origin.name));
+  const originActions = origin && [
+    ...(originChat !== null ? [{ label: SEE_ORIGINAL, onClick: () => navigate({ kind: 'chat', id: origin.id }) }] : []),
+    { label: LINEAGE, onClick: actions.lineage },
+    { label: FORGET_ORIGIN, onClick: () => edits.forgetOrigin(item.id) },
+  ];
+  // A chat carried on has no split: its mark opens the story, its memory standing for what came before.
+  const carried = origin?.left !== undefined && <Divider icon={ACTS.carry.icon} label={carriedOn(from!, origin.left)} actions={originActions} />;
   if (chat.displayPending) return chat.displayError === undefined ? <Progress late steps={[{ label: CHAT_LOADING }]} /> : (
     <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: chat.retryDisplay }}>{CHAT_SHOW_FAILED}</Callout>
   );
   return <>
     {notUsed && <Text variant="note" align="center">{notUsed}</Text>}
     {personaNote && <Text variant="note" align="center">{personaNote}</Text>}
+    {messages.length === 0 && carried}
     {messages.length === 0 ? <Empty variant="story">
       {card ? '첫인사가 없는 캐릭터예요.' : '캐릭터 없이 모델과 바로 대화하는 채팅이에요.'}
     </Empty> : <TimePinContext value={timePin}><Viewport keys={chat.keys} variant="story" keep={editing ? [editing.id] : []} seek={chat.scroll.seek}
@@ -39,6 +48,7 @@ export function ChatLog({ chat }: { chat: OpenChat }) {
       const label = day(message.at);
       const divider = index === 0 || day(messages[index - 1]!.at) !== label;
       return <Fragment>
+        {index === 0 && carried}
         {divider && <Divider label={label} />}
         <ChatMessage
           key={message.id}
@@ -47,15 +57,7 @@ export function ChatLog({ chat }: { chat: OpenChat }) {
           actions={rowActions}
         />
         {/* Deleting the message the split comes after takes its divider with it, until 되돌리기. */}
-        {origin?.after === message.id && <Divider
-          icon={GitBranch}
-          label={`${originChat !== null ? `'${originChat.title}'` : deletedChat(origin.name)}에서 분기됨`}
-          actions={[
-            ...(originChat !== null ? [{ label: SEE_ORIGINAL, onClick: () => navigate({ kind: 'chat', id: origin.id }) }] : []),
-            { label: LINEAGE, onClick: actions.lineage },
-            { label: FORGET_ORIGIN, onClick: () => edits.forgetOrigin(item!.id) },
-          ]}
-        />}
+        {origin?.after === message.id && <Divider icon={GitBranch} label={`${from}에서 분기됨`} actions={originActions} />}
       </Fragment>;
     }}</Viewport></TimePinContext>}
     {chat.states.length > 0 && <ChatState chat={chat} pinned={false} />}

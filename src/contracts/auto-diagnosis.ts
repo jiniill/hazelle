@@ -49,7 +49,7 @@ const CACHE_CAUSES = ['tag', 'lore', 'moved', 'edited', 'deleted', 'budget', 'so
 export type CacheCauseWord = (typeof CACHE_CAUSES)[number];
 // Who asks the evaluation worker for a job, and the kinds of job it runs: runtime/evaluation/evaluation holds its lanes and its
 // jobs to these, so a word neither list has cannot be reported.
-const EVALUATION_ASKERS = ['projection', 'screen', 'headless', 'forecast', 'cache-diagnosis', 'memory', 'view', 'auto-translation', 'auto-illustration', 'mascot', 'status', 'rewrite', 'polish', 'agent', 'send', 'translation', 'illustration', 'lore', 'tool', 'export', 'trial', 'onboarding'] as const;
+const EVALUATION_ASKERS = ['projection', 'screen', 'headless', 'forecast', 'cache-diagnosis', 'memory', 'view', 'auto-translation', 'auto-illustration', 'mascot', 'status', 'rewrite', 'polish', 'agent', 'send', 'translation', 'illustration', 'lore', 'tool', 'export', 'carry', 'trial', 'onboarding'] as const;
 export type EvaluationAsker = (typeof EVALUATION_ASKERS)[number];
 // How a page went slow (runtime/diagnostics/frames): one frame that held it, or many that added up.
 const SLOW_PAGES = ['frozen', 'janky'] as const;

@@ -3,7 +3,7 @@ import type { Receipt } from '../../model/chat';
 import type { Memory, MemoryRecord } from '../../model/memory';
 import type { LogEntry } from '../../runtime/models/request-log';
 import type { MemoryFailure } from '../../runtime/tasks/memory';
-import { answeredCall, factGroups, MessagePositions, overNote, ownFailure, spanOf } from './memory';
+import { answeredCall, factGroups, MessagePositions, overNote, ownFailure, placeOf, spanOf } from './memory';
 
 const source = (message: string) => ({ message, version: `${message}-v` });
 const messages = ['a', 'b', 'c', 'd'].map((id) => ({ id }));
@@ -23,6 +23,16 @@ describe('a record in the memory panel', () => {
     const replaced = index.read([{ id: 'd' }, { id: 'b' }, { id: 'c' }]);
     expect(replaced).not.toBe(reordered);
     expect(spanOf([source('e'), source('c')], replaced)).toEqual({ words: '3번째 메시지 · 삭제된 메시지 1개', there: ['c'] });
+  });
+
+  it('names what 이어가기 brought by the chat it came from and its messages there, a chapter of such by that alone', () => {
+    const positions = new MessagePositions().read(messages);
+    const written = { id: 'r', print: 'p', when: null, where: null, who: [], what: '', lines: [], outcome: '', receipt: null, at: 0 };
+    const record = (carried: MemoryRecord['carried'], sources = [source('b')]): MemoryRecord => ({ ...written, sources, state: [], opens: [], closes: [], ...(carried && { carried }) });
+    expect(placeOf(record(undefined), positions)).toEqual({ words: '2번째 메시지', there: ['b'] });
+    expect(placeOf(record({ name: '등대', span: [3, 7] }, []), positions)).toEqual({ words: '등대 · 메시지 3~7', there: [] });
+    expect(placeOf(record({ name: '등대', span: null }, []), positions)).toEqual({ words: '등대', there: [] });
+    expect(placeOf({ ...written, sources: [], records: [{ id: 'r', at: 0 }] }, positions)).toEqual({ words: '이어온 기록', there: [] });
   });
 
   it('groups the state by whom it concerns, in first appearance order', () => {

@@ -102,7 +102,7 @@ test('a page of 상세 is one record as its card or one field alone, and nothing
 
 test('a course is written as words, a number with what it moved by from the step before', () => {
   const steps = [{ key: 'a', changes: earlier }, { key: 'b', changes: latest }, { key: 'c', changes: [{ ...at, kind: 'move', field: 'gold', by: -40 }] as StatusChange[] }];
-  const course = (place: { field: string; member?: { group: string; id: string } }) => shownCourse(definition, statusCourse([definition], steps, { ...at, ...place }), place);
+  const course = (place: { field: string; member?: { group: string; id: string } }) => shownCourse(definition, statusCourse([definition], [], steps, { ...at, ...place }), place);
   expect(course({ field: 'gold' })).toEqual([{ key: null, value: '1,240 G' }, { key: 'b', value: '1,440 G', delta: { text: '+200', down: false } }, { key: 'c', value: '1,400 G', delta: { text: '-40', down: true } }]);
   expect(course({ field: 'love', member: { group: 'cast', id: 'seoha' } })).toEqual([{ key: null, value: '72' }, { key: 'b', value: '75', delta: { text: '+3', down: false } }]);
   expect(course({ field: 'next' })).toEqual([{ key: null, value: '' }, { key: 'b', value: '같이 하교한다' }]);

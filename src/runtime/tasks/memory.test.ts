@@ -3,7 +3,7 @@ import { serverBackend } from '../store/backend';
 import { fold, shown } from '../../model/chat';
 import { TokenSnapshot } from '../models/token-calibration';
 import { fingerprint } from '../../engine/memory';
-import { memoryId, type Chapter, type MemorySettings } from '../../model/memory';
+import { memoryId, type Chapter, type MemoryRecord, type MemorySettings } from '../../model/memory';
 import { appendUserMessage, editMessage, startChat } from '../chat/chat-log';
 import { api } from '../api';
 import { setDefaultModel } from '../models/assignment';
@@ -11,7 +11,7 @@ import { autoChat } from '../diagnostics/diagnostic-state';
 import { EvaluationStuck } from '../evaluation/evaluation';
 import * as retrieval from './retrieval';
 import { chatMemory } from './memory-read';
-import { editRecord, forgetRecord, removeFact, removeThread, setDefaultMemory, setFact, setThread } from './memory';
+import { editRecord, forgetRecord, removeFact, removeFacts, removeThread, restoreFacts, setDefaultMemory, setFact, setThread } from './memory';
 import { addPrompt, editPrompt } from '../library/prompts';
 import { ObjectStore } from '../store/store';
 import { openSession, type Session } from '../session';
@@ -338,6 +338,25 @@ describe('a deletion from memory', () => {
   });
 });
 
+describe('the state 로어북에 넣기 takes', () => {
+  it('leaves memory together and comes back under its records, but for a fact set again meanwhile', async () => {
+    const { store } = await server.account();
+    const chat = crypto.randomUUID();
+    await server.hold(store, chat);
+    await startChat(store, chat, { title: null, character: null, models: {} }, null);
+    const [place, vow, coat] = [{ about: 'Luna', field: 'place', value: 'the pier', record: 'r0' }, { about: 'Luna', field: 'vow', value: 'to wait', record: null }, { about: 'jin', field: 'coat', value: 'grey', record: null }];
+    await store.create('memory', { records: [], chapters: [], state: [place, coat, vow], threads: [] }, { id: memoryId(chat), parent: chat });
+    const taken = await removeFacts(store, chat, [place, vow]);
+    expect(taken).toEqual({ ok: true, data: [place, vow] });
+    expect(chatMemory(store, chat).state).toEqual([coat]);
+    await setFact(store, chat, { ...vow, value: 'to leave' }, null);
+    if (!taken.ok) throw new Error(taken.error);
+    expect(await restoreFacts(store, chat, taken.data)).toMatchObject({ ok: true });
+    expect(chatMemory(store, chat).state).toEqual([coat, { ...vow, value: 'to leave' }, place]);
+    expect(await removeFacts(store, chat, [{ about: 'none', field: 'none' }])).toMatchObject({ ok: false });
+  });
+});
+
 describe('an edit of memory', () => {
   it('does not bring back a fact or a thread another device deleted meanwhile', async () => {
     const { store, open } = await server.account();
@@ -474,6 +493,35 @@ describe('chapters', () => {
       session.memory.rebuild(chat, merged.id);
       await vi.waitFor(() => expect(chatMemory(session.store, chat).chapters).toEqual([]));
       expect(chatMemory(session.store, chat).records.map(({ id }) => id)).toEqual(['r0', 'r1', 'r2']);
+    }));
+
+  it('makes a chapter of carried records from their own texts, holding no message, and keeps them when the whole memory is made again from the chat', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      await setDefaultMemory(session.store, { window: 1, batch: 1000, budget: 40 });
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+      const carried = ['Event 0.', 'Event 1.', 'jin promises to return.'].map((what, index): MemoryRecord => ({ id: `c${index}`, sources: [], print: fingerprint([]), when: null, where: 'the pier', who: ['Luna'], what, lines: [], outcome: '', state: [], opens: [], closes: [], receipt: null, at: 0, carried: { name: '등대', span: [index + 1, index + 1] } }));
+      const brought = { about: 'jin', field: 'vow', value: 'to return', record: 'c0' };
+      await session.store.create('memory', { records: carried, chapters: [], state: [brought], threads: [{ ...thread, opened: 'c2' }] }, { id: memoryId(chat), parent: chat });
+      const log = stubRelay(inTurn([saying(chapterAnswer)]));
+      session.memory.check(chat);
+      await vi.waitFor(() => expect(chatMemory(session.store, chat).chapters).toHaveLength(1));
+      await vi.waitFor(() => expect(session.store.list('stream')).toEqual([]));
+      const [chapter] = chatMemory(session.store, chat).chapters;
+      expect(chapter).toMatchObject({ sources: [], print: fingerprint([]), records: [{ id: 'c0', at: 0 }, { id: 'c1', at: 0 }, { id: 'c2', at: 0 }], lines: [{ speaker: 'jin', text: 'jin promises to return.' }] });
+      expect(log[0]!.sent.body).toContain('earlier chapters');
+      expect(log[0]!.sent.body).toContain('Event 1.');
+      expect(log).toHaveLength(1);
+
+      for (const text of said) await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text });
+      await setDefaultMemory(session.store, { batch: 1, budget: 100_000 });
+      stubRelay(inTurn([saying(summary('They meet.', 'We meet at the pier.'))]));
+      session.memory.rebuild(chat, null);
+      await vi.waitFor(() => expect(chatMemory(session.store, chat).records.length).toBeGreaterThan(3));
+      const again = chatMemory(session.store, chat);
+      expect([again.records.slice(0, 3), again.chapters, again.state.find(({ record }) => record === 'c0')]).toEqual([carried, [chapter], brought]);
     }));
 
   it('keeps sending a chapter whose message changed, spending nothing on it until the user asks', () =>

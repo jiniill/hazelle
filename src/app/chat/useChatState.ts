@@ -16,7 +16,8 @@ export type StateMark = { kind: 'writing' } | { kind: 'missed'; failure: StatusF
 
 // One definition as the chat shows it: its state now, and as it stood before the latest reply (the same while there
 // is no latest reply, so nothing reads as just moved). views are its 상태창's, apps the ones on the 휴대폰.
-export type ChatStateOf = { definition: StatusDefinition; views: StatusView[]; apps: StatusView[]; now: StatusOf; before: StatusOf; mark: StateMark };
+// begun: what the chat started from (Chat.status), which a field's course starts after.
+export type ChatStateOf = { definition: StatusDefinition; views: StatusView[]; apps: StatusView[]; now: StatusOf; before: StatusOf; mark: StateMark; begun: readonly StatusChange[] };
 
 const UNSET: StateShown = {};
 
@@ -27,18 +28,19 @@ const told = new Set<string>();
 const replyOf = (last: Message | undefined) => (last?.role === 'assistant' && shown(last).receipt ? last : undefined);
 
 // Each definition over the versions shown. busy: a reply is under way, so nothing is marked yet.
-export function chatStates(definitions: readonly StatusDefinition[], messages: readonly Message[], writing: StatusWriting, busy: boolean): ChatStateOf[] {
+export function chatStates(chat: Pick<Chat, 'status'>, definitions: readonly StatusDefinition[], messages: readonly Message[], writing: StatusWriting, busy: boolean): ChatStateOf[] {
   if (!definitions.length) return [];
   const last = messages.at(-1);
   const reply = replyOf(last);
-  const now = statusAfter(definitions, statusChanges(messages));
-  const before = reply ? statusAfter(definitions, statusChanges(messages.slice(0, -1))) : now;
+  const now = statusAfter(definitions, statusChanges(chat, messages));
+  const before = reply ? statusAfter(definitions, statusChanges(chat, messages.slice(0, -1))) : now;
+  const begun = chat.status ?? [];
   const job = last && writing.get(shown(last).id);
   return definitions.map((definition) => {
     const write = reply && (shown(reply).status ?? []).findLast(({ of }) => of.includes(definition.id));
     const mark: StateMark = !reply || busy ? null : job && !job.failure ? { kind: 'writing' } : !write || write.missed ? { kind: 'missed', failure: job?.failure ?? null } : null;
     const views = statusViews(definition);
-    return { definition, views: views.filter(({ app }) => !app), apps: views.filter(({ app }) => app), now: now[definition.id]!, before: before[definition.id]!, mark };
+    return { definition, views: views.filter(({ app }) => !app), apps: views.filter(({ app }) => app), now: now[definition.id]!, before: before[definition.id]!, mark, begun };
   });
 }
 
@@ -59,7 +61,7 @@ export function useChatState(chatId: string, id: string | null, chat: Chat, mess
 
   useToldFailures(writing, chatId, { told, failures: (entry) => [entry.failure], key: (_: StatusFailure, entry) => `${entry.chat}:${entry.message}`, describe: describeStatusFailure });
 
-  const states = useMemo(() => chatStates(definitions, messages, writing, busy), [definitions, messages, writing, busy]);
+  const states = useMemo(() => chatStates(chat, definitions, messages, writing, busy), [chat, definitions, messages, writing, busy]);
 
   return {
     states,

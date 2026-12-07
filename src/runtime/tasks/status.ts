@@ -42,7 +42,7 @@ export function cutStatus(store: Reader, chat: string, reply: Written): Written 
   const at = reply.message === null ? -1 : messages.findIndex(({ id }) => id === reply.message);
   const continued = reply.receipt.continues && at !== -1 ? messages[at]!.versions.find(({ id }) => id === reply.replaces) : undefined;
   const carried = (continued?.status ?? []).flatMap(({ changes }) => changes).filter(({ definition }) => of.includes(definition));
-  const told = statusAfter(asked, [...statusChanges(at === -1 ? messages : messages.slice(0, at)), ...carried]);
+  const told = statusAfter(asked, [...statusChanges(store.get('chat', chat)!.value, at === -1 ? messages : messages.slice(0, at)), ...carried]);
   const read = parseStatus(reply.text, asked, told, () => crypto.randomUUID());
   if (reply.receipt.state !== 'done') return { ...reply, text: read.text };
   return { ...reply, text: read.text, status: { of, changes: [...carried, ...read.changes], receipt: null, at: reply.at, ...(read.unread.length > 0 && { unread: read.unread }), ...(!read.found && { missed: true as const }) } };
@@ -131,7 +131,7 @@ export class StatusWriter {
     // What the reply's other writer left for the definitions not asked here stands; what is asked again is told as it
     // was before the reply.
     const standing = (messages[index]!.versions[selected]!.status ?? []).flatMap(({ changes }) => changes).filter(({ definition }) => !of.includes(definition));
-    const told = statusAfter(definitions, [...statusChanges(messages.slice(0, index)), ...standing]);
+    const told = statusAfter(definitions, [...statusChanges(stored.value, messages.slice(0, index)), ...standing]);
     const history = [...messages.slice(0, index), { ...messages[index]!, selected }];
     const input = { scope: scopeOf({ store }, chat, stored.value, history), prompt: prompt.prompt.value, index, state: told, asked: of, seed: crypto.randomUUID() };
     const assembled = await evaluatingTask(store.evaluation.status({ asker: again ? 'rewrite' : 'status', chat }, input, signal));

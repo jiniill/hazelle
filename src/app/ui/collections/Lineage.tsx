@@ -24,7 +24,8 @@ const mapMetrics = (preview: boolean): Metrics => ({ unit: tokenPx('--lineage-un
 const rowMetrics = (preview: boolean): RowMetrics => ({ head: headHeight(preview), gap: tokenPx('--lineage-row-gap'), lane: tokenPx('--lineage-lane'), end: tokenPx('--lineage-gutter-end') });
 const marks = () => ({ cap: tokenPx('--lineage-cap') / 2, tick: tokenPx('--lineage-tick') / 2, tickMin: tokenPx('--lineage-tick-min') });
 
-const tagOf = (via: Sprout | null) => (via === null ? '원본' : via.kind === 'copy' ? '사본' : via.at === null ? '분기' : `${via.at}번째에서`);
+const ENDS = { copy: '사본', carry: '이어짐' };
+const tagOf = (via: Sprout | null) => (via === null ? '원본' : via.kind !== 'branch' ? ENDS[via.kind] : via.at === null ? '분기' : `${via.at}번째에서`);
 const frameOf = (stem: Stem, via: Sprout | null) => (stem.ghost ? 'ghost' : via?.kind === 'copy' ? 'copy' : 'plain');
 
 // The map opens on the reader's own stem, which may stand past the panel's edge.
@@ -48,9 +49,9 @@ function Head({ stem, via, onPath, head, preview, own, style }: HeadProps) {
   );
 }
 
-const PILLS = { branch: '', copy: styles.copyPill, unplaced: styles.unplacedPill };
-const pillText = ({ kind, at }: PlacedPill['pill']) => (kind === 'branch' ? at : kind === 'copy' ? '사본' : '?');
-const pillLabel = ({ kind, at, sprouts }: PlacedPill['pill']) => `${kind === 'branch' ? `${at}번째 메시지에서 분기` : kind === 'copy' ? '사본' : '분기 위치 알 수 없음'}${sprouts.length > 1 ? ` · ${sprouts.length}개` : ''}`;
+const PILLS = { branch: '', copy: styles.copyPill, carry: '', unplaced: styles.unplacedPill };
+const pillText = ({ kind, at }: PlacedPill['pill']) => (kind === 'branch' ? at : kind === 'unplaced' ? '?' : ENDS[kind]);
+const pillLabel = ({ kind, at, sprouts }: PlacedPill['pill']) => `${kind === 'branch' ? `${at}번째 메시지에서 분기` : kind === 'unplaced' ? '분기 위치 알 수 없음' : ENDS[kind]}${sprouts.length > 1 ? ` · ${sprouts.length}개` : ''}`;
 
 // start: hung from its point by its start, not its middle, where the lane left of it is close (the list).
 function Pill({ placed, start = false, onPill }: { placed: PlacedPill; start?: boolean; onPill: (parent: Stem) => void }) {

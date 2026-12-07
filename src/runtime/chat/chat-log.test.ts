@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { calls, fold, foldTree, shown, statusChanges, translationOutdated, type Chat, type Message, type Receipt, type Version } from '../../model/chat';
+import { calls, fold, foldTree, originTitle, shown, statusChanges, translationOutdated, type Chat, type Message, type Receipt, type Version } from '../../model/chat';
 import { cachePrintId } from '../../model/cache';
-import type { StatusChange } from '../../model/status';
+import type { StatusChange, StatusDefinition } from '../../model/status';
+import { blankCard } from '../../engine/import/card';
+import { factKey } from '../../engine/memory';
+import { switchLab } from '../library/prompts';
+import { scopeOf } from './chat-context';
 import { memoryId, type MemoryRecord } from '../../model/memory';
 import { chatPrint } from '../diagnostics/cache';
 import { chatFile, readChatFile } from '../export/chat-file';
-import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setRoomShown, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
+import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, carryChat, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setRoomShown, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
 import { setChatModel, withMainModel } from '../models/assignment';
 import type { Files } from '../files/files';
 import { summaryId } from '../store/summary';
@@ -95,7 +99,7 @@ describe("a version's state changes", () => {
     const set = (value: number): StatusChange => ({ definition: 'd', kind: 'set', field: 'hp', value });
     expect(await setStatusByHand(store, chat, said, set(2))).toMatchObject({ ok: true });
     expect(await store.create('entry', { type: 'status', version: said, of: ['d'], changes: [set(1)], receipt: null, at: 1 }, { parent: chat })).toMatchObject({ ok: true });
-    const changes = (id: string) => statusChanges(fold(store.children('entry', id)));
+    const changes = (id: string) => statusChanges({}, fold(store.children('entry', id)));
     expect(changes(chat)).toEqual([set(1), set(2)]);
 
     const branched = await copyChat(store, chat, { kind: 'branch', at: said });
@@ -106,7 +110,7 @@ describe("a version's state changes", () => {
     expect(await copyShown(store, chat, fold(store.children('entry', chat))[0]!)).toMatchObject({ ok: true });
     const [copy] = fold(store.children('entry', chat));
     expect(copy!.selected).toBe(1);
-    expect(statusChanges([copy!])).toEqual([set(1), set(2)]);
+    expect(statusChanges({}, [copy!])).toEqual([set(1), set(2)]);
   });
 });
 
@@ -505,6 +509,55 @@ describe('copyChat', () => {
     expect(memory.chapters.map(({ id, sources }) => [id, sources])).toEqual([['kept', copy.slice(0, 2).map((message) => ({ message: message.id, version: shown(message).id }))]]);
     expect(memory.state.map(({ field, value, record }) => [field, value, record])).toEqual([['mood', 'calm', 'before'], ['name', 'Jin', null], ['place', 'home', 'before']]);
     expect(memory.threads.map(({ text, opened }) => [text, opened])).toEqual([['The user’s own', null], ['A vow', 'before']]);
+  });
+});
+
+describe('carryChat', () => {
+  it('opens a chat on the picked memory in the place of the messages left behind, with the tail word for word or on the greeting, starting where they left the variables and the 상태창', async () => {
+    const { store } = await server.account();
+    const definition: StatusDefinition = { id: 'd', name: '기본', writer: 'after', fields: [{ id: 'hp', name: 'HP', kind: 'gauge', min: 0, max: 10, start: 5 }], groups: [], logs: [] };
+    const character = await store.create('character', { card: { ...blankCard('루나'), greetings: ['어서 와.'], status: definition }, folder: null, loreFolders: [], modules: [] });
+    if (!character.ok) throw new Error(character.error);
+    await switchLab(store, 'status', true);
+    const source = crypto.randomUUID();
+    await server.hold(store, source);
+    await startChat(store, source, { title: '등대', character: character.data.id, models: {}, variables: [['coat', 'red']] }, null);
+    const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+    for (const [index, id] of ids.entries()) await appendUserMessage(store, source, { id, text: `말 ${index}` });
+    await appendScripted(store, source, { edits: [], removed: [], added: [], vars: { version: ids[0]!, set: [['gold', '9']] } });
+    await appendScripted(store, source, { edits: [], removed: [], added: [], vars: { version: ids[3]!, set: [['door', 'open']] } });
+    await setStatusByHand(store, source, ids[1]!, { definition: 'd', kind: 'move', field: 'hp', by: 3 });
+    await setStatusByHand(store, source, ids[3]!, { definition: 'd', kind: 'move', field: 'hp', by: -1 });
+    const messages = fold(store.children('entry', source));
+    const sources = messages.slice(0, 2).map((message) => ({ message: message.id, version: shown(message).id }));
+    const record: MemoryRecord = { id: 'r1', sources, print: 'p', when: null, where: null, who: [], what: '도착', lines: [], outcome: '', receipt: null, at: 0, state: [], opens: [], closes: [] };
+    const memory = {
+      records: [record],
+      chapters: [],
+      state: [{ about: 'Luna', field: 'place', value: 'pier', record: 'r1' }, { about: 'jin', field: 'coat', value: 'red', record: null }],
+      threads: [{ id: 't1', text: 'A vow', opened: 'r1' }, { id: 't2', text: 'A debt', opened: null }],
+    };
+    await store.create('memory', memory, { id: memoryId(source), parent: source });
+    const all = { facts: new Set(memory.state.map(factKey)), threads: new Set(['t1', 't2']), records: new Set(['r1']) };
+
+    const carried = await carryChat(store, source, { picked: all, tail: true });
+    if (!carried.ok) throw new Error(carried.error);
+    await server.hold(store, carried.data.id);
+    const chat = store.get('chat', carried.data.id)!.value;
+    const copy = fold(store.children('entry', carried.data.id));
+    expect(copy.map((message) => shown(message).text)).toEqual(['말 2', '말 3']);
+    expect([chat.origin, originTitle(chat.origin!), chat.title, chat.seed]).toEqual([{ id: source, name: '등대', after: null, shared: 4, left: 2 }, '등대 · 이어서', null, source]);
+    expect([chat.variables, chat.status]).toEqual([[['coat', 'red'], ['gold', '9']], [{ definition: 'd', field: 'hp', kind: 'set', value: 8 }]]);
+    expect(scopeOf({ store }, carried.data.id, chat, copy).status.state).toEqual(scopeOf({ store }, source, store.get('chat', source)!.value, messages).status.state);
+    expect(store.get('memory', memoryId(carried.data.id))!.value).toEqual({ ...memory, records: [{ ...record, sources: [], print: expect.any(String), carried: { name: '등대', span: [1, 2] } }] });
+
+    const bare = await carryChat(store, source, { picked: { facts: new Set([factKey(memory.state[0]!)]), threads: new Set(), records: new Set() }, tail: false });
+    if (!bare.ok) throw new Error(bare.error);
+    await server.hold(store, bare.data.id);
+    const opened = store.get('chat', bare.data.id)!.value;
+    expect(fold(store.children('entry', bare.data.id)).map((message) => [message.role, shown(message).text])).toEqual([['assistant', '어서 와.']]);
+    expect([opened.origin!.left, opened.variables, opened.status]).toEqual([4, [['coat', 'red'], ['gold', '9'], ['door', 'open']], [{ definition: 'd', field: 'hp', kind: 'set', value: 7 }]]);
+    expect(store.get('memory', memoryId(bare.data.id))!.value).toEqual({ records: [], chapters: [], state: [memory.state[0]], threads: [] });
   });
 });
 

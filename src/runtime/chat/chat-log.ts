@@ -1,7 +1,7 @@
 import type { Cost } from '../../connectors/types';
 import type { RisuChat } from '../../engine/import/types';
-import { memoryThrough } from '../../engine/memory';
-import { VARIABLE_LIMITS } from '../../engine/render';
+import { coveredBy, memoryCarried, memoryThrough, placesOf, type Carry } from '../../engine/memory';
+import { defaultVariables, VARIABLE_LIMITS } from '../../engine/render';
 import { CAST_MAX, foldTree, shown, standing, translationOutdated, translationPurpose, type StatusWrite, type AgentRun, type Bookmark, type Chat, type Entry, type Message, type Receipt, type RoomShown, type Translation, type Version, type Writes } from '../../model/chat';
 import { cachePrintId } from '../../model/cache';
 import { isChatFolderOf } from '../../model/folders';
@@ -9,16 +9,18 @@ import type { Illustration } from '../../model/illustration';
 import type { Remark } from '../../model/mascot';
 import { live, type Asset, type Lore, type TextFile } from '../../model/library';
 import { memoryId, type Memory, type Source } from '../../model/memory';
-import type { StatusChange } from '../../model/status';
+import { statusReached, type StatusChange } from '../../model/status';
 import { badgesOf } from '../../model/tool';
 import type { ApiFailure, ApiResult } from '../api';
 import { routeOf } from '../models/assignment';
 import { chatPrint } from '../diagnostics/cache';
 import type { ChatFile } from '../export/chat-file';
 import type { Session } from '../session';
-import { storedMemory } from '../tasks/memory-read';
+import { chatMemory, sourcesOf, storedMemory } from '../tasks/memory-read';
+import { evaluationFailure } from '../evaluation/evaluation';
+import { scopeOf } from './chat-context';
 import { markDeleted } from '../library/removal';
-import type { Greetings } from './greetings';
+import { projectGreetings, startingGreetings, type Greetings } from './greetings';
 import { withPersona } from '../library/personas';
 import { toolChatId } from '../tools/store';
 import { without } from '../../model/fields';
@@ -102,7 +104,7 @@ export async function copyChat(store: ObjectStore, source: string, copy: Copy): 
     const textfiles = store.children('textfile', source).map(({ value }) => value);
     const lore = store.children('lore', source).map(({ value }) => value);
     const line = item.messages.slice(0, kept).map((each, index, all) => ({ message: each, follows: index === 0 ? null : shown(all[index - 1]!).id }));
-    const { writes, after, messages, versions } = copyWrites(id, line, memory, illustrations, remarks, inlays, textfiles, lore);
+    const { writes, after, messages, versions } = copyWrites(id, line, (copies, shownAs) => (memory ? branchMemory(memory, copies, shownAs) : null), illustrations, remarks, inlays, textfiles, lore);
     writes.push(...(await branchToolData(store, source, id, messages, versions)));
     const print = chatPrint(store, source);
     if (print) writes.push({ type: 'create', kind: 'cacheprint', id: cachePrintId(id), parent: id, value: print.value });
@@ -115,6 +117,60 @@ export async function copyChat(store: ObjectStore, source: string, copy: Copy): 
     const created = await store.batch(writes);
     return created.ok ? { ok: true, data: { id, origin: own.origin, messages: Object.fromEntries(messages), versions: Object.fromEntries(versions) } } : created;
   });
+}
+
+// tail: the messages no record holds yet come too, word for word.
+export type Carrying = { picked: Carry; tail: boolean };
+
+// 이어가기 (design §6.2, Carried on): a chat that goes on from this one with its memory, as picked, in the place of the
+// messages left behind. With the tail the two stand for the whole story as they did here; without it the chat opens
+// as a new one does, on its greetings. The variables start as the messages left behind leave them, since nothing
+// replays those here. A copy like the others: its origin, its seed, the chat's own things.
+export async function carryChat(store: ObjectStore, source: string, { picked, tail }: Carrying): Promise<ApiResult<Pick<Hazelle.Branched, 'messages' | 'versions'> & { id: string; origin: NonNullable<Chat['origin']> }>> {
+  return store.withChat(source, async () => {
+    const item = store.projections.get(source)?.model;
+    if (!item) return { ok: false, error: 'gone' };
+    const memory = chatMemory(store, source);
+    const places = placesOf(sourcesOf(item.messages));
+    const left = tail ? coveredBy(memory, places) : item.messages.length;
+    const begun = left ? await standingAfter(store, source, item.chat, item.messages.slice(0, left)) : null;
+    if (begun && !begun.ok) return begun;
+    const id = crypto.randomUUID();
+    const name = item.chat.title ?? item.chat.origin?.name ?? item.title;
+    const brought = memoryCarried(memory, picked, name, places);
+    const line = item.messages.slice(left).map((each, index, all) => ({ message: each, follows: index === 0 ? null : shown(all[index - 1]!).id }));
+    const children = <K extends 'illustration' | 'remark' | 'inlay' | 'textfile' | 'lore'>(kind: K) => store.children(kind, source).map(({ value }) => value);
+    const { writes, messages, versions } = copyWrites(id, line, () => (brought.records.length || brought.state.length || brought.threads.length ? brought : null), children('illustration'), children('remark'), children('inlay'), children('textfile'), children('lore'));
+    const card = item.chat.character === null ? null : live(store.get('character', item.chat.character))?.value.card;
+    const greetings = !line.length && card ? startingGreetings(projectGreetings(card.greetings, card.greetings.map(() => crypto.randomUUID()), null)) : null;
+    if (greetings) writes.unshift(...greetingWrites(id, greetings, Date.now()));
+    writes.push(...(await branchToolData(store, source, id, messages, versions)));
+    const copied = without(withBookmarks(item.chat, carried(item.chat.bookmarks, messages)), 'starred');
+    const kept = begun ? { ...without(without(copied, 'variables'), 'status'), ...begun.data } : copied;
+    const origin = { id: source, name, after: null, shared: item.messages.length, left };
+    writes.push({ type: 'create', kind: 'chat', id, parent: null, value: { ...kept, seed: item.chat.seed ?? source, title: null, origin } });
+    const created = await store.batch(writes);
+    return created.ok ? { ok: true, data: { id, origin, messages: Object.fromEntries(messages), versions: Object.fromEntries(versions) } } : created;
+  });
+}
+
+// Where these messages leave the chat, as one starts from it: the variables, but those still at the card's and the
+// prompt's defaults, which a chat reads as they are now, and the 상태창.
+async function standingAfter(store: ObjectStore, id: string, chat: Chat, messages: Message[]): Promise<ApiResult<Pick<Chat, 'variables' | 'status'>>> {
+  const scope = scopeOf({ store }, id, chat, messages);
+  const lane = { asker: 'carry', chat: id } as const;
+  try {
+    const state = await store.evaluation.state(lane, scope, '');
+    if ('kind' in state) return { ok: false, error: 'bot-stuck' };
+    const defaults = new Map(defaultVariables(scope));
+    const variables = state.variables.filter(([name, value]) => defaults.get(name) !== value);
+    const status = statusReached(scope.status.definitions, scope.status.state);
+    return { ok: true, data: { ...(variables.length > 0 && { variables }), ...(status.length > 0 && { status }) } };
+  } catch (error) {
+    return evaluationFailure(error);
+  } finally {
+    store.evaluation.forget(lane);
+  }
 }
 
 // What a chat file's chat named that this account does not hold live, by kind; models counts roles. pictures, inlays:
@@ -135,7 +191,8 @@ export async function importChat({ store, files }: Pick<Session, 'store' | 'file
   });
   const illustrations = resealed(file.illustrations.map(({ value }) => value));
   const inlays = resealed(file.inlays.map(({ value }) => value));
-  const { writes, messages } = copyWrites(id, foldTree(file.entries), file.memory?.value, illustrations, file.remarks.map(({ value }) => value), inlays, file.textfiles.map(({ value }) => value), file.lore.map(({ value }) => value));
+  const fileMemory = file.memory?.value;
+  const { writes, messages } = copyWrites(id, foldTree(file.entries), (copies, shownAs) => (fileMemory ? branchMemory(fileMemory, copies, shownAs) : null), illustrations, file.remarks.map(({ value }) => value), inlays, file.textfiles.map(({ value }) => value), file.lore.map(({ value }) => value));
   // A chat file never turns 웹 검색 on: that is its reader's to do (model/chat Chat webSearch).
   const { prompt, persona, cast = [], models, origin, bookmarks, folder, ...value } = without(without(without(file.chat.value, 'deleted'), 'purging'), 'webSearch');
   const held = (kind: 'prompt' | 'persona' | 'character' | 'chat', ref: string | undefined): ref is string => ref !== undefined && live(store.get(kind, ref)) !== null;
@@ -192,8 +249,8 @@ export async function saveNewChats(
 }
 
 // source: parents before what continues them. messages, versions: each copy's id by the original's. after: the last
-// copy's id.
-function copyWrites(id: string, source: { message: Message; follows: string | null }[], memory: Memory | undefined, illustrations: Illustration[], remarks: Remark[], inlays: Asset[], textfiles: TextFile[], lore: Lore[]): { writes: Write[]; messages: Map<string, string>; versions: Map<string, string>; after: string } {
+// copy's id. memory: what the copy keeps of its origin's, read with those ids; null for none.
+function copyWrites(id: string, source: { message: Message; follows: string | null }[], memory: (messages: ReadonlyMap<string, string>, versions: ReadonlyMap<string, string>) => Memory | null, illustrations: Illustration[], remarks: Remark[], inlays: Asset[], textfiles: TextFile[], lore: Lore[]): { writes: Write[]; messages: Map<string, string>; versions: Map<string, string>; after: string } {
   let after = '';
   const writes: Write[] = [];
   const messages = new Map<string, string>();
@@ -207,7 +264,7 @@ function copyWrites(id: string, source: { message: Message; follows: string | nu
       writes.push({ type: 'create', kind: 'entry', id: entryId, parent: id, value: entry });
     }
   }
-  const kept = memory && branchMemory(memory, messages, versions);
+  const kept = memory(messages, versions);
   if (kept) writes.push({ type: 'create', kind: 'memory', id: memoryId(id), parent: id, value: kept });
   const standingIds = standing(source.map(({ message }) => message));
   for (const illustration of illustrations) {

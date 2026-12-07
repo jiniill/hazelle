@@ -198,14 +198,41 @@ export function statusAfter(definitions: readonly StatusDefinition[], changes: I
   return state;
 }
 
+// The changes that make a state from the definitions' starts: where a chat carried on begins (model/chat Chat.status).
+// A declared record that left and came back stands after the others, as its join put it.
+export function statusReached(definitions: readonly StatusDefinition[], state: StatusState): StatusChange[] {
+  const begun = started(definitions);
+  const sets = (place: Omit<StatusPlace, 'field'>, values: StatusValues, from: StatusValues): StatusChange[] =>
+    Object.entries(values).flatMap(([field, value]) => (JSON.stringify(from[field]) === JSON.stringify(value) ? [] : [{ ...place, field, kind: 'set' as const, value }]));
+  return definitions.flatMap(({ id: definition, groups, logs }) => {
+    const [of, was] = [state[definition]!, begun[definition]!];
+    return [
+      ...sets({ definition }, of.values, was.values),
+      ...groups.flatMap((group): StatusChange[] => {
+        const [members, declared] = [of.groups[group.id]!, was.groups[group.id]!];
+        const stayed = members.findIndex(({ id }, index) => declared[index]?.id !== id);
+        const kept = stayed === -1 ? members.length : stayed;
+        return [
+          ...declared.slice(kept).map(({ id }): StatusChange => ({ definition, kind: 'leave', group: group.id, member: id })),
+          ...members.flatMap(({ values, ...member }, index): StatusChange[] => [
+            ...(index < kept ? [] : [{ definition, kind: 'join' as const, group: group.id, member }]),
+            ...sets({ definition, member: { group: group.id, id: member.id } }, values, starts(group.fields)),
+          ]),
+        ];
+      }),
+      ...logs.flatMap((log) => of.logs[log.id]!.map((values): StatusChange => ({ definition, kind: 'row', log: log.id, values }))),
+    ];
+  });
+}
+
 // A place's value along steps of changes, oldest first (a chat's shown versions): where it started (key null), then
 // each step after which it stood differently. value is undefined where nothing is set, or the place's record is not
 // there (not joined yet, or gone).
 export type StatusStep<K> = { key: K | null; value: StatusValue | undefined };
-export function statusCourse<K>(definitions: readonly StatusDefinition[], steps: Iterable<{ key: K; changes: readonly StatusChange[] }>, place: StatusPlace): StatusStep<K>[] {
+export function statusCourse<K>(definitions: readonly StatusDefinition[], begun: readonly StatusChange[], steps: Iterable<{ key: K; changes: readonly StatusChange[] }>, place: StatusPlace): StatusStep<K>[] {
   const definition = definitions.find(({ id }) => id === place.definition);
   if (!definition) return [];
-  const state = started(definitions);
+  const state = statusAfter(definitions, begun);
   const read = () => {
     const at = statusAt(definition, state[definition.id]!, place);
     return at?.values[at.field.id];

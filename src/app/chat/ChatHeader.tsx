@@ -15,6 +15,7 @@ import { Avatar, ChatTitle, Divider, IconButton, Menu, MenuItem, MoreMenu, ToolB
 import { ChatCastMenu } from './ChatCastMenu';
 import { ChatOnboarding } from './ChatOnboarding';
 import { MOVE_TO_FOLDER } from '../common/folders/FolderParts';
+import { ChatCarry } from './ChatCarry';
 import { ChatNameDialog } from './ChatEdits';
 import { ChatFolderMenu, useChatFolders } from './ChatFolderMenu';
 import { useFamily } from './ChatLineage';
@@ -91,6 +92,7 @@ export function ChatHeaderActions({ chat }: { chat: OpenChat }) {
         {item && <MenuItem icon={ACTS.rename.icon} label={ACTS.rename.label} onClick={() => actions.openDialog('rename')} />}
         {item && !wide && <MenuItem icon={ACTS.star.icon} label={ACTS.star.label} checked={item.chat.starred ?? false} multiple onClick={actions.star} />}
         {item && <MenuItem icon={ACTS.duplicate.icon} label={ACTS.duplicate.label} onClick={actions.duplicate} />}
+        {item && features.memory && <MenuItem icon={ACTS.carry.icon} label={ACTS.carry.label} onClick={() => actions.openDialog('carry')} />}
         {fileable && <MenuItem icon={FolderInput} label={MOVE_TO_FOLDER} onClick={openFolders.onClick} />}
         {chat.onboarding && <MenuItem icon={ClipboardList} label={ONBOARDING} onClick={() => actions.openDialog('onboarding')} />}
         <MenuItem icon={UsersRound} label={CAST} description={cast.length ? `${cast.length}명` : undefined} onClick={openCast.onClick} />
@@ -157,6 +159,7 @@ export function ChatDialogs({ chat }: { chat: OpenChat }) {
     return <ChatOnboarding chatId={chat.chatId} chat={chat.place} onboarding={chat.onboarding} name={chat.card!.name} onDone={done} onClose={actions.closeDialog} />;
   }
   if (dialog === 'export' && item) return <ChatExport item={item} messages={chat.messages} view={chat.view} placed={chat.placed} pictures={chat.pictures} flipped={chat.flipped} busy={chat.busy} bot={chat.decor.bot} characterName={chat.card?.name ?? null} names={chat.names} replyLanguage={chat.translate.replyLanguage} onTranslate={chat.features.translate ? actions.translate : undefined} onClose={actions.closeDialog} />;
+  if (dialog === 'carry' && item) return <ChatCarry chat={item.id} onClose={actions.closeDialog} />;
   if (dialog === 'rename' && item) {
     return <ChatNameDialog title={item.title} origin={item.chat.origin !== undefined} onSave={actions.rename} onClose={actions.closeDialog} />;
   }

@@ -50,7 +50,7 @@ export const replied = (reply: Written, at: Hazelle.At): Hazelle.Replied => ({ .
 
 // What a branch or a copy tells its chat's tools (Events.branch).
 export const branchedOf = (origin: NonNullable<Chat['origin']>, messages: Record<string, string>, versions: Record<string, string>): Hazelle.Branched =>
-  ({ from: origin.id, messages, versions, kind: origin.after === null ? 'copy' : 'branch', after: origin.after });
+  ({ from: origin.id, messages, versions, kind: origin.left !== undefined ? 'carry' : origin.after === null ? 'copy' : 'branch', after: origin.after });
 
 // A tool's picture the user deleted or brought back, told to that tool alone (Events.change).
 export const pictureChange = (at: Hazelle.At, picture: Attached, removed: boolean): Hazelle.Change => ({ ...at, version: picture.version, kind: 'picture', picture: { slot: picture.slot ?? '', removed } });

@@ -16,13 +16,14 @@ import { filled, typedText } from '../common/typed';
 import { useAutosave } from '../common/useAutosave';
 import { useCopy } from '../common/useCopy';
 import { useLoad } from '../common/useLoaded';
-import { CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
+import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
 import { useCaptured, useChatMemory, usePrompts, useRemembering, useSession, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
-import { Button, Callout, ConfirmDialog, Empty, IconButton, List, MenuItem, MoreMenu, Progress, Row, Section, SidePanel, Stack, Text, TextField } from '../ui';
+import { Button, Callout, ConfirmDialog, Disclosure, Empty, IconButton, List, MenuItem, MoreMenu, Progress, Row, Section, SidePanel, Stack, Text, TextField } from '../ui';
+import { ChatMemoryLore, type LoreFrom } from './ChatMemoryLore';
 import { MemoryRow, type ChatMemoryRecord } from './ChatMemoryRecord';
-import { answeredCall, factGroups, LEAVING, memoryRows, MessagePositions, overNote, ownFailure } from './memory';
+import { answeredCall, brought, factGroups, LEAVING, memoryRows, MessagePositions, overNote, ownFailure } from './memory';
 import type { OpenChat } from './useChat';
 
 const NO_MEMORY = emptyMemory();
@@ -36,12 +37,13 @@ type Props = Pick<OpenChat, 'messages' | 'busy' | 'stuck'> & {
   onTool: (id: string) => void;
   onEditPrompt: (() => void) | undefined;
   onRecord: (id: string | null) => void;
+  onCarry: () => void;
   // Opens 점검's request log at a memory call's entry, by its receipt's id.
   onResponse: (call: string) => void;
   renderRecord: (record: Omit<ComponentProps<typeof ChatMemoryRecord>, 'actions'>) => ReactNode;
 };
 
-export function ChatMemory({ record, item, messages, busy, stuck, onClose, onTool, onEditPrompt, onRecord, onResponse, renderRecord }: Props) {
+export function ChatMemory({ record, item, messages, busy, stuck, onClose, onTool, onEditPrompt, onRecord, onCarry, onResponse, renderRecord }: Props) {
   const { id, chat: own } = item;
   const session = useSession();
   const { store } = session;
@@ -64,6 +66,9 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
   // The chat's verdict refuses this read as it does the work: its notice stands for both, and 다시 시도 clears it.
   const unread = stuck ? <Callout tone="warn" action={retry}>{`${REGEX_OFF}.`}</Callout> : loaded.failure;
   const [rebuilding, setRebuilding] = useState(false);
+  // 상태 stands by whom it concerns, each subject's open until shut.
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  const [putting, setPutting] = useState<LoreFrom | null>(null);
   const [resets, setResets] = useState(0);
   const save = useAutosave<MemorySettings>(`chat-memory:${id}`, (patch) => {
     const current = store.get('chat', id);
@@ -92,8 +97,10 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
   };
   const over = view && !holder ? overNote(memory, view) : null;
   const whole = memoryWhole(memory);
+  const carried = memory.records.filter(brought).length;
   const more = (
     <MoreMenu of={FEATURE_NAMES.memory}>
+      <MenuItem label={ACTS.carry.label} onClick={onCarry} />
       <MenuItem label={`전체 ${ACTS.copy.label}`} disabled={whole === ''} onClick={() => copy(whole)} />
       <MenuItem label="원문에서 전부 다시 만들기" onClick={() => setRebuilding(true)} />
     </MoreMenu>
@@ -152,7 +159,23 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
         help="관계, 호칭, 소지품, 부상, 위치 같은 현재 상태예요."
       >
         {view && !holder && view.tokens.state > view.tokens.stateLimit && <Callout tone="warn">상태가 한도를 넘었어요. 필요 없는 상태를 삭제하거나 내용을 줄여 주세요.</Callout>}
-        {factGroups(memory.state).flatMap(({ facts }) => facts.map((fact) => <FactRow key={`${fact.about}\n${fact.field}`} chat={id} fact={fact} />))}
+        {factGroups(memory.state).map(({ about, facts }) => (
+          <Disclosure
+            key={about}
+            label={`${about} · ${facts.length}개`}
+            open={!shut.has(about)}
+            onOpen={(open) => setShut((current) => new Set(open ? [...current].filter((each) => each !== about) : [...current, about]))}
+            menu={
+              <MoreMenu of={about}>
+                <MenuItem icon={ACTS.toLore.icon} label={ACTS.toLore.label} onClick={() => setPutting({ kind: 'facts', about, facts })} />
+              </MoreMenu>
+            }
+          >
+            <Stack gap="related">
+              {facts.map((fact) => <FactRow key={fact.field} chat={id} fact={fact} />)}
+            </Stack>
+          </Disclosure>
+        ))}
         {memory.state.length === 0 && <Empty variant="section">기록된 상태가 없어요.</Empty>}
         {!holder && <NewFact chat={id} />}
       </Section>}
@@ -188,6 +211,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
         <MemoryFields key={resets} value={{ ...settingsOf(setup), ...save.unsaved }} onChange={save.change} />
       </Section>}
 
+      {putting && <ChatMemoryLore chat={id} character={own.character} from={putting} onClose={() => setPutting(null)} />}
       {rebuilding && (
         <ConfirmDialog
           title="대화 원문으로 기억을 전부 다시 만들까요?"
@@ -199,7 +223,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
           }}
           onClose={() => setRebuilding(false)}
         >
-          대화가 길면 요금이 많이 나올 수 있고, 되돌릴 수 없어요.
+          {`대화가 길면 요금이 많이 나올 수 있고, 되돌릴 수 없어요.${carried ? ` ${CARRIED} ${carried}개는 이 채팅에 원문이 없어서 그대로 둬요.` : ''}`}
         </ConfirmDialog>
       )}
     </SidePanel>

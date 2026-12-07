@@ -30,6 +30,11 @@ it('places no split on an origin whose messages are not counted', () => {
   expect(shape(family([chat('a', undefined, null), chat('b', { id: 'a', name: 'a', after: 'm5', shared: 5 })], 'a'))).toEqual(['a', [['branch', null, ['b', []]]]]);
 });
 
+it('hangs a chat carried on from its origin\'s end, apart from the copies', () => {
+  const chats = [chat('a'), chat('b', { id: 'a', name: 'a', after: null, shared: 10, left: 6 }), chat('c', { id: 'a', name: 'a', after: null, shared: 10 })];
+  expect(shape(family(chats, 'a'))).toEqual(['a', [['carry', null, ['b', []]], ['copy', null, ['c', []]]]]);
+});
+
 it('counts the chats, a ghost as none', () => {
   const chats = [chat('a'), chat('b', { id: 'a', name: 'a', after: 'm5', shared: 5 }), chat('c', { id: 'b', name: 'b', after: 'm8', shared: 8 }), chat('d', { id: 'a', name: 'a', after: null, shared: 10 })];
   expect(countChats(family(chats, 'c'))).toBe(4);
