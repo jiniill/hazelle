@@ -2,6 +2,7 @@ import type { MemoryFill } from '../../engine/pipeline';
 import type { ChatScope } from '../../engine/render';
 import { shown, type Chat, type Message } from '../../model/chat';
 import type { ModelSettings } from '../../connectors/settings';
+import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
 import { emptyMemory, memoryId, type Memory, type MemorySettings, type Source } from '../../model/memory';
 import type { ToolUnit } from '../../model/tool';
@@ -59,5 +60,6 @@ export function memoryWriter(store: Pick<ObjectStore, 'get'>, chat: Chat): Tools
   const prompt = memoryPrompt(store);
   if (prompt.kind === 'missing') return { kind: 'prompt-missing' };
   const writer = taskWriter(store, chat, accountTaskModel(store, 'memory'));
-  return 'kind' in writer ? writer : { prompt: prompt.prompt.value, ...writer };
+  // Without the 묶음's 응답 최대 길이, which is set for a reply: an answer cut at it is refused whole, each time it is asked.
+  return 'kind' in writer ? writer : { prompt: prompt.prompt.value, ...writer, settings: without(writer.settings, 'maxOutput') };
 }
