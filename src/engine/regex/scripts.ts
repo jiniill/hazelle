@@ -76,8 +76,12 @@ export class Scripts {
   apply(stage: RegexScript['stage'], text: string, { take = new Set(), index, cbs }: Context): { text: string; drawn: number[]; boxes: Box[] } {
     const drawn: number[] = [];
     const boxes: Box[] = [];
-    progressed('cbs', index, null, text.length, stage);
-    let result = cbs(text);
+    // Every CBS read is a unit of its own, apart from the search and the write of the script that asked for it.
+    const read = (place: number | null, part: string) => {
+      progressed('cbs', index, place, part.length, stage);
+      return cbs(part);
+    };
+    let result = read(null, text);
     // A text that holds no tag, or that a CBS pass left as it was: another pass leaves it so too.
     let settled: string | null = null;
     for (const { source, place, flags, dynamic, plain, directive, kind: planned, argument, pattern: fixed } of this.plans[stage]) {
@@ -93,46 +97,45 @@ export class Scripts {
       const kind = planned === 'repeat_back' && matched && !directive ? 'replace' : planned;
       if (kind === 'replace' || kind === 'inject') {
         // A match of nothing (^, $) writes at a place in the message, and a box taken out of it is not that place.
-        for (const box of boxes) if (once().exec(box.html)?.[0]) box.html = cbs(box.html.replace(regex(), kind === 'inject' ? '' : argument));
+        for (const box of boxes) if (once().exec(box.html)?.[0]) box.html = read(place, box.html.replace(regex(), kind === 'inject' ? '' : argument));
       }
       if (kind === 'repeat_back') {
         const copied = matched || index < 0 ? null : this.repeat(once(), index, dynamic);
-        if (copied !== null) result = cbs((PLACEMENTS.get(argument.trim()) ?? append)(result, copied));
+        if (copied !== null) result = read(place, (PLACEMENTS.get(argument.trim()) ?? append)(result, copied));
       } else if (!matched) {
         // A tag an earlier script brought in through a variable is read here, as Risu reads it.
         if (plain && result !== settled) {
-          const tagged = CBS_TAG.test(result);
-          if (tagged) progressed('cbs', index, place, result.length, stage);
-          const read: string = tagged ? cbs(result) : result;
-          if (read === result) settled = result;
-          result = read;
+          const again: string = CBS_TAG.test(result) ? read(place, result) : result;
+          if (again === result) settled = result;
+          result = again;
         }
         continue;
       } else if (kind === 'move_top' || kind === 'move_bottom') {
         const { block, rest } = cut(result, once, argument);
-        if (take.has(place)) boxes.push({ script: place, html: cbs(block), at: kind === 'move_top' ? 'top' : 'bottom' });
+        if (take.has(place)) boxes.push({ script: place, html: read(place, block), at: kind === 'move_top' ? 'top' : 'bottom' });
         if (take.has(place) || BOX_TAG.test(argument)) drawn.push(place);
-        result = cbs(take.has(place) ? rest : (kind === 'move_top' ? prependLine : appendLine)(rest, block));
+        result = read(place, take.has(place) ? rest : (kind === 'move_top' ? prependLine : appendLine)(rest, block));
       } else if (kind === 'replace' && take.has(place)) {
         const pieces: string[] = [];
         const marked = result.replace(regex(), OPEN + argument + CLOSE);
-        result = cbs(
+        result = read(
+          place,
           marked.replace(TAKEN, (_, piece: string) => {
             pieces.push(piece);
             return '';
           }),
         );
-        boxes.push({ script: place, html: cbs(pieces.join('')), at: marked.slice(0, marked.indexOf(OPEN)).trim() ? 'bottom' : 'top' });
+        boxes.push({ script: place, html: read(place, pieces.join('')), at: marked.slice(0, marked.indexOf(OPEN)).trim() ? 'bottom' : 'top' });
         drawn.push(place);
       } else if (kind === 'replace' && BOX_TAG.test(argument)) {
         // Read once evaluated: bots wrap a box in {{#if}} so that only the last message draws it.
-        const marked = cbs(result.replace(regex(), OPEN + argument + CLOSE));
+        const marked = read(place, result.replace(regex(), OPEN + argument + CLOSE));
         if ([...marked.matchAll(TAKEN)].some(([, piece]) => BOX_TAG.test(piece!))) drawn.push(place);
         result = marked.replace(MARKS, '');
       } else {
         // inject: the match leaves this stage's text. Risu also rewrote the stored message; stored text is never
         // rewritten here, so that half has nothing to do. The backgroundHTML (-1) has no message: Risu replaces there.
-        result = cbs(result.replace(regex(), kind === 'inject' && index >= 0 ? '' : argument));
+        result = read(place, result.replace(regex(), kind === 'inject' && index >= 0 ? '' : argument));
       }
     }
     return { text: result, drawn, boxes };

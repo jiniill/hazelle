@@ -11,12 +11,12 @@ const apply = (scripts: RegexScript[], text: string, over: Partial<Context> = {}
   new Scripts(scripts, [message('assistant', text, 0)]).apply('display', text, { index: 0, cbs, ...over });
 
 describe('Scripts', () => {
-  it('gives a sign of life before a text\'s CBS read, each script\'s search and what a script that found something writes, so a bot of many scripts is not one silent unit', () => {
+  it('gives a sign of life before a text\'s CBS read, each script\'s search, what a script that found something writes and the CBS read of what it wrote, so a bot of many scripts is not one silent unit', () => {
     try {
       const kinds: string[] = [];
       onProgress((kind) => kinds.push(kind));
       apply([script('a', 'b'), script('x', 'y'), script('q', 'r', { stage: 'output' })], 'a');
-      expect(kinds).toEqual(['cbs', 'regex', 'write', 'regex']);
+      expect(kinds).toEqual(['cbs', 'regex', 'write', 'cbs', 'regex']);
     } finally {
       onProgress(() => {});
     }
@@ -29,7 +29,7 @@ describe('Scripts', () => {
     onProgress(() => signs++);
     try {
       scripts.apply('display', 'none', { index: 4, cbs: (text) => text });
-      expect(signs).toBe(6);
+      expect(signs).toBe(7);
     } finally {
       onProgress(() => {});
     }

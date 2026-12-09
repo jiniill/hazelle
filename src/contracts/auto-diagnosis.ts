@@ -182,8 +182,9 @@ const CHAT = {
 
 // What a worker says it is about to begin (engine/progress): the kind of unit, the stage a regex script runs at, the
 // message's place, the script's place among the packs' and the characters it reads. Never a pattern or a text.
-// regex: a script's search of a text. write: what a script that found something writes. cbs: a text's CBS read at a
-// stage. finish: a shown text's own markup placed. styles: the display's styles gathered.
+// regex: a script's search of a text. write: what a script that found something writes, before its CBS read. cbs: a
+// text's CBS read at a stage, with the script whose write or leftover tag asked for it. finish: a shown text's own
+// markup placed. styles: the display's styles gathered.
 export const UNIT_KINDS = ['message', 'show', 'cbs', 'regex', 'write', 'repeat', 'finish', 'styles', 'lore', 'cache', 'inflate', 'count'] as const;
 export const UNIT_STAGES = ['input', 'output', 'process', 'display', 'translation'] as const;
 const UNIT = { kind: UNIT_KINDS, stage: orNull(UNIT_STAGES), message: orNull('number'), script: orNull('number'), chars: orNull('number') } as const;
