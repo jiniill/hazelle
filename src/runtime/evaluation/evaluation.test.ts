@@ -281,7 +281,8 @@ it('reports a job that went silent by closed words and sizes, once with the rege
   await silence();
   await silence();
   await silence();
-  expect(workers).toHaveLength(3);
+  // One for each job, and the one that runs the first again to name its unit.
+  expect(workers).toHaveLength(4);
   await expect(evaluation.read({ asker: 'memory', chat: 'reported-chat' }, chat, null)).rejects.toBeInstanceOf(EvaluationRefused);
   const reports = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { job: { ran: number; quiet: number } });
   expect(reports).toMatchObject([
@@ -292,6 +293,59 @@ it('reports a job that went silent by closed words and sizes, once with the rege
   expect(reports[0]!.job.ran).toBeGreaterThanOrEqual(3_000);
   expect(reports[0]!.job.quiet).toBeGreaterThanOrEqual(3_000);
   expect(JSON.stringify(reports)).not.toMatch(/SECRET|reported-chat/);
+  evaluation.close();
+});
+
+it('runs a silent job again in a worker of its own, signing every unit from the message it last named, and reports where that run went silent or that it ended', async () => {
+  vi.useFakeTimers();
+  const sent = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', sent);
+  stubBrowser('Mozilla/5.0 (Linux; Android 14) Chrome/141.0.0.0 Mobile');
+  holdDiagnosis(true);
+  const { workers, jobs } = fakeWorkers();
+  const evaluation = new Evaluation(none);
+  const chat = { ...scope, messages: [message('a', 'one'), message('b', 'two')] };
+  const heard = { ...SIGN.unit!, message: 1 };
+  const again = async (name: string) => {
+    const running = expect(evaluation.display({ asker: 'projection', chat: name }, chat, new Set())).rejects.toBeInstanceOf(EvaluationStuck);
+    const worker = workers.at(-1)!;
+    worker.receive({ started: jobs(worker).at(-1)!.id });
+    worker.receive({ progress: { ...SIGN, unit: heard } });
+    await vi.advanceTimersByTimeAsync(5_000);
+    await running;
+    const namer = workers.at(-1)!;
+    expect(namer).not.toBe(worker);
+    expect(jobs(namer)).toMatchObject([{ dense: 1, input: { lane: `projection:${name}`, history: changedTail([], chat.messages, sameHistory), job: { kind: 'display' } } }]);
+    namer.receive({ started: jobs(namer)[0]!.id });
+    return namer;
+  };
+  const silent = await again('named-silent');
+  const unit = { ...heard, kind: 'write' as const, script: 4 };
+  silent.receive({ progress: { ...SIGN, unit } });
+  await vi.advanceTimersByTimeAsync(6_000);
+  expect(silent.ended).toBe(true);
+  const ended = await again('named-ended');
+  ended.receive({ progress: { ...SIGN, unit: null } });
+  ended.receive({ id: jobs(ended)[0]!.id, result: null });
+  expect(ended.ended).toBe(true);
+  const reports = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { event: string; job: { quiet: number } });
+  expect(reports).toMatchObject([
+    { event: 'evaluation-stuck', job: { unit: heard } },
+    { event: 'evaluation-named', detail: 'display', job: { asker: 'projection', regex: true, scope: { messages: 2 }, waiting: 0, jobs: 0, signs: 1, unit } },
+    { event: 'evaluation-stuck', job: { unit: heard } },
+    { event: 'evaluation-named', detail: 'display', job: { unit: null } },
+  ]);
+  expect(reports[1]!.job.quiet).toBeGreaterThanOrEqual(3_000);
+  expect(reports[3]!.job.quiet).toBeLessThan(3_000);
+  // A silence that is told to no one is not run again.
+  holdDiagnosis(false);
+  const untold = expect(evaluation.display({ asker: 'projection', chat: 'named-untold' }, chat, new Set())).rejects.toBeInstanceOf(EvaluationStuck);
+  const last = workers.at(-1)!;
+  last.receive({ started: jobs(last).at(-1)!.id });
+  last.receive({ progress: { ...SIGN, unit: heard } });
+  await vi.advanceTimersByTimeAsync(5_000);
+  await untold;
+  expect(workers.at(-1)).toBe(last);
   evaluation.close();
 });
 

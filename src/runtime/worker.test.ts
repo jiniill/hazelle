@@ -32,3 +32,13 @@ it('names the unit about to begin at most every 50 ms, a slow one as it ends, a 
   progressed('message', 0, null, 5);
   expect(signs[3]).toEqual({ unit: { kind: 'message', stage: null, message: 0, script: null, chars: 5 }, ended: 0, slow: null, spent: [] });
 });
+
+it('signs every unit of a message at or past the place a job is told to, however soon after the last', () => {
+  vi.spyOn(performance, 'now').mockReturnValue(0);
+  const signs: Sign[] = [];
+  const job = postProgress((sign) => signs.push(sign));
+  job.begins(3);
+  for (const message of [2, 2, 3, 3, 4]) progressed('regex', message, 0, 1, 'display');
+  progressed('styles');
+  expect(signs.map(({ unit }) => unit!.message)).toEqual([2, 3, 3, 4]);
+});

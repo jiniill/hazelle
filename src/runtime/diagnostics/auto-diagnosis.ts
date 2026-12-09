@@ -169,12 +169,13 @@ export type AutoOrigin = NonNullable<AutoReport['origin']>;
 type Problem = { event: AutoEvent; detail?: AutoDetail | null; cause?: AutoErrorCause | null; place?: string | null; frames?: string | null; origin?: AutoReport['origin']; chat?: ChatRead; job?: { id: string; facts: AutoJob }; script?: AutoScript | null; frame?: AutoFrame | null; id?: string | null };
 
 // Never fails its caller, and a report that goes wrong tells no one: this is the app's own note about a problem.
+// Answers whether the problem was one to tell: reports are held, and this page had not told it.
 export function autoDiagnose({ event, detail = null, cause = null, place: thrown = null, frames = null, origin = null, chat, job, script = null, frame = null, id = null }: Problem) {
   if (event === 'app-error') errors++;
-  if (!armed) return;
+  if (!armed) return false;
   // The origin counts: an error a frame threw and the same one taking the screen down are two things to know.
   const key = JSON.stringify([event, detail, cause, thrown, origin, (chat ?? job)?.id ?? id]);
-  if (said.has(key)) return;
+  if (said.has(key)) return false;
   said.add(key);
   try {
     const report = readAutoReport({ event, detail, cause, version: BUILT_VERSION, place: thrown, frames, origin, ...deviceFacts(navigator.userAgent), ...pageFacts(), chat: chat ? chat.read() : onScreen(), job: job?.facts ?? null, script, frame });
@@ -184,4 +185,5 @@ export function autoDiagnose({ event, detail = null, cause = null, place: thrown
   } catch {
     // Whatever a read of the chat threw, the problem being reported is the caller's to handle, not this one.
   }
+  return true;
 }

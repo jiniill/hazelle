@@ -15,6 +15,7 @@ const EVENTS: Record<AutoEvent, string> = {
   'worker-trouble': '워커 오류',
   'evaluation-stuck': '봇 스크립트 멈춤',
   'evaluation-slow': '봇 스크립트 느림',
+  'evaluation-named': '봇 스크립트 멈춘 곳',
   'script-stuck': '루아·플러그인 멈춤',
   'turn-failed': TURN_FAILED,
   'memory-failed': `${FEATURE_NAMES.memory} 실패`,

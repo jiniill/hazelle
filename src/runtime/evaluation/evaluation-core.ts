@@ -63,7 +63,8 @@ export type EvaluationResult =
   | OnboardingPage
   | null;
 // probe: 문제 진단's check, sent to a worker of its own: whether the tokenizer loads, and what stopped it if not.
-export type EvaluationDown = { id: number; input: EvaluationInput } | { forget: string } | { warm: true } | { ping: true } | { probe: true };
+export type EvaluationDown = { id: number; input: EvaluationInput; dense?: number } | { forget: string } | { warm: true } | { ping: true } | { probe: true };
+// dense: the message from which the job signs every unit (runtime/worker postProgress).
 // started: the job's pass over the chat began, past loading the tokenizer. progress: the pass is still moving
 // (engine/progress). trouble: why the tokenizer did not load, for 문제 진단's recent problems (runtime/diagnostics/diagnostics).
 export type EvaluationUp = { id: number; result: EvaluationResult } | { id: number; error: string } | { pong: true } | { started: number } | { progress: Sign } | { trouble: string } | { probed: string };

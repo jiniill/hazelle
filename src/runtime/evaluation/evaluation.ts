@@ -93,11 +93,21 @@ type LooseJob =
   | { kind: 'sample'; script: Omit<RegexScript, 'id'>; text: string };
 type Work = { key: string; on: Lane | null; scope: ChatScope | null; regex: boolean; job: EvaluationJob | LooseJob; resolve: (result: EvaluationResult) => void; reject: (error: Error) => void; stop: () => void; signal?: AbortSignal };
 
+// What a worker is posted for a work: a chat's as the tail past the history the worker holds of its lane.
+function inputOf({ key, scope, job }: Work, held: ChatScope['messages']): EvaluationInput {
+  if (job.kind === 'patch') return { lane: job.owner, patch: { revision: job.revision, generation: job.generation, items: job.items } };
+  if (job.kind === 'count') return { lane: key, count: job.texts };
+  if (job.kind === 'sample') return { lane: key, sample: { script: job.script, text: job.text } };
+  const { messages, ...basis } = scope!;
+  return { lane: key, scope: basis, history: changedTail(held, messages, sameHistory), job };
+}
+
 const keyOf = ({ asker, chat, tool }: Lane) => `${asker}:${chat}${tool === undefined ? '' : `:${tool}`}`;
 const bare = (scope: ChatScope): ChatScope => ({ ...scope, packs: scope.packs.map((pack) => ({ ...pack, regex: [] })) });
 // started: when its pass began, null before. signs: the signs of life it has posted, signed: when the last came, and
 // what they told (worker Sign): the units begun, the last one named, the slowest that ended.
 type Active = { id: number; work: Work; started: number | null; signs: number; signed: number; units: number; unit: AutoJob['unit']; slow: AutoJob['slow']; spent: AutoJob['spent'] };
+const begun = (id: number, work: Work): Active => ({ id, work, started: null, signs: 0, signed: 0, units: 0, unit: null, slow: [], spent: [] });
 
 // 자동 진단's read of a job that went silent or ran long: its sizes and closed words, nothing a chat or a bot wrote or is named.
 const jobFacts = ({ work: { on, scope, regex }, started, signs, signed, units, unit, slow, spent }: Active, jobs: number, waiting: number, now: number): AutoJob => ({
@@ -134,6 +144,10 @@ export class Evaluation {
   private readonly waiting = new Map<string, Work>();
   private readonly histories = new Map<string, ChatScope['messages']>();
   private readonly heart = new Heartbeat(() => this.worker?.postMessage({ ping: true } satisfies EvaluationDown), () => this.silent());
+  // The job a verdict came from, run again to name its unit (name), and the worker that runs it.
+  private named: Active | null = null;
+  private namer: Worker | null = null;
+  private readonly naming = new Heartbeat(() => this.namer?.postMessage({ ping: true } satisfies EvaluationDown), () => this.unname(true));
   private ids = 0;
   private closed = false;
 
@@ -262,6 +276,7 @@ export class Evaluation {
 
   close() {
     this.closed = true;
+    this.unname(false);
     this.end(new EvaluationStopped());
   }
 
@@ -313,18 +328,11 @@ export class Evaluation {
     const work = this.next();
     if (!work) return this.heart.rest();
     const id = ++this.ids;
-    this.active = { id, work, started: null, signs: 0, signed: 0, units: 0, unit: null, slow: [], spent: [] };
+    this.active = begun(id, work);
     try {
       const worker = this.open();
-      let input: EvaluationInput;
-      if (work.job.kind === 'patch') input = { lane: work.job.owner, patch: { revision: work.job.revision, generation: work.job.generation, items: work.job.items } };
-      else if (work.job.kind === 'count') input = { lane: work.key, count: work.job.texts };
-      else if (work.job.kind === 'sample') input = { lane: work.key, sample: { script: work.job.script, text: work.job.text } };
-      else {
-        const { messages, ...scope } = work.scope!;
-        input = { lane: work.key, scope, history: changedTail(this.histories.get(work.key) ?? [], messages, sameHistory), job: work.job };
-        this.histories.set(work.key, messages);
-      }
+      const input = inputOf(work, this.histories.get(work.key) ?? []);
+      if (work.scope) this.histories.set(work.key, work.scope.messages);
       // Before posting: a worker in this realm (tests) may say it started before postMessage returns.
       this.heart.start(LOAD_MS);
       worker.postMessage({ id, input } satisfies EvaluationDown);
@@ -391,18 +399,18 @@ export class Evaluation {
   }
 
   // One report for a chat's asker with the regex and one without it, so a verdict's rerun that stalls too is seen.
-  private report(event: 'evaluation-stuck' | 'evaluation-slow', active: Active) {
+  private report(event: 'evaluation-stuck' | 'evaluation-slow' | 'evaluation-named', active: Active, jobs = this.answered, waiting = this.waiting.size) {
     const { on, job, regex } = active.work;
-    const facts = jobFacts(active, this.answered, this.waiting.size, Date.now());
+    const facts = jobFacts(active, jobs, waiting, Date.now());
     noteStep(event, facts.ran);
-    autoDiagnose({ event, detail: job.kind, job: { id: [on?.chat, on?.asker, regex].join(':'), facts } });
+    return autoDiagnose({ event, detail: job.kind, job: { id: [on?.chat, on?.asker, regex].join(':'), facts } });
   }
 
   private silent() {
     const active = this.active;
     if (!active || active.started === null) return this.end(new EvaluationFailed('Evaluation worker stuck'));
     const { on, regex } = active.work;
-    this.report('evaluation-stuck', active);
+    const told = this.report('evaluation-stuck', active);
     this.worker?.terminate();
     this.worker = null;
     this.cancelWarm();
@@ -412,7 +420,42 @@ export class Evaluation {
     active.work.stop();
     active.work.reject(new EvaluationStuck('Evaluation worker stuck', regex));
     if (on) this.verdicts.judged(on.chat);
+    if (told) this.name(active);
     this.dispatch();
+  }
+
+  // A sign comes SIGN_MS apart at most, so the unit a job went silent in is the last it named or any begun just
+  // after. The job is run again, whole, in a worker of its own that signs every unit from that message on: the unit
+  // it goes silent in is the one, and a run that ends says the silence was not the bot's. Told as that run's own
+  // report, so only a job whose silence was told is run again. One at a time; a job that named no message (a patch,
+  // which reads what its worker held) is not.
+  private name({ id, work, unit }: Active) {
+    if (this.named || !work.scope || typeof unit?.message !== 'number') return;
+    const active = begun(id, work);
+    this.named = active;
+    const worker = (this.namer = moduleWorker(workerUrl));
+    worker.onmessage = ({ data }: MessageEvent<EvaluationUp>) => {
+      if ('progress' in data) this.signed(active, data.progress);
+      if ('pong' in data || 'progress' in data) return this.naming.answered();
+      if ('started' in data) {
+        active.started = active.signed = Date.now();
+        this.naming.answered();
+        return this.naming.start(STUCK_MS);
+      }
+      if ('id' in data) this.unname('result' in data);
+    };
+    worker.onerror = worker.onmessageerror = () => this.unname(false);
+    this.naming.start(LOAD_MS);
+    worker.postMessage({ id, input: inputOf(work, []), dense: unit.message } satisfies EvaluationDown);
+  }
+
+  private unname(tell: boolean) {
+    const named = this.named;
+    this.namer?.terminate();
+    this.namer = null;
+    this.naming.rest();
+    this.named = null;
+    if (tell && named && named.started !== null) this.report('evaluation-named', named, 0, 0);
   }
 
   private end(error: Error) {

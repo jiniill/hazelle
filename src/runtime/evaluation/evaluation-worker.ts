@@ -18,7 +18,7 @@ addEventListener('message', ({ data }: MessageEvent<EvaluationDown>) => {
   if ('probe' in data) return void probe().then((probed) => scope.postMessage({ probed }));
   if ('forget' in data) return evaluator.forget(data.forget);
   void evaluator.run(data.input, () => {
-    job.begins();
+    job.begins(data.dense);
     scope.postMessage({ started: data.id });
   }).then(
     (result) => answer({ id: data.id, result }),

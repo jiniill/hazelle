@@ -28,11 +28,13 @@ const SIGN_MS = 50;
 export type Sign = { unit: AutoUnit | null; ended: number; slow: (AutoUnit & { ms: number }) | null; spent: AutoJob['spent'] };
 
 // Inside a worker: the engine's signs of life (engine/progress). Returns what a job tells of itself. begins: no unit
-// is running, so the time to the next sign is no unit's and nothing counted before is this job's. ends: its last
-// unit has ended, which no next unit would tell.
+// is running, so the time to the next sign is no unit's and nothing counted before is this job's; every unit of a
+// message at or past `dense` is signed, which names the one a job goes silent in at the cost of a post a unit. ends:
+// its last unit has ended, which no next unit would tell.
 export function postProgress(post: (sign: Sign) => void) {
   let last = -Infinity;
   let ended = 0;
+  let dense = Infinity;
   // The running unit's fields apart, so a sign that is not posted makes no object.
   let began: number | null = null;
   let [kind, message, script, chars, stage]: Parameters<Parameters<typeof onProgress>[0]> = ['message', null, null, null, null];
@@ -53,7 +55,8 @@ export function postProgress(post: (sign: Sign) => void) {
     took[at]! += ms;
     return ms >= SIGN_MS ? { ...unit(), ms: Math.round(ms) } : null;
   };
-  const begins = () => {
+  const begins = (from = Infinity) => {
+    dense = from;
     began = null;
     ended = 0;
     last = -Infinity;
@@ -65,7 +68,7 @@ export function postProgress(post: (sign: Sign) => void) {
     const slow = end(now);
     [kind, message, script, chars, stage] = next;
     began = now;
-    if (now - last < SIGN_MS) return;
+    if (now - last < SIGN_MS && !(message !== null && message >= dense)) return;
     last = now;
     post({ unit: unit(), ended, slow, spent: spent() });
     ended = 0;

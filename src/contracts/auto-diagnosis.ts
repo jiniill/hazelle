@@ -6,7 +6,7 @@ import { MODEL_MOST, TYPE } from './pulse';
 
 export const AUTO_KEEP_DAYS = 30;
 
-const AUTO_EVENTS = ['app-error', 'page-slow', 'worker-trouble', 'evaluation-stuck', 'evaluation-slow', 'script-stuck', 'turn-failed', 'memory-failed', 'memory-gap', 'memory-gap-ended', 'chat-unopened', 'cache-broken', 'plugin-publish-failed', 'plugin-take-failed', 'plugin-update-failed', 'plugin-removed', 'plugin-missing', 'plugin-unread'] as const;
+const AUTO_EVENTS = ['app-error', 'page-slow', 'worker-trouble', 'evaluation-stuck', 'evaluation-slow', 'evaluation-named', 'script-stuck', 'turn-failed', 'memory-failed', 'memory-gap', 'memory-gap-ended', 'chat-unopened', 'cache-broken', 'plugin-publish-failed', 'plugin-take-failed', 'plugin-update-failed', 'plugin-removed', 'plugin-missing', 'plugin-unread'] as const;
 export type AutoEvent = (typeof AUTO_EVENTS)[number];
 
 // An error's name, or the kind of a failure. Never an error's message, which can quote what it failed on.
@@ -190,7 +190,9 @@ export const UNIT_STAGES = ['input', 'output', 'process', 'display', 'translatio
 const UNIT = { kind: UNIT_KINDS, stage: orNull(UNIT_STAGES), message: orNull('number'), script: orNull('number'), chars: orNull('number') } as const;
 
 // On evaluation-stuck and evaluation-slow, whose detail is the job's kind: the job that went silent or ran long, in
-// closed words and sizes.
+// closed words and sizes. On evaluation-named: the silent job run again to name its unit (runtime/evaluation/evaluation
+// name), signing every unit from the message last named, so its unit is the one it went silent in, and null with a
+// short quiet says it ended.
 const JOB = {
   // null: a job no chat's lane asked for.
   asker: orNull(EVALUATION_ASKERS),
