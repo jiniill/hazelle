@@ -2,7 +2,7 @@ import { ArrowDownToLine, BookOpen, Bot, Brain, Gauge, History, IdCard, Language
 import type { From } from '../../engine/pipeline';
 import type { PromptSort, Role, SlotKind } from '../../model/prompt';
 import type { OutlineKind } from '../ui';
-import { ANSWER_INSTRUCTION_LABEL, FEATURE_NAMES, ILLUSTRATE_NOTE, inFeature, loreName, PRE_READ, TAKE_UP, TOOL, TRANSLATOR_NOTE } from './words';
+import { ANSWER_INSTRUCTION_LABEL, FEATURE_NAMES, ILLUSTRATE_NOTE, inFeature, loreName, OPEN_THREADS, PRE_READ, TAKE_UP, TOOL, TRANSLATOR_NOTE } from './words';
 
 export const SLOT = {
   tool: { name: TOOL, hint: `${TOOL}이 보탠 내용`, line: `켜 둔 ${TOOL}이 이번 대화에 덧붙인 내용이 들어가요.`, kind: 'note', icon: NotebookPen },
@@ -36,7 +36,7 @@ export const SLOT = {
   memory: {
     name: FEATURE_NAMES.memory,
     hint: '이 채팅이 기억하는 지난 이야기',
-    line: '이 채팅의 장기 기억(상태, 미해결 사건, 기록)이 여기에 들어가요.',
+    line: `이 채팅의 장기 기억(상태, ${OPEN_THREADS}, 기록)이 여기에 들어가요.`,
     kind: 'note',
     icon: History,
   },

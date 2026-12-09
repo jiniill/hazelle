@@ -38,7 +38,7 @@ export type PromptInput = {
   continuing: boolean;
   // Account instruction appended as a user message for new replies after assistant text (see CONTINUE).
   answerInstruction: string;
-  // What this reply alone is asked (이번 턴에 다루기), said last as the user and kept in no message; absent is none. A
+  // What this reply alone is asked (다음 응답에서 다루기), said last as the user and kept in no message; absent is none. A
   // continuation takes none: it goes on from the cut reply.
   direction?: string;
   // null while the chat's memory is off.

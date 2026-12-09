@@ -7,7 +7,7 @@ import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
 import { tokens } from '../common/receipt';
 import { useLoad } from '../common/useLoaded';
-import { CHAPTER } from '../common/words';
+import { CHAPTER, FEATURE_NAMES, MEMORY_NOW, MEMORY_SO_FAR, OPEN_THREADS } from '../common/words';
 import { useChatMemory, useSession } from '../session';
 import { Button, Callout, Checkbox, CheckGroup, Dialog, Empty, Gauge, Section, Stack, type CheckRow } from '../ui';
 import { useChatEdits } from './ChatEdits';
@@ -15,7 +15,7 @@ import { memoryRows, recordScene, recordTitle, STALE, statusWord } from './memor
 
 const NO_MEMORY = emptyMemory();
 const ALWAYS = '항상 보냄';
-const UNREAD = '보낼 기억을 계산하지 못했어요.';
+const UNREAD = '보낼 기억 분량을 계산하지 못했어요.';
 
 // 이어가기 (design §6.2, Carried on): what of this chat's memory a new chat starts from, and whether the messages no
 // record holds yet go with it. A stale record starts unticked: carried, nothing could tell it from its messages again.
@@ -74,7 +74,7 @@ export function ChatCarry({ chat, onClose }: { chat: string; onClose: () => void
   return (
     <Dialog
       title={ACTS.carry.label}
-      note="모델을 부르지 않고 바로 만들어요."
+      note={`${FEATURE_NAMES.memory}을 가져와 요금 없이 새 채팅을 만들어요.`}
       size="wide"
       onClose={working ? undefined : onClose}
       footer={sent && <Gauge label="새 채팅이 보낼 기억" share={sent.budget ? sent.used / sent.budget : undefined} tone={sent.used > sent.budget ? 'warn' : 'plain'} amount={`약 ${tokens(sent.used)}`} of={`/ ${tokens(sent.budget)} 토큰`} />}
@@ -94,15 +94,15 @@ export function ChatCarry({ chat, onClose }: { chat: string; onClose: () => void
         {start.failure}
         {tailOf && tailOf.messages > 0 && (
           <Stack gap="related">
-            <Checkbox label="최근 대화도 가져가기" note={`메시지 ${tailOf.messages}개 · 약 ${tokens(tailOf.tokens)} 토큰 · 원문 그대로`} checked={tail} onChange={setTail} />
-            {!tail && <Callout tone="warn">{`최근 메시지 ${tailOf.messages}개의 이야기는 기억에 없어서 새 채팅이 알지 못해요.`}</Callout>}
+            <Checkbox label="최근 대화도 가져가기" note={`메시지 ${tailOf.messages}개 · 약 ${tokens(tailOf.tokens)} 토큰 · 원문`} checked={tail} onChange={setTail} />
+            {!tail && <Callout tone="warn">{`최근 메시지 ${tailOf.messages}개는 ${FEATURE_NAMES.memory}에 없어 새 채팅에 이어지지 않아요.`}</Callout>}
           </Stack>
         )}
         <Section level={3} title="가져갈 기억">
-          {facts.length > 0 && <CheckGroup label="상태" tag={ALWAYS} rows={facts} checked={checked} onCheck={check} />}
-          {threads.length > 0 && <CheckGroup label="미해결 사건" tag={ALWAYS} rows={threads} checked={checked} onCheck={check} />}
-          {records.length > 0 && <CheckGroup label="기록" rows={records} checked={checked} onCheck={check} />}
-          {facts.length + threads.length + records.length === 0 && <Empty variant="section">아직 가져갈 기억이 없어요.</Empty>}
+          {facts.length > 0 && <CheckGroup label={MEMORY_NOW} tag={ALWAYS} rows={facts} checked={checked} onCheck={check} />}
+          {threads.length > 0 && <CheckGroup label={OPEN_THREADS} tag={ALWAYS} rows={threads} checked={checked} onCheck={check} />}
+          {records.length > 0 && <CheckGroup label={MEMORY_SO_FAR} rows={records} checked={checked} onCheck={check} />}
+          {facts.length + threads.length + records.length === 0 && <Empty variant="section">가져갈 기억이 없어요.</Empty>}
           {sends.failure}
         </Section>
       </Stack>

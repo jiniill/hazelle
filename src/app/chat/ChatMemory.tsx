@@ -17,7 +17,7 @@ import { count } from '../common/typedNumber';
 import { useAutosave } from '../common/useAutosave';
 import { useCopy } from '../common/useCopy';
 import { useLoad } from '../common/useLoaded';
-import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
+import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, MEMORY_NOW, MEMORY_SO_FAR, OPEN_THREADS, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
 import { useCaptured, useChatMemory, usePrompts, useRemembering, useSession, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
@@ -29,9 +29,6 @@ import type { OpenChat } from './useChat';
 import { useTakenUp } from './useDraft';
 
 const NO_MEMORY = emptyMemory();
-const NOW = '지금';
-const SO_FAR = '지금까지';
-const OPEN_THREADS = '아직 안 풀린 일';
 
 // 장기 기억 as a document (design §6.2): what stands now, then what happened so far in order, each line written in
 // where it stands. Without memoryView's answer nothing is said about what is sent: no status, no tokens, no missing
@@ -115,7 +112,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
       <MoreMenu of={FEATURE_NAMES.memory}>
         <MenuItem label={ACTS.carry.label} onClick={onCarry} />
         <MenuItem label={`전체 ${ACTS.copy.label}`} disabled={whole === ''} onClick={() => copy(whole)} />
-        <MenuItem label="원문에서 전부 다시 만들기" onClick={() => setRebuilding(true)} />
+        <MenuItem label="원문에서 전부 다시 생성" onClick={() => setRebuilding(true)} />
       </MoreMenu>
     </>
   );
@@ -157,8 +154,8 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
       )}
 
       {(!holder || memory.state.length > 0 || threads.length > 0) && (
-        <Section level={3} title={NOW} help="관계, 호칭, 소지품, 부상처럼 이야기가 지금 서 있는 자리와 아직 끝나지 않은 일이에요. 요청마다 전부 보내요.">
-          {view && !holder && view.tokens.state > view.tokens.stateLimit && <Callout tone="warn">{`${NOW}에 적힌 것이 한도를 넘었어요. 필요 없는 줄을 삭제하거나 내용을 줄여 주세요.`}</Callout>}
+        <Section level={3} title={MEMORY_NOW} help={`관계, 호칭, 소지품, 부상 같은 ${MEMORY_NOW}와 ${OPEN_THREADS}을 매 응답에 전부 보내요.`}>
+          {view && !holder && view.tokens.state > view.tokens.stateLimit && <Callout tone="warn">{`${MEMORY_NOW}가 한도를 넘었어요. 필요 없는 줄을 삭제하거나 내용을 줄여 주세요.`}</Callout>}
           {groups.map(({ about, facts }) => (
             <Disclosure
               key={about}
@@ -182,16 +179,16 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
               </Stack>
             </Disclosure>
           )}
-          {groups.length === 0 && threads.length === 0 && <Empty variant="section">아직 적힌 것이 없어요.</Empty>}
+          {groups.length === 0 && threads.length === 0 && <Empty variant="section">적힌 내용이 없어요.</Empty>}
           {!holder && <NewLine chat={id} />}
         </Section>
       )}
 
       {(!holder || memory.records.length > 0) && (
-        <Section level={3} title={SO_FAR} note={`${rows.filter((each) => !each.forgotten).length}개`} help="지난 장면을 일어난 순서대로 적은 기록이에요. 정해 둔 분량 안에서 보내요.">
+        <Section level={3} title={MEMORY_SO_FAR} note={`${rows.filter((each) => !each.forgotten).length}개`} help="지난 장면을 순서대로 적은 기록을 정해 둔 분량 안에서 보내요.">
           {view?.crowded ? <Callout tone="warn">고정한 기록이 한도를 다 채워서 나머지 기록은 보내지 않아요.</Callout> : over && <Callout tone="warn">{over}</Callout>}
           {rows.length ? (
-            <Timeline label={SO_FAR}>
+            <Timeline label={MEMORY_SO_FAR}>
               {rows.map((each, index) => (
                 <RecordItem key={each.id} chat={id} item={each} name={`${index + 1}번째 기록`} latest={each.id === changes?.record.id} view={view} positions={positions} onOpen={() => onRecord(each.id)} onFind={find} />
               ))}
@@ -199,7 +196,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
           ) : (
             <Empty variant="section">대화가 쌓이면 지난 이야기가 여기에 적혀요.</Empty>
           )}
-          {raw ? <Text variant="note">{`여기부터는 최근 대화를 그대로 보내요 · 메시지 ${count(raw)}개`}</Text> : null}
+          {raw ? <Text variant="note">{`여기부터는 최근 대화를 원문으로 보내요 · 메시지 ${count(raw)}개`}</Text> : null}
         </Section>
       )}
 
@@ -207,7 +204,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
       {rebuilding && (
         <ConfirmDialog
           title="대화 원문으로 기억을 전부 다시 만들까요?"
-          confirm="다시 만들기"
+          confirm="다시 생성"
           icon={ACTS.regenerate.icon}
           onConfirm={() => {
             session.memory.rebuild(id, null);
@@ -215,7 +212,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
           }}
           onClose={() => setRebuilding(false)}
         >
-          {`대화가 길면 요금이 많이 나올 수 있고, 되돌릴 수 없어요.${carried ? ` ${CARRIED} ${carried}개는 이 채팅에 원문이 없어서 그대로 둬요.` : ''}`}
+          {`대화가 길면 요금이 많이 나올 수 있고, 되돌릴 수 없어요.${carried ? ` ${CARRIED} ${carried}개는 이 채팅에 원문이 없어 유지해요.` : ''}`}
         </ConfirmDialog>
       )}
     </SidePanel>
@@ -244,11 +241,11 @@ function MemorySetup({ item: { id, chat }, view, failure, builtIn, embeds, onBac
     <SidePanel title={FEATURE_NAMES.memory} nav={{ title: ACTS.settings.label, backLabel: FEATURE_NAMES.memory, onBack, status: save.words }} page="settings" onClose={onClose}>
       {failure}
       {view && builtIn && <MemoryFill view={view} />}
-      {view && <Text variant="note">{`${NOW} · 약 ${tokens(view.tokens.state)} / ${tokens(view.tokens.stateLimit)} 토큰`}</Text>}
+      {view && <Text variant="note">{`${MEMORY_NOW} · 약 ${tokens(view.tokens.state)} / ${tokens(view.tokens.stateLimit)} 토큰`}</Text>}
       {builtIn && <WriterRow chat={chat} />}
       {builtIn && !embeds && (
         <Row kind="spread">
-          <Text variant="note">{`${MODEL_ROLES.embed}을 선택하면 지금 대화와 관련된 지난 기록을 찾아 넣어요.`}</Text>
+          <Text variant="note">{`${MODEL_ROLES.embed}을 선택하면 지금 대화와 관련된 지난 기록을 찾아 보내요.`}</Text>
           <Button variant="link" size="sm" onClick={() => navigate({ kind: 'models' })}>
             {opens(inSettings('models'))}
           </Button>
@@ -335,7 +332,7 @@ function FactRow({ chat, fact, was }: { chat: string; fact: Fact; was: string | 
   );
 }
 
-// A thread reads as a line of the document. Its ⋯ asks the next reply to take it up (이번 턴에 다루기), which the line
+// A thread reads as a line of the document. Its ⋯ asks the next reply to take it up (다음 응답에서 다루기), which the line
 // then says under it.
 function ThreadRow({ chat, thread, name }: { chat: string; thread: Thread; name: string }) {
   const store = useStore();
@@ -408,7 +405,7 @@ function NewLine({ chat }: { chat: string }) {
         <>
           <TextField label="대상" placeholder="예: 이름이나 장소" value={fact.about} onChange={(about) => setDraft({ ...fact, about })} />
           <TextField label="항목" placeholder="예: 호칭" value={fact.field} onChange={(field) => setDraft({ ...fact, field })} />
-          <TextField label="값" value={fact.value} onChange={(value) => setDraft({ ...fact, value })} />
+          <TextField label="내용" value={fact.value} onChange={(value) => setDraft({ ...fact, value })} />
         </>
       )}
       <Row kind="actions">
@@ -454,7 +451,7 @@ function RecordItem({ chat, item, name, latest, view, positions, onOpen, onFind 
         </>
       }
     >
-      <LineField label={name} showLabel={false} breaks value={save.unsaved.what ?? item.what} placeholder="내용이 없어요" onChange={item.forgotten ? undefined : (what) => save.change({ what })} />
+      <LineField label={name} showLabel={false} breaks value={save.unsaved.what ?? item.what} placeholder="내용 없음" onChange={item.forgotten ? undefined : (what) => save.change({ what })} />
       {item.lines.map(({ speaker, text }, at) => (
         <Text key={at} variant="note">
           {speaker ? `${speaker}: ${text}` : text}

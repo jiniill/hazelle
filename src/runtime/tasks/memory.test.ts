@@ -338,7 +338,7 @@ describe('a deletion from memory', () => {
   });
 });
 
-describe('the state 로어북에 넣기 takes', () => {
+describe('the state 로어북에 추가 takes', () => {
   it('leaves memory together and comes back under its records, but for a fact set again meanwhile', async () => {
     const { store } = await server.account();
     const chat = crypto.randomUUID();

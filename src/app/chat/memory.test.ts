@@ -12,14 +12,14 @@ describe('a record in the memory panel', () => {
   it('names its messages by their place now, counting the deleted ones apart', () => {
     const index = new MessagePositions();
     const positions = index.read(messages);
-    expect(spanOf([source('b'), source('c')], positions)).toEqual({ words: '메시지 2~3', there: ['b', 'c'] });
+    expect(spanOf([source('b'), source('c')], positions)).toEqual({ words: '2~3번째 메시지', there: ['b', 'c'] });
     expect(spanOf([source('x'), source('d')], positions)).toEqual({ words: '4번째 메시지 · 삭제된 메시지 1개', there: ['d'] });
     expect(spanOf([source('x'), source('y')], positions)).toEqual({ words: '삭제된 메시지 2개', there: [] });
     expect(index.read(messages)).toBe(positions);
     expect(index.read(messages.map(({ id }) => ({ id, text: 'streamed text', version: 'changed' })))).toBe(positions);
     const reordered = index.read([{ id: 'd' }, { id: 'b' }, { id: 'e' }]);
     expect(reordered).not.toBe(positions);
-    expect(spanOf([source('b'), source('c'), source('d')], reordered)).toEqual({ words: '메시지 1~2 · 삭제된 메시지 1개', there: ['b', 'd'] });
+    expect(spanOf([source('b'), source('c'), source('d')], reordered)).toEqual({ words: '1~2번째 메시지 · 삭제된 메시지 1개', there: ['b', 'd'] });
     const replaced = index.read([{ id: 'd' }, { id: 'b' }, { id: 'c' }]);
     expect(replaced).not.toBe(reordered);
     expect(spanOf([source('e'), source('c')], replaced)).toEqual({ words: '3번째 메시지 · 삭제된 메시지 1개', there: ['c'] });
@@ -30,7 +30,7 @@ describe('a record in the memory panel', () => {
     const written = { id: 'r', print: 'p', when: null, where: null, who: [], what: '', lines: [], outcome: '', receipt: null, at: 0 };
     const record = (carried: MemoryRecord['carried'], sources = [source('b')]): MemoryRecord => ({ ...written, sources, state: [], opens: [], closes: [], ...(carried && { carried }) });
     expect(placeOf(record(undefined), positions)).toEqual({ words: '2번째 메시지', there: ['b'] });
-    expect(placeOf(record({ name: '등대', span: [3, 7] }, []), positions)).toEqual({ words: '등대 · 메시지 3~7', there: [] });
+    expect(placeOf(record({ name: '등대', span: [3, 7] }, []), positions)).toEqual({ words: '등대 · 3~7번째 메시지', there: [] });
     expect(placeOf(record({ name: '등대', span: null }, []), positions)).toEqual({ words: '등대', there: [] });
     expect(placeOf({ ...written, sources: [], records: [{ id: 'r', at: 0 }] }, positions)).toEqual({ words: '이어온 기록', there: [] });
   });

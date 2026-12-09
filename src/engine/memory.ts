@@ -146,7 +146,7 @@ export function memoryCarried(memory: Memory, picked: Carry, name: string, place
   };
 }
 
-// What 원문에서 전부 다시 만들기 starts over from: nothing this chat's own messages made. A carried record has no message
+// What 원문에서 전부 다시 생성 starts over from: nothing this chat's own messages made. A carried record has no message
 // to be made from again, so it stays, with its chapters and the facts and threads no record of this chat set.
 export function memoryBrought(memory: Memory): Memory {
   const [brought, own] = [new Set<string>(), new Set<string>()];
@@ -465,7 +465,7 @@ export function nextChapters(memory: Memory, held: Standing, shown: Source[], to
   return made;
 }
 
-// 이번 턴에 다루기: what a reply is asked of open threads, in the memory text's own word for them; '' for none. It asks
+// 다음 응답에서 다루기: what a reply is asked of open threads, in the memory text's own word for them; '' for none. It asks
 // for no ending: the story closes a thread, and the next record says so.
 export const threadDirection = (threads: string[]): string =>
   threads.length === 0

@@ -119,7 +119,7 @@ it('marks the split with the origin as it is named now, its kept name once the o
     live.origin = { title: '지금 이름' };
     divided.mockClear();
     await act(() => root.render(<ChatLog chat={frame(messages, carried)} />));
-    expect(divided.mock.calls.map(([props]) => props).filter((props) => props.icon).map(({ label }) => label)).toEqual(["'지금 이름'에서 이어짐 · 앞의 메시지 12개는 기억으로"]);
+    expect(divided.mock.calls.map(([props]) => props).filter((props) => props.icon).map(({ label }) => label)).toEqual(["'지금 이름'에서 이어짐 · 이전 메시지 12개는 장기 기억에 담김"]);
     expect(labels()).toEqual(['원본 보기', '분기 지도', '원본 연결 끊기']);
   } finally {
     await act(() => root.unmount());

@@ -23,7 +23,7 @@ const drafted = (from: LoreFrom): Pick<Lore, 'name' | 'keys' | 'content'> =>
     ? { name: from.about, keys: [from.about], content: [from.about, ...from.facts.map(({ field, value }) => `${field}: ${value}`)].join('\n') }
     : { name: '', keys: from.item.who, content: [recordScene(from.item), from.item.what, from.item.outcome].filter(Boolean).join('\n') };
 
-// 로어북에 넣기 (design §6.2): what 장기 기억 holds as settled is made a lorebook entry, the user's to word before it
+// 로어북에 추가 (design §6.2): what 장기 기억 holds as settled is made a lorebook entry, the user's to word before it
 // goes. State goes to the character's lorebook, where every chat reads it, and leaves memory, so it is not sent twice;
 // a record goes to the chat's and stays, since it stands for its messages.
 export function ChatMemoryLore({ chat, character, from, onClose }: { chat: string; character: string | null; from: LoreFrom; onClose: () => void }) {
@@ -52,8 +52,8 @@ export function ChatMemoryLore({ chat, character, from, onClose }: { chat: strin
     }
     const taken = from.kind === 'facts' && taking ? await removeFacts(store, chat, from.facts) : null;
     onClose();
-    if (taken && !taken.ok) toast.failed(taken, `${LOREBOOK}에는 넣었지만 상태를 장기 기억에서 빼지 못했어요.`);
-    toast.undoable(`'${loreName(entry.name)}' 항목을 ${where === 'character' ? CHARACTER_LORE : CHAT_LORE}에 넣었어요.`, () =>
+    if (taken && !taken.ok) toast.failed(taken, `${LOREBOOK}에는 추가했지만 상태를 장기 기억에서 삭제하지 못했어요.`);
+    toast.undoable(`'${loreName(entry.name)}' 항목을 ${where === 'character' ? CHARACTER_LORE : CHAT_LORE}에 추가했어요.`, () =>
       allWritten([undoLorePut(store, done.data), ...(taken?.ok ? [restoreFacts(store, chat, taken.data)] : [])]),
     );
   }
@@ -66,20 +66,20 @@ export function ChatMemoryLore({ chat, character, from, onClose }: { chat: strin
       actions={
         <>
           <Button variant="secondary" disabled={working} onClick={onClose}>취소</Button>
-          <Button icon={ACTS.toLore.icon} busy={working} disabled={entry.content.trim() === ''} onClick={() => void put()}>{into ? '덧붙이기' : '넣기'}</Button>
+          <Button icon={ACTS.toLore.icon} busy={working} disabled={entry.content.trim() === ''} onClick={() => void put()}>{into ? '덧붙이기' : '추가'}</Button>
         </>
       }
     >
       <Stack gap="group">
         {failure && (
           <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: () => void put() }}>
-            {`${LOREBOOK}에 넣지 못했어요. ${describeFailure(failure)}`}
+            {`${LOREBOOK}에 추가하지 못했어요. ${describeFailure(failure)}`}
           </Callout>
         )}
         {character !== null && (
           <ChoiceGroup
             layout="segmented"
-            label="넣을 곳"
+            label="추가할 곳"
             showLabel
             options={[{ value: 'character', label: CHARACTER_LORE, description: '이 캐릭터의 모든 채팅' }, { value: 'chat', label: CHAT_LORE, description: '이 채팅만' }]}
             value={where}
@@ -91,7 +91,7 @@ export function ChatMemoryLore({ chat, character, from, onClose }: { chat: strin
             layout="segmented"
             label="같은 이름의 항목이 있어요"
             showLabel
-            options={[{ value: 'add', label: '그 항목에 덧붙이기' }, { value: 'new', label: '새 항목으로' }]}
+            options={[{ value: 'add', label: '기존 항목에 덧붙이기' }, { value: 'new', label: '새 항목으로 추가' }]}
             value={adding ? 'add' : 'new'}
             onChange={(value) => setAdding(value === 'add')}
           />
@@ -104,7 +104,7 @@ export function ChatMemoryLore({ chat, character, from, onClose }: { chat: strin
         ) : (
           <LoreDraft owner={owner} entry={entry} onChange={change} />
         )}
-        {from.kind === 'facts' && <Checkbox label="넣은 상태는 장기 기억에서 빼기" note={`${from.facts.length}개`} checked={taking} onChange={setTaking} />}
+        {from.kind === 'facts' && <Checkbox label="추가한 상태는 장기 기억에서 삭제하기" note={`${from.facts.length}개`} checked={taking} onChange={setTaking} />}
       </Stack>
     </Dialog>
   );

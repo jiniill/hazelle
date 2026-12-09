@@ -105,7 +105,7 @@ export function spanOf(sources: readonly Source[], positions: ReadonlyMap<string
 // A record or chapter 이어가기 brought has no message here (engine memoryCarried).
 export const brought = (item: Written) => item.sources.length === 0;
 
-const messagesAt = (from: number, to: number) => (from === to ? `${from}번째 메시지` : `메시지 ${from}~${to}`);
+const messagesAt = (from: number, to: number) => (from === to ? `${from}번째 메시지` : `${from}~${to}번째 메시지`);
 
 // Where an item's story stands: its messages here, or for one brought, the chat it came from and its messages there
 // (a chapter of such records says only that it was brought).
@@ -151,7 +151,7 @@ export function lastChanges({ records, state }: Pick<Memory, 'records' | 'state'
   return { record, was };
 }
 
-// 미해결 사건 in the order they opened: one whose record stayed in another chat first (model/memory Thread), the user's
+// 안 풀린 일 in the order they opened: one whose record stayed in another chat first (model/memory Thread), the user's
 // own last.
 export function openThreads({ records, threads }: Pick<Memory, 'records' | 'threads'>): Thread[] {
   const places = new Map(records.map((record, at) => [record.id, at]));

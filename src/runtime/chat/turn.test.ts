@@ -265,7 +265,7 @@ describe('이어 쓰기', () => {
     }));
 });
 
-describe('이번 턴에 다루기', () => {
+describe('다음 응답에서 다루기', () => {
   it('asks the reply to take up the picked open threads, last and in no message, and asks one made again in its place the same', () =>
     server.withSession(async (session) => {
       await answerable(session);

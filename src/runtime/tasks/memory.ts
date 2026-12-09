@@ -118,7 +118,7 @@ export const removeFact = (store: ObjectStore, chat: string, fact: Pick<Fact, 'a
     (memory, found) => ({ ...memory, state: memory.state.filter((each) => each !== found) }),
   );
 
-// Several at once, as 로어북에 넣기 takes the ones it put there; restoreFacts (되돌리기) puts back those not set again
+// Several at once, as 로어북에 추가 takes the ones it put there; restoreFacts (되돌리기) puts back those not set again
 // meanwhile, under the records that set them.
 export const removeFacts = (store: ObjectStore, chat: string, facts: readonly Pick<Fact, 'about' | 'field'>[]): Write<Fact[]> =>
   taking(
@@ -312,7 +312,7 @@ export class Rememberer {
     this.start(chat, 'full');
   }
 
-  // 원문에서 다시 만들기: one record or chapter from its source, or the whole chat's memory when record is null, which
+  // 원문에서 다시 생성: one record or chapter from its source, or the whole chat's memory when record is null, which
   // starts over from no memory of its own messages (engine memoryBrought).
   rebuild(chat: string, record: string | null) {
     this.unchaptered.delete(chat);

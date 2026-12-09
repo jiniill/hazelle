@@ -498,10 +498,14 @@ export const BOOKMARK = '북마크';
 
 export const LINEAGE = '분기 지도';
 // A chat carried on from another (이어가기), and what it brought of that chat's memory.
-export const carriedOn = (from: string, left: number) => `${from}에서 이어짐${left ? ` · 앞의 메시지 ${left}개는 기억으로` : ''}`;
+export const carriedOn = (from: string, left: number) => `${from}에서 이어짐${left ? ` · 이전 메시지 ${left}개는 ${FEATURE_NAMES.memory}에 담김` : ''}`;
 export const CARRIED = '이어온 기록';
 // An open thread the next reply is asked to take up, and the part of the request that asks it (engine/pipeline direction).
-export const TAKE_UP = '이번 턴에 다루기';
+export const TAKE_UP = '다음 응답에서 다루기';
+// 장기 기억's document (app/chat/ChatMemory): what stands now, the threads still open in it, and what happened so far.
+export const MEMORY_NOW = '현재 상태';
+export const OPEN_THREADS = '안 풀린 일';
+export const MEMORY_SO_FAR = '지난 기록';
 export const FORGET_ORIGIN = '원본 연결 끊기';
 export const deletedChat = (name: string) => `${deletedOf(THINGS.chat.noun)} '${name}'`;
 

@@ -54,7 +54,7 @@ declare namespace Hazelle {
   // reasoning: what the model thought before it wrote (추론), null where it sent none. unpolished: the reply as the model
   // wrote it before 다듬기 (a post agent) rewrote it, as 다듬기 전 응답 보기 shows it, null where nothing rewrote it; not Message
   // raw, which is the text as stored, before scripts. direction: what the reply alone was asked, sent last in its
-  // request and kept in no message (이번 턴에 다루기), null where nothing was. search: its web search over every call that wrote it, each query
+  // request and kept in no message (다음 응답에서 다루기), null where nothing was. search: its web search over every call that wrote it, each query
   // and page once, billed the searches charged (null where the provider told none); null where it searched none.
   // beside: the calls made with the reply that did not write it, as 응답 정보 lists them. tools: the //@tool calls it made
   // (ToolCall). pictures: under it, by paragraph and oldest first. readings: 음성's readings of it, each of its text or

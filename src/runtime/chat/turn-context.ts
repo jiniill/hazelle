@@ -37,7 +37,7 @@ import type { Ask, Turn } from './talk';
 type Reader = Pick<Session, 'store'>;
 
 // by: who began it where not the user (Hazelle.Turning). threads: the open threads, by id, a new reply is asked to take up
-// (이번 턴에 다루기); a reply made again is asked what the version it stands for was.
+// (다음 응답에서 다루기); a reply made again is asked what the version it stands for was.
 export type Target = (
   | { kind: 'send'; text: string }
   | { kind: 'answer' }

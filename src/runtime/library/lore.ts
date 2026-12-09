@@ -34,7 +34,7 @@ export const editLore = (store: ObjectStore, id: string, patch: Partial<Lore>): 
 
 export const blankLore = (store: Pick<ObjectStore, 'children'>, owner: string): Lore => newLore(store.children('lore', owner).map(({ value }) => value), null);
 
-// 로어북에 넣기 (design §6.2): what a chat's memory holds goes into a lorebook, as an entry of its own, or its text
+// 로어북에 추가 (design §6.2): what a chat's memory holds goes into a lorebook, as an entry of its own, or its text
 // added under that of the entry into. before: that entry as it was, for 되돌리기.
 export type LorePut = { kind: 'made'; id: string } | { kind: 'added'; before: Stored<'lore'> };
 

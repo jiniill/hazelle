@@ -245,7 +245,7 @@ function FolderItem({ folder, count, actions, onName, children }: { folder: Lore
   );
 }
 
-// The entry's form over one not stored yet (로어북에 넣기), with its owner's trial beside its text.
+// The entry's form over one not stored yet (로어북에 추가), with its owner's trial beside its text.
 export function LoreDraft({ owner, entry, onChange }: { owner: LoreOwner; entry: Lore; onChange: (patch: Partial<Lore>) => void }) {
   const store = useStore();
   const trial = useTrial(owner);

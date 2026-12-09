@@ -673,7 +673,7 @@ export function previewLine(text: string, story: string): string {
 }
 
 // An untitled branch's or copy's title: its origin's name as kept, with which of the two it is.
-export const originTitle = ({ name, after, left }: NonNullable<Chat['origin']>) => `${name} · ${left !== undefined ? '이어서' : after === null ? '사본' : '분기'}`;
+export const originTitle = ({ name, after, left }: NonNullable<Chat['origin']>) => `${name} · ${left !== undefined ? '이어짐' : after === null ? '사본' : '분기'}`;
 
 // texts: each message's text as it is displayed (engine/render, which the model cannot call).
 export function chatTitle(chat: Chat, messages: Message[], texts: string[]): string {

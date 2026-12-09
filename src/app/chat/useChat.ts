@@ -466,7 +466,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     modelMenu,
     castMenu,
     draft,
-    // The open threads the next send asks its reply to take up (이번 턴에 다루기), and the way to let one go.
+    // The open threads the next send asks its reply to take up (다음 응답에서 다루기), and the way to let one go.
     takenUp: { threads: (memory?.threads ?? []).filter(({ id }) => aimed.threads.includes(id)), take: aimed.take },
     states,
     stateShown,

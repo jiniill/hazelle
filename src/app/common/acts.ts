@@ -14,7 +14,7 @@ export const ACTS = {
   // A chat that goes on from this one with its 장기 기억 in the place of its messages.
   carry: { label: '이어가기', icon: ArrowRightFromLine },
   // What 장기 기억 holds as settled, made an entry of a lorebook.
-  toLore: { label: '로어북에 넣기', icon: BookUp },
+  toLore: { label: '로어북에 추가', icon: BookUp },
   // An open thread the next reply is asked to take up.
   takeUp: { label: TAKE_UP, icon: Crosshair },
   copy: { label: '복사', icon: Copy },

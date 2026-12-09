@@ -92,7 +92,7 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
     >
       {failure}
       {stale && !item.forgotten && (
-        <Callout tone="warn" action={stale === 'deleted' ? undefined : { label: '원문에서 다시 만들기', onClick: rebuild }}>
+        <Callout tone="warn" action={stale === 'deleted' ? undefined : { label: '원문에서 다시 생성', onClick: rebuild }}>
           {[STALE[stale], status === 'stale' ? dropped : status === 'sent' || status === 'recall-over' ? kept : ''].join(' ').trim()}
         </Callout>
       )}
@@ -100,7 +100,7 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
       {status === 'chaptered' && <Text variant="note">{`이 기록 대신 ${CHAPTER}를 보내요.`}</Text>}
       {holder && view?.records.get(holder.id) === 'sent' && (status === 'sent' || status === 'recall-over') && <Text variant="note">{`${CHAPTER}와 함께 보내요.`}</Text>}
       {item.forgotten && (
-        <Callout tone="warn" action={sourced ? { label: '원문에서 다시 만들기', onClick: rebuild } : undefined}>
+        <Callout tone="warn" action={sourced ? { label: '원문에서 다시 생성', onClick: rebuild } : undefined}>
           {`삭제한 ${withParticle(noun, '이에요/예요')}.`}
         </Callout>
       )}
@@ -112,7 +112,7 @@ export function ChatMemoryRecord({ chat, item, memory, view, failure, positions,
         )}
         {sourced && !item.forgotten && (
           <Button variant="secondary" size="sm" onClick={rebuild}>
-            원문에서 다시 만들기
+            원문에서 다시 생성
           </Button>
         )}
         {!item.forgotten && (

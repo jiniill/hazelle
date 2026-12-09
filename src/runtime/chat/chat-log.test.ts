@@ -546,7 +546,7 @@ describe('carryChat', () => {
     const chat = store.get('chat', carried.data.id)!.value;
     const copy = fold(store.children('entry', carried.data.id));
     expect(copy.map((message) => shown(message).text)).toEqual(['말 2', '말 3']);
-    expect([chat.origin, originTitle(chat.origin!), chat.title, chat.seed]).toEqual([{ id: source, name: '등대', after: null, shared: 4, left: 2 }, '등대 · 이어서', null, source]);
+    expect([chat.origin, originTitle(chat.origin!), chat.title, chat.seed]).toEqual([{ id: source, name: '등대', after: null, shared: 4, left: 2 }, '등대 · 이어짐', null, source]);
     expect([chat.variables, chat.status]).toEqual([[['coat', 'red'], ['gold', '9']], [{ definition: 'd', field: 'hp', kind: 'set', value: 8 }]]);
     expect(scopeOf({ store }, carried.data.id, chat, copy).status.state).toEqual(scopeOf({ store }, source, store.get('chat', source)!.value, messages).status.state);
     expect(store.get('memory', memoryId(carried.data.id))!.value).toEqual({ ...memory, records: [{ ...record, sources: [], print: expect.any(String), carried: { name: '등대', span: [1, 2] } }] });

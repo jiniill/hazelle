@@ -38,7 +38,7 @@ import { withParticle } from './particles';
 import { SORT_PROMPT, defaultPrompt } from './prompt-words';
 import { ACTS } from './acts';
 import { workOffline } from './work';
-import { ADDITIONAL_TEXT, BIN, BOT_STUCK, CHARACTER_EDIT, DISCOUNT, FEATURES_TITLE, FIELD_ERRORS, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_ROLES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH } from './words';
+import { ADDITIONAL_TEXT, BIN, BOT_STUCK, CHARACTER_EDIT, DISCOUNT, FEATURES_TITLE, FIELD_ERRORS, HOST, inFeature, inSettings, MODEL_ROLES, MODEL_SETTINGS, NO_IMAGE_MODEL, NO_SPEECH_MODEL, SPEECH_MODEL, SPEECH_PART_NAMES, SPEECH_ROLES, VOICE, VOICE_NAMES, FEATURE_NAMES, NEEDS_ACCOUNT, CALL_ROUTE, PAGES, NO_PICTURES, PRE_READ, SHARE, TASK_MODELS, UNREADABLE_IMAGE, BAD_PICTURE, PURGE_FREES, TOOL, TOOL_PAGES, NO_WEB_SEARCH, WEB_SEARCH, OPEN_THREADS } from './words';
 
 export const RELOAD_RETRY = '새로고침한 뒤 다시 시도해 주세요.';
 
@@ -482,7 +482,7 @@ const MEMORY_INVALID: Record<Exclude<Extract<MemoryFailure, { kind: 'invalid' }>
   outcome: wrongField('결과'),
   to: wrongField('메시지 번호'),
   state: wrongField('상태'),
-  opens: wrongField('미해결 사건'),
+  opens: wrongField(OPEN_THREADS),
   closes: wrongField('해결된 사건'),
 };
 
