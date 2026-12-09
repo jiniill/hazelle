@@ -32,7 +32,7 @@ import { vercel } from './vercel';
 import { vertex } from './vertex';
 import { voyage } from './voyage';
 import { xai } from './xai';
-import type { Role } from './assignment';
+import { fitsRole, type Role } from './assignment';
 import { MODELS_DEV_LISTS } from './models-dev';
 import { priceCost } from './pricing';
 import { carriesPictures, ConnectorError, seesPictures, type Batches, type CacheWay, type ChatMessage, type ChatRequest, type Codec, type Connection, type ConnectionType, type Cost, type DecideQuestion, type Decision, type EmbedPurpose, type Endpoint, type Model, type Usage } from './types';
@@ -189,6 +189,9 @@ const SERVED: Partial<Record<Role, (connection: Connection, model: Model) => Rou
 
 // 임베딩 모델 and 판단 모델 run only where the connection's type serves them, whatever the model says (design §4).
 export const servesRole = (connection: Connection, model: Model, role: Role) => !SERVED[role] || SERVED[role](connection, model) !== null;
+
+// What a role's picker offers and what the role then runs on, so a model the picker would no longer offer is not called.
+export const takesRole = (connection: Connection, model: Model, role: Role) => fitsRole(model, role) && servesRole(connection, model, role);
 
 const cacheWay = ({ type, codec }: Route, model: Model): CacheWay | null => codec.cache ?? type?.cachePoints?.(model) ?? null;
 

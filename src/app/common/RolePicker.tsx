@@ -1,6 +1,6 @@
-import { fitsRole, type ModelRef, type Role } from '../../connectors/assignment';
+import type { ModelRef, Role } from '../../connectors/assignment';
 import { entryName, entryOf } from '../../connectors/types';
-import { servesRole } from '../../connectors/registry';
+import { takesRole } from '../../connectors/registry';
 import type { Stored } from '../../model/kinds';
 import type { Route } from '../../runtime/models/assignment';
 import { drawingModels } from '../../runtime/tasks/illustrate';
@@ -19,7 +19,7 @@ export const ROLE_ROWS: Record<Role, { help: string; follow: string | null }> = 
 // 임베딩 모델 and 판단 모델 offer only what the connection serves: the type says so, not the model (design §4).
 export function starredModels(connections: readonly Stored<'connection'>[], role: Role): Route[] {
   return connections.flatMap((connection) =>
-    connection.value.starred.filter((model) => fitsRole(model, role) && servesRole(connection.value, model, role)).map((model) => ({ connection, model })),
+    connection.value.starred.filter((model) => takesRole(connection.value, model, role)).map((model) => ({ connection, model })),
   );
 }
 

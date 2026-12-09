@@ -1,5 +1,5 @@
 import { resolveRole, type Assignment, type ModelRef, type Role } from '../../connectors/assignment';
-import { servesRole } from '../../connectors/registry';
+import { takesRole } from '../../connectors/registry';
 import { entryOf, type Model, type Starred } from '../../connectors/types';
 import type { Chat } from '../../model/chat';
 import type { PackOwner } from '../../model/library';
@@ -40,8 +40,8 @@ export const chatModel = (store: Pick<ObjectStore, 'get'>, chat: Chat, role: Rol
 // 모델 고정: the prompt whose own 대화 모델 the chat talks on, the chat picking none of its own.
 export const pinnedBy = (chat: Pick<Chat, 'models'>, prompt: PromptChoice) => (chat.models.main === undefined && prompt.kind === 'prompt' && prompt.prompt.value.models.main !== undefined ? prompt.prompt : null);
 
-// 임베딩 모델 and 판단 모델 are set in 공용 alone (connectors/assignment ROLES). A model whose connection does not serve
-// the role is gone for it, as one no longer added is.
+// 임베딩 모델 and 판단 모델 are set in 공용 alone (connectors/assignment ROLES). A model that does not take the role
+// (connectors/registry takesRole), its catalog having since said what it gives, is gone for it, as one no longer added is.
 export function accountRole(store: Pick<ObjectStore, 'get'>, role: 'embed' | 'decide'): RolePick {
   const ref = accountSettings(store).models[role];
   return ref ? { runs: served(store, ref, role), from: { layer: 'settings', role } } : { runs: { kind: 'no-model' }, from: null };
@@ -49,7 +49,7 @@ export function accountRole(store: Pick<ObjectStore, 'get'>, role: 'embed' | 'de
 
 function served(store: Pick<ObjectStore, 'get'>, ref: ModelRef, role: 'embed' | 'decide'): Route | RouteFailure {
   const route = routeOf(store, ref);
-  return 'kind' in route || servesRole(route.connection.value, route.model, role) ? route : { kind: 'model-gone' };
+  return 'kind' in route || takesRole(route.connection.value, route.model, role) ? route : { kind: 'model-gone' };
 }
 
 export const embedModel = (store: Pick<ObjectStore, 'get'>): Route | RouteFailure => accountRole(store, 'embed').runs;
