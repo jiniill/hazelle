@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fold, shown, type Chat, type Receipt } from '../../model/chat';
 import { memoryId } from '../../model/memory';
 import { chatFile, readChatFile } from './chat-file';
@@ -45,6 +45,17 @@ describe('chat file', () => {
     expect(read.file.memory?.value.state).toEqual([{ about: 'Luna', field: 'mood', value: 'calm', record: null }]);
     // A chat with no 마스코트 대사, as every file written before them is, reads with none.
     expect(read.file.remarks).toEqual([]);
+  });
+
+  it('refuses a chat whose pictures no browser holds as one text, before any is read', async () => {
+    const saved = await savedChat();
+    const stored = await saved.files.save([new Uint8Array(1)]);
+    if (!stored.ok) throw new Error(stored.error);
+    const made = await saved.store.create('illustration', { message: 'm', version: 'v', file: stored.data[0]!, type: 'image/png', size: 2 ** 29, at: 0, paragraph: 0, width: 1, height: 1, tool: { module: 't', name: 't' } }, { parent: saved.id });
+    expect(made).toMatchObject({ ok: true });
+    const read = vi.spyOn(saved.files, 'read');
+    expect(await chatFile(saved, saved.id)).toEqual({ ok: false, error: 'too-large' });
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('refuses another format or version, a file without pictures, a row that is not stored, a second chat, and a row of another chat', async () => {

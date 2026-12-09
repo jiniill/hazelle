@@ -41,6 +41,9 @@ const row = <K extends Kind>({ id, kind, parent, rev, value }: Stored<K>): Store
 
 const PICTURED = ['illustration', 'inlay'] as const;
 
+// The longest text every browser the app runs in holds as one string (V8's): the file is written and read as one.
+const TEXT_MOST = 2 ** 29 - 24;
+
 // Preserve fold order including pending writes; renumber revs from 1. Omit summary/streams and blocked-picture rows.
 export async function chatFile({ store, files }: Pick<Session, 'store' | 'files'>, id: string): Promise<ApiResult<string>> {
   const chat = store.get('chat', id)!;
@@ -50,17 +53,20 @@ export async function chatFile({ store, files }: Pick<Session, 'store' | 'files'
   const lore = store.children('lore', id).map(row);
   const remarks = store.children('remark', id).map(row);
   const textfiles = store.children('textfile', id).map(row);
-  const pictures: Record<string, string> = {};
-  const pictured: Stored<(typeof PICTURED)[number]>[] = [];
   const shown = PICTURED.flatMap((kind) => store.children(kind, id));
   const unique = new Map(shown.map(({ value }) => [value.file.id, value]));
+  const written = (pictured: typeof shown, pictures: Record<string, string>) =>
+    JSON.stringify({ ...FORMAT, character: character && { id: character.id, name: character.value.card.name }, rows: [row(chat), ...entries, ...(memory ? [row(memory)] : []), ...pictured.map(row), ...remarks, ...textfiles, ...lore], pictures });
+  // Told before a picture is read: each adds its key, its base64 and the marks around them.
+  const most = [...unique.values()].reduce((sum, { file, size }) => sum + file.id.length + 4 * Math.ceil(size / 3) + 6, written(shown, {}).length);
+  if (most > TEXT_MOST) return { ok: false, error: 'too-large' };
+  const pictures: Record<string, string> = {};
   for await (const [{ file }, read] of inOrder([...unique.values()], ({ file }) => files.read(file, { bulk: true }), { size: ({ size }) => size })) {
     if (!read.ok && read.error === 'file-blocked') continue;
     if (!read.ok) return read;
     pictures[file.id] = toBase64(read.data);
   }
-  for (const each of shown) if (each.value.file.id in pictures) pictured.push(row(each));
-  return { ok: true, data: JSON.stringify({ ...FORMAT, character: character && { id: character.id, name: character.value.card.name }, rows: [row(chat), ...entries, ...(memory ? [row(memory)] : []), ...pictured, ...remarks, ...textfiles, ...lore], pictures }) };
+  return { ok: true, data: written(shown.filter((each) => each.value.file.id in pictures), pictures) };
 }
 
 // Validate with backup checks: foreign-chat rows or missing referenced pictures reject the file.
