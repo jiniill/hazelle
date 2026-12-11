@@ -8,6 +8,18 @@ type Press = { key: string | undefined; code: string; shiftKey: boolean; ctrlKey
 // Never intercept IME composition keys: Enter/Esc belongs to the unfinished syllable, not send/close.
 export const isComposing = (event: KeyState) => event.isComposing || event.keyCode === 229;
 
+// A one-line field whose Enter acts names the key for it: unnamed, Android Chrome puts 다음 on a field that another
+// field follows and moves the focus on, sending no Enter.
+export const enterActs = (act: () => void) =>
+  ({
+    enterKeyHint: 'enter',
+    onKeyDown: (event: { key: string; nativeEvent: KeyState; preventDefault: () => void }) => {
+      if (event.key !== 'Enter' || isComposing(event.nativeEvent)) return;
+      event.preventDefault();
+      act();
+    },
+  }) as const;
+
 // A letter chord is written lower case and matches the letter typed or the key it sits on, so Shift (Z), a Korean
 // input mode (ㅋ) and other layouts all reach it.
 const LETTER = /^[a-z]$/;

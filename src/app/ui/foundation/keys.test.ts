@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { formatKeys, keyCaps, pressed, pressedKey, type Chord } from './keys';
+import { describe, expect, it, vi } from 'vitest';
+import { enterActs, formatKeys, keyCaps, pressed, pressedKey, type Chord } from './keys';
 
 const press = (key: string | undefined, { shift = false, ctrl = false, meta = false, alt = false, composing = false, keyCode = 0, code = '' } = {}) => ({
   key,
@@ -51,6 +51,19 @@ describe('keys', () => {
     expect(pressed(press('Enter', { keyCode: 229 }), enter)).toBe(false);
     expect(pressed(press('Enter', { ctrl: true, composing: true }), modEnter)).toBe(false);
     expect(pressed(press('Escape', { composing: true }), escape)).toBe(false);
+  });
+
+  it('names the Enter key for a field that acts on it, and takes only a finished Enter', () => {
+    const act = vi.fn();
+    const field = enterActs(act);
+    const taken = (key: string, keyCode: number) => {
+      const event = { key, nativeEvent: { isComposing: false, keyCode }, preventDefault: vi.fn() };
+      field.onKeyDown(event);
+      return event.preventDefault.mock.calls.length;
+    };
+    expect(field.enterKeyHint).toBe('enter');
+    expect([taken('a', 65), taken('Enter', 229), act.mock.calls.length]).toEqual([0, 0, 0]);
+    expect([taken('Enter', 13), act.mock.calls.length]).toEqual([1, 1]);
   });
 
   it('writes chords as key caps and as text', () => {

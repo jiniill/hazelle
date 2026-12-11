@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Button } from '../controls/Button';
 import { IconButton } from '../controls/IconButton';
 import { Avatar } from '../foundation/Avatar';
-import { isComposing } from '../foundation/keys';
+import { enterActs } from '../foundation/keys';
 import { NO_AUTOFILL } from '../foundation/noAutofill';
 import { Hint, type Help } from '../overlays/Hint';
 import styles from './AskCard.module.css';
@@ -62,11 +62,7 @@ function Line({ filled, onSubmit }: { filled: string; onSubmit: (value: string) 
         aria-label="답"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || isComposing(event.nativeEvent)) return;
-          event.preventDefault();
-          onSubmit(draft);
-        }}
+        {...enterActs(() => onSubmit(draft))}
       />
       <Button variant="primary" size="sm" onClick={() => onSubmit(draft)}>
         답하기
