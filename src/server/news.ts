@@ -4,22 +4,16 @@ import type { DatabaseSync } from 'node:sqlite';
 // for silent releases; after publication the board post is the editable record (design §6.15).
 export type ReleaseNews = { version: string; title: string; text: string };
 export const RELEASE_NEWS: ReleaseNews | null = {
-  version: 'v0.9.8',
-  title: '장기 기억이 한눈에 보기 쉬워졌어요',
-  text: `## 장기 기억
-- **이야기 속 지금**: 지금 어떤 상황인지 "현재 상태"에서 한눈에 볼 수 있어요.
-- **지나온 이야기**: 그동안 있었던 일을 "지난 기록"에서 순서대로 읽을 수 있어요.
-- **틀린 기억 고치기**: 잘못 적힌 줄은 눌러서 고칠 수 있어요.
-
-## 기억으로 할 수 있는 일
-- **긴 대화 새로 시작**: 대화가 길어지면 "이어가기"로 기억만 옮겨 비용 없이 새 채팅을 열 수 있어요.
-- **중요한 기억 남기기**: 잊지 않았으면 하는 내용은 "로어북에 추가"로 캐릭터나 이 채팅에 계속 남겨 둘 수 있어요.
-- **풀리지 않은 이야기**: 해결되지 않은 일에 "다음 응답에서 다루기"를 누르면 캐릭터가 다음 응답에서 꺼내 줘요.
+  version: 'v0.9.9',
+  title: '긴 채팅 성능을 최적화했어요',
+  text: `## 긴 채팅 성능 개선
+- **긴 대화 열기와 스크롤** 중에 화면 끊김이 줄었어요.
+- **메시지 입력 반응**이 빨라져 대화가 쌓인 채팅에서 글자가 밀리거나 버벅이는 일이 줄었어요.
+- **요청 기록 저장** 때문에 응답을 주고받은 뒤 화면과 입력이 잠깐 멈추는 현상이 줄었어요.
 
 ## 그 밖의 개선
-- **안드로이드 엔터 입력**: 안드로이드 폰에서 "로어북 키워드"를 키보드 엔터로 추가할 수 있어요.
-- **기억 정리 끊김 해결**: "응답 최대 길이"를 짧게 설정해도 기억 정리가 중간에 끊기지 않아요.
-- **큰 채팅 내보내기**: 채팅 용량이 너무 커서 내보내지 못할 때 이유를 알려 줘요.`,
+- **읽던 위치**가 휴대폰 키보드나 화면 회전, ‘원문 보기’ 전환 때 밀리던 문제를 고쳤어요.
+- **동작 줄이기**를 켠 기기에서 긴 채팅을 열면 맨 아래까지 한 번에 이동하도록 고쳤어요.`,
 };
 
 // Once per version: a restart finds the post there. Nothing before an operator exists, since the operator writes it.
