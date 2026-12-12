@@ -27,7 +27,7 @@ export type CacheNotes = { until: number | null; recurrence: CacheRecurrence; re
 
 // The draft is read again after a store change it can follow settles, so an edit to the prompt, a lorebook or the model
 // shows in the forecast while it is open. unsaved: a new chat not saved yet, forecast as its first save will write it.
-export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, messages: Shown[], memory: Memory | null, text: string, threads: readonly string[], busy: boolean): SendNotes {
+export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, messages: Shown[], memory: Memory | null, draftKey: string, threads: readonly string[], busy: boolean): SendNotes {
   const session = useSession();
   const guard = useLab('cacheguard');
   const last = useMemo(() => lastCache(messages), [messages]);
@@ -42,6 +42,7 @@ export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, me
       setSending(undefined);
       return setLeft(null);
     }
+    let text = session.drafts.text(draftKey);
     let stopRun = () => {};
     const run = () => {
       stopRun();
@@ -97,11 +98,18 @@ export function useSendNotes(id: string, unsaved: Unsaved | null, chat: Chat, me
     };
     run();
     const stop = forecastChanges(session.store, id, run);
+    const stopDraft = session.drafts.subscribe(() => {
+      const next = session.drafts.text(draftKey);
+      if (next === text) return;
+      text = next;
+      run();
+    });
     return () => {
+      stopDraft();
       stop();
       stopRun();
     };
-  }, [id, unsaved, chat, messages, memory, text, threads, busy, guard]);
+  }, [id, unsaved, chat, messages, memory, draftKey, threads, busy, guard]);
 
   const replies = useMemo(() => replyCalls(messages), [messages]);
   const recurrence = useMemo(() => cacheRecurrence(replies), [replies]);

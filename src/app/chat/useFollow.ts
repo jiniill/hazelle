@@ -77,6 +77,8 @@ export function useFollow(count: number, streaming: boolean, anchor: string | nu
       settle(false);
     });
     observer.observe(content, { box: 'border-box' });
+    // A phone keyboard can shorten the view without changing the story's height.
+    observer.observe(element);
     element.addEventListener(READER_RESIZED, leave);
     element.addEventListener(ROWS_RESIZED, toBottom);
     return () => {

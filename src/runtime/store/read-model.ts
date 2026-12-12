@@ -257,12 +257,16 @@ type Translations = Pick<Translator, 'snapshot' | 'subscribe'>;
 function placesOf(store: ObjectStore, chat: string, messages: readonly Message[], drawings: Illustrating): Map<string, Set<number>> {
   const places = new Map<string, Set<number>>();
   const add = (version: string, paragraph: number) => places.set(version, (places.get(version) ?? new Set()).add(paragraph));
-  const versions = standing(messages);
-  const texts = new Map(messages.map((message) => [shown(message).id, shown(message).text]));
-  for (const { value } of store.children('illustration', chat)) {
-    const version = versions.get(value.version);
-    const text = version && texts.get(version);
-    if (text !== undefined) add(version!, placeOf(value, text));
+  // Read the collection even when empty so the first saved picture invalidates this pass.
+  const pictures = store.children('illustration', chat);
+  if (pictures.length) {
+    const versions = standing(messages);
+    const texts = new Map(messages.map((message) => [shown(message).id, shown(message).text]));
+    for (const { value } of pictures) {
+      const version = versions.get(value.version);
+      const text = version && texts.get(version);
+      if (text !== undefined) add(version!, placeOf(value, text));
+    }
   }
   for (const drawing of drawings.values()) if (drawing.chat === chat) for (const sketch of drawing.sketches) add(drawing.version, sketchParagraph(sketch));
   return places;

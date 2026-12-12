@@ -7,6 +7,7 @@ import { calls, keepsPromptOut, shown, type ChatItem, type ChatSummary } from '.
 import type { CharacterShelf } from '../../model/library';
 import { autoDiagnose, noteChat } from '../../runtime/diagnostics/auto-diagnosis';
 import { autoChat, turnFacts } from '../../runtime/diagnostics/diagnostic-state';
+import { draftKey } from '../../runtime/device/drafts';
 import { chatTranslate, featuresOf } from '../../runtime/tasks/features';
 import { replyMessage } from '../../runtime/chat/chat-log';
 import { keepAttachments } from '../../runtime/files/attachments';
@@ -36,7 +37,7 @@ import { footPlace, storyPlace, useMenuHandle, useTimePin, useVeil, useViewport,
 import { nodeSelector } from '../../tool-api/layer-node';
 import { useSendNotes } from './useSendNotes';
 import { displayedRows } from './exportLog';
-import { useDraft, useTakenUp } from './useDraft';
+import { useTakenUp } from './useDraft';
 import { useToolInput } from './useToolInput';
 import { budgetCut } from './infoReply';
 import { toggleRows } from './toggles';
@@ -165,14 +166,14 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const replyTarget = replying ? replyMessage(replying) : null;
   const anchor = replying && !replying.continues ? anchorOf(messages, replyTarget!) : null;
 
-  const draft = useDraft(id, chat.character);
-  const { actions: attachActions, ...attaching } = useChatAttachments(id, draft.key, chat, route);
-  const toolInput = useToolInput(chatId, () => (store.get('chat', chatId) ? chatId : draft.key), saved);
+  const draft = draftKey(id, chat.character);
+  const { actions: attachActions, ...attaching } = useChatAttachments(id, draft, chat, route);
+  const toolInput = useToolInput(chatId, () => (store.get('chat', chatId) ? chatId : draft), saved);
   const { follow: toBottom, beforeTurn, seekTo, ...scroll } = useFollow(messages.length, busy, anchor, reply === 'stay');
   const story = useStorySteps(messages, scroll.scrollRef, seekTo, follow);
   const memory = useChatMemory(id);
-  const aimed = useTakenUp(draft.key);
-  const sendNotes = useSendNotes(chatId, unsaved, chat, messages, memory, draft.text, aimed.threads, busy || displayPending === true);
+  const aimed = useTakenUp(draft);
+  const sendNotes = useSendNotes(chatId, unsaved, chat, messages, memory, draft, aimed.threads, busy || displayPending === true);
   // Ruled 2026-11-09: asked as a new chat opens and never after its first save, when it has begun from the answers.
   const onboarding = useMemo(() => (item === null ? activeOnboarding(card?.onboarding) : null), [item === null, card?.onboarding]);
   const modelMenu = useMenuHandle();
@@ -248,24 +249,24 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   async function send(skip: Skip = {}) {
     if (busy || sending.current || toolInput.running) return;
     if (blocked(session, chat)) return setStopped(true);
-    if (!draft.text.trim() && !attaching.attachments.draft.length) {
-      const taken = drafts.take(draft.key);
+    if (!drafts.text(draft).trim() && !attaching.attachments.draft.length) {
+      const taken = drafts.take(draft);
       const failure = await turn({ kind: 'answer', threads: taken.threads }, skip);
       // A reply made and not saved was asked it already (다시 저장 keeps it).
-      if (failure && failure.kind !== 'unsaved') drafts.putBack(store.get('chat', chatId) ? chatId : draft.key, taken);
+      if (failure && failure.kind !== 'unsaved') drafts.putBack(store.get('chat', chatId) ? chatId : draft, taken);
       return;
     }
     sending.current = true;
     try {
-      const settled = await Promise.all(drafts.attachments(draft.key).flatMap((each) => (each.kind === 'picture' ? [each.saved] : [])));
+      const settled = await Promise.all(drafts.attachments(draft).flatMap((each) => (each.kind === 'picture' ? [each.saved] : [])));
       if (settled.some(({ kind }) => kind === 'failed')) {
         toast.show('올리지 못한 이미지가 있어요. 빼고 다시 보내 주세요.');
         return;
       }
       if (talk.snapshot(chatId)) return;
-      const taken = drafts.take(draft.key);
+      const taken = drafts.take(draft);
       // Wherever the chat's draft is by now: a new chat may have been saved meanwhile, or not at all.
-      const putBack = () => drafts.putBack(store.get('chat', chatId) ? chatId : draft.key, taken);
+      const putBack = () => drafts.putBack(store.get('chat', chatId) ? chatId : draft, taken);
       let saved = false;
       try {
         const text = taken.text.trim();
@@ -465,7 +466,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     onboarding,
     modelMenu,
     castMenu,
-    draft,
+    draftKey: draft,
     // The open threads the next send asks its reply to take up (다음 응답에서 다루기), and the way to let one go.
     takenUp: { threads: (memory?.threads ?? []).filter(({ id }) => aimed.threads.includes(id)), take: aimed.take },
     states,
@@ -480,7 +481,10 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
       retryRegex,
       stop: () => talk.stop(chatId),
       // A choice of the state's goes into the composer, after what is already written there.
-      choose: (text: string) => draft.set(draft.text.trim() ? `${draft.text}\n${text}` : text),
+      choose: (text: string) => {
+        const written = drafts.text(draft);
+        drafts.set(draft, written.trim() ? `${written}\n${text}` : text);
+      },
       regenerate: (message: Shown) => ask({ kind: 'regenerate', message: message.id }),
       regenerateFresh: (message: Shown) => ask({ kind: 'regenerate', message: message.id }, { notes: true }),
       polishAgain: (message: Shown) => void (id && polishAgain(session, id, message.id, shown(message).id)),

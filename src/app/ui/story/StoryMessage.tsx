@@ -119,7 +119,7 @@ export function StoryMessage({ avatar, name, time, mine, mark, badges = [], chil
     <article className={classNames(styles.message, shape.root, mine && styles.own, pinned && styles.pinned, revisited.current && styles.revisited, writing && styles.writing)} onClick={tap} {...{ [MESSAGE]: id }}>
       {found !== 0 && <span key={found} className={styles.found} style={{ animationDelay: foundDelay }} aria-hidden />}
       {marked && <span className={styles.marked} aria-hidden />}
-      <div className={styles.side}>
+      <div className={styles.side} data-viewport-aside>
         {speaker && avatar}
         <div className={styles.rail} aria-hidden {...{ [RAIL]: '' }}>
           <div className={styles.reading}>

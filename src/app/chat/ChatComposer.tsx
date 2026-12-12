@@ -1,5 +1,5 @@
 import { ImageOff, MessageSquareOff } from 'lucide-react';
-import { useRef, useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import type { GapCause } from '../../contracts/auto-diagnosis';
 import { refOf } from '../../connectors/assignment';
 import { importable } from '../../engine/import/extensions';
@@ -44,6 +44,7 @@ import { toolIsOn } from './toolMenu';
 import { promptEditor } from './panels';
 import type { OpenChat } from './useChat';
 import type { ComposerFold } from './useComposerFold';
+import { useDraft } from './useDraft';
 
 const UNSEEN = '이미지는 제외하고 텍스트만 보내며, 이미지만 있는 메시지는 보내지 않아요.';
 
@@ -86,7 +87,7 @@ function speechPlayer({ messages, texts, names: { character }, flipped, heard, a
 
 // fold: ChatScreen's, which the frame's footer measures by, so the two never disagree.
 export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFold }) {
-  const { draft, attachments, takenUp, messages, last, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
+  const { attachments, takenUp, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
   // A model whose own 모델 설정 is gone picks another on its page; a missing default is set in 설정 › 모델.
   const profilePage = problem?.kind === 'profile-missing' && problem.own && !('kind' in route) ? { kind: 'model' as const, ...refOf(route.connection.id, route.model) } : { kind: 'models' as const };
   const chips: Record<Chip, { onClick: () => void }> = {
@@ -133,8 +134,6 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
   const indexing = chat.features.memory && chat.id !== null ? remembering.indexing.get(chat.id) : undefined;
   const { enterSends } = useDisplay().display;
   const { cacheNoteHidden } = useSettings();
-  const sendKeys = useSendKeys();
-  const typed = draft.text.trim() !== '' || attachments.draft.length > 0;
   const unseen = chat.sendNotes.unseen + (attachments.sees === false ? attachments.draft.filter(({ kind }) => kind === 'picture').length : 0);
   const { drop } = useImport();
   // A chat takes pictures and text files dropped on it; a file the app imports (a card, a module, a plugin's .js) goes
@@ -145,6 +144,62 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
     if (attached.length) actions.attach(attached);
     if (imported.length) drop(imported);
   }, 'screen');
+
+  return (
+    <>
+      {keying && <ChatFirstKey onClose={() => setKeying(false)} />}
+      {unconnected && <Callout tone="tip" action={{ label: FIRST_KEY, onClick: () => setKeying(true) }}>{UNCONNECTED}</Callout>}
+      {problem && !unconnected && (
+        <Callout tone="warn" action={{ label: FIX[problem.kind].label, onClick: chips[FIX[problem.kind].chip].onClick }}>
+          {describeTurnFailure(problem)}
+        </Callout>
+      )}
+      {skippable && (
+        <Callout tone="warn" action={{ label: skippable.failure.kind === 'agent' ? '에이전트 없이 보내기' : '토큰 절약 없이 보내기', onClick: actions.sendSkipping }}>
+          {describeTurnFailure(skippable.failure)}
+        </Callout>
+      )}
+      {stuck && (
+        <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: actions.retryRegex }}>
+          {`${REGEX_OFF}.`}
+          <Hint label="정규식 꺼짐">캐릭터나 모듈의 정규식, 또는 로어북 키워드 중 하나가 원인이에요.</Hint>
+        </Callout>
+      )}
+      <ChatAsk id={chat.id} onTyped={() => input.current?.focus()} />
+      <DraftComposer
+        chat={chat}
+        inputRef={input}
+        compact={fold.folded}
+        onOpen={fold.open}
+        readOnly={chat.toolInput !== null}
+        enterKeyHint={enterSends ? 'send' : 'enter'}
+        placeholder={translate.input ? `${withParticle(sendLanguage, '으로/로')} 번역해서 보내요` : MESSAGE_FIELD}
+        attachments={<Attachments items={[...attachments.draft.map(attachedItem), ...takenUp.threads.map(takenUpItem)]} onRemove={(key) => (takenUp.threads.some(({ id }) => id === key) ? takenUp.take(key, false) : actions.detach(key))} />}
+        onFiles={actions.attach}
+        tools={<ChatToolRow tools={rowTools} after={<ChatPinnedToggles toggles={chat.toggles} onFlip={actions.flip} />} />}
+        more={<ChatToolMore tools={rowTools} foot={<PinnedTogglesLayout toggles={chat.toggles} />} />}
+        aside={aside && <ChatModel chat={chat} opens="above-end" />}
+        notes={
+          <>
+            {!busy && chat.sendNotes.leaving && chat.id !== null && chat.sendNotes.sending && 'turn' in chat.sendNotes.sending ? <LeavingNote count={chat.sendNotes.leaving} causes={leavingCauses(chat.sendNotes.sending.prompt, chat.id, remembering)} onOpen={chat.features.memory ? () => actions.memory(null) : undefined} /> : null}
+            {!busy && unseen > 0 && <SendNote icon={ImageOff} label={`이미지 ${unseen}개`} short={String(unseen)} title="전송되지 않는 이미지" warning={{ words: '보내지 않음', why: `${attachments.sees === null ? UNKNOWN_PICTURES : NO_PICTURES} ${UNSEEN}` }} />}
+            {indexing && <SendNote icon={FEATURE_ICONS.memory} label={`기억 검색 준비 ${indexing.done}/${indexing.total}`} short={`${indexing.done}/${indexing.total}`} title="장기 기억 검색 준비" onClick={() => actions.memory(null)} />}
+            {!busy && !cacheNoteHidden && <ChatCache cache={chat.sendNotes.cache} onOpen={() => chat.actions.openInspect('cache')} />}
+          </>
+        }
+      />
+      {dragging && <DropOverlay>이미지와 텍스트 파일은 메시지에 넣어요</DropOverlay>}
+    </>
+  );
+}
+
+// The tools, menus and notes passed in stay mounted and untouched while the draft changes.
+function DraftComposer({ chat, ...parts }: { chat: OpenChat } & Omit<ComponentProps<typeof Composer>, 'value' | 'onChange' | 'onKeyDown' | 'actions'>) {
+  const { messages, last, busy, actions } = chat;
+  const input = parts.inputRef;
+  const draft = useDraft(chat.draftKey);
+  const typed = draft.text.trim() !== '' || chat.attachments.draft.length > 0;
+  const sendKeys = useSendKeys();
   // Moving through the story works where no text is typed: outside a text field, or in this one while it is empty.
   const free = (event?: globalThis.KeyboardEvent) => !typing(event) || (event!.target === input.current && draft.text === '');
   useShortcut('storyStep', (event) => {
@@ -181,60 +236,18 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
     }
   }
 
-  return (
-    <>
-      {keying && <ChatFirstKey onClose={() => setKeying(false)} />}
-      {unconnected && <Callout tone="tip" action={{ label: FIRST_KEY, onClick: () => setKeying(true) }}>{UNCONNECTED}</Callout>}
-      {problem && !unconnected && (
-        <Callout tone="warn" action={{ label: FIX[problem.kind].label, onClick: chips[FIX[problem.kind].chip].onClick }}>
-          {describeTurnFailure(problem)}
-        </Callout>
-      )}
-      {skippable && (
-        <Callout tone="warn" action={{ label: skippable.failure.kind === 'agent' ? '에이전트 없이 보내기' : '토큰 절약 없이 보내기', onClick: actions.sendSkipping }}>
-          {describeTurnFailure(skippable.failure)}
-        </Callout>
-      )}
-      {stuck && (
-        <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: actions.retryRegex }}>
-          {`${REGEX_OFF}.`}
-          <Hint label="정규식 꺼짐">캐릭터나 모듈의 정규식, 또는 로어북 키워드 중 하나가 원인이에요.</Hint>
-        </Callout>
-      )}
-      <ChatAsk id={chat.id} onTyped={() => input.current?.focus()} />
-      <Composer
-        inputRef={input}
-        compact={fold.folded}
-        onOpen={fold.open}
-        value={draft.text}
-        readOnly={chat.toolInput !== null}
-        enterKeyHint={enterSends ? 'send' : 'enter'}
-        onChange={draft.set}
-        onKeyDown={onKey}
-        placeholder={translate.input ? `${withParticle(sendLanguage, '으로/로')} 번역해서 보내요` : MESSAGE_FIELD}
-        attachments={<Attachments items={[...attachments.draft.map(attachedItem), ...takenUp.threads.map(takenUpItem)]} onRemove={(key) => (takenUp.threads.some(({ id }) => id === key) ? takenUp.take(key, false) : actions.detach(key))} />}
-        onFiles={actions.attach}
-        tools={<ChatToolRow tools={rowTools} after={<ChatPinnedToggles toggles={chat.toggles} onFlip={actions.flip} />} />}
-        more={<ChatToolMore tools={rowTools} foot={<PinnedTogglesLayout toggles={chat.toggles} />} />}
-        aside={aside && <ChatModel chat={chat} opens="above-end" />}
-        notes={
-          <>
-            {!busy && chat.sendNotes.leaving && chat.id !== null && chat.sendNotes.sending && 'turn' in chat.sendNotes.sending ? <LeavingNote count={chat.sendNotes.leaving} causes={leavingCauses(chat.sendNotes.sending.prompt, chat.id, remembering)} onOpen={chat.features.memory ? () => actions.memory(null) : undefined} /> : null}
-            {!busy && unseen > 0 && <SendNote icon={ImageOff} label={`이미지 ${unseen}개`} short={String(unseen)} title="전송되지 않는 이미지" warning={{ words: '보내지 않음', why: `${attachments.sees === null ? UNKNOWN_PICTURES : NO_PICTURES} ${UNSEEN}` }} />}
-            {indexing && <SendNote icon={FEATURE_ICONS.memory} label={`기억 검색 준비 ${indexing.done}/${indexing.total}`} short={`${indexing.done}/${indexing.total}`} title="장기 기억 검색 준비" onClick={() => actions.memory(null)} />}
-            {!busy && !cacheNoteHidden && <ChatCache cache={chat.sendNotes.cache} onOpen={() => chat.actions.openInspect('cache')} />}
-          </>
-        }
-        actions={
-          <SendButton
-            streaming={busy}
-            disabled={!busy && chat.toolInput !== null}
-            title={busy ? titled(SHORTCUTS.stop.label, SHORTCUTS.stop.keys) : titled(typed ? SHORTCUTS.send.label : ANSWER, sendKeys)}
-            onClick={() => (busy ? actions.stop() : void actions.send())}
-          />
-        }
+  return <Composer
+    {...parts}
+    value={draft.text}
+    onChange={draft.set}
+    onKeyDown={onKey}
+    actions={
+      <SendButton
+        streaming={busy}
+        disabled={!busy && chat.toolInput !== null}
+        title={busy ? titled(SHORTCUTS.stop.label, SHORTCUTS.stop.keys) : titled(typed ? SHORTCUTS.send.label : ANSWER, sendKeys)}
+        onClick={() => (busy ? actions.stop() : void actions.send())}
       />
-      {dragging && <DropOverlay>이미지와 텍스트 파일은 메시지에 넣어요</DropOverlay>}
-    </>
-  );
+    }
+  />;
 }

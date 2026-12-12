@@ -6,6 +6,7 @@ import { logCache } from './device-cache';
 import { DeviceLog } from './device-log';
 import { REQUEST_LOG_LIMITS, RequestLog, type LogEntry } from '../models/request-log';
 import type { ObjectStore } from '../store/store';
+import { CodecWorker } from '../testing/object-codec-setup';
 
 let account: string;
 let vaultKey: Uint8Array<ArrayBuffer>;
@@ -23,6 +24,32 @@ function page() {
   const log = new RequestLog({ subscribe: (listener) => ((heard = listener), () => true), scopeState: () => 'loaded' }, new DeviceLog(account, vaultKey, logCache(account)));
   return { log, open: (chat: string) => heard([{ kind: 'scope', id: chat, parent: null }]) };
 }
+
+it('starts one worker on the first log entry, reuses it and flushes before releasing it', async () => {
+  const made: CodecWorker[] = [];
+  const terminated = vi.fn();
+  vi.stubGlobal('Worker', class extends CodecWorker {
+    constructor() { super(); made.push(this); }
+    override terminate() { terminated(); }
+  });
+  const device = new DeviceLog(account, vaultKey, logCache(account));
+  try {
+    expect(await device.read('a')).toEqual([]);
+    expect(made).toHaveLength(0);
+    const first = entry('a', 'one', 1);
+    device.put('a', first);
+    await device.flush();
+    expect(await device.read('a')).toEqual([first]);
+    expect(terminated).not.toHaveBeenCalled();
+    device.put('a', entry('a', 'two', 2));
+    await device.close();
+    expect(made).toHaveLength(1);
+    expect(terminated).toHaveBeenCalledTimes(1);
+    expect(await logCache(account).read('a')).toHaveLength(2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 it('reads a chat’s calls back on the next page once the chat opens, with what was attached and before calls made meanwhile', async () => {
   const first = page();

@@ -642,6 +642,37 @@ describe('per-chat read models', () => {
     read.close();
   });
 
+  it('skips unused history scans while streaming and picks up the first picture in a text chat', async () => {
+    const { store } = await account();
+    await store.create('chat', chat, { id: 'a' });
+    await store.create('entry', message('Hello'), { id: 'said', parent: 'a' });
+    const release = await hold(store, 'a');
+    const read = new ReadModels(store);
+    const talk = liveTalk();
+    const screen = read.screen('a', talk, NO_DRAWINGS, NO_TRANSLATIONS, { chat, messages: [] }, plainDisplay(store));
+    const leave = screen.subscribe(() => {});
+    try {
+      await vi.waitFor(() => expect(screen.snapshot().display.texts).toEqual(['Hello']));
+      const versions = vi.spyOn(chatModel, 'standing');
+      const changes = vi.spyOn(chatModel, 'statusChanges');
+      talk.set({ chat: 'a', said: null, reply: { id: 'reply', message: null, replaces: null, continues: null, by: null }, text: 'Hi', reasoning: '' });
+      await vi.waitFor(() => expect(screen.snapshot().display.texts).toEqual(['Hello', 'Hi']));
+      expect(versions).not.toHaveBeenCalled();
+      expect(changes).not.toHaveBeenCalled();
+      const added = await store.create('illustration', {
+        message: 'said', version: 'said', paragraph: 0, width: 1, height: 1, tool: { module: 'tool', name: 'Picture' },
+        file: { id: '0'.repeat(64), key: 'key' }, type: 'image/png', size: 1, at: 1,
+      }, { parent: 'a' });
+      expect(added.ok).toBe(true);
+      await vi.waitFor(() => expect(screen.snapshot().placed.has(0)).toBe(true));
+      expect(screen.snapshot().display.texts).toEqual(['Hello', 'Hi']);
+    } finally {
+      leave();
+      read.close();
+      release();
+    }
+  });
+
   it('shows a reply as it streams when each pass is slower than the chunks, and ends on the last chunk', async () => {
     const { store } = await account();
     await store.create('chat', chat, { id: 'a' });

@@ -2,6 +2,8 @@
   position: relative;
   flex-shrink: 0;
   overflow-anchor: none;
+  /* Even reduced motion's instant transition would delay the height a scroll needs in this layout pass. */
+  transition-property: none;
 }
 
 .story {
@@ -16,8 +18,8 @@
 
 /* No transform: row menus position against the viewport, not a transformed containing block. */
 .row {
+  transition-property: none;
   position: absolute;
-  top: var(--viewport-offset);
   left: 0;
   right: 0;
   display: flex;

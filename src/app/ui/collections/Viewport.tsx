@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { TAB_STOPS } from '../overlays/layers';
 import { RowMemoryContext, type RowMemory } from './row-memory';
 import { RowSizes } from './viewport-size';
@@ -25,6 +25,7 @@ export type Seek = { key: string; revision: number; lands: 'center' | 'top' | 'b
 // Sent from the root once a row's new height is in place, before the scroll events of that frame: a follower that waits
 // for its own resize observer would read the old bottom from them.
 export const ROWS_RESIZED = 'rowsresized';
+const rowsResized = (element: HTMLElement) => element.dispatchEvent(new Event(ROWS_RESIZED, { bubbles: true }));
 
 // The scroller's view between what floats over its ends (its scroll padding), in client px.
 export function viewLines(frame: HTMLElement) {
@@ -118,6 +119,31 @@ export function Viewport({ keys: given, children, variant = 'list', list, keep =
   const active = useRef(sizes);
   active.current = sizes;
 
+  const rows = useMemo(() => rowMeasurements(measure), [sizes]);
+  const adjustment = useRef<{ scrolled: number; by: number } | null>(null);
+
+  function correct() {
+    const frame = scroll.current;
+    const change = adjustment.current;
+    if (!frame || !change) return;
+    adjustment.current = null;
+    // Apply to the original position once the scroll range has changed, so a clamp is never counted twice.
+    if (change.by) frame.scrollTop = change.scrolled + change.by;
+    reading.current = across(root.current!, frame);
+    if (!anchor.current) rowsResized(root.current!);
+  }
+
+  useLayoutEffect(() => {
+    // A resize observer must leave the ancestor's height to React, or it starts another resize in its own delivery.
+    correct();
+    // Newly mounted rows must already have their heights when this commit seeks or follows the end.
+    rows.read();
+    if (adjustment.current) {
+      root.current!.style.height = `${rootHeight()}px`;
+      correct();
+    }
+  });
+
   useLayoutEffect(() => {
     const element = root.current!;
     const parent = scrollAncestor(element);
@@ -181,6 +207,8 @@ export function Viewport({ keys: given, children, variant = 'list', list, keep =
       const offset = offsetIn(element, frame);
       frame.scrollTop = offset + sizes.offset(Math.min(index, keys.length)) + inside;
       anchor.current = null;
+      // The follower gets the last word after a width change restores the reading position.
+      rowsResized(element);
     }
     if (target && (jump.current !== target || !view.current.height)) {
       const index = keys.indexOf(target.key);
@@ -225,31 +253,34 @@ export function Viewport({ keys: given, children, variant = 'list', list, keep =
     if (control) { keyboard.current = null; control.focus(); }
   });
 
-  function measure(index: number, height: number) {
-    const key = keys[index]!;
-    const row = cache.current.get(key)!;
-    if (Math.abs(row.height - height) < 0.5) return;
-    row.height = height;
-    const position = sizes.offset(index);
-    const delta = sizes.set(index, height);
+  function measure(heights: Height[]) {
+    if (active.current !== sizes) return;
+    // Every change is relative to the same view, including rows above a paragraph that itself moved.
+    const changes = heights.flatMap(({ index, height }) => {
+      const key = keys[index]!;
+      const row = cache.current.get(key)!;
+      if (Math.abs(row.height - height) < 0.5) return [];
+      row.height = height;
+      return [{ index, key, height, start: sizes.offset(index), end: sizes.offset(index + 1) }];
+    });
+    if (!changes.length) return;
     const frame = scroll.current;
-    if (frame) {
-      const scrolled = frame.scrollTop;
-      const top = scrolled - offsetIn(root.current!, frame);
-      const anchor = held.current === null ? -1 : keys.indexOf(held.current.key);
-      const crossed = reading.current?.row.dataset.key === key ? reading.current : null;
-      // Redrawing replaces nodes; recover the reading position by its element path.
-      const read = crossed && (crossed.element.isConnected ? crossed.element : at(crossed.row, crossed.path));
-      // Browser anchoring cannot cross unmounted rows; correct upstream heights and the in-row reading element's displacement.
-      const correction = anchor >= 0 ? (index < anchor || (index === anchor && held.current!.end) ? delta : 0)
-        : position + height - delta <= top ? delta
-        : position < top && crossed && read ? inside({ row: crossed.row, element: read }) - crossed.inside : 0;
-      // Resize before correcting from the original scroll position: avoid old-height clamping or counting a new clamp twice.
-      root.current!.style.height = `${rootHeight()}px`;
-      if (correction) frame.scrollTop = scrolled + correction;
-      reading.current = across(root.current!, frame);
-      root.current!.dispatchEvent(new Event(ROWS_RESIZED, { bubbles: true }));
+    const scrolled = frame?.scrollTop ?? 0;
+    const top = frame ? scrolled - offsetIn(root.current!, frame) : 0;
+    const anchor = held.current === null ? -1 : keys.indexOf(held.current.key);
+    let correction = 0;
+    for (const { index, key, height, start, end } of changes) {
+      const delta = sizes.set(index, height);
+      if (anchor >= 0 ? index < anchor || (index === anchor && held.current!.end) : end <= top) {
+        correction += delta;
+      } else if (anchor < 0 && start < top && reading.current?.row.dataset.key === key) {
+        // Redrawing replaces nodes; recover the reading position by its element path.
+        const crossed = reading.current;
+        const read = crossed.element.isConnected ? crossed.element : at(crossed.row, crossed.path);
+        if (read) correction += inside({ row: crossed.row, element: read }) - crossed.inside;
+      }
     }
+    if (frame) adjustment.current = { scrolled, by: correction };
     redraw((n) => n + 1);
   }
 
@@ -260,8 +291,8 @@ export function Viewport({ keys: given, children, variant = 'list', list, keep =
       let row = cache.current.get(key);
       if (!row) cache.current.set(key, row = { height: 0, memory: { visited: initial.has(key), state: new Map() } });
       if (!opened.current) row.memory.visited = false;
-      return <Measured key={key} item={list !== undefined} revision={sizes} offset={sizes.offset(index)} last={index === keys.length - 1} memory={row.memory}
-        onMeasure={(height) => { if (active.current === sizes) measure(index, height); }}
+      return <Measured key={key} item={list !== undefined} offset={sizes.offset(index)} last={index === keys.length - 1} memory={row.memory}
+        index={index} observe={rows.observe}
         rowKey={key} onTab={(back) => {
           if (!traverse) return false;
           const next = keys[index + (back ? -1 : 1)];
@@ -269,36 +300,64 @@ export function Viewport({ keys: given, children, variant = 'list', list, keep =
           keyboard.current = { key: next, back };
           setFocused(next);
           return true;
-        }} onFocus={() => setFocused(key)} onBlur={() => setFocused(null)}>{children(index)}</Measured>;
+        }} onFocus={() => setFocused(key)} onBlur={() => setFocused(null)}>{children}</Measured>;
     })}
   </Root>;
 }
 
-function Measured({ item, revision, offset, last, memory, onMeasure, onFocus, onBlur, rowKey, onTab, children }: {
+type Height = { index: number; height: number };
+
+// One observer per window. Measure newly mounted rows together once their children have laid out.
+function rowMeasurements(measure: (heights: Height[]) => void) {
+  const mounted = new Map<Element, number>();
+  const mounting = new Map<HTMLElement, number>();
+  let observer: ResizeObserver | undefined;
+  return {
+    observe(index: number, element: HTMLElement) {
+      mounting.set(element, index);
+      mounted.set(element, index);
+      observer ??= new ResizeObserver((entries) => {
+        measure(entries.flatMap(({ target, borderBoxSize }) => {
+          const index = mounted.get(target);
+          return index === undefined ? [] : [{ index, height: borderBoxSize[0]!.blockSize }];
+        }));
+      });
+      observer.observe(element, { box: 'border-box' });
+      return () => {
+        observer!.unobserve(element);
+        mounted.delete(element);
+        mounting.delete(element);
+      };
+    },
+    read() {
+      if (!mounting.size) return;
+      const heights = [...mounting].map(([element, index]) => ({ index, height: element.getBoundingClientRect().height }));
+      mounting.clear();
+      measure(heights);
+    },
+  };
+}
+
+function Measured({ item, offset, last, memory, index, observe, onFocus, onBlur, rowKey, onTab, children }: {
   item: boolean; rowKey: string; onTab: (back: boolean) => boolean;
-  revision: RowSizes; offset: number; last: boolean; memory: RowMemory; onMeasure: (height: number) => void;
-  onFocus: () => void; onBlur: () => void; children: ReactNode;
+  offset: number; last: boolean; memory: RowMemory;
+  index: number; observe: (index: number, element: HTMLElement) => () => void;
+  onFocus: () => void; onBlur: () => void; children: Props['children'];
 }) {
   const ref = useRef<HTMLDivElement & HTMLLIElement>(null);
   const Row = item ? 'li' : 'div';
-  const measure = useRef(onMeasure);
-  measure.current = onMeasure;
+  const content = useMemo(() => children(index), [children, index]);
   useLayoutEffect(() => {
-    const element = ref.current!;
-    const read = () => measure.current(element.getBoundingClientRect().height);
-    read();
-    const observer = new ResizeObserver(read);
-    observer.observe(element);
     memory.visited = true;
-    return () => observer.disconnect();
-  }, [memory, revision]);
+    return observe(index, ref.current!);
+  }, [memory, index, observe]);
   return <RowMemoryContext value={memory}><Row ref={ref} className={`${styles.row} ${last ? styles.last : ''}`}
     data-key={rowKey} onKeyDown={(event) => {
       if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
       const controls = event.currentTarget.querySelectorAll<HTMLElement>(TAB_STOPS);
       if (event.target === controls[event.shiftKey ? 0 : controls.length - 1] && onTab(event.shiftKey)) event.preventDefault();
-    }} style={{ '--viewport-offset': `${offset}px` } as CSSProperties} onFocusCapture={onFocus}
-    onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onBlur(); }}>{children}</Row></RowMemoryContext>;
+    }} style={{ top: offset }} onFocusCapture={onFocus}
+    onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) onBlur(); }}>{content}</Row></RowMemoryContext>;
 }
 
 // inside is row-relative, independent of scroll corrections; path is child indices from the row, across shadow roots.
@@ -308,11 +367,11 @@ const childrenOf = (parent: Element) => [...(parent.shadowRoot ?? parent).childr
 const at = (row: Element, path: number[]) => path.reduce<Element | undefined>((parent, index) => parent && childrenOf(parent)[index], row) ?? null;
 
 // Track the first in-flow element crossing the view top, including shadow roots.
-// Ignore spanning overlays such as found marks: they are not reading anchors.
+// Skip decorations that span the whole message, including the column with its reading rail.
 function across(root: HTMLElement, frame: HTMLElement): Reading | null {
   const line = frame === document.scrollingElement ? 0 : frame.getBoundingClientRect().top;
   const below = (element: Element) => element.getBoundingClientRect().bottom > line;
-  const reaching = (parent: Element) => childrenOf(parent).findIndex((child) => below(child) && !/absolute|fixed/.test(getComputedStyle(child).position));
+  const reaching = (parent: Element) => childrenOf(parent).findIndex((child) => !child.hasAttribute('data-viewport-aside') && below(child) && !/absolute|fixed/.test(getComputedStyle(child).position));
   const row = [...root.children].find(below) as HTMLElement | undefined;
   if (!row || row.getBoundingClientRect().top >= line) return null;
   let element: Element = row;

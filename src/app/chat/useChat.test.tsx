@@ -7,6 +7,7 @@ import { translatorPrompt } from '../../engine/translate';
 import type { Chat } from '../../model/chat';
 import type { Character } from '../../model/library';
 import { AccountFacts } from '../../runtime/account/account';
+import { Drafts } from '../../runtime/device/drafts';
 import type { api, ApiResult } from '../../runtime/api';
 import { serverBackend } from '../../runtime/store/backend';
 import { chatTranslate } from '../../runtime/tasks/features';
@@ -23,6 +24,7 @@ import { useChatIllustrations } from './useChatIllustrations';
 import { useChatSettings } from './useChatSettings';
 import { useChatStatus } from './useChatStatus';
 import { useChatTranslation } from './useChatTranslation';
+import { useDraft } from './useDraft';
 import { useSendNotes } from './useSendNotes';
 import { changeSettings } from '../../runtime/account-settings';
 
@@ -53,12 +55,14 @@ async function opened() {
     : { revs: [++rev], timeline: 't' }) as T });
   const store = await ObjectStore.open('test', randomBytes(32), serverBackend(request));
   const read = new ReadModels(store);
-  const session = { store, read, translator, illustrator: quiet, memory: quiet } as unknown as Session;
+  const drafts = new Drafts();
+  const session = { store, read, drafts, translator, illustrator: quiet, memory: quiet } as unknown as Session;
   const root = probeRoot();
   vi.stubGlobal('window', Object.assign(window, { setTimeout, clearTimeout }));
   vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} disconnect() {} });
   return {
     store,
+    drafts,
     render: (probe: ReactNode) => act(() => root.render(<SessionProvider session={session} account={account}>{probe}</SessionProvider>)),
     close: async () => {
       await act(() => root.unmount());
@@ -79,7 +83,7 @@ it('renders the chat hooks for no unrelated write, while the forecast still runs
     useChatStatus(settings.chat, null, VIEW, [], new Set());
     useChatTranslation('chat', settings.chat, [], [], translate);
     useChatIllustrations('chat', 'chat', settings.chat, []);
-    useSendNotes('chat', null, settings.chat, [], null, '', [], false);
+    useSendNotes('chat', null, settings.chat, [], null, 'chat', [], false);
     return null;
   }
   try {
@@ -95,6 +99,34 @@ it('renders the chat hooks for no unrelated write, while the forecast still runs
     expect(perWrite).toEqual([0, 0, 0]);
     await settled();
     expect(vi.mocked(forecastSend).mock.calls.length).toBeGreaterThan(forecasts);
+  } finally {
+    await close();
+  }
+});
+
+it('draws each keystroke in the composer alone and forecasts the settled draft', async () => {
+  const { drafts, render, close } = await opened();
+  const seen: string[] = [];
+  let renders = 0;
+  function Composer() {
+    seen.push(useDraft('new').text);
+    return null;
+  }
+  function Screen() {
+    renders++;
+    useSendNotes('chat', null, chat, [], null, 'new', [], false);
+    return <Composer />;
+  }
+  try {
+    await render(<Screen />);
+    const before = renders;
+    for (const text of ['안', '안녕', '안녕하세요']) await act(() => drafts.set('new', text));
+    await act(() => drafts.set('other', '다른 초안'));
+    expect(renders).toBe(before);
+    expect(seen.slice(-3)).toEqual(['안', '안녕', '안녕하세요']);
+    await settled();
+    expect(forecastSend).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(forecastSend).mock.calls[0]![2]).toEqual({ kind: 'send', text: '안녕하세요', threads: [] });
   } finally {
     await close();
   }

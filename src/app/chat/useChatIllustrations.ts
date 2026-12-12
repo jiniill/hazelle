@@ -18,8 +18,9 @@ import { useToldFailures } from './useToldFailures';
 const told = new WeakSet<IllustrateFailure>();
 
 function picturesByVersion(illustrations: Stored<'illustration'>[], messages: readonly Message[]): ReadonlyMap<string, Stored<'illustration'>[]> {
-  const standingIds = standing(messages);
   const versions = new Map<string, Stored<'illustration'>[]>();
+  if (!illustrations.length) return versions;
+  const standingIds = standing(messages);
   for (const picture of [...illustrations].sort((a, b) => a.value.at - b.value.at)) {
     const version = standingIds.get(picture.value.version);
     if (!version) continue;

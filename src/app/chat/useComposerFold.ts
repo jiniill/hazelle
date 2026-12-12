@@ -33,5 +33,5 @@ export function useComposerFold(wants: boolean, scrollRef: RefObject<HTMLElement
       scroll.removeEventListener('touchmove', read);
     };
   }, [opened, scrollRef]);
-  return { folded: folds(fold), open: () => dispatch('open') };
+  return { folded: folds(fold), open: () => { if (!opened) dispatch('open'); } };
 }
