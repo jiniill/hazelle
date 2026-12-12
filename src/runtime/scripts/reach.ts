@@ -12,7 +12,7 @@ import type { RanAway } from '../../engine/pipeline';
 import type { Counted } from '../evaluation/evaluation-core';
 import { plainPicture } from '../../engine/illustrate';
 import type { CalledResult, DecideResult, DrawResult, EmbedResult, FetchResult, ModelMessage, ModelRefusal, SpeakAsked, SpeakResult, ToolReach, VoicesResult } from '../../engine/script-api';
-import type { Receipt, ReceiptError } from '../../model/chat';
+import type { Chat, Receipt, ReceiptError } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
 import { decideModel, embedModel, ownPick, scriptModel, sharedModel, type Route } from '../models/assignment';
 import { setBackground } from '../library/pack';
@@ -116,13 +116,9 @@ export class ScriptReach {
   private async model(chat: string, role: string, messages: Hazelle.AskedMessage[], from: PackOwner, deadline: boolean, signal?: AbortSignal, onText?: (text: string) => void, search?: boolean, settings: Hazelle.ModelSettings = {}): Promise<CalledResult> {
     const { store } = this.session;
     const refused = (reason: Exclude<CalledResult, { success: true }>['reason'], why: string, code?: string): CalledResult => ({ success: false, reason, result: `Error: ${why}`, ...(code && { code }) });
-    if (signal?.aborted || this.closing.aborted) return refused('failed', 'stopped');
-    const stored = live(store.get('chat', chat));
-    if (!stored || !live(store.get(from.kind, from.id))) return refused('failed', 'the chat or spender is gone');
-    if (!(await this.interactions.allowed(chat, from, deadline, signal))) return refused('not-allowed', 'the user has not allowed this script to call models');
-    if (signal?.aborted || !live(store.get(from.kind, from.id))) return refused('failed', 'stopped');
-
-    const { runs: route, own } = scriptModel(store, stored.value, role, from);
+    const admitted = await this.admitted(chat, from, deadline, signal);
+    if ('reason' in admitted) return refused(admitted.reason, admitted.why);
+    const { runs: route, own } = scriptModel(store, admitted.chat, role, from);
     const writer = 'kind' in route ? route : writerOf(store, route);
     if ('kind' in writer) {
       this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role: role === 'main' ? 'main' : 'aux', ...(own && { own: true }) }, from);
@@ -153,9 +149,9 @@ export class ScriptReach {
   private async translate(chat: string, text: string, language: string | null, from: PackOwner, deadline: boolean, signal?: AbortSignal, onText: (text: string) => void = () => {}, role: string | null = null): Promise<CalledResult> {
     const { store } = this.session;
     const refused = (reason: ModelRefusal, why: string, code?: string): CalledResult => ({ success: false, reason, result: `Error: ${why}`, ...(code && { code }) });
-    const unadmitted = await this.unadmitted(chat, from, deadline, signal);
-    if (unadmitted) return refused(unadmitted, unadmitted);
-    const stored = store.get('chat', chat)!.value;
+    const admitted = await this.admitted(chat, from, deadline, signal);
+    if ('reason' in admitted) return refused(admitted.reason, admitted.reason);
+    const stored = admitted.chat;
     const own = role === null ? undefined : scriptModel(store, stored, role, from).runs;
     const made = await translateForBot(this.session, laneOf(store, chat, from), stored, text, language ?? translateSwitches(store, stored.character).replyLanguage, signal ? AbortSignal.any([this.closing, signal]) : this.closing, onText, own);
     if (made.ok) {
@@ -251,20 +247,24 @@ export class ScriptReach {
     return { ok: false, reason: response.kind === 'stopped' ? 'stopped' : 'offline' };
   }
 
-  // Why a spender's call is not made, under the spender's one answer for model calls; null where it may be.
-  private async unadmitted(chat: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<'failed' | 'not-allowed' | null> {
+  // The chat may have been trashed or switched to another model while the question was open.
+  private async admitted(chat: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<{ chat: Chat } | { reason: 'failed' | 'not-allowed'; why: string }> {
     const { store } = this.session;
-    if (signal?.aborted || this.closing.aborted || !live(store.get('chat', chat)) || !live(store.get(from.kind, from.id))) return 'failed';
-    if (!(await this.interactions.allowed(chat, from, deadline, signal))) return 'not-allowed';
-    return signal?.aborted || !live(store.get('chat', chat)) || !live(store.get(from.kind, from.id)) ? 'failed' : null;
+    const stopped = { reason: 'failed', why: 'stopped' } as const;
+    if (signal?.aborted || this.closing.aborted) return stopped;
+    if (!live(store.get('chat', chat)) || !live(store.get(from.kind, from.id))) return { reason: 'failed', why: 'the chat or spender is gone' };
+    if (!(await this.interactions.allowed(chat, from, deadline, signal))) return { reason: 'not-allowed', why: 'the user has not allowed this script to call models' };
+    const current = live(store.get('chat', chat));
+    if (signal?.aborted || this.closing.aborted || !current || !live(store.get(from.kind, from.id))) return stopped;
+    return { chat: current.value };
   }
 
   // An account role's model for a spender's call, or the one picked for its plugin's own decision model (own); why
   // not, where there is none to call.
   private async accountModel(chat: string, role: 'embed' | 'decide', from: PackOwner, deadline: boolean, signal?: AbortSignal, own: string | null = null): Promise<Route | 'failed' | 'not-allowed' | 'no-model'> {
     const { store } = this.session;
-    const refused = await this.unadmitted(chat, from, deadline, signal);
-    if (refused) return refused;
+    const admitted = await this.admitted(chat, from, deadline, signal);
+    if ('reason' in admitted) return admitted.reason;
     const route = role === 'embed' ? embedModel(store) : decideModel(store, own === null ? undefined : ownPick(store, from, own));
     if (!('kind' in route)) return route;
     this.interactions.tell(chat, `no-model:${role}`, { kind: 'no-model', role, ...(route.kind !== 'no-model' && { own: true }) }, from);
@@ -296,9 +296,9 @@ export class ScriptReach {
       noteStep(`script-draw:${answer.ok ? 'done' : (answer.code ?? answer.cause ?? answer.reason)}`, Math.round(performance.now() - began));
       return answer;
     };
-    const refused = await this.unadmitted(chat, from, deadline, signal);
-    if (refused) return { ok: false, reason: refused };
-    const stored = store.get('chat', chat)!.value;
+    const admitted = await this.admitted(chat, from, deadline, signal);
+    if ('reason' in admitted) return { ok: false, reason: admitted.reason };
+    const stored = admitted.chat;
     const setup = chatIllustrate(store, stored);
     const route = scriptImage(store, stored, role, from);
     if ('kind' in route) {
@@ -324,8 +324,8 @@ export class ScriptReach {
   // A text read aloud as the chat reads a message, answered as one file. A reading not made is told to the user as
   // the 음성 words it, once for each cause. Speech calls report no cost, so it leaves no receipt.
   private async speak(chat: string, text: string, from: PackOwner, deadline: boolean, signal?: AbortSignal, asked?: SpeakAsked): Promise<SpeakResult> {
-    const refused = await this.unadmitted(chat, from, deadline, signal);
-    if (refused) return { ok: false, reason: refused };
+    const admitted = await this.admitted(chat, from, deadline, signal);
+    if ('reason' in admitted) return { ok: false, reason: admitted.reason };
     const made = await this.session.speaker.make(laneOf(this.session.store, chat, from), text, signal ? AbortSignal.any([this.closing, signal]) : this.closing, asked);
     if (!('kind' in made)) return { ok: true, type: made.type, bytes: made.bytes };
     noteStep(`script-speak:${made.kind}`);
@@ -340,9 +340,9 @@ export class ScriptReach {
 
   // The voices of the chat's 음성 모델's connection, as 목소리 lists them; no call is kept, since listing spends nothing.
   private async voices(chat: string, from: PackOwner, deadline: boolean, signal?: AbortSignal): Promise<VoicesResult> {
-    const refused = await this.unadmitted(chat, from, deadline, signal);
-    if (refused) return { ok: false, reason: refused };
-    const route = speechRoute(this.session.store, chatSpeech(this.session.store, this.session.store.get('chat', chat)!.value).model);
+    const admitted = await this.admitted(chat, from, deadline, signal);
+    if ('reason' in admitted) return { ok: false, reason: admitted.reason };
+    const route = speechRoute(this.session.store, chatSpeech(this.session.store, admitted.chat).model);
     if ('kind' in route) return { ok: false, reason: 'no-model', code: route.kind };
     const listed = await voicesOf(this.session.credentials, route.connection, signal ? AbortSignal.any([this.closing, signal]) : this.closing);
     noteStep(`script-voices:${listed.ok ? 'done' : listed.failure.kind}`);

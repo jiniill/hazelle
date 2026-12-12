@@ -1,42 +1,25 @@
 import { refOf } from '../../connectors/assignment';
 import { parseRemark, type RemarkInvalid } from '../../engine/mascot';
-import type { RanAway } from '../../engine/pipeline';
-import { fold, shown, type Chat, type Message, type Receipt } from '../../model/chat';
+import { shown, type Chat, type Message, type Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
-import { live } from '../../model/library';
 import { MASCOT, type Remark } from '../../model/mascot';
-import type { ApiFailure } from '../api';
-import { accountTaskModel, type RouteFailure } from '../models/assignment';
+import { accountTaskModel } from '../models/assignment';
 import { pinned, scopeOf } from '../chat/chat-context';
 import { evaluatingTask } from '../evaluation/evaluation';
 import { taskWriter } from '../models/profiles';
 import { mascotPrompt } from '../library/prompts';
 import type { Session } from '../session';
-import { KeyedSnapshot } from '../store/snapshot';
 import type { ObjectStore } from '../store/store';
 import { pageAnswer } from '../models/streams';
 import { chatPlace, receiptRow } from '../models/usage';
+import { VersionTasks, type VersionFailure, type VersionResult, type VersionTarget, type VersionWrites } from './version-tasks';
 
 // 마스코트 대사 (design §6.11): one 보조 call per reply version writes the mascot's line and face. The only writer of
 // `remark` objects but a backup's restore and a chat's copies.
 
-// invalid: the model answered, but with no line the format reads. gone: the message or its version was deleted.
-export type MascotFailure =
-  | RouteFailure
-  | { kind: 'prompt-missing' }
-  | { kind: 'profile-missing'; own: boolean }
-  | { kind: 'tokenizer' }
-  | RanAway
-  | { kind: 'failed'; receipt: Receipt }
-  | { kind: 'invalid'; receipt: Receipt; reason: RemarkInvalid }
-  | { kind: 'gone' }
-  | { kind: 'unsaved'; failure: ApiFailure };
-
-// By version: failure null while its line is written, else why the last try wrote none, kept for the session.
-type Comment = { chat: string; message: string; failure: MascotFailure | null };
-export type Commenting = ReadonlyMap<string, Comment>;
-
-type Stopped = { kind: 'stopped' };
+// invalid: the model answered, but with no line the format reads.
+export type MascotFailure = VersionFailure | { kind: 'invalid'; receipt: Receipt; reason: RemarkInvalid };
+export type Commenting = VersionWrites<MascotFailure>;
 type Deps = Pick<Session, 'tokens' | 'store' | 'credentials' | 'log'>;
 
 // How many of the mascot's earlier lines its sheet shows, so it does not repeat itself.
@@ -51,60 +34,29 @@ function saidBefore(remarks: readonly Stored<'remark'>[], before: readonly Messa
 // Who writes a chat's line: 마스코트's own model, else the chat's 보조 모델, else its 대화 모델.
 export const mascotWriterOf = (store: Pick<ObjectStore, 'get'>, chat: Chat) => taskWriter(store, chat, accountTaskModel(store, 'mascot'));
 
-// Several versions are written at once, each going on when its chat is left. A failure is never tried again on its own.
 export class Commentator {
-  private closed = false;
-  private readonly state = new KeyedSnapshot<Comment>();
-  private readonly aborts = new Map<string, AbortController>();
+  private readonly tasks = new VersionTasks<MascotFailure>();
 
   constructor(private readonly deps: Deps) {}
 
-  readonly subscribe = this.state.subscribe;
-
-  readonly snapshot = this.state.snapshot;
+  readonly subscribe = this.tasks.subscribe;
+  readonly snapshot = this.tasks.snapshot;
+  readonly close = this.tasks.close;
 
   comment(chat: string, message: string, version: string) {
-    if (this.closed || this.aborts.has(version)) return;
-    const abort = new AbortController();
-    this.aborts.set(version, abort);
-    this.state.put(version, { chat, message, failure: null });
-    const lease = this.deps.store.retainChat(chat);
-    void lease.ready
-      .then(async (failure) => (failure ? { kind: 'unsaved' as const, failure } : this.run(chat, message, version, abort.signal)))
-      .then(
-        (outcome) => this.state.put(version, outcome && outcome.kind !== 'stopped' ? { chat, message, failure: outcome } : null),
-        (error: unknown) => {
-          this.state.put(version, null);
-          throw error;
-        },
-      )
-      .finally(() => {
-        this.aborts.delete(version);
-        lease.release();
-      });
+    void this.tasks.start(this.deps.store, chat, message, version, (target) => this.run(target));
   }
 
-  close() {
-    this.closed = true;
-    for (const abort of this.aborts.values()) abort.abort();
-  }
-
-  private async run(chat: string, message: string, version: string, signal: AbortSignal): Promise<MascotFailure | Stopped | null> {
+  private async run({ chat, message, version, value, before, reply, signal }: VersionTarget): Promise<VersionResult<MascotFailure>> {
     const { store } = this.deps;
-    const stored = live(store.get('chat', chat));
-    const messages = fold(store.children('entry', chat));
-    const index = messages.findIndex(({ id }) => id === message);
-    const selected = messages[index]?.versions.findIndex(({ id }) => id === version) ?? -1;
-    if (!stored || selected === -1) return { kind: 'gone' };
     const prompt = mascotPrompt(store);
     if (prompt.kind === 'missing') return { kind: 'prompt-missing' };
-    const writer = mascotWriterOf(store, stored.value);
+    const writer = mascotWriterOf(store, value);
     if ('kind' in writer) return writer;
     const { route } = writer;
-    const history = [...messages.slice(0, index), { ...messages[index]!, selected }];
-    const said = saidBefore(store.children('remark', chat), messages.slice(0, index));
-    const scope = scopeOf({ store }, chat, stored.value, history);
-    const input = { scope, take: pinned({ store }, stored.value), prompt: prompt.prompt.value, index, mascot: MASCOT, said, seed: crypto.randomUUID() };
+    const said = saidBefore(store.children('remark', chat), before);
+    const scope = scopeOf({ store }, chat, value, [...before, reply]);
+    const input = { scope, take: pinned({ store }, value), prompt: prompt.prompt.value, index: before.length, mascot: MASCOT, said, seed: crypto.randomUUID() };
     const assembled = await evaluatingTask(store.evaluation.mascot({ asker: 'mascot', chat }, input, signal));
     if ('kind' in assembled) return assembled;
     const answer = await pageAnswer(this.deps, writer, 'mascot', chat, assembled.messages, signal);

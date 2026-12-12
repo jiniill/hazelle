@@ -15,13 +15,14 @@ import { PLAIN_LUA, type Trigger } from '../../engine/import/types';
 import { Lua } from '../../engine/lua/run';
 import type { ModelResult, ToolEvent, ToolReach } from '../../engine/script-api';
 import { bareModel } from '../../connectors/chat-completions';
+import { setChatModel } from '../models/assignment';
 import { addModel, removeModel } from '../models/connections';
 import { setGrant, setModels, setModuleModel } from '../library/pack';
 import { calls, fold, shown } from '../../model/chat';
 import { Usage } from '../models/usage';
 import { modelUsage } from '../../model/usage';
 import { setToggleValues } from '../library/characters';
-import { appendScripted, appendTranslation, appendUserMessage, selectVersion, startChat, type Written } from '../chat/chat-log';
+import { appendScripted, appendTranslation, appendUserMessage, removeChat, selectVersion, startChat, type Written } from '../chat/chat-log';
 import { EvaluationFailed, EvaluationStuck } from '../evaluation/evaluation';
 import { projectGreetings } from '../chat/greetings';
 
@@ -165,6 +166,30 @@ describe("a turn with the bot's Lua", () => {
       expect(shown(messages()[1]!)).toMatchObject({ text: '/roll', before: [['seen', '1']] });
       expect(shown(messages()[1]!).after).toBeUndefined();
       expect(session.scriptInteractions.snapshot().notes).toMatchObject([{ chat, kind: 'input-stop' }]);
+    }));
+
+  it.each(['trashed', 'switched to another model'])('checks the chat again if it was %s while the script waited for permission', (change) =>
+    server.withSession(async (session) => {
+      const { chat } = await chatWith(session, `onOutput = async(function(id) LLM(id, { { role = 'user', content = 'sum' } }) end)`);
+      const log = stubRelay(inTurn([saying('reply'), saying('summary')]));
+      const ended = vi.spyOn(session.scriptTurns, 'ended');
+      expect(await takeTurn(session, chat, { kind: 'send', text: '안녕' })).toBeNull();
+      const questions = () => session.scriptInteractions.snapshot().questions;
+      await expect.poll(questions).toMatchObject([{ chat, question: { kind: 'model' } }]);
+      const question = questions()[0]!;
+      expect(log).toHaveLength(1);
+      if (change === 'trashed') {
+        expect((await removeChat(session.store, chat)).ok).toBe(true);
+      } else {
+        const connection = session.store.list('connection')[0]!.id;
+        const next = await addModel(session.store, connection, { ...bareModel('next'), name: 'Next' });
+        if (!next.ok) throw new Error(next.error);
+        expect((await setChatModel(session.store, chat, { connection, model: next.data })).ok).toBe(true);
+      }
+      session.scriptInteractions.answer(question.id, 'yes');
+      expect(ended).toHaveBeenCalledOnce();
+      await ended.mock.results[0]!.value;
+      expect(log.map(({ sent }) => (JSON.parse(sent.body!) as { model: string }).model)).toEqual(change === 'trashed' ? ['m'] : ['m', 'next']);
     }));
 
   it("asks before the bot's first model call, keeps the answer on the character, counts the call in the chat's usage, and ends it on the server", () =>

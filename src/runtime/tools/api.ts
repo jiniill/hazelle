@@ -276,6 +276,22 @@ export class ToolApi {
     return context.host.granted(use, entry.module, AbortSignal.any([context.signal, cancel]));
   }
 
+  // A ChatRead may outlive its screen. The header and every subsequent read need their own lease.
+  private async readPast(frame: Frame, chat: string, method: string, args: unknown[], cancel: AbortSignal, part: Part) {
+    const { store } = this.session;
+    if (!live(store.get('chat', chat))) throw new Error('gone');
+    const signal = AbortSignal.any([frame.closing.signal, cancel]);
+    const result = await store.withChat<unknown>(chat, async () => {
+      if (live(store.get('module', frame.entry.module))?.value[GRANTS.chats] !== true) return { ok: false, error: 'not-allowed' };
+      if (!live(store.get('chat', chat))) return { ok: false, error: 'gone' };
+      const past = { ...this.services.pages.readContext(chat, signal), chat, signal };
+      const data = method === 'frame.chat' ? header(store, chat, past.scope) : await this.answer(frame, method, args, undefined, cancel, part, past);
+      return { ok: true, data };
+    }, signal);
+    if (!result.ok) throw new Error(result.error);
+    return result.data;
+  }
+
   // past: the chat a read is of (Hazelle.Api read), in place of the frame's or the event's own.
   private async answer(frame: Frame, method: string, args: unknown[], event: unknown, cancel: AbortSignal, part: Part, past?: Context): Promise<unknown> {
     const entry = frame.entry;
@@ -458,10 +474,7 @@ export class ToolApi {
         const asked = args[2];
         if (typeof first !== 'string' || typeof second !== 'string' || !READS.has(second) || !Array.isArray(asked)) break;
         if (!(await this.granted(frame, event, cancel, 'chats'))) throw new Error('not-allowed');
-        if (!live(this.session.store.get('chat', first))) throw new Error('gone');
-        const { signal } = frame.closing;
-        const of = { ...this.services.pages.readContext(first, signal), chat: first, signal };
-        return second === 'frame.chat' ? header(this.session.store, first, of.scope) : this.answer(frame, second, asked, undefined, cancel, part, of);
+        return this.readPast(frame, first, second, asked, cancel, part);
       }
       case 'modules':
         return await this.granted(frame, event, cancel, 'modules') ? madeModules(this.session.store, entry.module) : null;

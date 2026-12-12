@@ -6,7 +6,7 @@ import { forecast, prior } from '../diagnostics/cache';
 import { diagnoseCache, needsDiagnosis } from '../diagnostics/cache-diagnosis';
 import type { RanAway } from '../../engine/pipeline';
 import type { TooLong } from '../../engine/prompt-budget';
-import { fold, shown, type Chat } from '../../model/chat';
+import { shown, type Chat } from '../../model/chat';
 import { live } from '../../model/library';
 import type { Stored } from '../../model/kinds';
 import { chatIllustrate, chatSpeech, chatTranslate, featuresOf } from '../tasks/features';
@@ -136,7 +136,7 @@ export async function polishAgain(session: Session, chat: string, message: strin
 function shownReceived({ store }: Pick<Session, 'store'>, chat: string, received: string): { chat: Chat; message: string; version: string } | null {
   const stored = live(store.get('chat', chat));
   if (!stored) return null;
-  const message = fold(store.children('entry', chat)).find(({ id }) => id === received);
+  const message = store.foldedChat(chat).messages.find(({ id }) => id === received);
   const version = message && shown(message);
   return version?.text.trim() ? { chat: stored.value, message: message!.id, version: version.id } : null;
 }

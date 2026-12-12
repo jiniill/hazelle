@@ -2,10 +2,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { RestorePhase } from '../../contracts/admin';
 import { serviceReads } from '../account-store';
 import { accountRegistry, materializeSnapshot, RETENTION_MS } from '../db/account-db';
+import * as service from '../db/service-db';
 import { openDatabase, serviceDb, type Db, type Statement } from '../db/service-db';
 import { diskBucket } from '../files/disk-bucket';
 import { fakeS3 } from '../files/fake-s3';
@@ -47,6 +48,25 @@ const emptyDir = () => {
   scratch.push(dir);
   return dir;
 };
+
+it.each(['success', 'migration failed'])('closes every database opened for restore (%s)', async (outcome) => {
+  await t.signUp('operator');
+  expect((await t.env.backups.fresh(t.env)).generation).toEqual({ outcome: 'ok', error: null });
+  const generation = join(generationsDir(t.dir), (await listGenerations(t.dir))[0]!.id);
+  const destination = emptyDir();
+  const spy = vi.spyOn(service, 'openDatabase');
+  const opened = () => spy.mock.results.flatMap((result) => result.type === 'return' ? [result.value] : []);
+  try {
+    const restored = restoreGeneration(generation, destination, outcome === 'success' ? 'migrations' : emptyDir(), diskBucket(destination));
+    if (outcome === 'success') await expect(restored).resolves.toMatchObject({ accounts: [{ username: 'operator' }] });
+    else await expect(restored).rejects.toThrow('migrations: no .sql files');
+    expect(spy).toHaveBeenCalled();
+    for (const db of opened()) expect(db.isOpen).toBe(false);
+  } finally {
+    for (const db of opened()) if (db.isOpen) db.close();
+    spy.mockRestore();
+  }
+});
 
 class Stop extends Error {}
 

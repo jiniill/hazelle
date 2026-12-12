@@ -120,7 +120,7 @@ export async function restoreGeneration(generation: string, dataDir: string, mig
       throw error;
     });
   }
-  const raw = openDatabase(service);
+  using raw = openDatabase(service);
   migrate(raw, migrationsDir);
   const db = serviceDb(raw);
   const pictures = generationPictures(raw, manifest.snapshots.map(({ id }) => id));
@@ -154,14 +154,13 @@ export async function restoreGeneration(generation: string, dataDir: string, mig
     db,
     files,
     stores: accountRegistry(dataDir, db, serviceReads(db), Date.now, files),
-    streams: streamRegistry(streamStore(':memory:'), outbound, relay),
     outbound,
     localProviders: new Set(),
     proxy: false,
     limits: { relay, calls: tokenBucket(1), visitors: visitorLimits(), uploads: uploadBudget() },
     backups: backups(dataDir, 0, alerts(null)),
-
     pulse: openPulse(db),
+    streams: streamRegistry(streamStore(':memory:'), outbound, relay),
   };
   try {
     const operations: Restored['operations'] = [];
@@ -190,7 +189,10 @@ export async function restoreGeneration(generation: string, dataDir: string, mig
     const stored = (await db.prepare('SELECT COUNT(*) AS n FROM account_files WHERE stored = 1').first<number>('n'))!;
     return { accounts, pictures: stored, operations, deleted: leaving.length, departures: departures === null ? 'missing' : 'replayed', sessions };
   } finally {
-    env.stores.close();
-    raw.close();
+    try {
+      env.stores.close();
+    } finally {
+      env.streams.close();
+    }
   }
 }

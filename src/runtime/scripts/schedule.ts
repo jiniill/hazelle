@@ -6,10 +6,8 @@ import type { ObjectStore } from '../store/store';
 import { toolsOf } from '../tools/store';
 
 export class ScriptSchedule {
-  private readonly queues = new Map<string, Promise<unknown>>();
+  private readonly queues = new Map<string, Promise<void>>();
   private readonly lanes = new Map<string, Promise<void>>();
-  // Each chat's runs queued and not yet ended.
-  private readonly held = new Map<string, number>();
 
   constructor(
     private readonly store: ObjectStore,
@@ -22,19 +20,15 @@ export class ScriptSchedule {
   queued<T>(chat: string, task: () => Promise<T>): Promise<T> {
     this.interactions.dismiss(chat);
     const next = (this.queues.get(chat) ?? Promise.resolve()).then(() => this.store.projections.evaluate(chat).catch(evaluationFailure)).then(task);
-    this.queues.set(chat, next.catch(() => {}));
-    this.held.set(chat, (this.held.get(chat) ?? 0) + 1);
-    void next.catch(() => {}).finally(() => {
-      const left = this.held.get(chat)! - 1;
-      if (left) this.held.set(chat, left);
-      else this.held.delete(chat);
-    });
+    const release = () => { if (this.queues.get(chat) === tail) this.queues.delete(chat); };
+    const tail = next.then(release, release);
+    this.queues.set(chat, tail);
     return next;
   }
 
   // Whether what is queued now waits for an earlier run.
   busy(chat: string): boolean {
-    return this.held.has(chat);
+    return this.queues.has(chat);
   }
 
   // Per-chat/tool event chain stays off the send queue. Hold the chat and recheck the tool remains active for each job.

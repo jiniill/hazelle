@@ -9,7 +9,7 @@ import { Icon } from '../foundation/Icon';
 import { Press } from '../foundation/Press';
 import { Tag } from '../foundation/Tag';
 import { useVeil } from '../foundation/veil';
-import { MenuSlot, useMenuSlot } from '../overlays/MoreMenu';
+import { MenuSlot, useMenuSlot } from '../overlays/menuSlot';
 import styles from './CardGrid.module.css';
 import { classNames } from '../foundation/classNames';
 

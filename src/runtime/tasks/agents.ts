@@ -2,7 +2,7 @@ import { agentNotes, keepsMemory, parseAgentAnswer } from '../../engine/agent';
 import type { RanAway } from '../../engine/pipeline';
 import { restore, type ProtectInvalid } from '../../engine/protect';
 import type { ChatScope } from '../../engine/render';
-import { fold, shown, type AgentRun, type Chat, type Message, type Receipt } from '../../model/chat';
+import { shown, type AgentRun, type Chat, type Message, type Receipt } from '../../model/chat';
 import { live } from '../../model/library';
 import type { AgentStage } from '../../model/prompt';
 import type { ApiFailure, ApiResult } from '../api';
@@ -212,7 +212,7 @@ export class Polisher {
   private async run(chat: string, stored: Chat, id: string, reply: string, signal: AbortSignal, working: (step: PolishStep) => void): Promise<AgentFailed | null> {
     const { store } = this.deps;
     const standing = () => {
-      const messages = fold(store.children('entry', chat));
+      const messages = store.foldedChat(chat).messages;
       const index = messages.findIndex((message) => message.id === id);
       const version = index === -1 ? null : shown(messages[index]!);
       return version && (version.id === reply || version.earlier?.includes(reply)) ? { messages, index, version } : null;

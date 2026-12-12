@@ -6,7 +6,7 @@ import { imageSize } from '../../engine/import/card';
 import { asPov, parseScenes, pictureRequest, toldProfiles, type Earlier, type SceneInvalid } from '../../engine/illustrate';
 import { namesOf } from '../../engine/likeness';
 import type { IllustrationInput, RanAway } from '../../engine/pipeline';
-import { fold, shown, standing, type Chat, type Receipt } from '../../model/chat';
+import { shown, standing, type Chat, type Message, type Receipt } from '../../model/chat';
 import { without } from '../../model/fields';
 import { finishedParagraphs, paragraphsOf, pictureCount, type Attached, type Illustration, type Scene, type Shape } from '../../model/illustration';
 import { byName, type Stored } from '../../model/kinds';
@@ -64,7 +64,7 @@ export async function attachIllustration(
     const failure = await lease.ready;
     if (failure) return failure;
     // With the reply being written, so a picture may go under it before it is saved.
-    const messages = withTurn(fold(store.children('entry', chat)), writing, chat);
+    const messages = withTurn(store.foldedChat(chat).messages, writing, chat);
     const message = messages.find(({ id }) => id === at.message);
     const version = message?.versions.find(({ id }) => id === at.version);
     const stored = live(store.get('chat', chat));
@@ -317,7 +317,7 @@ export class Illustrator {
   private async run(chat: string, message: string, version: string, given: Scene | null, auto: boolean, spend: boolean, signal: AbortSignal, holder: ToolUnit | null, slot?: string): Promise<IllustrateFailure | Stopped | null> {
     const { store } = this.deps;
     const stored = live(store.get('chat', chat));
-    const messages = fold(store.children('entry', chat));
+    const messages = store.foldedChat(chat).messages;
     const index = messages.findIndex(({ id }) => id === message);
     const selected = messages[index]?.versions.findIndex(({ id }) => id === version) ?? -1;
     if (!stored || selected === -1) return { kind: 'gone' };
@@ -411,7 +411,7 @@ export class Illustrator {
   }
 
   private async scenes(
-    chat: string, value: Stored<'chat'>['value'], history: ReturnType<typeof fold>, paragraphs: string[], count: number, portraits: Portrait[], looks: Pick<IllustrationInput, 'pov' | 'comic'>, prompt: IllustratePrompt, auto: boolean, signal: AbortSignal,
+    chat: string, value: Stored<'chat'>['value'], history: Message[], paragraphs: string[], count: number, portraits: Portrait[], looks: Pick<IllustrationInput, 'pov' | 'comic'>, prompt: IllustratePrompt, auto: boolean, signal: AbortSignal,
   ): Promise<{ scenes: Scene[]; receipt: Receipt } | IllustrateFailure | Stopped> {
     const { store } = this.deps;
     const writer = sceneWriter(store, value);
@@ -432,7 +432,7 @@ export class Illustrator {
 
   // Use selected-version scenes through the target, in message/paragraph/time order.
   // Distances drive toldProfiles continuity; the latest scene drives lastScene.
-  private drawnBefore(store: ObjectStore, chat: string, history: ReturnType<typeof fold>): Earlier[] {
+  private drawnBefore(store: ObjectStore, chat: string, history: Message[]): Earlier[] {
     const order = new Map(history.map((message, index) => [shown(message).id, index]));
     const versions = standing(history);
     return store

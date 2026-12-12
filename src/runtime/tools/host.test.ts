@@ -1277,7 +1277,7 @@ it('makes a module of a tool let make them from a module file, rewrites it in pl
   } finally { host.close(); }
 }));
 
-it('lists a character\'s chats to a tool let read them and reads another of them whole, and neither while it is not let', () => withTools(async (session, connect) => {
+it.each(['held', 'released before read', 'released before messages'])('lists and reads another chat only with permission (%s)', (release) => withTools(async (session, connect) => {
   await answerable(session);
   const added = await importTool(session.store, session.files, risuPlugin('test', 'character.chats;'));
   if (!added.ok) throw new Error(added.error);
@@ -1286,8 +1286,14 @@ it('lists a character\'s chats to a tool let read them and reads another of them
   const card = await session.store.create('character', { card: blankCard('Mira'), folder: null, loreFolders: [] });
   if (!card.ok) throw new Error(card.error);
   const [open, past] = [crypto.randomUUID(), crypto.randomUUID()].sort() as [string, string];
+  await server.hold(session.store, open);
+  const lease = session.store.retainChat(past);
+  expect(await lease.ready).toBeNull();
+  const unload = async () => {
+    lease.release();
+    await vi.waitFor(() => expect(session.store.scopeState(past)).toBe('unloaded'));
+  };
   for (const chat of [open, past]) {
-    await server.hold(session.store, chat);
     await startChat(session.store, chat, { title: chat === past ? 'Before' : null, character: card.data.id, models: {} }, null);
   }
   await appendUserMessage(session.store, past, { id: crypto.randomUUID(), text: 'old words' });
@@ -1303,12 +1309,17 @@ it('lists a character\'s chats to a tool let read them and reads another of them
     await expect(api.read(past)).rejects.toThrow('not-allowed');
     await setGrant(session.store, module, 'chats', true);
     await vi.waitFor(async () => expect(await api.chats(card.data.id)).toMatchObject([{ id: open, name: '새 채팅' }, { id: past, name: 'Before' }]));
+    if (release === 'released before read') await unload();
     const read = await api.read(past);
+    if (release === 'released before messages') await unload();
     expect([read.id, read.character?.name, read.length]).toEqual([past, 'Mira', 1]);
     expect((await read.messages()).map(({ raw }) => raw)).toEqual(['old words']);
+    if (release !== 'held') await vi.waitFor(() => expect(session.store.scopeState(past)).toBe('unloaded'));
     expect(await (await api.frame!.chat())!.messages()).toEqual([]);
     await expect(api.read(crypto.randomUUID())).rejects.toThrow('gone');
-  } finally { host.close(); }
+    await setGrant(session.store, module, 'chats', false);
+    await expect(read.messages()).rejects.toThrow('not-allowed');
+  } finally { lease.release(); host.close(); }
 }));
 
 it('answers a frame tool the chat screen\'s rows in one call, each as the screen draws it and the sheet once', () => withTools(async (session, connect) => {

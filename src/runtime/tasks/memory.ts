@@ -6,7 +6,7 @@ import { chatSent, type ChatSent } from './memory-view';
 import { MemorySchedule, type MemoryCheck } from './memory-schedule';
 import { factKey, chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBrought, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, recordText, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
 import type { RanAway } from '../../engine/pipeline';
-import { fold, shown, type Message, type Receipt } from '../../model/chat';
+import { shown, type Message, type Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { emptyMemory, memoryId, type Chapter, type Fact, type Memory, type MemoryRecord, type MemorySettings, type Source, type Thread, type Written } from '../../model/memory';
@@ -586,7 +586,7 @@ export class Rememberer {
       const kept = records && !records.ok && !job.redo ? records.kept : [];
       if (!parsed.ok && !kept.length) return { kind: 'invalid', receipt, ...parsed.refusal };
       const saved = await changeMemory(store, chat, (memory) => {
-        if (!applies(memory, fold(store.children('entry', chat)), job)) return null;
+        if (!applies(memory, store.foldedChat(chat).messages, job)) return null;
         if (!parsed.ok) return committed(memory, job, kept, span, receipt, first);
         return 'chapter' in parsed ? withChapter(memory, job, job.chapter!, parsed.chapter, span, receipt, first) : committed(memory, job, parsed.records, span, receipt, first);
       });

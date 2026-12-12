@@ -2,7 +2,7 @@ import { act, type MouseEvent } from 'react';
 import { expect, it, vi } from 'vitest';
 import { probeRoot } from '../probe';
 import { useMenuHandle } from './Menu';
-import { useMenuSlot } from './MoreMenu';
+import { useMenuSlot } from './menuSlot';
 
 const rightClick = () => ({ clientX: 120, clientY: 340, preventDefault: vi.fn() }) as unknown as MouseEvent & { preventDefault: ReturnType<typeof vi.fn> };
 

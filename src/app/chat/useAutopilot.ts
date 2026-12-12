@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { costUnit, resolveConnection } from '../../connectors/registry';
-import { fold, handEdited, shown, type Message } from '../../model/chat';
+import { handEdited, shown, type Message } from '../../model/chat';
 import { copyVersion } from '../../runtime/chat/message-acts';
 import type { Session } from '../../runtime/session';
 import { autoContinue } from '../../runtime/chat/turn';
@@ -65,9 +65,10 @@ export function useAutopilot(chat: OpenChat) {
   }
 
   async function sendOne(chat: string, message: string, signal: AbortSignal): Promise<Step> {
-    const folded = () => fold(store.children('entry', chat));
+    const folded = () => store.foldedChat(chat).messages;
     const before = new Set(folded().map(({ id }) => id));
     const failure = await say.current(message);
+    if (failure || signal.aborted) return stepOf(failure, undefined, signal.aborted);
     // A reply's save lands in the store before its turn ends, while the chat's read model may still be refolding.
     const replyIn = (messages: Message[]) => messages.find((each) => !before.has(each.id) && each.role === 'assistant' && shown(each).receipt !== null);
     const waiting = () => {
@@ -75,15 +76,15 @@ export function useAutopilot(chat: OpenChat) {
       const reply = replyIn(now);
       return reply !== undefined && continues(reply, now.at(-1));
     };
-    if (!failure && waiting()) await nextTurn(session, chat, signal, waiting);
-    return stepOf(failure, replyIn(folded()), signal.aborted);
+    if (waiting()) await nextTurn(session, chat, signal, waiting);
+    return stepOf(null, signal.aborted ? undefined : replyIn(folded()), signal.aborted);
   }
 
   // Run each message through the screen send, never a private turn path, so all translation/scripts/tools/memory apply.
   // New version only; stop at first stopped/failed message, honor 멈추기 and show cost estimate first (user, 2026-10-17).
   async function run(chat: string, list: string[], signal: AbortSignal): Promise<RunEnd> {
     // A chat with no message has no story to keep.
-    const last = fold(store.children('entry', chat)).at(-1);
+    const last = store.foldedChat(chat).messages.at(-1);
     if (last) {
       const copied = await copyVersion(session, chat, last);
       if (!copied.ok) return { kind: 'unbranched', why: describeFailure(copied) };

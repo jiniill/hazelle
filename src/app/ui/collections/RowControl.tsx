@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { MenuHandle } from '../overlays/Menu';
-import { MenuSlot, openAtPointer, useMenuSlot } from '../overlays/MoreMenu';
+import { MenuSlot, openAtPointer, useMenuSlot } from '../overlays/menuSlot';
 import { cardDrag, useCardDrop } from './cardDrag';
 import styles from './RowControl.module.css';
 import { classNames } from '../foundation/classNames';
