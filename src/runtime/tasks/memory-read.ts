@@ -1,7 +1,9 @@
 import type { MemoryFill } from '../../engine/pipeline';
 import type { ChatScope } from '../../engine/render';
 import { shown, type Chat, type Message } from '../../model/chat';
+import { connectionRoute } from '../../connectors/registry';
 import type { ModelSettings } from '../../connectors/settings';
+import { replyLimit } from '../../connectors/types';
 import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
 import { emptyMemory, memoryId, type Memory, type MemorySettings, type Source } from '../../model/memory';
@@ -60,6 +62,9 @@ export function memoryWriter(store: Pick<ObjectStore, 'get'>, chat: Chat): Tools
   const prompt = memoryPrompt(store);
   if (prompt.kind === 'missing') return { kind: 'prompt-missing' };
   const writer = taskWriter(store, chat, accountTaskModel(store, 'memory'));
-  // Without the 묶음's 응답 최대 길이, which is set for a reply: an answer cut at it is refused whole, each time it is asked.
-  return 'kind' in writer ? writer : { prompt: prompt.prompt.value, ...writer, settings: without(writer.settings, 'maxOutput') };
+  if ('kind' in writer) return writer;
+  // A reply's cap can cut a record short. Keep it only when the protocol needs a limit the catalog cannot supply.
+  const { connection, model } = writer.route;
+  const needsLimit = replyLimit(model) === null && connectionRoute(connection.value, model)?.codec.carries.numbers.maxOutput?.always;
+  return { prompt: prompt.prompt.value, ...writer, settings: needsLimit ? writer.settings : without(writer.settings, 'maxOutput') };
 }
