@@ -201,7 +201,7 @@ export function describeFailure(failure: ApiFailure, own: Partial<Record<ServerE
 }
 
 const REFUSED: Record<string, string> = {
-  'max-tokens-unknown': '이 모델의 응답 최대 길이를 알 수 없어서 요청을 보낼 수 없어요.',
+  'max-tokens-unknown': `이 모델의 응답 최대 길이가 정해져 있지 않아요. ${inSettings('models')}에서 직접 입력해 주세요.`,
   'context-fit': '요청 내용이 이 모델의 컨텍스트 길이를 넘을 것 같아서 보내지 않았어요. 컨텍스트 길이가 더 긴 모델을 선택하거나 프롬프트 내용을 줄여 주세요.',
   tokenizer: `토큰 수를 계산하지 못해서 보내지 않았어요. ${RELOAD_RETRY}`,
   'unknown-connection-type': '지원하지 않는 연결 방식이에요. 화면을 새로고침해 주세요.',
