@@ -1,5 +1,5 @@
-// MessagePorts also work on browsers that cannot transfer a ReadableStream. One chunk per pull keeps
-// outstanding data bounded across both hops (device worker → host → plugin).
+// MessagePorts also work on browsers that cannot transfer a ReadableStream. One chunk per pull keeps what is in
+// flight on a port bounded.
 class ReplyLimit extends TypeError {}
 
 type Chunk = Uint8Array<ArrayBuffer> | 'end' | 'failed' | 'limit';

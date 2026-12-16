@@ -19,7 +19,7 @@ export const LIMITS = {
   binaryBytes: { value: 32 * 1024 * 1024, why: 'Binary files per plugin, counted apart from JSON so a model download leaves room for settings and drawings.' },
   inlayPixels: { value: 32_000_000, why: 'A full RGBA decode of an image a plugin attaches to the chat can occupy four bytes per pixel.' },
   localReplyBytes: { value: 32 * 1024 * 1024, why: 'A device service reply has no relay limit. Count its total decoded bytes as they arrive, including progress and error responses.' },
-  responseMs: { value: 300_000, why: 'An unread stream holds a call slot, transport and possibly a device worker until the consumer reads or cancels it. Bound how long they can stay open.' },
+  responseMs: { value: 300_000, why: 'An unread stream holds a call slot and its bytes until the consumer reads or cancels it, and a slow one its transport. Bound how long they can stay open.' },
   rowBytes: { value: 512 * 1024, why: 'One row of the account\'s store, under the largest sealed body a batch takes (contracts/objects BATCH_LIMITS.body): a chat data value and a draft in 코드 편집 are one; a storage value past it is kept as a file.' },
   chatDataBytes: { value: 8 * 1024 * 1024, why: 'A plugin\'s data in one chat: it goes with the chat, is read with it and is copied whole by each branch.' },
   keyChars: { value: 256, why: 'A storage or chat data key, or a picture\'s slot, is a name and not a value: keys() lists it whole and every row it names carries it.' },

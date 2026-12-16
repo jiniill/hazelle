@@ -2159,6 +2159,25 @@ it('streams Risu downloads before EOF and cancels after headers without widening
   } finally { host.close(); }
 }));
 
+it('takes a Risu answer off the connection to its end though the plugin reads only its status', () => withTools(async (session, connect) => {
+  const { host, nativeFetch } = await networkFrame(session, connect);
+  let left = 5;
+  const ended = vi.fn();
+  stubRelay(() => new Response(new ReadableStream({
+    pull(controller) {
+      if (left-- > 0) return controller.enqueue(Uint8Array.of(left));
+      ended();
+      controller.close();
+    },
+  }, { highWaterMark: 0 }), { headers: { [RELAY_HEADER]: 'upstream' } }));
+  try {
+    const answer = await nativeFetch('https://example.org/file');
+    expect(answer.ok).toBe(true);
+    await vi.waitFor(() => expect(ended).toHaveBeenCalledOnce());
+    expect([...new Uint8Array(await answer.arrayBuffer())]).toEqual([4, 3, 2, 1, 0]);
+  } finally { host.close(); }
+}));
+
 it('saves a tagged Risu inlay only with permission in its active chat, validates data URLs and refuses late revoked writes', () => withTools(async (session, connect) => {
   await answerable(session);
   const added = await importTool(session.store, session.files, risuPlugin('images', 'Risuai.createInlay(bytes)'));

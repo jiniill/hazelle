@@ -212,6 +212,25 @@ type FrameRuntime = {
   idle(entry: Entry): void;
 };
 
+// Read off the connection as it comes, whether or not the plugin reads it: an answer left unread would hold the page's
+// own way to the server (six connections over HTTP/1.1, one shared window over HTTP/2).
+function arriving(body: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  return new ReadableStream({
+    start(controller) {
+      const next = async () => {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return controller.close();
+          controller.enqueue(value);
+        }
+      };
+      void next().catch((error: unknown) => controller.error(error));
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
 export class FetchStream {
   readonly ok = true;
   constructor(readonly status: number, readonly headers: [string, string][], readonly body: ReadableStream<Uint8Array>, readonly signal: AbortSignal) {}
@@ -720,7 +739,7 @@ export class ToolApi {
       if (result.ok) {
         const { response } = result;
         const headers = [...response.headers].filter(([name]) => name !== RELAY_HEADER);
-        if (stream && response.body) return new FetchStream(response.status, headers, response.body, signal);
+        if (stream && response.body) return new FetchStream(response.status, headers, arriving(response.body), signal);
         try {
           return { ok: true, status: response.status, headers, body: await response.arrayBuffer() };
         } catch {
