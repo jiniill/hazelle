@@ -126,7 +126,7 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
               write={(on) => setGrant(store, module.id, grant, on)}
             />
           ))}
-          {manifest.settings.map((field) => <ToolSetting key={field.key} module={module.id} field={field} value={settings[field.key]} />)}
+          {manifest.settings.map((field) => <ToolSetting key={field.key} module={module.id} field={field} value={settings[field.key]} whole={!!manifest.risu} />)}
         </SettingGroup>}
         {manifest.risu && flags.includes('network') && <DeviceServices key={stored.value.file.id} module={module.id} file={stored.value.file.id} enabled={module.value.network === true} />}
         {flags.includes('network') && <CalledHosts module={module.id} />}
