@@ -253,10 +253,13 @@ export async function enter(page: Page, password = E2E_PASSWORD): Promise<boolea
   return true;
 }
 
-// The fake provider's model in each of the roles: connected first on an installation enter() has just set up, which
-// has no connection yet.
+// A selected run can start with a spec that creates the account but never adds a model (e.g. the board).
 export async function assignFake(page: Page, fresh: boolean, roles: readonly string[]) {
-  if (fresh) {
+  if (!fresh) {
+    await page.goto('/models');
+    await page.getByRole('heading', { name: '추가한 모델', exact: true }).waitFor();
+  }
+  if (fresh || await page.getByText('추가한 모델이 없어요.', { exact: true }).isVisible()) {
     await page.goto('/connections/new');
     await page.getByRole('button', { name: /^직접 연결/ }).click();
     await page.getByLabel('주소', { exact: true }).fill(FAKE_ADDRESS);
@@ -264,7 +267,7 @@ export async function assignFake(page: Page, fresh: boolean, roles: readonly str
     await page.getByRole('button', { name: '모델 선택', exact: true }).click();
     await page.getByRole('button', { name: `${FAKE_MODEL} 추가`, exact: true }).click();
     await settingsPage(page, '모델');
-  } else await page.goto('/models');
+  }
   for (const role of roles) {
     const picker = page.getByRole('button', { name: new RegExp(`^${role} · `) });
     if ((await picker.innerText()).includes(FAKE_MODEL)) continue;
