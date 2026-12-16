@@ -427,7 +427,7 @@ describe('assemble', () => {
     expect(result.messages.at(-1)!.cache).toBe(true);
   });
 
-  it('counts only texts demanded by the slots, with no budget, a fitting first cut, or a short moving range', () => {
+  it('counts only texts demanded by the slots while nothing is cut, and each chat message once when something is', () => {
     const messages = [message('long', 'user', 'long unused tail'), message('short', 'user', 'x'), message('tail', 'user', 'tail')];
     const counted = (from: number, to: number | null, budget: number | null) => {
       const texts: string[] = [];
@@ -438,7 +438,7 @@ describe('assemble', () => {
     expect(counted(-1, null, null).texts).toEqual(['tail']);
     expect(counted(-1, null, 4).texts).toEqual(['tail']);
     const moved = counted(0, 1, 1);
-    expect(moved.texts).toEqual(['long unused tail', 'x']);
+    expect(moved.texts).toEqual(['long unused tail', 'x', 'tail']);
     expect(moved.result.dropped).toBe(1);
     expect(moved.result.messages.map(({ content }) => content)).toEqual(['x']);
   });

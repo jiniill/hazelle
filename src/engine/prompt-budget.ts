@@ -41,15 +41,16 @@ export function fitChat(template: Part[], messages: ChatSent[], depths: { depth:
     }
     return template.flatMap((part) => ('range' in part ? range(kept, before, part) : [part]));
   };
-  const dropped = fit?.allowance == null ? 0 : dropOldest(fit.allowance, messages.length, budgetSize(template, messages, depths, tokens), (cut) => wireTokens(fit, cachePoints(partsAt(cut)).map(({ message }) => message), tokens));
+  const dropped = fit?.allowance == null ? 0 : dropOldest(fit.allowance, messages.length, (at) => messageTokens(tokens, messages[at]!.message), budgetSize(template, messages, depths, tokens), (cut) => wireTokens(fit, cachePoints(partsAt(cut)).map(({ message }) => message), tokens));
   return typeof dropped === 'number' ? { parts: partsAt(dropped), dropped } : dropped;
 }
 
 // The budget drops the oldest chat messages first and never the last one; what does not fit even then is not sent.
-// size: the request's tokens with the oldest of its count chat messages dropped. Gives how many to drop.
+// tokensAt: one chat message's tokens. size: the request's with the oldest of its count chat messages dropped. Gives
+// how many to drop.
 // size may only be called with non-decreasing dropped; budgetSize advances its windows in place.
 // Signed and overlapping ranges need not shrink monotonically: search cuts in order.
-function dropOldest(budget: number, count: number, size: (dropped: number) => number, measure: (dropped: number) => number): number | TooLong {
+function dropOldest(budget: number, count: number, tokensAt: (at: number) => number, size: (dropped: number) => number, measure: (dropped: number) => number): number | TooLong {
   const last = Math.max(0, count - 1);
   let dropped = 0;
   let plain = size(dropped);
@@ -57,8 +58,8 @@ function dropOldest(budget: number, count: number, size: (dropped: number) => nu
   // All codecs preserve body text parts, including Gemini's same-role merges. Only system joins/cache splits
   // change the sum: unchanged system segments mean zero overhead variation, so start + chosen cut suffice.
   // Depth/range changes can replace whole system texts, not just separators: no universal per-cut token bound
-  // exists. Allow one recalibration, then check the last legal cut. At most four full builds, even for tiny
-  // messages or nonmonotone ranges; this rare fallback may retain less history, but never skips the wire check.
+  // exists. Allow one recalibration, then check the last legal cut. At most four full builds to fit, even for tiny
+  // messages or nonmonotone ranges, and one for the steady cut; this rare fallback may retain less history, but never skips the wire check.
   for (let check = 1; tokens > budget; check++) {
     if (dropped === last) return { kind: 'too-long', tokens, budget };
     const overhead = tokens - plain;
@@ -69,7 +70,23 @@ function dropOldest(budget: number, count: number, size: (dropped: number) => nu
     plain = size(dropped);
     tokens = measure(dropped);
   }
-  return dropped;
+  if (dropped === 0) return 0;
+  const steady = steadyCut(dropped, count, tokensAt);
+  return steady === dropped || measure(steady) <= budget ? steady : dropped;
+}
+
+// Dropping only what does not fit would move the start of a full chat at every send, and no cache would outlive one.
+// So up to a quarter of the chat left goes too: the cut moves on to where the chat's running token count crosses the
+// highest power of two in that reach, the same place send after send until the chat outgrows it. Nothing is stored.
+function steadyCut(dropped: number, count: number, tokensAt: (at: number) => number): number {
+  const upTo = [0];
+  for (let at = 0; at < count; at++) upTo.push(upTo[at]! + tokensAt(at));
+  const reach = upTo[dropped]! + (upTo[count]! - upTo[dropped]!) / 4;
+  // The fewer leading zeros two sums differ with, the higher the power of two between them.
+  const zeros = (cut: number) => Math.clz32(upTo[cut - 1]! ^ upTo[cut]!);
+  let steady = dropped;
+  for (let cut = dropped + 1; cut < count && upTo[cut]! <= reach; cut++) if (zeros(cut) < zeros(steady)) steady = cut;
+  return steady;
 }
 
 // A message the script left as built keeps its part, any other is the script's and counted here. The budget holds
@@ -92,7 +109,7 @@ export function rewritten(prompt: Assembled, messages: ChatMessage[], countToken
     const gone = new Set(chat.slice(0, dropped));
     return sent.filter((_, at) => !gone.has(at));
   };
-  const dropped = fit?.allowance == null ? 0 : dropOldest(fit.allowance, chat.length, (cut) => total - before[cut]!, (cut) => wireTokens(fit, candidate(cut).map(({ message }) => message), tokens));
+  const dropped = fit?.allowance == null ? 0 : dropOldest(fit.allowance, chat.length, (at) => sent[chat[at]!]!.tokens, (cut) => total - before[cut]!, (cut) => wireTokens(fit, candidate(cut).map(({ message }) => message), tokens));
   if (typeof dropped !== 'number') return dropped;
   const gone = new Set(chat.slice(0, dropped));
   const kept = sent.filter((_, at) => !gone.has(at));
@@ -145,7 +162,7 @@ function budgetSize(template: Part[], messages: ChatSent[], depths: { depth: num
       const absoluteStart = dropped + start;
       const absoluteEnd = dropped + Math.max(start, end);
       // dropOldest advances cuts in order: both absolute bounds only advance. Each text enters/leaves a slot
-      // at most once; nothing outside the tried ranges is tokenized, including when no trimming is needed.
+      // at most once; nothing outside the tried ranges is tokenized here, so a chat that needs no trimming counts no more.
       // Costs themselves need not be monotone: overlapping signed ranges can gain messages as cuts advance.
       for (let at = held.start; at < Math.min(absoluteStart, held.end); at++) held.tokens -= messageTokens(tokens, messages[at]!.message);
       for (let at = Math.max(held.end, absoluteStart); at < absoluteEnd; at++) held.tokens += messageTokens(tokens, messages[at]!.message);

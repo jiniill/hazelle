@@ -32,19 +32,44 @@ it('bounds full request builds independently of the number of discarded messages
       const counted = vi.fn(countTokens);
       try {
         const result = mode === 'assemble' ? fitChat(template, messages.map((message) => ({ message })), [], counted, fit) : rewritten(prompt, prompt.messages, counted, fit);
-        expect(builds).toHaveBeenCalledTimes(2);
+        expect(builds).toHaveBeenCalledTimes(3);
         expect(new Set(counted.mock.calls.map(([text]) => text)).size).toBe(counted.mock.calls.length);
         expect(result).not.toHaveProperty('kind');
         if ('kind' in result) throw new Error('expected a fitting request');
         expect(result.dropped).toBeGreaterThan(150);
         const kept = 'messages' in result ? result.messages : cachePoints(result.parts).map(({ message }) => message);
         expect(wireTokens(fit, kept, countTokens)).toBeLessThanOrEqual(fit.allowance!);
-        expect(wireTokens(fit, [...fixed.map(({ message }) => message), ...messages.slice(result.dropped - 1)], countTokens)).toBeGreaterThan(fit.allowance!);
+        expect(wireTokens(fit, kept, countTokens)).toBeGreaterThan(fit.allowance! * 0.7);
       } finally {
         builds.mockRestore();
       }
     }
   }
+});
+
+it('keeps the start of a full chat in place over most sends, over budget never and at the cost of a quarter of the chat at most', () => {
+  const size = (at: number) => (at % 2 ? 300 + ((at * 7919) % 1500) : 20 + ((at * 7919) % 150));
+  const messages = Array.from({ length: 600 }, (_, at) => ({ message: { role: at % 2 ? 'assistant' as const : 'user' as const, content: `${at}:${size(at)}` } }));
+  const count = (text: string) => text.split('\n\n').reduce((sum, part) => sum + Number(part.split(':')[1]), 0);
+  // The fixed prompt takes most of the request: what may go is a share of the chat, not of the whole.
+  const template: Part[] = [{ message: { role: 'system', content: 'fixed:100000' }, from: { kind: 'script' } }, { range: { from: 0, to: null }, from: chat }];
+  const fit = fitFor('anthropic-messages', 128_000);
+  let [sends, moves, last] = [0, 0, 0];
+  for (let sent = 1; sent <= messages.length; sent += 2) {
+    const result = fitChat(template, messages.slice(0, sent), [], count, fit);
+    if ('kind' in result) throw new Error('expected a fitting request');
+    const kept = messages.slice(result.dropped, sent).reduce((sum, { message }) => sum + count(message.content), 0);
+    expect(kept).toBeLessThanOrEqual(28_000);
+    expect(result.dropped).toBeGreaterThanOrEqual(last);
+    if (result.dropped > 0) {
+      expect(kept).toBeGreaterThan((28_000 - 1_800) * 0.75);
+      sends++;
+      if (result.dropped !== last) moves++;
+    }
+    last = result.dropped;
+  }
+  expect(sends).toBeGreaterThan(200);
+  expect(moves / sends).toBeLessThan(0.3);
 });
 
 it('caps corrections when changing system joins defeat successive estimates, and checks the last cut exactly', () => {
