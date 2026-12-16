@@ -9,8 +9,8 @@ import { sha256Hex, sha256Id } from '../../hex';
 import { without } from '../../model/fields';
 import type { Stored } from '../../model/kinds';
 import { live, type Asset, type Module } from '../../model/library';
-import { badgesOf, toolId, type Badges, type Tool, type ToolSource } from '../../model/tool';
-import { dataBytes, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
+import { badgesOf, toolId, type Badges, type ToolFile, type Tool, type ToolSource } from '../../model/tool';
+import { dataBytes, isBinary, type Json, type Settings, type ToolManifest } from '../../tool-api/manifest';
 import { LIMITS } from '../../tool-api/limits';
 import { answerGrants, grantFields, GRANTS, grantsOf, type Answers, type Grant } from '../library/pack';
 import type { ApiResult } from '../api';
@@ -162,13 +162,26 @@ export const toolFileId = (module: string, key: string) => sha256Id(`file\0${mod
 const rowOf = (store: ObjectStore, module: string, key: string) => store.children('tooldata', module).find(({ value }) => value.key === key);
 const fileOf = (store: ObjectStore, module: string, key: string) => store.children('toolfile', module).find(({ value }) => value.key === key);
 
-export async function toolData({ store, files }: Pick<Session, 'store' | 'files'>, module: string, key: string): Promise<ApiResult<Json | undefined>> {
+type ToolValue = Json | Hazelle.Binary;
+const binarySize = (value: Hazelle.Binary) => value instanceof Blob ? value.size : value.byteLength;
+const valueBytes = (key: string, value: ToolValue) => isBinary(value) ? binarySize(value) : dataBytes(key, value);
+const tooLarge = (value: ToolValue, size: number) => isBinary(value)
+  ? size > LIMITS.binaryValueBytes.value || (value instanceof Blob && value.type.length > LIMITS.keyChars.value)
+  : size > LIMITS.storageValueBytes.value;
+const fileSize = (key: string, size: number, type = '') => encoder.encode(key).byteLength + size + type.length;
+export const fileBytes = ({ key, size, format }: ToolFile) => fileSize(key, size, typeof format === 'object' ? format.blob : '');
+
+export async function toolData({ store, files }: Pick<Session, 'store' | 'files'>, module: string, key: string): Promise<ApiResult<ToolValue | undefined>> {
   const row = rowOf(store, module, key);
   if (row) return { ok: true, data: row.value.value };
   const held = fileOf(store, module, key);
   if (!held) return { ok: true, data: undefined };
-  const read = await files.read(held.value.file);
+  const { format } = held.value;
+  const read = await files.read(held.value.file, format === 'json' ? {} : { slot: held });
   if (!read.ok) return read;
+  if (format === 'buffer') return { ok: true, data: read.data.buffer };
+  if (format === 'bytes') return read;
+  if (typeof format === 'object') return { ok: true, data: new Blob([read.data], { type: format.blob }) };
   try {
     return { ok: true, data: JSON.parse(decoder.decode(read.data)) as Json };
   } catch {
@@ -178,26 +191,58 @@ export async function toolData({ store, files }: Pick<Session, 'store' | 'files'
 export const toolKeys = (store: ObjectStore, module: string): string[] =>
   [...store.children('tooldata', module), ...store.children('toolfile', module)].map(({ value }) => value.key);
 
-export async function setToolData({ store, files }: Pick<Session, 'store' | 'files'>, module: string, key: string, value: Json): Promise<ApiResult<unknown>> {
+// The file holds just the bytes. Their kind is part of the encrypted row, so even identical bytes can be read
+// as different types under different keys.
+async function fileData(value: ToolValue): Promise<{ format: ToolFile['format']; bytes: Uint8Array<ArrayBuffer> }> {
+  if (value instanceof Blob) return { format: { blob: value.type }, bytes: new Uint8Array(await value.arrayBuffer()) };
+  if (value instanceof ArrayBuffer) return { format: 'buffer', bytes: new Uint8Array(value) };
+  if (value instanceof Uint8Array) return { format: 'bytes', bytes: value };
+  return { format: 'json', bytes: encoder.encode(JSON.stringify(value)) };
+}
+
+export async function setToolData({ store, files }: Pick<Session, 'store' | 'files'>, module: string, key: string, value: ToolValue): Promise<ApiResult<unknown>> {
   if (!live(store.get('module', module))) return { ok: false, error: 'gone' };
   if (key.length > LIMITS.keyChars.value) return { ok: false, error: 'key-too-long' };
-  const bytes = dataBytes(key, value);
-  const others = store.children('tooldata', module).reduce((sum, row) => sum + (row.value.key === key ? 0 : dataBytes(row.value.key, row.value.value)), 0)
-    + store.children('toolfile', module).reduce((sum, row) => sum + (row.value.key === key ? 0 : encoder.encode(row.value.key).byteLength + row.value.size), 0);
-  if (bytes > LIMITS.storageValueBytes.value || bytes + others > LIMITS.storageBytes.value) return { ok: false, error: 'too-large' };
+  const bytes = valueBytes(key, value);
+  if (tooLarge(value, bytes)) return { ok: false, error: 'too-large' };
+  const binary = isBinary(value);
+  let total = binary ? fileSize(key, bytes, value instanceof Blob ? value.type : '') : bytes;
+  if (!binary) {
+    for (const row of store.children('tooldata', module)) if (row.value.key !== key) total += dataBytes(row.value.key, row.value.value);
+  }
+  for (const row of store.children('toolfile', module)) {
+    if (row.value.key !== key && (row.value.format !== 'json') === binary) total += fileBytes(row.value);
+  }
+  if (total > (binary ? LIMITS.binaryBytes : LIMITS.storageBytes).value) return { ok: false, error: 'too-large' };
   const writes: Write[] = [];
-  if (bytes <= LIMITS.rowBytes.value) writes.push({ type: 'restore', kind: 'tooldata', id: await toolDataId(module, key), parent: module, value: { key, value } });
+  let kept: { id: string; body: Uint8Array<ArrayBuffer> } | undefined;
+  const inRow = !binary && bytes <= LIMITS.rowBytes.value;
+  if (inRow) writes.push({ type: 'restore', kind: 'tooldata', id: await toolDataId(module, key), parent: module, value: { key, value } });
   else {
-    const json = encoder.encode(JSON.stringify(value));
-    const saved = await files.save([json]);
+    const data = await fileData(value);
+    const saved = await files.save([data.bytes], binary ? { keep: (id, body) => { kept = { id, body }; } } : {});
     if (!saved.ok) return saved;
     const [file] = saved.data;
     if (!file) return { ok: false, error: 'files-full' };
-    writes.push({ type: 'restore', kind: 'toolfile', id: await toolFileId(module, key), parent: module, value: { key, size: json.byteLength, file } });
+    writes.push({ type: 'restore', kind: 'toolfile', id: await toolFileId(module, key), parent: module, value: { key, size: data.bytes.byteLength, format: data.format, file } });
   }
-  const other = bytes <= LIMITS.rowBytes.value ? fileOf(store, module, key) : rowOf(store, module, key);
+  const other = inRow ? fileOf(store, module, key) : rowOf(store, module, key);
   if (other) writes.push({ type: 'remove', id: other.id });
-  return store.batch(writes);
+  const result = await store.batch(writes);
+  if (result.ok && kept) {
+    const row = fileOf(store, module, key);
+    if (row && row.value.file.id === kept.id && row.value.format !== 'json') await store.cachedBinary(row, kept.body);
+  }
+  return result;
+}
+
+// Only delete the version the user saw. A plugin can have replaced it or moved it back to JSON in the meantime.
+export async function removeToolBinary({ store, files }: Pick<Session, 'store' | 'files'>, row: Stored<'toolfile'>): Promise<ApiResult<null>> {
+  const held = store.get('toolfile', row.id);
+  if (!held || held.rev !== row.rev || held.value.format === 'json') return { ok: false, error: 'gone' };
+  const removed = await store.remove(row.id);
+  if (removed.ok) void files.sweep();
+  return removed;
 }
 
 export async function deleteToolData(store: ObjectStore, module: string, key: string): Promise<ApiResult<unknown>> {
@@ -291,13 +336,13 @@ export const toolsOf = (store: ObjectStore, chat: Chat): ToolUnit[] => packsOf(s
   return tool ? [{ module: id, tool: tool.value }] : [];
 });
 
-type PendingData = { value: Json | undefined; waiting: { resolve(): void; reject(error: Error): void }[] };
+type PendingData = { value: ToolValue | undefined; waiting: { resolve(): void; reject(error: Error): void }[] };
 type DataQueue = { pending: Map<string, PendingData>; timer: ReturnType<typeof setTimeout> | null; running: boolean };
 
 export class ToolStorage {
   private readonly queues = new Map<string, DataQueue>();
   // A file's value by its key, read once: a file is named by its sealed bytes, so a value written again names another.
-  private readonly files = new Map<string, { id: string; read: Promise<ApiResult<Json | undefined>> }>();
+  private readonly files = new Map<string, { id: string; read: Promise<ApiResult<ToolValue | undefined>> }>();
   // Replaced files remain counted until a sweep after the claim window; rate-limit whole-account sweeps
   // and retry once for files too recent to release on the first pass.
   private sweep: { timer: ReturnType<typeof setTimeout>; again: boolean } | null = null;
@@ -310,9 +355,11 @@ export class ToolStorage {
   }
   constructor(private readonly session: Pick<Session, 'store' | 'files'>) {}
 
-  async read(module: string, key: string): Promise<Json | undefined> {
+  async read(module: string, key: string): Promise<ToolValue | undefined> {
     const slot = `${module}\0${key}`;
-    const file = fileOf(this.session.store, module, key)?.value.file.id;
+    // Do not keep decrypted model binaries alive for the lifetime of the session.
+    const held = fileOf(this.session.store, module, key)?.value;
+    const file = held?.format === 'json' ? held.file.id : undefined;
     if (file === undefined) this.files.delete(slot);
     else if (this.files.get(slot)?.id !== file) this.files.set(slot, { id: file, read: toolData(this.session, module, key) });
     const read = await (this.files.get(slot)?.read ?? toolData(this.session, module, key));
@@ -321,17 +368,22 @@ export class ToolStorage {
     throw new Error(read.error);
   }
 
-  async write(module: string, key: string, value: Json | undefined): Promise<void> {
+  async write(module: string, key: string, value: ToolValue | undefined): Promise<void> {
     // The merge pause is part of the write's original timeline, not a new write after an account restore.
     const result = await this.session.store.pinned(() => this.enqueue(module, key, value));
     if (result && !result.ok) throw new Error(result.error);
   }
 
-  private enqueue(module: string, key: string, value: Json | undefined): Promise<void> {
+  private enqueue(module: string, key: string, value: ToolValue | undefined): Promise<void> {
     if (this.closed) return Promise.reject(new Error('closed'));
     if (key.length > LIMITS.keyChars.value) return Promise.reject(new Error('key-too-long'));
-    if (value !== undefined && dataBytes(key, value) > LIMITS.storageValueBytes.value) return Promise.reject(new Error('too-large'));
+    if (value !== undefined && tooLarge(value, valueBytes(key, value))) return Promise.reject(new Error('too-large'));
     const queue = this.queues.get(module) ?? { pending: new Map(), timer: null, running: false };
+    if (isBinary(value)) {
+      let bytes = binarySize(value);
+      for (const [other, pending] of queue.pending) if (other !== key && isBinary(pending.value)) bytes += binarySize(pending.value);
+      if (bytes > LIMITS.binaryBytes.value) return Promise.reject(new Error('too-large'));
+    }
     this.queues.set(module, queue);
     const promise = new Promise<void>((resolve, reject) => {
       const pending = queue.pending.get(key);

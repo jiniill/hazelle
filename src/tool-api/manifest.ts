@@ -1,5 +1,9 @@
 export type Json = Hazelle.Json;
 export type Settings = Hazelle.Settings;
+export function isBinary(value: unknown): value is Hazelle.Binary {
+  return value instanceof ArrayBuffer || (value instanceof Uint8Array && value.buffer instanceof ArrayBuffer) || value instanceof Blob;
+}
+
 export function isJson(value: unknown): value is Json {
   try { JSON.stringify(value); } catch { return false; }
   const pending = [value];

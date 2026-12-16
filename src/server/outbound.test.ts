@@ -5,7 +5,8 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PROXY_HEADER, PROXY_HEADERS_HEADER, PROXY_SOURCE, PROXY_TARGET_HEADER, unpackHeaders } from '../contracts/proxy';
 import { localProviders, pinnedLookup, pinnedOutbound, type Resolve } from './outbound';
 import { forward, ProxyFailure, type Upstream, type UpstreamInit } from './relay';
-import { isPublicAddress, PolicyRefusal } from './ssrf';
+import { isPublicAddress } from '../contracts/target';
+import { PolicyRefusal } from './ssrf';
 import { relayBudget } from './limits';
 
 const createRelay = (upstream: Upstream) => async (request: Request) => forward(upstream, await request.json(), 0, request.signal, relayBudget().account('test'));
@@ -13,8 +14,8 @@ const createRelay = (upstream: Upstream) => async (request: Request) => forward(
 // No local address is public, so a test that dials the production dispatcher's pinned connection at a local server
 // lets 127.0.0.1 pass as public for its duration.
 const policy = vi.hoisted(() => ({ loopbackIsPublic: false }));
-vi.mock('./ssrf', async (original) => {
-  const real = await original<typeof import('./ssrf')>();
+vi.mock('../contracts/target', async (original) => {
+  const real = await original<typeof import('../contracts/target')>();
   return { ...real, isPublicAddress: (address: string) => (policy.loopbackIsPublic && address === '127.0.0.1') || real.isPublicAddress(address) };
 });
 
@@ -75,6 +76,16 @@ describe('the local provider list', () => {
   it.each(['localhost', 'localhost:0', 'localhost:65536', 'http://localhost:11434', 'local host:1', 'localhost:11434/v1', '[:::]:11434', '[127.0.0.1]:80', '2130706433:80'])('refuses to start on %s', (entry) => {
     expect(() => localProviders(`a:1,${entry}`)).toThrow(/HAZELLE_LOCAL_PROVIDERS/);
   });
+});
+
+it('applies public DNS and URL checks to an automatic hop even if a local provider was listed', async () => {
+  const relay = createRelay(pinnedOutbound(localProviders('private.test:443,127.0.0.1:443'), null, loopback));
+  for (const host of ['private.test', '127.0.0.1']) {
+    const body = { url: `https://${host}/`, method: 'GET', headers: {}, body: null, publicOnly: true };
+    const response = await relay(new Request('https://relay.test', { method: 'POST', body: JSON.stringify(body) }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'not-public' });
+  }
 });
 
 describe('the pinned lookup', () => {

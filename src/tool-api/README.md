@@ -1,6 +1,6 @@
 # Writing a Hazelle plugin
 
-A Hazelle plugin is one JavaScript file that the Hazelle chat app runs. It is not a RisuAI plugin, and RisuAI's API does not exist here.
+This guide covers native Hazelle plugins. Each plugin is one JavaScript file. Imported RisuAI v3 plugins use a [separate adapter](../../README.md#risuai-compatibility) with its own storage and network behavior.
 
 This file holds the header syntax and the rules. [`hazelle.d.ts`](hazelle.d.ts) holds the API, with its rules as comments. Use only what it declares. The app's plugin studio gives its own AI these same two files.
 
@@ -62,7 +62,7 @@ Every kind of line together:
 
 ## The code
 
-The file runs in a sandboxed iframe with no access to the app's page. Register handlers with `hazelle.on` at the top level. The browser's `fetch` and `XMLHttpRequest` are blocked; use `chat.fetch` with `//@uses network`.
+The file runs in a sandboxed iframe with no access to the app's page. Register handlers with `hazelle.on` at the top level. Use `chat.fetch` with `//@uses network` for GET and POST requests. The account relay rejects redirects for native plugins. The sandbox blocks direct browser `fetch` and `XMLHttpRequest` connections.
 
 - `hazelle.context` is `'background'` in a worker with no `document`. With `//@page`, the same file also runs on the plugin's page, with `hazelle.context === 'page'` and the page's own document. The two sides talk through `hazelle.post` and the `message` event. A page cannot load outside scripts; outside pictures, fonts and stylesheets load only once the user has allowed the network.
 - Each `//@uses` line is asked of the user: model, embed, decide, draw and speak once, memory, illustrate, network, chats, requests, body and modules each on their own. A call without its line answers `not-declared`, and one the user refused answers `not-allowed`. An update that adds a use asks for it again.

@@ -70,7 +70,7 @@ export type ToolReach = Omit<Host, 'model'> & {
   // The voices of the chat's 음성 모델's connection, under the same answer as model.
   voices(spender: PackOwner, signal?: AbortSignal): Promise<VoicesResult>;
   // Through the relay, under module's one answer for the network; the upstream's answer whatever its status.
-  fetch(request: HttpRequest, module: string, signal?: AbortSignal): Promise<FetchResult>;
+  fetch(request: HttpRequest, module: string, signal?: AbortSignal, frameFile?: string): Promise<FetchResult>;
   // Whether module's tool may read the account's chats past this one or the chat's model calls, or make modules of its
   // own, under its module's one answer for each.
   granted(use: 'chats' | 'requests' | 'modules' | 'plugins', module: string, signal?: AbortSignal): Promise<boolean>;
@@ -78,7 +78,14 @@ export type ToolReach = Omit<Host, 'model'> & {
 // parts: 읽을 부분; into: 읽는 언어; voice: the id of one of voices' in place of the 목소리.
 export type SpeakAsked = { parts?: SpeechPart[]; into?: string; voice?: string };
 export type VoicesResult = { ok: true; voices: Voice[] } | { ok: false; reason: Exclude<ModelRefusal, 'not-declared' | 'flood'>; code?: string };
-export type FetchResult = { ok: true; response: Response } | { ok: false; reason: Exclude<Hazelle.FetchRefusal, 'not-declared'>; code?: string };
+export type FetchResult = { ok: true; response: Response } | { ok: false; reason: Exclude<Hazelle.FetchRefusal, 'not-declared'>; code?: string; location?: string };
+
+// Kept only for this page's inspection. Never include a request path, query, body or provider error.
+export type ToolIssue = {
+  resource: 'script' | 'image' | 'font' | 'style' | 'media' | 'worker' | 'frame' | 'connection' | 'request' | 'storage';
+  host: string;
+  reason: 'network' | 'undeclared' | 'reload' | 'unsupported' | 'inline' | 'https' | 'private' | 'redirect' | 'local' | 'local-failed' | 'offline' | 'quota' | 'storage' | 'failed';
+};
 
 export type EditStage = 'editInput' | 'editOutput' | 'editRequest';
 export type ToolEvent =

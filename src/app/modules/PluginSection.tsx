@@ -1,11 +1,17 @@
+import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { Stored } from '../../model/kinds';
+import { LIMITS } from '../../tool-api/limits';
+import { fileBytes, removeToolBinary } from '../../runtime/tools/store';
 import { GRANTS, grantsOf, setGrant, setModels, setModuleModel } from '../../runtime/library/pack';
 import { entryName } from '../../connectors/types';
 import { decideModel, sharedModel } from '../../runtime/models/assignment';
 import { writerOf } from '../../runtime/models/profiles';
 import { scriptsOf } from '../../runtime/scripts/selection';
 import { callsModels, type ToolModel } from '../../tool-api/manifest';
+import { toolIssue } from '../common/toolIssue';
+import { ACTS } from '../common/acts';
+import { sizeText } from '../common/size';
 import { describeModuleModelFailure } from '../common/failure';
 import { RolePicker } from '../common/RolePicker';
 import { TaskModelRow } from '../common/TaskPrompt';
@@ -13,11 +19,12 @@ import { ToolSetting } from '../common/ToolSetting';
 import { opensPage } from '../common/ToolView';
 import type { Write } from '../common/saveQueue';
 import { useAutosave } from '../common/useAutosave';
-import { follows, GRANT_SWITCH_HELP, grantLabel, IMAGE_MODEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
-import { useConnections, useSession, useSettings, useTool, useToolHosts } from '../session';
+import { follows, GRANT_SWITCH_HELP, grantLabel, IMAGE_MODEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, REMOVE_FAILED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
+import { useChildren, useConnections, useSession, useSettings, useTool, useToolHosts, useToolIssues } from '../session';
 import { useToast } from '../toast';
+import { DeviceServices } from './DeviceServices';
 import { navigate } from '../shell/router';
-import { Button, Disclosure, Facts, Section, SettingGroup, SettingRow, Stack, Switch } from '../ui';
+import { Button, ConfirmDialog, Disclosure, Facts, Gauge, IconButton, Section, SettingGroup, SettingRow, Stack, Switch, Text } from '../ui';
 
 const hasLua = ({ id, value }: Stored<'module'>) => scriptsOf([{ id, pack: value, module: { namespace: value.namespace } }]).length > 0;
 
@@ -120,9 +127,55 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
           ))}
           {manifest.settings.map((field) => <ToolSetting key={field.key} module={module.id} field={field} value={settings[field.key]} />)}
         </SettingGroup>}
+        {manifest.risu && flags.includes('network') && <DeviceServices key={stored.value.file.id} module={module.id} file={stored.value.file.id} enabled={module.value.network === true} />}
         {flags.includes('network') && <CalledHosts module={module.id} />}
+        {manifest.risu && <Compatibility module={module.id} />}
+        {manifest.risu && <PluginFiles module={module.id} />}
       </Stack>
     </Section>
+  );
+}
+
+function Compatibility({ module }: { module: string }) {
+  const issues = useToolIssues(module);
+  if (!issues?.length) return null;
+  return (
+    <Disclosure label={`호환성 점검 · ${issues.length}개`}>
+      <Stack gap="related">
+        <Text variant="note">실행 중 막힌 기능이에요. 다른 방법으로 성공한 경우도 있어요. 새로고침하면 기록이 사라져요.</Text>
+        {issues.map((issue) => <Text key={`${issue.resource}:${issue.host}:${issue.reason}`}>{toolIssue(issue)}</Text>)}
+      </Stack>
+    </Disclosure>
+  );
+}
+
+function PluginFiles({ module }: { module: string }) {
+  const session = useSession();
+  const toast = useToast();
+  const [removing, setRemoving] = useState<Stored<'toolfile'> | null>(null);
+  const binaries = useChildren('toolfile', module).filter(({ value }) => value.format !== 'json');
+  if (!binaries.length) return null;
+  const used = binaries.reduce((sum, { value }) => sum + fileBytes(value), 0);
+  const limit = LIMITS.binaryBytes.value;
+  return (
+    <Disclosure label={`플러그인이 저장한 파일 · ${sizeText(used)}`}>
+      <Stack gap="group">
+        <Gauge label="파일 사용량" amount={sizeText(used)} of={`/ ${sizeText(limit)}`} share={used / limit} note="계정의 이미지 저장 공간을 함께 사용해요." />
+        <SettingGroup label="저장된 파일">
+          {binaries.map((row) => (
+            <SettingRow key={row.id} label={row.value.key} description={sizeText(row.value.size)} control={<IconButton icon={ACTS.remove.icon} label={`${row.value.key} ${ACTS.remove.label}`} size="sm" onClick={() => setRemoving(row)} />} />
+          ))}
+        </SettingGroup>
+      </Stack>
+      {removing && (
+        <ConfirmDialog title="저장된 파일을 삭제할까요?" confirm={ACTS.remove.label} icon={ACTS.remove.icon} onClose={() => setRemoving(null)} onConfirm={() => {
+          setRemoving(null);
+          toast.settled(removeToolBinary(session, removing), REMOVE_FAILED);
+        }}>
+          {`'${removing.value.key}' 파일이 모든 기기에서 삭제돼요. 되돌릴 수 없고 플러그인이 다시 다운로드할 수 있어요.`}
+        </ConfirmDialog>
+      )}
+    </Disclosure>
   );
 }
 

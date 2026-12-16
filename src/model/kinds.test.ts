@@ -52,7 +52,9 @@ it('accepts tool files and per-key data without changing existing module shapes'
   expect(isValue('tooldata', { key: 'note', value: { text: 'hello' } })).toBe(true);
   expect(isValue('tooldata', { key: 'note', value: null })).toBe(true);
   expect(isValue('tooldata', { key: 'note' })).toBe(false);
-  expect(isValue('toolfile', { key: 'note', size: 1, file: { id: 'f', key: 'k' } })).toBe(true);
+  const stored = { key: 'note', size: 1, file: { id: 'f', key: 'k' } };
+  for (const format of ['json', 'buffer', 'bytes', { blob: 'image/png' }]) expect(isValue('toolfile', { ...stored, format })).toBe(true);
+  for (const format of [undefined, 'file', { blob: 1 }]) expect(isValue('toolfile', { ...stored, format })).toBe(false);
   expect(isValue('toolfile', { key: 'note', size: 1 })).toBe(false);
   expect(isValue('tool', { ...tool, manifest: { ...manifest, uses: ['model', 'embed', 'memory', 'network'], actions: [{ id: 'a', label: 'A' }], composer: { label: '기억' } } })).toBe(true);
   expect(isValue('tool', { ...tool, manifest: { ...manifest, uses: ['web'] } })).toBe(false);

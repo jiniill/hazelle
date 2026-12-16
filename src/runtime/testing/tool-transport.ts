@@ -35,8 +35,8 @@ export function inProcessTools(execute: (api: Hazelle.Api, code: string, frame: 
     const end = () => { host.close(); close(); };
     return {
       port: host, ready: Promise.resolve(), frame: null,
-      close: async () => {
-        if (opening.role === 'frame') {
+      close: async (revoked = false) => {
+        if (!revoked && opening.role === 'frame') {
           frame.stop?.();
           await new Promise((resolve) => setTimeout(resolve, UNLOAD_MS));
         }

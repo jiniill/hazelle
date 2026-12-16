@@ -33,7 +33,7 @@ Characters
 Prompts, modules and plugins
 - A block-based prompt editor. RisuAI presets (`.risup`) import as prompts.
 - Modules switched on always, per prompt, per character or per persona.
-- Plugins: JavaScript files that run in an isolated frame, reach the network only through the relay and with the user's consent, and can take over long-term memory, add message actions and badges, and give the chat model tools to call. The [plugin guide](src/tool-api/README.md) holds the syntax, for writing one in the app's studio or with Claude Code or Codex.
+- Plugins: JavaScript files run in an isolated frame and need permission to use the network. They can take over long-term memory, add message actions and badges, and give the chat model tools to call. The [plugin guide](src/tool-api/README.md) holds the syntax, for writing one in the app's studio or with Claude Code or Codex.
 - Personas, per-model setting profiles, prompt caching settings, and auxiliary model slots for translation, memory and other tasks.
 - Agents (experimental): pre agents write notes the reply is written with, post agents rewrite the reply or add to it. Each agent call shows the request it sent and the answer it got.
 
@@ -69,7 +69,12 @@ What the server can still see:
 
 Supported: character cards v2/v3 (PNG, charx, JSON), `.risum` modules (including the one inside a charx), lorebooks, regex scripts, CBS, `.risup` presets, bot HTML/CSS, Lua and block triggers.
 
-RisuAI v3 plugins run through an adapter; older plugin files are refused.
+Hazelle accepts RisuAI v3 plugins through an adapter. Older plugin APIs are unsupported. Import checks the API names and addresses it can recognize in the code. In the plugin's settings, **호환성 점검** lists blocked resources and requests seen since the last page load. The chat's inspection log also shows the first occurrence. A plugin may have recovered by another route.
+
+- Turn on **외부 연결** only for plugins you trust with your chat. It allows HTTP API calls through the host and direct HTTPS loads of images, stylesheets, fonts, audio and video. Account downloads of public HTTPS files can follow five redirects on GET requests with no headers except an optional `Accept`. The host drops that header on redirect and checks each new address. Guests use the browser, which requires CORS and cannot follow these redirects.
+- The frame can read its own `blob:` and `data:` URLs without network permission. A plugin loading an inline module can use the document's script nonce. External script URLs and inline HTML event handlers remain blocked.
+- The plugin's storage preserves top-level `ArrayBuffer`, `Uint8Array` and `Blob` values. Binary files sync encrypted with the account and count toward its image storage. The browser keeps an encrypted copy when space permits, so the next session can open it locally. Logging out removes that copy. The limits are 24 MiB per file and 32 MiB per plugin, separate from its JSON allowance. Review or delete individual files under **플러그인이 저장한 파일**. A plugin may download a deleted file again.
+- For a service running on this device, enable **외부 연결**, open **내 PC의 서비스**, and enter an exact HTTP or HTTPS address with a port, such as `http://127.0.0.1:11434`. The host must be `127.0.0.1` or `localhost`. **이 주소 허용** allows this plugin to read and change data at every path on that service. The grant stays in this browser for this account and this installed file. A code change needs a new grant. **연결 시험** sends an unauthenticated GET to the root. **허용 취소** stops active calls. The service must allow the app's origin via CORS and the browser may ask for local network access. Some browsers require an HTTPS service when Hazelle itself uses HTTPS. These calls omit browser credentials, reject redirects and accept responses up to 32 MiB. Addresses reserved by a self-hosted installation in `HAZELLE_LOCAL_PROVIDERS` still use its server.
 
 Not imported: RisuAI's long-term memory data, and encrypted cards and backups. The import summary shows what was skipped.
 

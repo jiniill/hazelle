@@ -14,6 +14,7 @@ export type UpstreamInit = {
   signal: AbortSignal;
   // Through the operator's proxy (HttpRequest proxy).
   proxy?: true;
+  publicOnly?: true;
 };
 
 // Rejects with PolicyRefusal for a destination the outbound policy refuses (outbound.ts), with ProxyFailure for a call
@@ -28,7 +29,7 @@ export class ProxyFailure extends Error {
   }
 }
 
-type Envelope = Pick<HttpRequest, 'method' | 'headers' | 'proxy'> & { url: URL; body: UpstreamInit['body'] };
+type Envelope = Pick<HttpRequest, 'method' | 'headers' | 'proxy' | 'publicOnly'> & { url: URL; body: UpstreamInit['body'] };
 const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
@@ -95,6 +96,7 @@ export async function forward(upstream: Upstream, body: unknown, bytes: number, 
       redirect: 'manual',
       signal: upstreamSignal,
       ...(envelope.proxy && { proxy: true }),
+      ...(envelope.publicOnly && { publicOnly: true }),
     });
   } catch (error) {
     if (error instanceof PolicyRefusal) return refuse(403, error.refusal);
@@ -181,7 +183,8 @@ function parseEnvelope(value: unknown): Envelope | null {
   if (method === 'GET' && body !== null) return null;
   if (value.binary !== undefined && (value.binary !== true || body === null || !BASE64.test(body))) return null;
   if (value.proxy !== undefined && value.proxy !== true) return null;
-  return { url: new URL(url), method, headers: headers as Record<string, string>, ...(value.proxy && { proxy: true }), body: value.binary && body !== null ? new Uint8Array(Buffer.from(body, 'base64')) : body };
+  if (value.publicOnly !== undefined && (value.publicOnly !== true || value.proxy)) return null;
+  return { url: new URL(url), method, ...(value.publicOnly && { publicOnly: true }), headers: headers as Record<string, string>, ...(value.proxy && { proxy: true }), body: value.binary && body !== null ? new Uint8Array(Buffer.from(body, 'base64')) : body };
 }
 
 function outboundHeaders(input: Record<string, string>): Headers {

@@ -215,9 +215,9 @@ declare namespace Hazelle {
   type VoicesAnswer = { ok: true; voices: Voice[] } | { ok: false; reason: 'not-allowed' | 'not-declared' | 'no-model' | 'failed'; code?: string };
   // refused: the relay or the app refused the call, code naming why (not-https, not-public, upstream-redirect,
   // upstream-not-api, relay-host-limit, relay-traffic-limit, …). A body is text, or bytes sent as they are, with POST
-  // only; a redirect is not followed.
+  // only. The Risu frame adapter sets follow for anonymous GETs. Native calls never follow a redirect.
   type FetchRefusal = 'not-allowed' | 'not-declared' | 'flood' | 'refused' | 'offline' | 'stopped';
-  type FetchInit = { method?: 'GET' | 'POST'; headers?: Record<string, string>; body?: string | Uint8Array; signal?: AbortSignal };
+  type FetchInit = { method?: 'GET' | 'POST'; follow?: boolean; headers?: Record<string, string>; body?: string | Uint8Array; signal?: AbortSignal };
   type FetchAnswer = { ok: true; status: number; headers: [string, string][]; body: ArrayBuffer } | { ok: false; reason: FetchRefusal; code?: string };
   // busy: a turn is under way in the chat. closed: the chat is not open on screen. failed: the turn failed, which the
   // screen tells as it tells a typed message's failure.
@@ -721,9 +721,9 @@ declare namespace Hazelle {
   // Tool data: synced, owned by the module. A value is at most 4 MB of JSON and a tool's values 32 MB; one past 512 KB is
   // kept as a file counted in the account's picture budget, read when asked. set throws too-large past either,
   // files-full when the picture budget is spent, and key-too-long for a key past 256 characters.
-  interface Storage {
-    get<T extends Json = Json>(key: string): Promise<T | undefined>;
-    set(key: string, value: Json): Promise<void>;
+  interface Storage<Value = Json> {
+    get<T extends Value = Value>(key: string): Promise<T | undefined>;
+    set(key: string, value: Value): Promise<void>;
     delete(key: string): Promise<void>;
     keys(): Promise<string[]>;
     onChange(listener: (keys: string[]) => void): () => void;   // other side, other device, or own write
@@ -866,9 +866,12 @@ declare namespace Hazelle {
   // A node of a message's text: its tag, each data- attribute its bot's HTML gave it with its value (none for a node
   // with no mark), and which it is, the nth from 0 of the of nodes of that message with that tag and them all.
   interface LayerNode { tag: string; data: [string, string][]; nth: number; of: number }
+  type Binary = ArrayBuffer | Uint8Array<ArrayBuffer> | Blob;
   // A frame tool's one document, which holds its listeners and its screen together (a RisuAI plugin's, through the
   // adapter). It is shown on the tool's page only while it asks to be; closing the page hides it.
   interface Frame {
+    // The frame adapter also reads and writes binary values in its plugin's storage.
+    readonly storage: Storage<Json | Binary>;
     chat(): Promise<Chat | null>;              // the chat open for it now; null on the module page with no chat
     show(): void;                              // brings its page up with this document in it
     hide(): void;                              // and closes that page
@@ -880,6 +883,7 @@ declare namespace Hazelle {
     // holds one; called: 'tool'. A turn offers the ones held when it begins. Rejects a tool that line would not take,
     // and a name twice.
     functions(items: { name: string; description: string; parameters?: { [key: string]: Json } }[]): Promise<void>;
+    blocked(directive: string, origin: string): void;
     missing(name: string): void;               // tells 점검 it met a name the API it was written for has and this one lacks
     // Its layer over the open chat (design §6.10), which the app shows in place of its page while that chat's screen
     // is up. layer: the layer's boxes, replacing the last: takes are the ones that take pointer input, shows the ones
@@ -951,7 +955,7 @@ declare namespace Hazelle {
   type ApiLimits = {
     readonly modelCallsAMinute: number; readonly accountCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly modelPictureBytes: number; readonly embedTexts: number; readonly embedTokens: number;
     readonly decideQuestions: number; readonly decideIdChars: number; readonly decideOptions: number; readonly decideLevels: number;
-    readonly storageValueBytes: number; readonly storageBytes: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
+    readonly storageValueBytes: number; readonly storageBytes: number; readonly binaryValueBytes: number; readonly binaryBytes: number; readonly localReplyBytes: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
     readonly noticesAMinute: number; readonly undoablesAMinute: number; readonly badgeChars: number; readonly progressChars: number;
     readonly actions: number; readonly labelChars: number; readonly composerChars: number; readonly models: number; readonly toolNameChars: number; readonly settingLines: number;
     readonly pictureSlots: number; readonly portraits: number; readonly layerBoxes: number; readonly nodeMarks: number;

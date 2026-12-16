@@ -200,7 +200,7 @@ const SHAPES = {
   tool: shape({ manifest: shape({ api: (value) => value === 1, ...all(str, 'name', 'author', 'displayName', 'version', 'description'), uses: listOf((value) => typeof value === 'string' && Object.hasOwn(TOOL_USES, value)), page: orNull(shape({ label: str })), menu: listOf(shape({ id: str, label: str })), settings: listOf(shape({ key: str, type: str, label: str })) }), file: shape({ id: str, key: str }), size: num, settings: isRecord, source: (value) => value === undefined || shape({ share: str, key: str, version: num, file: str })(value), reader: (value) => value === undefined || num(value) }),
   tooldraft: shape({ identity: shape(all(str, 'name', 'author', 'displayName', 'version', 'description')), body: str, module: orNull(str), applied: orNull(str), asks: listOf(shape({ ask: str, note: str, model: shape(all(str, 'connection', 'model')), cost: orNull(isRecord), at: num })), at: num }),
   tooldata: shape({ key: str, value: (value) => value !== undefined }),
-  toolfile: shape({ key: str, size: num, file: shape({ id: str, key: str }) }),
+  toolfile: shape({ key: str, size: nonnegative, file: shape({ id: str, key: str }), format: (value) => value === 'json' || value === 'buffer' || value === 'bytes' || shape({ blob: str })(value) }),
   toolchat: shape({ module: str, key: orNull(str), value: (value) => value !== undefined }),
   folder: (value) => shape({ name: str })(value) && isRecord(value) && (value.of === 'chat' ? orNull(str)(value.character) : value.of === undefined || value.of === 'prompt' || value.of === 'module' || value.of === 'persona'),
   lore: shape({

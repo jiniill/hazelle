@@ -16,7 +16,7 @@ const translated = (text: string, sent: boolean) => ({ text, sent, language: sen
 
 function fakeApi({ open = true } = {}) {
   const handlers = new Map<string, Handler>();
-  const storage = new Map<string, Hazelle.Json>();
+  const storage = new Map<string, Hazelle.Json | Hazelle.Binary>();
   const menus: { id: string; label: string }[][] = [];
   const missing: string[] = [];
   const edits: [number, string][] = [];
@@ -97,15 +97,16 @@ function fakeApi({ open = true } = {}) {
     model, send, editCard, requests, say: (text: string, tone = 'normal') => { said.push(text); tones.push(tone); },
     rendered,
   } as unknown as Hazelle.Chat;
+  const store = {
+    get: async (key: string) => storage.get(key), set: async (key: string, value: Hazelle.Json | Hazelle.Binary) => { storage.set(key, structuredClone(value)); },
+    delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
+  };
   const api = {
     api: 1, tool: { name: 'test', author: 'jin', displayName: 'Test', version: '1' }, context: 'frame',
     on: (event: string, handler: Handler) => { handlers.set(event, handler); },
-    storage: {
-      get: async (key: string) => storage.get(key), set: async (key: string, value: Hazelle.Json) => { storage.set(key, value); },
-      delete: async (key: string) => { storage.delete(key); }, keys: async () => [...storage.keys()], onChange: () => () => {},
-    },
+    storage: store,
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look, room, roomed: (listener: typeof layer.told) => { layer.told = listener; } },
+    frame: { storage: store, chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look, room, roomed: (listener: typeof layer.told) => { layer.told = listener; } },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
@@ -790,6 +791,25 @@ describe('the Risu adapter', () => {
     expect(seen).toEqual([JSON.stringify(body), 'openai_response_api_streaming']);
   });
 
+  it('preserves top-level buffers, byte views and blobs in local storage with no shared backing bytes', async () => {
+    const fake = fakeApi();
+    const { Risuai } = install(fake);
+    const store = await Risuai.getLocalPluginStorage!() as { setItem(key: string, value: unknown): Promise<void>; getItem(key: string): Promise<unknown> };
+    const bytes = new Uint8Array([10, 20, 30]);
+    await store.setItem('model', bytes.buffer);
+    await store.setItem('view', bytes.subarray(1));
+    await store.setItem('file', new Blob([bytes], { type: 'audio/wav' }));
+    bytes.fill(0);
+    expect(new Uint8Array(await store.getItem('model') as ArrayBuffer)).toEqual(new Uint8Array([10, 20, 30]));
+    const view = await store.getItem('view') as Uint8Array;
+    expect(view.buffer.byteLength).toBe(2);
+    expect([...view]).toEqual([20, 30]);
+    const file = await store.getItem('file') as Blob;
+    expect(file.type).toBe('audio/wav');
+    expect([...await file.bytes()]).toEqual([10, 20, 30]);
+    await expect(store.setItem('unknown', new DataView(bytes.buffer))).rejects.toThrow(TypeError);
+  });
+
   it('keeps pluginStorage, the local plugin storage and safeLocalStorage apart in the one tool storage', async () => {
     const fake = fakeApi();
     const { Risuai } = install(fake);
@@ -959,6 +979,30 @@ describe('the Risu adapter', () => {
     await expect(nativeFetch('https://api.example.com/', { method: 'PUT', body: 'x' })).rejects.toThrow(new TypeError('Failed to fetch: Hazelle sends GET and POST only, not PUT'));
     await expect(nativeFetch('https://api.example.com/', { method: 'GET', body: 'x' })).rejects.toThrow(TypeError);
     expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps fetch of local files in the browser and carries ordinary HTTP requests through the frame host', async () => {
+    const fake = fakeApi();
+    const chatFetch = vi.fn<Hazelle.Chat['fetch']>(async () => ({ ok: true, status: 200, headers: [], body: new Uint8Array([42]).buffer }));
+    Object.assign(fake.chat, { fetch: chatFetch });
+    const browser = vi.fn<typeof fetch>(async () => new Response('local'));
+    const scope = install(fake, { fetch: browser });
+    const send = scope.fetch as typeof fetch;
+    for (const source of ['data:text/plain,hi', new Request('blob:null/abc')]) expect(await (await send(source)).text()).toBe('local');
+    expect(chatFetch).not.toHaveBeenCalled();
+    const url = 'https://cdn.example.org/data';
+    expect(await (await send(new URL(url))).text()).toBe('*');
+    expect(chatFetch).toHaveBeenCalledWith(url, { method: 'GET', headers: {}, signal: expect.any(AbortSignal), follow: true });
+    await send(new Request(url, { method: 'POST', body: 'hi', headers: { 'content-type': 'text/plain' } }));
+    expect(chatFetch).toHaveBeenLastCalledWith(url, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: new Uint8Array([104, 105]), signal: expect.any(AbortSignal) });
+    await send(url, { redirect: 'error' });
+    expect(chatFetch).toHaveBeenLastCalledWith(url, { method: 'GET', headers: {}, signal: expect.any(AbortSignal) });
+    await expect(send(url, { credentials: 'include' })).rejects.toThrow(TypeError);
+    await expect(send(url, { signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(send(url, { method: 'DELETE' })).rejects.toThrow(TypeError);
+    await expect(send('/api/')).rejects.toThrow(TypeError);
+    expect(chatFetch).toHaveBeenCalledTimes(3);
+    expect(browser).toHaveBeenCalledTimes(2);
   });
 
   it('sends a nativeFetch body that is no text as the bytes fetch would send, under the type it would name', async () => {

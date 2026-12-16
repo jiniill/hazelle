@@ -30,7 +30,7 @@ const IDLE_MS = 10 * 60_000;
 const storedAt = (store: ObjectStore, kind: 'tooldata' | 'toolfile', id: string) => {
   if (kind === 'tooldata') { const row = store.get('tooldata', id)?.value; return row && { key: row.key, json: JSON.stringify(row.value) }; }
   const row = store.get('toolfile', id)?.value;
-  return row && { key: row.key, json: row.file.id };
+  return row && { key: row.key, json: JSON.stringify([row.file.id, row.format]) };
 };
 const blankEntry = (module: string, tool: Entry['tool'], code: EntryCode, data: Entry['data']): Entry => ({
   ...code, module, tool, settings: JSON.stringify(tool.settings), background: null, pages: new Set(), chats: new Set(), idle: null, data,
@@ -170,6 +170,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
   readonly frames = () => this.shownFrames;
   readonly rooms = () => this.shownRooms;
   readonly hosts = () => this.api.hosts();
+  readonly issues = () => this.api.issues();
 
   private publish() {
     this.shownFrames = new Map([...this.entries.values()].flatMap((entry): [string, ToolShown][] =>
@@ -571,7 +572,7 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     if (frame.loadTimer !== null) clearTimeout(frame.loadTimer);
     frame.heart.rest();
     frame.unloading = true;
-    void frame.connection.close().then(() => {
+    void frame.connection.close(frame.network && !this.api.networkOn(frame.entry)).then(() => {
       frame.unloading = false;
       frame.connection.port.onmessage = null;
     });

@@ -1,5 +1,6 @@
 import { Tokens } from './models/token-calibration';
 import type { Tools } from './tools/facade';
+import { LocalServices } from './tools/local';
 import { createTools } from './tools/host';
 import type { LuaRunner } from './scripts/binding';
 import type { VaultKey } from '../vault/keys';
@@ -96,6 +97,7 @@ export type Session = {
   scriptPreview: ScriptPreview;
   scriptCommands: ScriptCommands;
   tools: Tools;
+  localServices: LocalServices;
   credentials: Credentials;
   catalogs: Catalogs;
   read: ReadModels;
@@ -111,7 +113,7 @@ const luaWorker = (): Promise<LuaRunner> => Promise.resolve(new LuaWorker());
 
 // Aborted opens start nothing; cached opens never wait on network. Caller keeps drafts for the unlocked vault.
 // Guests use their browser master directly, without a redundant device cache.
-export async function openSession(accountId: string, vaultKey: VaultKey, username: string, signal: AbortSignal, progress?: (progress: PullProgress) => void, kept: { backend: Backend; cache?: DeviceCache; log?: BrowserLogCache; transport?: Transport } = { backend: serverBackend(), cache: deviceCache(accountId), log: logCache(accountId) }, bindings: { lua?: () => Promise<LuaRunner>; tools?: typeof createTools; drafts?: Drafts; starter?: Starter } = {}): Promise<ApiResult<Session>> {
+export async function openSession(accountId: string, vaultKey: VaultKey, username: string, signal: AbortSignal, progress?: (progress: PullProgress) => void, kept: { backend: Backend; cache?: DeviceCache; log?: BrowserLogCache; transport?: Transport } = { backend: serverBackend(), cache: deviceCache(accountId), log: logCache(accountId) }, bindings: { lua?: () => Promise<LuaRunner>; tools?: typeof createTools; drafts?: Drafts; starter?: Starter; localProviders?: readonly string[] } = {}): Promise<ApiResult<Session>> {
   const opening = async () => {
     const store = await ObjectStore.open(accountId, vaultKey, kept.backend, kept.cache, signal);
     const pulled = signal.aborted ? { ok: false as const, error: 'stopped' as const } : store.cached ? null : await store.pull({ signal, progress });
@@ -176,7 +178,8 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const read = new ReadModels(store);
   const finder = new ChatFinder(store);
   const speaker = new Speaker({ store, read, credentials, files, log, tokens, costs, player: pagePlayer() });
-  const scriptReach = new ScriptReach({ tokens, store, read, credentials, log, costs, catalogs, speaker }, scriptInteractions, scriptClosing.signal);
+  const localServices = new LocalServices(accountId, store, scriptClosing.signal, bindings.localProviders);
+  const scriptReach = new ScriptReach({ localServices, tokens, store, read, credentials, log, costs, catalogs, speaker }, scriptInteractions, scriptClosing.signal);
   const likenesses = new Likenesses({ tokens, store, credentials, log, files, catalogs });
   const illustrator = new Illustrator({ tokens, store, credentials, log, files, likenesses }, (...handed) => scriptCommands.illustrate(...handed), (...told) => scriptCommands.illustrating(...told));
   const commentator = new Commentator({ tokens, store, credentials, log });
@@ -299,7 +302,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     assets.close();
     store.close();
   };
-  const session: Session = { transport, tools, username, store, files, pictures, assets, unfound, talk, log, costs, usage, tokens, translator, cues, memory, illustrator, speaker, likenesses, commentator, statusWriter, polisher, briefs, additions, drafts, streams, scriptInteractions, scriptJournal, scriptTurns, scriptPreview, scriptCommands, scriptPages, credentials, catalogs, read, display, finder, close, startBackground };
+  const session: Session = { transport, tools, localServices, username, store, files, pictures, assets, unfound, talk, log, costs, usage, tokens, translator, cues, memory, illustrator, speaker, likenesses, commentator, statusWriter, polisher, briefs, additions, drafts, streams, scriptInteractions, scriptJournal, scriptTurns, scriptPreview, scriptCommands, scriptPages, credentials, catalogs, read, display, finder, close, startBackground };
   return { ok: true, data: session };
 }
 

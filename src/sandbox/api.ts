@@ -166,7 +166,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
       draw: (picture, { role, signal } = {}) => call('draw', [picture, role ?? null], event, signal),
       speak: (text, { signal, parts, language, voice } = {}) => call('speak', [text, parts ?? null, language ?? null, voice ?? null], event, signal),
       voices: () => call('voices', [], event),
-      fetch: (url, { method = 'GET', headers = {}, body, signal } = {}) => call('fetch', [url, { method, headers, body: body ?? null }], event, signal),
+      fetch: (url, { method = 'GET', headers = {}, body, signal, follow } = {}) => call('fetch', [url, { method, headers, body: body ?? null, ...(follow && { follow }) }], event, signal),
       badge: (index, text) => { pending().badges.set(index, text); changed(); },
       // Bound to the chat, not the event: a picture often lands after its event has ended.
       picture: (at, bytes, options) => call('chat.picture', [header.id, at, bytes, options?.caption ?? null, options?.paragraph ?? null, options?.slot ?? '']),
@@ -264,6 +264,13 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         });
         quiet = () => LOG_LEVELS.forEach((level, at) => { console[level] = real[at]!; });
       }
+      const storage: Hazelle.Storage<Hazelle.Json | Hazelle.Binary> = {
+        get: (key) => call('storage.get', [key]),
+        set: (key, value) => call('storage.set', [key, value]),
+        delete: (key) => call('storage.delete', [key]),
+        keys: () => call('storage.keys', []),
+        onChange: (listener) => { storageListeners.add(listener); return () => { storageListeners.delete(listener); }; },
+      };
       const api: Hazelle.Api = {
         api: 1,
         tool: { name: data.manifest.name, author: data.manifest.author, displayName: data.manifest.displayName, version: data.manifest.version },
@@ -275,13 +282,7 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
           handlers.set(event, [...list, handler as (...args: never[]) => unknown]);
           if (loaded) send({ kind: 'loaded', listens: [...handlers.keys()] });
         },
-        storage: {
-          get: (key) => call('storage.get', [key]),
-          set: (key, value) => call('storage.set', [key, value]),
-          delete: (key) => call('storage.delete', [key]),
-          keys: () => call('storage.keys', []),
-          onChange: (listener) => { storageListeners.add(listener); return () => { storageListeners.delete(listener); }; },
-        },
+        storage,
         assets: {
           save: (bytes) => call('assets.save', [bytes]),
           read: (name) => call('assets.read', [name]),
@@ -298,12 +299,14 @@ export function connectApi(port: Port, execute: (code: string, api: Hazelle.Api)
         post: (data) => fire('post', [data]),
         page: data.role === 'page' ? { chat: data.chat && chatOf(data.chat), theme: data.theme, colors: data.colors!, close: () => fire('page.close', []) } : null,
         frame: data.role === 'frame' ? {
+          storage,
           chat: async () => { const header = await call<ChatHeader | null>('frame.chat', []); return header && chatOf(header); },
           show: () => fire('frame.show', []),
           hide: () => fire('frame.hide', []),
           menu: (items) => fire('frame.menu', [items]),
           actions: (items) => call('frame.actions', [items]),
           functions: (items) => call('frame.functions', [items]),
+          blocked: (directive, origin) => fire('frame.blocked', [directive, origin]),
           missing: (name) => fire('frame.missing', [name]),
           layer: (takes, shows) => {
             if (!isLayerBoxes(takes) || !isLayerBoxes(shows)) throw new Error(`A layer takes at most ${LIMITS.layerBoxes.value} boxes in each list, each four finite numbers`);

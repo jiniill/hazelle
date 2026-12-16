@@ -1,10 +1,10 @@
 import { promises as dns, type LookupAddress, type LookupOptions } from 'node:dns';
 import type { LookupFunction } from 'node:net';
 import { Agent, fetch } from 'undici';
-import { destination } from '../connectors/destination';
 import { PROXY_HEADER, PROXY_HEADERS_HEADER, PROXY_SOURCE, PROXY_TARGET_HEADER, packHeaders } from '../contracts/proxy';
 import { ProxyFailure, type Upstream } from './relay';
-import { checkTarget, isPublicAddress, PolicyRefusal } from './ssrf';
+import { checkTarget, destination, isPublicAddress } from '../contracts/target';
+import { PolicyRefusal } from './ssrf';
 
 // All provider fetches use undici with validated, pinned DNS dispatch. Never substitute global fetch:
 // it cannot use this undici instance's dispatcher.
@@ -72,7 +72,7 @@ export function pinnedOutbound(local: ReadonlySet<string>, proxy: Proxy | null, 
   // is not listed. It is still dialled only at what its lookup answered.
   const listed = dispatcher(() => true);
   const dial: Upstream = async (url, init) => {
-    const isListed = local.has(destination(url));
+    const isListed = !init.publicOnly && local.has(destination(url));
     const refusal = isListed ? null : checkTarget(url);
     if (refusal) throw new PolicyRefusal(refusal);
     try {

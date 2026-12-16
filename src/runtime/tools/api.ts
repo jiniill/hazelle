@@ -1,11 +1,12 @@
 import type { HttpRequest } from '../../contracts/http';
 import { toBase64 } from '../../base64';
 import { isRecord } from '../../record';
-import { RELAY_HEADER, RELAY_METHODS } from '../../contracts/http';
+import { MOST_REDIRECTS, RELAY_HEADER, RELAY_METHODS } from '../../contracts/http';
+import { checkTarget, loopback } from '../../contracts/target';
 import { Runaway } from '../../engine/cbs/evaluate';
 import { SIGNATURE } from '../../engine/assets';
 import { fieldValue, functionOf } from '../../engine/import/tool';
-import { UNSET, type ToolEvent, type ModelMessage, type Question } from '../../engine/script-api';
+import { UNSET, type ToolEvent, type ToolIssue, type ModelMessage, type Question } from '../../engine/script-api';
 import { defaultVariables } from '../../engine/render';
 import { unsetValue } from '../../engine/cbs/tags';
 import { live } from '../../model/library';
@@ -13,10 +14,10 @@ import { toolId } from '../../model/tool';
 import { isQuestions } from '../../connectors/decide';
 import { namesOf } from '../../engine/likeness';
 import { isDrawRequest, isShape } from '../../engine/illustrate';
-import { isJson, TOOL_LOG_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
+import { isBinary, isJson, TOOL_LOG_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { LIMITS } from '../../tool-api/limits';
 import { imageSize } from '../../engine/import/card';
-import { called, QUIET, STORY_LOCKED, type Down, type Method, type ToolOutcome } from '../../tool-api/protocol';
+import { called, QUIET, STORY_LOCKED, TOOL_ISSUES, type Down, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerBoxes, isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
@@ -36,7 +37,8 @@ import { noOutcome, ToolStopped } from '../scripts/binding';
 import type { ScreenAt, ScriptPages } from '../scripts/pages';
 import type { ScriptJournal } from '../scripts/journal';
 import type { Session } from '../session';
-import type { MenuItem, ToolHosts } from './facade';
+import type { MenuItem, ToolHosts, ToolIssues } from './facade';
+import { blockedResource, requestIssue } from './issues';
 import { errorMessage } from '../../error-message';
 import { isFrameTool, type Context, type Entry, type EntryTrial, type Frame, type TrialCall } from './frame-state';
 import { decodeState, encodeState } from './state';
@@ -69,9 +71,9 @@ function isAsked(value: unknown): value is Hazelle.AskedMessage[] {
 }
 // A tool's fetch as the sandbox sends it: one of the relay's methods, text headers, and a body of text or bytes, never
 // with GET.
-type Asked = Pick<HttpRequest, 'method' | 'headers'> & { body: string | Uint8Array | null };
+type Asked = Pick<HttpRequest, 'method' | 'headers'> & { follow?: boolean; body: string | Uint8Array | null };
 function isRequest(value: unknown): value is Asked {
-  return isRecord(value) && RELAY_METHODS.some((method) => method === value.method) && isRecord(value.headers) && Object.values(value.headers).every((each) => typeof each === 'string')
+  return isRecord(value) && RELAY_METHODS.some((method) => method === value.method) && (value.follow === undefined || typeof value.follow === 'boolean') && isRecord(value.headers) && Object.values(value.headers).every((each) => typeof each === 'string')
     && (value.body === null || (value.method !== 'GET' && (typeof value.body === 'string' || value.body instanceof Uint8Array)));
 }
 // The relay's envelope of it, bytes as base64.
@@ -164,7 +166,7 @@ function trialCall(entry: Entry, trial: EntryTrial, method: string, first: unkno
       return { answer: [...keys] };
     }
     case 'storage.set': case 'storage.delete': {
-      if (typeof first !== 'string' || (method === 'storage.set' && !isJson(second))) break;
+      if (typeof first !== 'string' || (method === 'storage.set' && (isBinary(second) || !isJson(second)))) break;
       const value = method === 'storage.set' ? second as Json : undefined;
       trial.storage.set(first, value);
       trial.writes.push({ kind: 'storage', key: first, value });
@@ -213,6 +215,7 @@ type FrameRuntime = {
 export class ToolApi {
   private readonly storage: ToolStorage;
   private called: ToolHosts = new Map();
+  private problems: ToolIssues = new Map();
   // The frames that read a chat's rows as its screen drew them (frame.rendered), each told once when it draws anew.
   private readonly readers = new Map<string, Set<Frame>>();
 
@@ -227,6 +230,22 @@ export class ToolApi {
   }
 
   readonly hosts = () => this.called;
+  readonly issues = () => this.problems;
+
+  private issue(entry: Entry, problem: ToolIssue | null) {
+    if (entry.trial || !problem || !isFrameTool(entry.tool)) return;
+    const held = this.problems.get(entry.module) ?? [];
+    if (held.length >= TOOL_ISSUES || held.some(({ resource, host, reason }) => resource === problem.resource && host === problem.host && reason === problem.reason)) return;
+    this.problems = new Map([...this.problems, [entry.module, [...held, problem]]]);
+    this.notify();
+    this.trace(entry, [], problem);
+  }
+
+  private trace(entry: Entry, missing: string[], issue?: ToolIssue) {
+    const from = { kind: 'module', id: entry.module } as const;
+    const log = { stage: 'call', pack: from, script: entry.tool.manifest.displayName, at: Date.now(), duration: 0, logs: [], writes: [], errors: [], missing, stopped: false, changed: false, handled: false, truncated: false, ...(issue && { issue }) };
+    this.services.journal.report(entry.chat ?? '', { errors: [], missing: missing.filter((name) => !RISU_DECLINED.has(name) && risuHas(name)), trace: { entries: [log], omitted: 0 } }, from);
+  }
 
   close() { this.storage.close(); }
 
@@ -359,14 +378,18 @@ export class ToolApi {
         this.runtime.tell(entry, first, second, data);
         return;
       }
+      case 'frame.blocked': {
+        if (!own || typeof first !== 'string' || typeof second !== 'string' || second.length > 300) break;
+        const declared = entry.tool.manifest.uses.includes('network');
+        const network = !declared ? 'undeclared' : !this.networkOn(entry) ? 'network' : frame.network ? 'unsupported' : 'reload';
+        return this.issue(entry, blockedResource(first, second, network));
+      }
       case 'frame.missing': {
         if (!own || typeof first !== 'string') break;
-        const from = { kind: 'module', id: entry.module } as const;
-        const log = { stage: 'call', pack: from, script: entry.tool.manifest.displayName, at: Date.now(), duration: 0, logs: [], writes: [], errors: [], missing: [first], stopped: false, changed: false, handled: false, truncated: false };
         // A declined name is told when read, which a plugin's typeof guard does too: 점검 lists it, no toast, since a
         // guard is not a failure and a call to it fails as an error anyway. A name Risu lacks too fails there as it does
         // here, so it is listed and is no notice of a gap.
-        this.services.journal.report(entry.chat ?? '', { errors: [], missing: RISU_DECLINED.has(first) || !risuHas(first) ? [] : [first], trace: { entries: [log], omitted: 0 } }, from);
+        this.trace(entry, [first]);
         pluginMissed(first, entry.module);
         return;
       }
@@ -405,7 +428,15 @@ export class ToolApi {
       }
       case 'storage.get': if (typeof first === 'string') return this.storage.read(holder(entry), first); break;
       case 'storage.keys': return toolKeys(this.session.store, entry.module);
-      case 'storage.set': if (typeof first === 'string' && isJson(second)) return this.storage.write(entry.module, first, second); break;
+      case 'storage.set':
+        if (typeof first !== 'string') break;
+        if (isBinary(second)) {
+          if (own && !entry.trial) return this.storage.write(entry.module, first, second).catch((error: unknown) => {
+            this.issue(entry, { resource: 'storage', host: '', reason: ['files-full', 'storage-full', 'too-large'].includes(errorMessage(error)) ? 'storage' : 'failed' });
+            throw error;
+          });
+        } else if (isJson(second)) return this.storage.write(entry.module, first, second);
+        break;
       case 'storage.delete': if (typeof first === 'string') return this.storage.write(entry.module, first, undefined); break;
       case 'assets.save': {
         if (!(first instanceof Uint8Array)) break;
@@ -614,8 +645,11 @@ export class ToolApi {
           return modelAnswer(await context.host.translate(first, second, owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, role));
         }
         if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
-          if (!entry.tool.manifest.uses.includes('network')) return { ok: false, reason: 'not-declared' } satisfies Hazelle.FetchAnswer;
-          return this.fetch(entry, context, relayed(first, second), cancel);
+          const answer: Hazelle.FetchAnswer = entry.tool.manifest.uses.includes('network')
+            ? await this.fetch(entry, context, relayed(first, second), cancel, own && second.follow === true)
+            : { ok: false, reason: 'not-declared' };
+          if (own && !answer.ok) this.issue(entry, requestIssue(new URL(first), answer));
+          return answer;
         }
         if (method === 'tokens' && typeof first === 'string') return context.host.tokens(first);
         if (method === 'lore' && (first === null || typeof first === 'number' && Number.isFinite(first) && first >= 0)) return context.host.lore(first);
@@ -644,16 +678,35 @@ export class ToolApi {
     throw new Error('Invalid tool call');
   }
 
-  private async fetch(entry: Entry, context: Context, request: HttpRequest, cancel: AbortSignal): Promise<Hazelle.FetchAnswer> {
+  private async fetch(entry: Entry, context: Context, request: HttpRequest, cancel: AbortSignal, follow: boolean): Promise<Hazelle.FetchAnswer> {
     const signal = AbortSignal.any([context.signal, cancel]);
-    const result = await context.host.fetch(request, entry.module, signal);
-    if (result.ok || (result.reason !== 'not-allowed' && result.reason !== 'stopped')) this.tally(entry.module, new URL(request.url).hostname);
-    if (!result.ok) return result;
-    const { response } = result;
-    try {
-      return { ok: true, status: response.status, headers: [...response.headers].filter(([name]) => name !== RELAY_HEADER), body: await response.arrayBuffer() };
-    } catch {
-      return { ok: false, reason: signal.aborted ? 'stopped' : 'offline' };
+    let target = new URL(request.url);
+    if (target.username || target.password) return { ok: false, reason: 'refused', code: 'bad-envelope' };
+    const download = follow && request.method === 'GET' && !checkTarget(target) && !loopback(target.hostname) && Object.keys(request.headers).every((name) => name.toLowerCase() === 'accept');
+    const visited = new Set<string>();
+    target.hash = '';
+    for (;;) {
+      if (signal.aborted) return { ok: false, reason: 'stopped' };
+      visited.add(target.href);
+      // Every hop crosses the same consent, cancellation, rate and traffic gates as the initial request.
+      const result = await context.host.fetch(request, entry.module, signal, isFrameTool(entry.tool) ? entry.file?.id : undefined);
+      // A local policy refusal belongs in inspection, never in the list of addresses actually contacted.
+      if (result.ok || result.reason === 'offline' || (result.reason === 'refused' && !['not-public', 'not-https', 'local-not-allowed', 'bad-envelope'].includes(result.code ?? ''))) this.tally(entry.module, target.hostname);
+      if (result.ok) {
+        const { response } = result;
+        try {
+          return { ok: true, status: response.status, headers: [...response.headers].filter(([name]) => name !== RELAY_HEADER), body: await response.arrayBuffer() };
+        } catch {
+          return { ok: false, reason: signal.aborted ? 'stopped' : 'offline' };
+        }
+      }
+      // A signed Location stays in the host. An automatic hop carries no headers and can never reach a local service.
+      const { reason, code, location } = result;
+      if (!download || code !== 'upstream-redirect' || !location || visited.size > MOST_REDIRECTS || !URL.canParse(location, target)) return { ok: false, reason, ...(code && { code }) };
+      target = new URL(location, target);
+      target.hash = '';
+      if (target.username || target.password || checkTarget(target) || loopback(target.hostname) || visited.has(target.href)) return { ok: false, reason, code };
+      request = { url: target.href, method: 'GET', headers: {}, body: null, publicOnly: true };
     }
   }
 

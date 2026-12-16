@@ -10,6 +10,8 @@ export type CachedFeed = CachedScope & { revisions: CacheRevisions };
 // the highest either raised it to, as ObjectIndex does.
 export type CacheWrite = { changes: SealedChange[]; feed?: CacheState; raised: CacheRevisions; scopes?: { chat: string; state: CacheState }[] };
 
+export type BinarySlot = { id: string; rev: number };
+
 // The account's one cache generation, shared by every tab. id is new after every clear; timeline is the server's
 // token, set once by adopt, and every row of a generation is of its timeline.
 export type Generation = { id: string; timeline: string | null };
@@ -28,6 +30,8 @@ export interface DeviceCache {
   // Every chat scope's state, without its rows (ObjectStore.fillChats).
   scopes(generation: Generation): Promise<Map<string, CacheState>>;
   write(generation: Generation, write: CacheWrite): Promise<void>;
+  // Optional, sealed bytes of the tool file at this exact revision. An account can run without this copy.
+  binary?(generation: Generation, slot: BinarySlot, put?: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null>;
   // Every row goes, and the answer is the new generation, without a timeline.
   clear(generation: Generation): Promise<Generation>;
   // Sets the timeline of a generation that has none, or has this one already: two tabs may bootstrap one generation.

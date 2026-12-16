@@ -257,7 +257,7 @@ export function Workspace({ accountId, vaultKey, username, ...account }: Unlocke
     const progress = (progress: PullProgress) => {
       if (!abandon.signal.aborted) setProgress(progress);
     };
-    const opening = account.guest ? openGuestSession(abandon.signal, progress, { drafts, starter: ARIN }) : openSession(accountId, vaultKey, username, abandon.signal, progress, undefined, { drafts, starter: ARIN });
+    const opening = account.guest ? openGuestSession(abandon.signal, progress, { drafts, starter: ARIN }) : openSession(accountId, vaultKey, username, abandon.signal, progress, undefined, { drafts, starter: ARIN, localProviders: account.localProviders });
     void opening.then((result) => {
       if (abandon.signal.aborted) return;
       if (!result.ok) return setFailure(describeFailure(result));

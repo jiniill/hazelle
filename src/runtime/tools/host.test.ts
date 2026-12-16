@@ -19,6 +19,7 @@ import { createFolder } from '../library/folders';
 import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
+import { directTransport, holdTransport } from '../models/relay';
 import { answerable, stubRelay, testLog, testServer, TURNING } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
 import { setGrant, setModels } from '../library/pack';
@@ -662,7 +663,7 @@ it('keeps a switch answered while its plugin card waited', () => withTools(async
   await vi.waitFor(() => expect(session.store.get('module', f.module)!.value).toMatchObject({ network: true, botModels: false }));
 }));
 
-it('opens a Risu frame with the sandbox network variant only under its module consent, and restarts it when given or withdrawn', () => withTools(async (session, connect) => {
+async function networkFrame(session: Session, connect: (open: OpenFrame) => ToolHost) {
   await answerable(session);
   const added = await importTool(session.store, session.files, risuPlugin('test', 'nativeFetch;'));
   if (!added.ok) throw new Error(added.error);
@@ -671,14 +672,160 @@ it('opens a Risu frame with the sandbox network variant only under its module co
   const chat = crypto.randomUUID();
   await server.hold(session.store, chat);
   await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
-  const transport = inProcessRisu(() => {});
+  let nativeFetch!: typeof fetch;
+  const transport = inProcessRisu((scope) => { nativeFetch = (scope.Risuai as { nativeFetch: typeof fetch }).nativeFetch; });
   const host = connect(transport.open);
+  await setGrant(session.store, module, 'network', true);
+  await host.warm(chat);
+  return { host, transport, module, chat, nativeFetch };
+}
+
+const redirect = (location: string) => Response.json({ error: 'upstream-redirect', location }, { status: 502, headers: { [RELAY_HEADER]: 'error' } });
+
+it('keeps binary local plugin storage intact through the frame port and a fresh account read', () => withTools(async (session, connect) => {
+  const { host, module, transport } = await networkFrame(session, connect);
+  const frame = transport.frames[0]!.api!.frame!;
   try {
-    await setGrant(session.store, module, 'network', true);
-    await host.warm(chat);
+    const buffer = new Uint8Array([0, 255, 7]).buffer;
+    const calls = [frame.storage.set('local:model', buffer), frame.storage.set('local:bytes', new Uint8Array(buffer, 1)), frame.storage.set('local:blob', new Blob([buffer], { type: 'image/png' }))];
+    new Uint8Array(buffer).fill(99);
+    await Promise.all(calls);
+    expect(await toolData(session, module, 'local:model')).toEqual({ ok: true, data: new Uint8Array([0, 255, 7]).buffer });
+    expect(await toolData(session, module, 'local:bytes')).toEqual({ ok: true, data: new Uint8Array([255, 7]) });
+    const blob = (await frame.storage.get<Blob>('local:blob'))!;
+    expect(blob.type).toBe('image/png');
+    expect([...await blob.bytes()]).toEqual([0, 255, 7]);
+    await expect(frame.storage.set('local:huge', new Blob([new ArrayBuffer(LIMITS.binaryValueBytes.value + 1)]))).rejects.toThrow('too-large');
+    expect(host.issues().get(module)).toEqual([{ resource: 'storage', host: '', reason: 'storage' }]);
+  } finally { host.close(); }
+}));
+
+it('reports only unique Risu resource types and hosts to inspection, without a URL, query, credentials or arbitrary directive', () => withTools(async (session, connect) => {
+  const { host, chat, module, transport } = await networkFrame(session, connect);
+  const frame = transport.frames[0]!.api!.frame!;
+  try {
+    frame.blocked('script-src-elem', 'https://js.test');
+    frame.blocked('script-src-elem', 'https://js.test');
+    frame.blocked('img-src', 'https://user:private@img.test/path?key=private');
+    frame.blocked('private', 'https://img.test');
+    frame.blocked('script-src-attr', 'inline');
+    await vi.waitFor(() => expect(host.issues().get(module)).toEqual([
+      { resource: 'script', host: 'js.test', reason: 'unsupported' },
+      { resource: 'script', host: '', reason: 'inline' },
+    ]));
+    const entries = session.scriptJournal.log(chat).entries.filter(({ issue }) => issue);
+    expect(entries.map(({ issue }) => issue)).toEqual(host.issues().get(module));
+    expect(JSON.stringify(entries)).not.toContain('private');
+  } finally { host.close(); }
+}));
+
+it('relays each anonymous Risu download hop separately, dropping headers and keeping signed addresses off the port', () => withTools(async (session, connect) => {
+  const { host, module, nativeFetch, transport } = await networkFrame(session, connect);
+  const log = stubRelay(({ url }) => url.endsWith('/file') ? redirect('/v2') : url.endsWith('/v2') ? redirect('https://cdn.example.org/download?signature=private') : new Response('OK', { headers: { [RELAY_HEADER]: 'upstream' } }));
+  try {
+    expect(await (await nativeFetch('https://example.org/file', { headers: { accept: 'application/octet-stream' } })).text()).toBe('OK');
+    expect(log.map(({ sent }) => sent)).toEqual([
+      { method: 'GET', url: 'https://example.org/file', headers: { accept: 'application/octet-stream' }, body: null },
+      { method: 'GET', url: 'https://example.org/v2', headers: {}, body: null, publicOnly: true },
+      { method: 'GET', url: 'https://cdn.example.org/download?signature=private', headers: {}, body: null, publicOnly: true },
+    ]);
+    expect(host.hosts().get(module)).toEqual(new Map([['example.org', 2], ['cdn.example.org', 1]]));
+    expect(JSON.stringify(transport.frames[0]!.host.sent)).not.toContain('signature');
+  } finally { host.close(); }
+}));
+
+it('does not send private addresses through a hosted relay and reports the grantable device port only', () => withTools(async (session, connect) => {
+  const { host, module, nativeFetch } = await networkFrame(session, connect);
+  const log = stubRelay(() => null);
+  try {
+    await expect(nativeFetch('https://192.168.0.1/private?secret=private')).rejects.toThrow('not-public');
+    await expect(nativeFetch('http://127.0.0.1:8000/private?token=private')).rejects.toThrow('local-not-allowed');
+    await expect(nativeFetch('http://example.org/q')).rejects.toThrow('not-https');
+    expect(log).toHaveLength(0);
+    expect(host.hosts().get(module)).toBeUndefined();
+    expect(host.issues().get(module)).toEqual([
+      { resource: 'request', host: '192.168.0.1', reason: 'private' },
+      { resource: 'request', host: '127.0.0.1:8000', reason: 'local' },
+      { resource: 'request', host: 'example.org', reason: 'https' },
+    ]);
+  } finally { host.close(); }
+}));
+
+it('leaves a native plugin redirect refused and never exposes the relay location, even on an explicit follow', () => withTools(async (session, connect) => {
+  const f = await fixture(session, '//@uses network\n');
+  await setGrant(session.store, f.module, 'network', true);
+  const log = stubRelay(() => redirect('https://cdn.example.org/download?key=secret'));
+  const transport = inProcessTools(() => {});
+  const host = connect(transport.open);
+  const close = host.page(f.module, page(f.chat));
+  try {
+    await vi.waitFor(() => expect(transport.frames[0]?.api?.page?.chat).toBeTruthy());
+    const chat = transport.frames[0]!.api!.page!.chat!;
+    expect(await chat.fetch('https://example.org/', { follow: true })).toEqual({ ok: false, reason: 'refused', code: 'upstream-redirect' });
+    expect(log).toHaveLength(1);
+  } finally { close(); host.close(); }
+}));
+
+it('checks consent on every hop and stops before the next address if consent changes', () => withTools(async (session, connect) => {
+  const { host, nativeFetch } = await networkFrame(session, connect);
+  const log = stubRelay(() => redirect('https://cdn.example.org/final'));
+  const grant = vi.spyOn(session.scriptInteractions, 'granted').mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  try {
+    await expect(nativeFetch('https://example.org/file')).rejects.toThrow('not-allowed');
+    expect(log).toHaveLength(1);
+    expect(grant).toHaveBeenCalledTimes(2);
+  } finally { grant.mockRestore(); host.close(); }
+}));
+
+it('closes a guest Risu request to uninspectable redirects, credentials and private addresses', () => withTools(async (session, connect) => {
+  const { host, nativeFetch } = await networkFrame(session, connect);
+  const guest = directTransport(null, 'needs-account');
+  const before = globalThis.fetch;
+  const browser = vi.fn(async () => new Response('public'));
+  vi.stubGlobal('fetch', browser);
+  holdTransport(guest);
+  try {
+    expect(await (await nativeFetch('https://example.org/file')).text()).toBe('public');
+    expect(browser).toHaveBeenCalledWith('https://example.org/file', expect.objectContaining({ redirect: 'error', credentials: 'omit', referrerPolicy: 'no-referrer' }));
+    for (const url of ['https://127.0.0.1:8000/', 'https://192.168.0.1/', 'http://example.org/', 'https://user:secret@example.org/']) {
+      await expect(nativeFetch(url)).rejects.toThrow(TypeError);
+    }
+    expect(browser).toHaveBeenCalledTimes(1);
+  } finally { vi.stubGlobal('fetch', before); holdTransport(session.transport); guest.close(); host.close(); }
+}));
+
+it('stops a Risu download before credentials, private addresses, POST replay, loops or a sixth redirect', () => withTools(async (session, connect) => {
+  const { host, nativeFetch, transport } = await networkFrame(session, connect);
+  const url = 'https://example.org/file';
+  try {
+    for (const target of ['http://other.test', 'https://user:key@other.test', 'https://10.0.0.1', 'https://localhost:11434', 'https://[::1]', 'https://[', '#loop']) {
+      const log = stubRelay(() => redirect(target));
+      await expect(nativeFetch(url)).rejects.toThrow('upstream-redirect');
+      expect(log).toHaveLength(1);
+    }
+    const manual: RequestInit[] = [{ method: 'POST', body: 'hi' }, { headers: { Authorization: 'Bearer secret' } }, { headers: { 'x-api-key': 'test' } }, { redirect: 'error' }, { redirect: 'manual' }];
+    for (const init of manual) {
+      const log = stubRelay(() => redirect('https://other.test/?signature=private'));
+      await expect(nativeFetch(url, init)).rejects.toThrow('upstream-redirect');
+      expect(log).toHaveLength(1);
+    }
+    expect(JSON.stringify(transport.frames[0]!.host.sent)).not.toContain('signature');
+    let hop = 0;
+    const log = stubRelay(() => redirect('/' + ++hop));
+    await expect(nativeFetch(url)).rejects.toThrow('upstream-redirect');
+    expect(log).toHaveLength(6);
+  } finally { host.close(); }
+}));
+
+it('opens a Risu frame with the sandbox network variant only under its module consent, and restarts it when given or withdrawn', () => withTools(async (session, connect) => {
+  const { host, module, chat, transport } = await networkFrame(session, connect);
+  try {
     expect(transport.frames.map((frame) => frame.opening)).toEqual([{ role: 'frame', network: true }]);
+    const unloaded = vi.fn();
+    transport.frames[0]!.stop = unloaded;
     await setGrant(session.store, module, 'network', false);
-    await vi.waitFor(() => expect(transport.frames[0]!.host.closed).toBe(true), { timeout: UNLOAD_MS * 2 });
+    expect(transport.frames[0]!.host.closed).toBe(true);
+    expect(unloaded).not.toHaveBeenCalled();
     await host.warm(chat);
     expect(transport.frames[1]!.opening).toEqual({ role: 'frame', network: false });
     await setGrant(session.store, module, 'network', true);

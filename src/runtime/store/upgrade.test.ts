@@ -25,6 +25,12 @@ const upgraded = {
 };
 
 describe('upgradeValue', () => {
+  it('reads tool files saved before binary storage as JSON without changing new files', () => {
+    const file = { key: 'note', size: 3, file: { id: 'file', key: 'key' } };
+    expect(upgradeValue('toolfile', file)).toEqual({ ...file, format: 'json' });
+    expect(upgradeValue('toolfile', { ...file, format: 'bytes' })).toBeNull();
+  });
+
   it('gives a connection from before accounts its one account, in a first group where the type is a pool', () => {
     expect(upgradeValue('connection', old)).toEqual(upgraded);
     expect(upgradeValue('connection', { ...old, type: 'openrouter', account: undefined })).toMatchObject({ accounts: [{ id: 'account-1', secret: 'gho_x' }], turns: null });

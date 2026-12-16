@@ -194,6 +194,10 @@ export class ObjectStore {
     this.cachedFeed = feed;
   }
 
+  cachedBinary({ id, rev }: Pick<Stored<'toolfile'>, 'id' | 'rev'>, put?: Uint8Array<ArrayBuffer>) {
+    return this.cachedObjects.binary({ id, rev }, put);
+  }
+
   // Report dropped writes once on rewind; late subscribers receive the result immediately.
   readonly subscribeRewound = (listener: (rewound: Rewound) => void) => {
     if (this.rewound !== null) {

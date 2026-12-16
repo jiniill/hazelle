@@ -1,12 +1,12 @@
 import { cachedDatabase } from '../../vault/database';
 import type { SealedChange } from '../../contracts/objects';
 import { lockVault } from '../../vault/device';
-import { adoptable, cacheNewer, cacheRaises, cacheScope, GenerationChanged, REVISION_FIELDS, sameGeneration, type CachedFeed, type CachedScope, type CacheRevisions, type CacheState, type CacheWrite, type DeviceCache, type Generation } from '../store/object-cache';
+import { adoptable, cacheNewer, cacheRaises, cacheScope, GenerationChanged, REVISION_FIELDS, sameGeneration, type BinarySlot, type CachedFeed, type CachedScope, type CacheRevisions, type CacheState, type CacheWrite, type DeviceCache, type Generation } from '../store/object-cache';
 
 const caches = new Map<string, BrowserCache>();
 const draftCaches = new Map<string, BrowserDraftCache>();
 const logCaches = new Map<string, BrowserLogCache>();
-const STORES = ['generations', 'states', 'revisions', 'objects'];
+const STORES = ['generations', 'states', 'revisions', 'objects', 'tool-files'];
 
 export function deviceCache(account: string): DeviceCache {
   let cache = caches.get(account);
@@ -205,7 +205,9 @@ class BrowserCache implements DeviceCache {
         const key = [this.account, row.id];
         const get = objects.get(key);
         get.onsuccess = () => {
-          if (cacheNewer(get.result as SealedChange | undefined, row)) objects.put({ ...row, account: this.account, scope: cacheScope(row) }, key);
+          if (!cacheNewer(get.result as SealedChange | undefined, row)) return;
+          if (row.kind === 'toolfile') tx.objectStore('tool-files').delete(key);
+          objects.put({ ...row, account: this.account, scope: cacheScope(row) }, key);
         };
       }
       if (feed) tx.objectStore('states').put(feed, [this.account, '']);
@@ -220,6 +222,32 @@ class BrowserCache implements DeviceCache {
       for (const scope of scopes ?? []) tx.objectStore('states').put(scope.state, [this.account, scope.chat]);
     });
     await done;
+  }
+
+  // One encrypted file per row, evicted with any change to that row. A late save from another tab must never
+  // bring a deleted file back or replace a newer one.
+  async binary(generation: Generation, { id, rev }: BinarySlot, put?: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
+    const { tx, done } = await this.transaction(put ? 'readwrite' : 'readonly');
+    const key = [this.account, id];
+    let body: Uint8Array<ArrayBuffer> | null = null;
+    this.compare(tx, (stored) => sameGeneration(stored, generation), () => {
+      const current = tx.objectStore('objects').get(key);
+      current.onsuccess = () => {
+        const row = current.result as SealedChange | undefined;
+        if (row?.kind !== 'toolfile' || row.rev !== rev || !row.body) return;
+        const files = tx.objectStore('tool-files');
+        if (put) files.put(put, key);
+        else {
+          const file = files.get(key);
+          file.onsuccess = () => {
+            const value: unknown = file.result;
+            if (value instanceof Uint8Array && value.buffer instanceof ArrayBuffer) body = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+          };
+        }
+      };
+    });
+    await done;
+    return body;
   }
 
   async clear(generation: Generation): Promise<Generation> {
@@ -251,10 +279,10 @@ class BrowserCache implements DeviceCache {
   }
 
   // A logged-out tab's late cache work fails, as a broken cache does, and the tab stops caching.
-  private async transaction() {
+  private async transaction(mode: IDBTransactionMode = 'readwrite') {
     const db = await database();
     if (this.forgotten) throw new Error('This account was logged out');
-    const tx = db.transaction(STORES, 'readwrite');
+    const tx = db.transaction(STORES, mode);
     return { tx, done: completed(tx) };
   }
 
@@ -281,6 +309,7 @@ class BrowserCache implements DeviceCache {
     tx.objectStore('states').delete(range);
     tx.objectStore('revisions').delete(range);
     tx.objectStore('objects').delete(range);
+    tx.objectStore('tool-files').delete(range);
   }
 }
 
@@ -289,7 +318,7 @@ const changed = new WeakSet<IDBTransaction>();
 
 // Also a guest's own store (runtime/account/guest-store), the account's master rather than a copy of the server's.
 // An account's page goes on without a blocked cache; the guest store cannot, so it surfaces the block.
-export const database = cachedDatabase('risu-alpha-objects', 6, (req, event) => {
+export const database = cachedDatabase('risu-alpha-objects', 7, (req, event) => {
   const db = req.result;
   if (event.oldVersion === 0) {
     db.createObjectStore('generations');
@@ -308,6 +337,7 @@ export const database = cachedDatabase('risu-alpha-objects', 6, (req, event) => 
   if (event.oldVersion < 4) db.createObjectStore('drafts');
   if (event.oldVersion < 5) db.createObjectStore('request-logs').createIndex('recent', ['account', 'at']);
   if (event.oldVersion < 6) splitRevisions(req.transaction!, db.createObjectStore('revisions'));
+  if (event.oldVersion < 7) db.createObjectStore('tool-files');
 });
 
 // Every state held its revisions until version 6, the feed's alone filled; they move to rows of their own.

@@ -6,6 +6,8 @@ import { imageSize } from '../../engine/import/card';
 import { sentPicture } from '../files/picture';
 import { seesPicturesNow } from '../models/connections';
 import type { Catalogs } from '../models/catalog';
+import { checkTarget, loopback } from '../../contracts/target';
+import type { LocalServices } from '../tools/local';
 import type { HttpRequest } from '../../contracts/http';
 import type { ChatScope } from '../../engine/render';
 import type { RanAway } from '../../engine/pipeline';
@@ -32,7 +34,7 @@ import { decide } from '../models/decide';
 import { countTexts, embedTexts } from '../models/embed';
 import { gather, receiptOf, type ReplyError } from '../models/generate';
 import { writerOf, type Writer } from '../models/profiles';
-import { relayRaw, type BotLane } from '../models/relay';
+import { accountBehind, metered, relayRaw, type BotLane } from '../models/relay';
 import type { ReadModels } from '../store/read-model';
 import type { RequestLog } from '../models/request-log';
 import type { ScriptInteractions } from './interactions';
@@ -60,7 +62,7 @@ const codeOf = (error: ReplyError | ReceiptError | null | undefined) => (!error 
 
 export class ScriptReach {
   constructor(
-    private readonly session: { store: ObjectStore; read: ReadModels; credentials: Credentials; log: RequestLog; costs: Costs; tokens: Tokens; catalogs: Catalogs; speaker: Pick<Speaker, 'make'> },
+    private readonly session: { localServices: LocalServices; store: ObjectStore; read: ReadModels; credentials: Credentials; log: RequestLog; costs: Costs; tokens: Tokens; catalogs: Catalogs; speaker: Pick<Speaker, 'make'> },
     private readonly interactions: ScriptInteractions,
     private readonly closing: AbortSignal,
   ) {}
@@ -82,7 +84,7 @@ export class ScriptReach {
       decide: (input, questions, from, callSignal, role = null) => this.decide(chat, input, questions, from, deadline, either(callSignal), role),
       draw: (picture, from, callSignal, role = null) => this.draw(chat, picture, from, deadline, either(callSignal), paid, role),
       background: (html, from, callSignal) => this.background(chat, html, from, deadline, either(callSignal)),
-      fetch: (request, module, callSignal) => this.fetch(chat, request, module, deadline, either(callSignal)),
+      fetch: (request, module, callSignal, frameFile) => this.fetch(chat, request, module, deadline, either(callSignal), frameFile),
       granted: (use, module, callSignal) => this.interactions.granted(chat, module, use, deadline, either(callSignal)),
       progress: (text) => { if (!signal?.aborted) progress(text); },
       sketch: (at, place) => (sketching?.at.message !== at.id || sketching.at.version !== at.version ? 'not-illustrating' : signal?.aborted ? null : sketching.put(place)),
@@ -232,18 +234,32 @@ export class ScriptReach {
   }
 
   // A tool's own call out (design §6.10), under its module's one answer, counted as its model calls are.
-  private async fetch(chat: string, request: HttpRequest, module: string, deadline: boolean, signal?: AbortSignal): Promise<FetchResult> {
+  private async fetch(chat: string, request: HttpRequest, module: string, deadline: boolean, signal?: AbortSignal, frameFile?: string): Promise<FetchResult> {
     const from = { kind: 'module', id: module } as const;
     if (signal?.aborted || this.closing.aborted || !live(this.session.store.get('chat', chat))) return { ok: false, reason: 'stopped' };
     if (!(await this.interactions.granted(chat, module, 'network', deadline, signal))) return { ok: false, reason: 'not-allowed' };
-    if (signal?.aborted) return { ok: false, reason: 'stopped' };
-    const response = await relayRaw(request, signal ? AbortSignal.any([this.closing, signal]) : this.closing, laneOf(this.session.store, chat, from));
+    const until = signal ? AbortSignal.any([this.closing, signal]) : this.closing;
+    if (until.aborted) return { ok: false, reason: 'stopped' };
+    const { store, localServices } = this.session;
+    const lane = laneOf(store, chat, from);
+    const url = new URL(request.url);
+    const listed = accountBehind() && !request.publicOnly && localServices.onServer(url);
+    const local = frameFile && loopback(url.hostname) && !listed;
+    if (frameFile && !local && !listed) {
+      const refused = checkTarget(url);
+      if (refused) return { ok: false, reason: 'refused', code: refused };
+      // A guest's browser cannot inspect a cross-origin redirect. Never follow one on the tool's behalf.
+      if (!accountBehind()) request = { ...request, publicOnly: true };
+    }
+    const response = local
+      ? await metered(lane, () => localServices.fetch(module, frameFile, request, until))
+      : await relayRaw(request, until, lane);
     if (response instanceof Response) return { ok: true, response };
     if (response.kind === 'app' && response.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);
       return { ok: false, reason: 'flood' };
     }
-    if (response.kind === 'relay' || response.kind === 'app') return { ok: false, reason: 'refused', code: response.code };
+    if (response.kind === 'relay' || response.kind === 'app') return { ok: false, reason: 'refused', code: response.code, ...(response.kind === 'relay' && response.location && { location: response.location }) };
     return { ok: false, reason: response.kind === 'stopped' ? 'stopped' : 'offline' };
   }
 

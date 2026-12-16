@@ -1,3 +1,4 @@
+import jsTokens from 'js-tokens';
 import type { RisuScan, ToolField, ToolManifest } from '../../tool-api/manifest';
 import { RISU_MAPPED, RISU_NAMES, RISU_REPLACERS } from '../../tool-api/risu-methods';
 import { failed, headerLine, identity, readTool, toolText, type HeaderLine, type ToolRead } from './tool';
@@ -8,7 +9,7 @@ const RISU_ONLY = new Set(['arg', 'link', 'update-url']);
 
 // Raised with each release that reads some file otherwise (a Risu name mapped, a header line learned): an installed
 // tool keeps the revision that read it, so its file is read again by a later one only (runtime/tools/store rereadTool).
-export const TOOL_READER = 1;
+export const TOOL_READER = 2;
 
 // Distinguish Hazelle tools by //@author. Risu //@api may list multiple versions; missing api is legacy, not Hazelle.
 // Risu reads a header line wherever a line of the file starts with it (its importPlugin), so a plugin's may stand
@@ -52,15 +53,36 @@ function readRisuPlugin(header: HeaderLine[], body: string, bytes: Uint8Array<Ar
   });
   // Risu's //@allowed-ipc lines, each naming plugins after a space.
   const talks = [...new Set(header.flatMap(({ key, value }) => (key === 'allowed-ipc' ? value.split(/\s+/).filter(Boolean) : [])))];
-  const risu = scanRisu(body);
-  // A literal host is the network too: a picture or font the frame loads from it reaches the outside (static.ts).
-  const network = /\b(?:nativeFetch|risuFetch)\b/.test(body) || risu.hosts.length > 0;
+  body = withoutComments(body);
+  const risu = scanCode(body);
+  // A literal host counts too. The frame can load HTTPS resources directly with the user's consent.
+  const network = /\b(?:nativeFetch|risuFetch)\b/.test(body) || risu.hosts.length > 0 || FETCH.test(body);
   const manifest: ToolManifest = {
     api: 1, name, author: RISU_AUTHOR, displayName: last('display-name') || name, version: last('version') ?? '', description: about.join('\n'),
     uses: [...(/\b(?:runLLMModel|sendChat)\b/.test(body) ? ['model' as const] : []), ...(network ? ['network' as const] : []), ...(/\.chats\b/.test(body) ? ['chats' as const] : []), ...(/\bgetFetchLogs\b/.test(body) ? ['requests' as const] : []), ...(/\bregisterBodyIntercepter\b/.test(body) ? ['body' as const] : []), ...(/\bsetDatabase(?:Lite)?\b/.test(body) && /\benabledModules\b/.test(body) ? ['modules' as const] : []), ...(talks.length ? ['plugins' as const] : [])], page: null, menu: [], settings, actions: [], composer: null, risu, ...(talks.length > 0 && { talks }),
   };
   return { ok: true, tool: { manifest, bytes } };
 }
+
+// A banner, example or update link asks for no permission. Keep // in strings and regexes, including those
+// in template expressions. Slice only at comments so a large plugin needs no syntax tree or array of tokens.
+function withoutComments(body: string): string {
+  if (!body.includes('//') && !body.includes('/*') && !body.startsWith('#!')) return body;
+  let code = '';
+  let from = 0;
+  let at = 0;
+  for (const { type, value } of jsTokens(body)) {
+    if (type === 'SingleLineComment' || type === 'MultiLineComment' || type === 'HashbangComment') {
+      code += body.slice(from, at) + ' ';
+      from = at + value.length;
+    }
+    at += value.length;
+  }
+  return code + body.slice(from);
+}
+
+// A dynamic address needs the user's answer too. Clearly local file reads need none.
+const FETCH = /(?<![\w$.])(?:(?:window|globalThis|self)\s*\??\.\s*)?fetch\s*(?:\?\.\s*)?\((?!\s*(?:['"`](?:data|blob):|URL\.createObjectURL\s*\())/;
 
 const QUOTED = /\s*(?:\?\.)?\[\s*(['"`])([A-Za-z_$][\w$]*)\1\s*\]/y;
 const DOTTED = /\s*\??\.\s*([A-Za-z_$][\w$]*)/y;
@@ -76,6 +98,10 @@ const REPLACER_ANYWHERE = /\.\s*addRisuReplacer\s*(?:\?\.)?\(\s*(['"`])([\w-]*)\
 // Only literal member access is exhaustively scannable; aliases/destructuring/globalThis make verdict unread.
 // Bare quoted risuai is a model name, not API use. Blank URLs first so risuai.xyz is not mistaken for a member.
 export function scanRisu(body: string): RisuScan {
+  return scanCode(withoutComments(body));
+}
+
+function scanCode(body: string): RisuScan {
   const missing = new Set<string>();
   let unread = false;
   const code = body.replace(/https?:\/\/[^\s'"`]*/g, (url) => ' '.repeat(url.length));

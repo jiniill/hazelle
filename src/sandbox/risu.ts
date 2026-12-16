@@ -1,3 +1,4 @@
+import { isBinary } from '../tool-api/manifest';
 import { toBase64 } from '../base64';
 import type { pageLayer } from './layer';
 import { RISU_ABSENT, RISU_DATABASE_GAPS, RISU_DECLINED, RISU_NODE_GAPS, RISU_REPLACERS, risuHas } from '../tool-api/risu-methods';
@@ -482,15 +483,23 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     return writes;
   };
   const storage = (prefix: string) => {
-    const keys = async () => (await api.storage.keys()).filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
+    const keys = async () => (await frame.storage.keys()).filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
     return {
-      getItem: async (key: string) => (await api.storage.get(prefix + key)) ?? null,
+      getItem: async (key: string) => (await frame.storage.get(prefix + key)) ?? null,
       // Risu keeps whatever object it is handed, undefined fields included (selection-hero's drafts); the native store
       // takes JSON, so they drop out as a save would drop them.
-      setItem: (key: string, value: unknown) => api.storage.set(prefix + key, JSON.parse(JSON.stringify(value)) as Hazelle.Json),
-      removeItem: (key: string) => api.storage.delete(prefix + key),
+      setItem: async (key: string, value: unknown) => {
+        if (isBinary(value)) {
+          // Structured clone would otherwise send the entire backing buffer of a view.
+          const bytes = value instanceof Uint8Array && value.byteLength !== value.buffer.byteLength ? value.slice() : value;
+          return frame.storage.set(prefix + key, bytes);
+        }
+        if (ArrayBuffer.isView(value)) throw new TypeError('Use a Uint8Array to store binary data');
+        return frame.storage.set(prefix + key, JSON.parse(JSON.stringify(value)) as Hazelle.Json);
+      },
+      removeItem: (key: string) => frame.storage.delete(prefix + key),
       keys,
-      clear: async () => { for (const key of await keys()) await api.storage.delete(prefix + key); },
+      clear: async () => { for (const key of await keys()) await frame.storage.delete(prefix + key); },
       key: async (at: number) => (await keys())[at] ?? null,
       length: async () => (await keys()).length,
     };
@@ -498,13 +507,17 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   // nativeFetch over the tool's fetch, which the relay carries: a refusal rejects as a failed fetch does, and the answer
   // is a Response made here, read whole before it is handed over. A body that is no text (a form, a blob, bytes) goes
   // as the bytes fetch itself would send, under the content type it would name.
+  const localFetch = typeof scope.fetch === 'function' ? (scope.fetch as typeof fetch).bind(scope) : null;
   const fetchOf = async (url: string | URL, init: RequestInit = {}) => {
+    if (localFetch && /^(?:blob|data):/i.test(String(url))) return localFetch(url, init);
+    init.signal?.throwIfAborted();
     const method = (init.method ?? 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'POST') throw new TypeError(`Failed to fetch: Hazelle sends GET and POST only, not ${method}`);
     if (init.body != null && method === 'GET') throw new TypeError('Failed to fetch: a GET carries no body');
     const headers = new Headers(init.headers);
     let body: string | Uint8Array | undefined;
-    if (typeof init.body === 'string') body = init.body;
+    if (typeof init.body === 'string' || init.body instanceof Uint8Array) body = init.body;
+    else if (init.body instanceof ArrayBuffer) body = new Uint8Array(init.body);
     else if (init.body != null) {
       const sent = new Request('https://body.invalid', { method: 'POST', body: init.body });
       body = new Uint8Array(await sent.arrayBuffer());
@@ -513,9 +526,21 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     }
     const chat = await current();
     if (!chat) throw new TypeError('Failed to fetch: no chat is open');
-    const answer = await chat.fetch(String(url), { method, headers: Object.fromEntries(headers), ...(body !== undefined && { body }), ...(init.signal && { signal: init.signal }) });
+    const follow = method === 'GET' && (init.redirect === undefined || init.redirect === 'follow');
+    const answer = await chat.fetch(String(url), { method, ...(follow && { follow }), headers: Object.fromEntries(headers), ...(body !== undefined && { body }), ...(init.signal && { signal: init.signal }) });
     if (!answer.ok) throw new TypeError(`Failed to fetch: ${answer.reason}${answer.code ? ` (${answer.code})` : ''}`);
     return new Response(NULL_BODY.has(answer.status) ? null : answer.body, { status: answer.status, headers: answer.headers });
+  };
+  // Let the browser handle local files with its own origin and URL checks. Normalize remote fetches (including
+  // Request objects) before putting them through the same host as nativeFetch. No direct network fallback.
+  if (localFetch) scope.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (/^(?:blob|data):/i.test(url)) return localFetch(input, init);
+    if (!/^https?:\/\//i.test(url)) throw new TypeError('Failed to fetch: expected an absolute HTTP or HTTPS address');
+    const request = new Request(input, init);
+    if (request.credentials === 'include' || request.mode === 'same-origin') throw new TypeError('Failed to fetch: credentials are unavailable');
+    request.signal.throwIfAborted();
+    return fetchOf(request.url, { method: request.method, headers: request.headers, signal: request.signal, redirect: request.redirect, body: request.body && await request.arrayBuffer() });
   };
   // The three Risu stores are one synced tool storage here, each under its own prefix so their keys never meet.
   const local = storage('local:');
@@ -842,7 +867,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     // Preserve Risu failure envelope even for malformed JSON: { ok: false, data: message, status: 400 }.
     risuFetch: async (url: string, arg: { body?: unknown; headers?: Record<string, string>; method?: 'GET' | 'POST'; rawResponse?: boolean; abortSignal?: AbortSignal } = {}) => {
       try {
-        const response = await fetchOf(url, { method: arg.method ?? 'POST', headers: { 'Content-Type': 'application/json', ...arg.headers }, body: JSON.stringify(arg.body), signal: arg.abortSignal ?? null });
+        const response = await fetchOf(url, { method: arg.method ?? 'POST', headers: { ...(arg.method !== 'GET' && { 'Content-Type': 'application/json' }), ...arg.headers }, body: JSON.stringify(arg.body), signal: arg.abortSignal ?? null });
         const data: unknown = arg.rawResponse ? new Uint8Array(await response.arrayBuffer()) : await response.json();
         return { ok: response.ok, data, headers: Object.fromEntries(response.headers), status: response.status };
       } catch (error) {

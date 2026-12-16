@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkTarget, isPublicAddress } from './ssrf';
+import { checkTarget, isPublicAddress } from '../contracts/target';
 
 describe('isPublicAddress', () => {
   it.each([

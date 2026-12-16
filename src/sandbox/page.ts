@@ -1,3 +1,4 @@
+import { TOOL_ISSUES } from '../tool-api/protocol';
 import { sweepChecks } from '../check-sweep';
 import { connectApi, sourced } from './api';
 import { pageLayer, wear } from './layer';
@@ -28,7 +29,20 @@ addEventListener('message', (event: MessageEvent) => {
   Reflect.deleteProperty(globalThis, 'webkitRTCPeerConnection');
   if (event.data.role === 'frame') {
     connectApi(port, (code, api) => {
-      unload = installRisu(api, globalThis as unknown as Record<string, unknown>, pageLayer);
+      // The browser may supply a whole URL, including secrets. Only a web origin can cross the frame port.
+      const reported = new Set<string>();
+      const blocked = (event: SecurityPolicyViolationEvent) => {
+        if (!event.isTrusted || event.disposition !== 'enforce' || reported.size >= TOOL_ISSUES) return;
+        const uri = event.blockedURI;
+        const origin = /^(?:https?|wss?):/i.test(uri) && URL.canParse(uri) ? new URL(uri).origin : uri === 'inline' ? 'inline' : '';
+        const key = `${event.effectiveDirective} ${origin}`;
+        if (reported.has(key)) return;
+        reported.add(key);
+        api.frame!.blocked(event.effectiveDirective, origin);
+      };
+      document.addEventListener('securitypolicyviolation', blocked);
+      const stop = installRisu(api, globalThis as unknown as Record<string, unknown>, pageLayer);
+      unload = () => { document.removeEventListener('securitypolicyviolation', blocked); stop(); };
       return (0, eval)(risuScript(code)) as Promise<void>;
     });
     return;

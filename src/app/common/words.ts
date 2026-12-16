@@ -94,7 +94,10 @@ const MODULES_MADE_HELP = '다른 모듈은 읽기만 하고, 이 플러그인�
 const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
-const NETWORK_HELP = '켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. 외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.';
+export const DEVICE_SERVICES = '내 PC의 서비스';
+export const SERVICE_FAILED = '서비스 실행 여부와 브라우저의 로컬 네트워크 권한, 서비스의 CORS 설정을 확인해 주세요. 일부 브라우저에서는 서비스도 HTTPS 주소를 써야 해요.';
+const NETWORK_RESOURCES = `Risu 플러그인은 외부 이미지, 글꼴, 스타일시트, 음성과 영상을 불러올 수 있어요. '${DEVICE_SERVICES}'는 주소마다 따로 허용해요.`;
+const NETWORK_HELP = `켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. ${NETWORK_RESOURCES}`;
 // A plugin's one card (design §6.10). The ruling is that it says plainly what it allows, so its line names each grant,
 // the network first.
 const GRANT_CLAUSES = {
@@ -109,7 +112,7 @@ const GRANT_CLAUSES = {
   plugins: ['다른 플러그인과 내용을 주고받고', '다른 플러그인과 내용을 주고받을 수 있어요'],
 } as const;
 const GRANT_HELP = {
-  network: '외부 이미지와 글꼴은 화면을 새로고침한 뒤부터 표시돼요.',
+  network: NETWORK_RESOURCES,
   model: '내 메시지를 대신 보내 응답을 받을 수도 있어요. 호출한 만큼 요금이 더 나올 수 있어요.',
   memory: MEMORY_CLAIM_HELP,
   illustrate: ILLUSTRATE_CLAIM_HELP,

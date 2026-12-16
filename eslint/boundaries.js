@@ -22,11 +22,10 @@ const AREAS = {
   contracts: { paths: ['src/contracts'], why: 'wire values shared by the server and client import no other layer.' },
   connectors: {
     paths: ['src/connectors'],
-    imports: ['base64', 'record', 'contracts', 'errorMessage', 'modelsDev', 'destination', 'toolLimits'],
+    imports: ['base64', 'record', 'contracts', 'errorMessage', 'modelsDev', 'toolLimits'],
     why: 'connectors are the provider contract the engine and the model build on, so they import no other layer but the wire contracts (the relayed request they build) and the table of a plugin\'s limits (what a decision API takes), and touch no DOM, network or storage so their golden tests run in node.',
   },
   modelsDev: { paths: ['src/connectors/models-dev'], why: 'which models.dev list a connection type reads, the words it uses for inputs and outputs, and its shape, is data and types only, shared by the connectors and the server.' },
-  destination: { paths: ['src/connectors/destination'], why: 'how an address is matched against the operator\'s local providers is shared by 직접 연결 and the server\'s outbound policy, so it imports nothing.' },
   engine: {
     paths: ['src/engine'],
     imports: ['base64', 'hex', 'record', 'contracts', 'errorMessage', 'connectors', 'toolApi', 'toolLimits'],
@@ -43,8 +42,8 @@ const AREAS = {
   proxy: { paths: ['src/proxy'], imports: ['contracts'], why: 'the proxy is a worker of its own on another host, built without the app: it knows only the wire contract it shares with the server.' },
   server: {
     paths: ['src/server'],
-    imports: ['contracts', 'base64', 'hex', 'record', 'errorMessage', 'modelsDev', 'destination', 'toolLimits'],
-    why: 'the server knows nothing about the client or providers, but their wire contracts, the relay\'s daily budget and an account\'s calls a minute in the table of a plugin\'s limits, which models.dev lists to keep (connectors/models-dev), how a local provider\'s address is matched (connectors/destination), the base64 codec a stream\'s key arrives in, the hex writer its file ids and session tokens share with the client and the one way to say what was thrown.',
+    imports: ['contracts', 'base64', 'hex', 'record', 'errorMessage', 'modelsDev', 'toolLimits'],
+    why: 'the server knows nothing about the client or providers, but their wire contracts, the relay\'s daily budget and an account\'s calls a minute in the table of a plugin\'s limits, which models.dev lists to keep (connectors/models-dev), how a local provider\'s address is matched (contracts/target), the base64 codec a stream\'s key arrives in, the hex writer its file ids and session tokens share with the client and the one way to say what was thrown.',
   },
   runtime: {
     paths: ['src/runtime'],

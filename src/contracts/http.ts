@@ -86,7 +86,10 @@ export type ServerError =
 // A call the relay forwards as given. binary: body is the base64 of the bytes to send, where a text would not hold
 // them (a plugin's upload). proxy: it leaves through the operator's proxy (contracts/proxy), not from the server's address.
 export const RELAY_METHODS = ['GET', 'POST'] as const;
-export type HttpRequest = { url: string; method: (typeof RELAY_METHODS)[number]; headers: Record<string, string>; body: string | null; binary?: true; proxy?: true };
+// A relayed file may move this often. Each hop goes back through the account's budget and address checks.
+export const MOST_REDIRECTS = 5;
+// publicOnly excludes even the operator's local providers on an automatic redirect.
+export type HttpRequest = { url: string; method: (typeof RELAY_METHODS)[number]; headers: Record<string, string>; body: string | null; binary?: true; proxy?: true; publicOnly?: true };
 // A keyset page of a list: next is what the following page is asked after, null on the last.
 export type Paged<K extends string, T> = Record<K, T[]> & { next: string | null };
 // The relay's own refusals, answered marked RELAY_HEADER: error (server/relay).

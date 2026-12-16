@@ -53,6 +53,7 @@ export function HookList({ label, entries, note }: { label: string; entries: { e
 
 function hookTags(entry: HookLog): string[] {
   return [
+    ...(entry.issue ? ['호환성 점검'] : []),
     ...(entry.stopped ? ['중단됨'] : []),
     ...(entry.changed ? ['변경됨'] : []),
     ...(entry.writes.length ? [`변수 ${entry.writes.length}개`] : []),

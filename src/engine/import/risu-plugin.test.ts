@@ -45,6 +45,25 @@ describe('a .js file', () => {
     } } });
   });
 
+  it('leaves comments out of permission and compatibility checks while retaining headers, regexes, strings and template expressions', () => {
+    const source = [
+      '/*! https://example.org/risu Risuai.addProvider(); */',
+      '//@api 3.0', '//@name notes', '//@link https://example.org/notes About',
+      '// Risuai.nativeFetch(url); getFetchLogs(); sendChat(); chat.chats; registerBodyIntercepter();',
+      'const text = "/* a string */"; const match = /https?:\\/\\//;',
+      'const tpl = `hi ${1 /* https://ignore.test */}`;',
+    ].join('\n');
+    expect(read(source)).toMatchObject({ ok: true, tool: { manifest: { description: 'About https://example.org/notes', uses: [], risu: { hosts: [], missing: [], verdict: 'all' } } } });
+    expect(read(source + '\nconst api = "https://real.test/path";')).toMatchObject({ ok: true, tool: { manifest: { uses: ['network'], risu: { hosts: ['real.test'] } } } });
+    expect(scanRisu('/* risuai.addProvider() */ risuai.showContainer();')).toMatchObject({ verdict: 'all' });
+  });
+
+  it('requests network for browser fetch using a dynamic URL but leaves local file reads alone', () => {
+    const uses = (body: string) => { const result = read('//@name notes\n//@api 3.0\n' + body); return result.ok && result.tool.manifest.uses; };
+    for (const call of ['fetch(url)', 'window.fetch(url)', 'globalThis.fetch?.(req)', 'self.fetch /* async */(u)']) expect(uses(call)).toEqual(['network']);
+    for (const call of ['fetch( "data:text/plain,hi")', "fetch('blob:null/abc')", 'fetch(URL.createObjectURL(blob))', 'store.fetch(key)']) expect(uses(call)).toEqual([]);
+  });
+
   it('declares the network for a fetch, also through an alias, or for a literal host, and not without either', () => {
     const uses = (body: string) => { const result = read(`//@name notes\n//@api 3.0\n${body}`); return result.ok && result.tool.manifest.uses; };
     expect(uses('const api = risuai; await api.nativeFetch(url);')).toEqual(['network']);

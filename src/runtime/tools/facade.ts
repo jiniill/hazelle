@@ -1,3 +1,4 @@
+import type { ToolIssue } from '../../engine/script-api';
 import type { Chat } from '../../model/chat';
 import type { ToolFunction, ToolManifest } from '../../tool-api/manifest';
 import type { EventName } from '../../tool-api/protocol';
@@ -28,6 +29,7 @@ export type ToolFrames = ReadonlyMap<string, ToolShown>;
 export type ToolRooms = ReadonlyMap<string, { chat: string; rows: ReadonlyMap<string, number> }>;
 // By module, the hosts its tool's fetches went to in this page session and how many times; nothing they sent is kept.
 export type ToolHosts = ReadonlyMap<string, ReadonlyMap<string, number>>;
+export type ToolIssues = ReadonlyMap<string, readonly ToolIssue[]>;
 export type Tools = {
   warm(chat: string): Promise<void>;
   menus(chat: string): ToolMenu[];
@@ -50,4 +52,5 @@ export type Tools = {
   frames(): ToolFrames;
   rooms(): ToolRooms;
   hosts(): ToolHosts;
+  issues(): ToolIssues;
 };

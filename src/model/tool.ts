@@ -17,8 +17,8 @@ export type ToolIdentity = { name: string; author: string; displayName: string; 
 // applied: the whole file as last applied, identity lines included.
 export type ToolDraft = { identity: ToolIdentity; body: string; module: string | null; applied: string | null; asks: DraftAsk[]; at: number };
 export type ToolData = { key: string; value: Json };
-// Keys live in either tool or toolfile, never both; oversized JSON uses a file (tool-api/limits rowBytes).
-export type ToolFile = { key: string; size: number; file: FileRef };
+// Keys live in either tooldata or toolfile. Binary and oversized JSON values are encrypted files.
+export type ToolFile = { key: string; size: number; file: FileRef; format: 'json' | 'buffer' | 'bytes' | { blob: string } };
 // key null stores host-owned Badges rather than tool chat data.
 export type ToolChatData = { module: string; key: string | null; value: Json };
 export type Badges = Record<string, { version: string; text: string }>;

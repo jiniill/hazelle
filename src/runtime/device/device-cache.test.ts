@@ -28,7 +28,7 @@ it('keeps a version-2 cache’s rows when it adds the guest stores', async () =>
   await done(tx);
   v2.close();
   const db = await database();
-  expect([...db.objectStoreNames].sort()).toEqual(['drafts', 'generations', 'guest-files', 'guest-heads', 'guest-objects', 'objects', 'request-logs', 'revisions', 'states']);
+  expect([...db.objectStoreNames].sort()).toEqual(['drafts', 'generations', 'guest-files', 'guest-heads', 'guest-objects', 'objects', 'request-logs', 'revisions', 'states', 'tool-files']);
   expect(await done(db.transaction('objects').objectStore('objects').get(['account', 'kept']))).toEqual({ id: 'kept', scope: '' });
 });
 
@@ -48,14 +48,14 @@ it('retries a blocked cache upgrade without keeping its rejected promise or late
     v2.close();
   }
   const db = await database();
-  expect(db.version).toBe(6);
+  expect(db.version).toBe(7);
   await new Promise<void>((resolve, reject) => {
     const req = indexedDB.deleteDatabase('risu-alpha-objects');
     req.onsuccess = () => resolve();
     req.onblocked = () => reject(new Error('A late or current connection stayed open'));
     req.onerror = () => reject(req.error);
   });
-  expect((await database()).version).toBe(6);
+  expect((await database()).version).toBe(7);
 });
 
 it('adds drafts and request logs to a version-3 database, retaining account and guest data', async () => {
@@ -82,8 +82,8 @@ it('adds drafts and request logs to a version-3 database, retaining account and 
 
   const { database } = await import('./device-cache');
   const db = await database();
-  expect(db.version).toBe(6);
-  expect([...db.objectStoreNames].sort()).toEqual(['drafts', 'request-logs', 'revisions', ...stores].sort());
+  expect(db.version).toBe(7);
+  expect([...db.objectStoreNames].sort()).toEqual(['drafts', 'request-logs', 'revisions', 'tool-files', ...stores].sort());
   for (const store of stores) {
     expect(await done(db.transaction(store).objectStore(store).get(['account', 'kept']))).toEqual({ kept: store });
   }
@@ -146,4 +146,31 @@ it('keeps the account’s newest log rows across its chats, and forgets them wit
   await expect(account.write([{ chat: 'a', call: '4', row: row(4) }], 2)).rejects.toThrow('This account was logged out');
   expect(await logCache('account').read('a')).toEqual([]);
   expect(await logCache('other').read('a')).toHaveLength(1);
+});
+
+it('separates sealed tool files by account and drops them on a timeline reset or logout, including late writes', async () => {
+  const { database, deviceCache, forgetVault } = await import('./device-cache');
+  const db = await database();
+  const slot = { id: 'slot', rev: 3 };
+  const stored = (account: string) => done(db.transaction('tool-files').objectStore('tool-files').get([account, slot.id]));
+  async function save(account: string, byte: number) {
+    const cache = deviceCache(account);
+    const generation = await cache.adopt((await cache.open()).generation, 'timeline');
+    await cache.write(generation, { changes: [{ ...slot, parent: 'module', kind: 'toolfile', body: 'sealed' }], raised: { heads: [], revisions: [] } });
+    const binary = new Uint8Array([byte]);
+    await cache.binary!(generation, slot, binary);
+    expect(await stored(account)).toEqual(binary);
+    return { cache, generation, binary };
+  }
+  const a = await save('a', 42);
+  const b = await save('b', 12);
+  expect(await a.cache.binary!(a.generation, slot)).toEqual(a.binary);
+  await a.cache.clear(a.generation);
+  expect(await stored('a')).toBeUndefined();
+  await expect(a.cache.binary!(a.generation, slot, a.binary)).rejects.toThrow();
+  expect(await stored('b')).toEqual(b.binary);
+  await forgetVault('b');
+  expect(await stored('b')).toBeUndefined();
+  await expect(b.cache.binary!(b.generation, slot, b.binary)).rejects.toThrow();
+  expect(await stored('a')).toBeUndefined();
 });

@@ -1,10 +1,11 @@
+import { LOCAL_WORKER, LOCAL_WORKER_CSP } from '../contracts/sandbox';
 import type { PriceTable } from '../connectors/models-dev';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { PulseAnswer, PulseBoard } from '../contracts/pulse';
-import { clientFiles, CSP, pageBuild, pageCsp, SANDBOX_CSP, SANDBOX_NETWORK_CSP } from './static';
+import { clientFiles, CSP, pageBuild, pageCsp, SANDBOX_CSP, sandboxDocument } from './static';
 
 let dir: string;
 let client: ReturnType<typeof clientFiles>;
@@ -13,8 +14,10 @@ let prices: () => Promise<PriceTable> = async () => ({ fetchedAt: null, models: 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'hazelle-client-'));
   mkdirSync(join(dir, 'assets'));
+  mkdirSync(join(dir, 'sandbox'));
   for (const [name, body] of [
     ['index.html', '<!doctype html>page'],
+    [LOCAL_WORKER.slice(1), 'worker'],
     ['sandbox.html', readFileSync('sandbox.html', 'utf8')],
     ['assets/main-h1.js', 'main'],
     ['assets/evaluation-worker-h2.js', 'worker'],
@@ -231,15 +234,27 @@ it('serves the opaque tool document with a classic script and its own CSP, never
   expect(app.headers.get('content-security-policy')).toBe(pagePolicy(app));
 });
 
-it('serves a frame with network consent pictures, fonts and stylesheets from outside, and never a connection', async () => {
-  const policy = async (query: string) => (await client.request(`/sandbox.html?${query}`, { headers: PAGE })).headers.get('content-security-policy');
-  const wide = await policy('role=frame&network=1');
-  expect(wide).toBe(SANDBOX_NETWORK_CSP);
-  expect(wide).toContain('img-src data: blob: https:;');
-  expect(wide).toContain("font-src 'self' data: https:;");
-  expect(wide).toContain("connect-src 'none'");
-  expect(wide).toContain("frame-ancestors 'self'");
-  for (const query of ['role=frame', 'role=frame&network=yes', 'role=page']) expect(await policy(query)).toBe(SANDBOX_CSP);
+it('gives each Risu document its own nonce and constrains external script URLs independently', async () => {
+  const nonces = new Set<string>();
+  for (const query of ['role=frame', 'role=frame&network=yes', 'role=frame&network=1', 'role=frame&network=1']) {
+    const response = await client.request(`/sandbox.html?${query}`, { headers: PAGE });
+    const policy = response.headers.get('content-security-policy')!;
+    const nonce = nonceOf(policy);
+    expect(nonce).toHaveLength(24);
+    nonces.add(nonce);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.text()).toContain(`<script src="/sandbox/host.js" nonce="${nonce}">`);
+    expect(policy.split(', ')).toEqual([expect.stringContaining(`script-src-elem 'self' blob: 'nonce-${nonce}'`), "script-src-elem 'self' blob: 'unsafe-inline'"]);
+    expect(policy).toContain("script-src 'self' blob: 'unsafe-eval' 'wasm-unsafe-eval'; worker-src blob:; connect-src blob: data:;");
+    expect(policy).toContain("frame-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 'self'");
+    expect(policy).not.toContain('allow-same-origin');
+    const remote = query.endsWith('=1') ? ' https:' : '';
+    for (const rule of ['img-src data: blob:', "font-src 'self' data: blob:", "style-src 'self' 'unsafe-inline' blob:", 'media-src data: blob:']) expect(policy).toContain(`${rule}${remote};`);
+  }
+  expect(nonces.size).toBe(4);
+  const built = sandboxDocument('<script src="/sandbox/host.js" nonce="HAZELLE_NONCE"></script>', 'frame', false);
+  expect(built.html).toBe(`<script src="/sandbox/host.js" nonce="${nonceOf(built.headers['Content-Security-Policy'])}"></script>`);
+  expect((await client.request('/sandbox.html?role=page')).headers.get('content-security-policy')).toBe(SANDBOX_CSP);
   expect(SANDBOX_CSP).not.toContain('https:');
 });
 
@@ -247,4 +262,16 @@ it('allows guest provider HTTPS fetches in the app while both tool frame policie
   const connects = (response: Response) => /(?:^|;)\s*connect-src ([^;]+)/.exec(response.headers.get('content-security-policy') ?? '')?.[1];
   expect(connects(await client.request('/', { headers: PAGE }))).toBe("'self' https:");
   for (const path of ['/sandbox.html', '/sandbox.html?network=1']) expect(connects(await client.request(path, { headers: PAGE }))).toBe("'none'");
+});
+
+it('gives only the device connector worker a loopback-only connection policy', async () => {
+  const worker = await client.request(LOCAL_WORKER);
+  expect(worker.status).toBe(200);
+  expect(worker.headers.get('content-security-policy')).toBe(LOCAL_WORKER_CSP);
+  expect(worker.headers.get('cache-control')).toBe('no-cache');
+  expect(worker.headers.get('content-type')).toContain('javascript');
+  expect(LOCAL_WORKER_CSP).toContain("default-src 'none'");
+  expect(LOCAL_WORKER_CSP).not.toMatch(/https?:[ ;]/);
+  expect(CSP).not.toMatch(/localhost|127\./);
+  expect((await client.request('/sandbox.html?role=frame&network=1')).headers.get('content-security-policy')).not.toMatch(/localhost|127\./);
 });

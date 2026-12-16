@@ -1,3 +1,4 @@
+import { MOST_REDIRECTS } from '../../contracts/http';
 import { importable, PACKED_EXTENSION } from '../../engine/import/extensions';
 import { accountBehind, relay, type RelayFailure } from '../models/relay';
 
@@ -6,7 +7,6 @@ const PROTON_LINK = /\bhttps:\/\/drive\.proton\.me\/urls\/[\w-]+#\S+/i;
 const WEB_ADDRESS = /https:\/\/\S+/i;
 // Risu's own download (characterCards.ts downloadRisuHub) picks the file form by what comes back.
 const REALM_FILES: Record<string, string> = { 'image/png': 'realm.png', 'application/charx': 'realm.charx', 'application/zip': 'realm.charx' };
-const MOST_REDIRECTS = 5;
 
 // password: the one its owner set on a Proton link, which the link's address does not hold.
 export type ImportLink = { kind: 'realm'; id: string } | { kind: 'proton'; url: string; password?: string } | { kind: 'direct'; url: string };

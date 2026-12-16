@@ -1,4 +1,4 @@
-import { GenerationChanged, type CachedScope, type CacheState, type CacheWrite, type DeviceCache, type Generation } from './object-cache';
+import { GenerationChanged, type BinarySlot, type CachedScope, type CacheState, type CacheWrite, type DeviceCache, type Generation } from './object-cache';
 
 // Do not hand a rewound cache to the next store before clear succeeds; failed clear leaves the old timeline unsafe.
 const handed = new WeakMap<DeviceCache, Promise<boolean>>();
@@ -28,6 +28,18 @@ export class ObjectCacheSession {
     const generation = this.generation;
     if (!this.cache || this.failed || generation?.timeline == null) return null;
     return this.cache.read(generation, chat).catch((error: unknown) => {
+      if (error instanceof GenerationChanged && !this.ending.aborted) this.moved();
+      return null;
+    });
+  }
+
+  // Wait for the row to land before its file. A quota error here must not disable feed caching.
+  async binary(slot: BinarySlot, put?: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
+    if (!this.cache?.binary) return null;
+    await this.queue;
+    const generation = this.generation;
+    if (this.ending.aborted || this.failed || generation?.timeline == null) return null;
+    return this.cache.binary(generation, slot, put).catch((error: unknown) => {
       if (error instanceof GenerationChanged && !this.ending.aborted) this.moved();
       return null;
     });

@@ -6,6 +6,7 @@ import { fileId, openFile, sealFile, type FileRef } from '../../vault/files';
 import type { ApiFailure, ApiResult } from '../api';
 import type { Backend } from '../store/backend';
 import type { ObjectStore } from '../store/store';
+import type { BinarySlot } from '../store/object-cache';
 
 type Missing = Omit<MissingFiles, 'missing'> & { missing: Set<string> };
 
@@ -135,7 +136,8 @@ export class Files {
   ) {}
 
   // Keep result order; null files are refused (size/block/cap) and must be omitted and counted by the caller.
-  async save(files: Uint8Array<ArrayBuffer>[], { signal, bulk }: { signal?: AbortSignal; bulk?: boolean } = {}): Promise<ApiResult<(FileRef | null)[]>> {
+  // keep: hand over the sealed copy too, so a plugin can cache it once the row that owns it is committed.
+  async save(files: Uint8Array<ArrayBuffer>[], { signal, bulk, keep }: { signal?: AbortSignal; bulk?: boolean; keep?: (id: string, body: Uint8Array<ArrayBuffer>) => void } = {}): Promise<ApiResult<(FileRef | null)[]>> {
     if (signal?.aborted) return { ok: false, error: 'stopped' };
     const sealed = await Promise.all(files.map(sealFile));
     if (signal?.aborted) return { ok: false, error: 'stopped' };
@@ -167,6 +169,7 @@ export class Files {
     );
     if (signal?.aborted) return { ok: false, error: 'stopped' };
     if (failed) return failed;
+    if (keep) for (const { ref, body } of sealed) if (!refused.has(ref.id)) keep(ref.id, body);
     return { ok: true, data: sealed.map(({ ref }) => (refused.has(ref.id) ? null : ref)) };
   }
 
@@ -257,10 +260,16 @@ export class Files {
 
   // A body that does not open answers 'unreadable', never empty bytes. The wait ends with signal (a backup's 중지), not
   // only with the store.
-  async read(ref: FileRef, { signal, bulk }: { signal?: AbortSignal; bulk?: boolean } = {}): Promise<ApiResult<Uint8Array<ArrayBuffer>>> {
+  async read(ref: FileRef, { signal, bulk, slot }: { signal?: AbortSignal; bulk?: boolean; slot?: BinarySlot } = {}): Promise<ApiResult<Uint8Array<ArrayBuffer>>> {
+    if (slot) {
+      const cached = await this.store.cachedBinary(slot);
+      const bytes = cached && await openFile(ref, cached);
+      if (bytes) return { ok: true, data: bytes };
+    }
     const result = await this.queue.run(() => this.store.reaching((stop) => this.backend.readFile(ref.id, stop), signal), bulk, signal);
     if (!result.ok) return result;
     const bytes = await openFile(ref, result.data);
+    if (bytes && slot) await this.store.cachedBinary(slot, result.data);
     return bytes ? { ok: true, data: bytes } : { ok: false, error: 'unreadable' };
   }
 }

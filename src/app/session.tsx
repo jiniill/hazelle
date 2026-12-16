@@ -226,7 +226,7 @@ export function useBin() {
   return useMemo(() => ({ modules: binned(modules), prompts: binned(prompts), personas: binned(personas), profiles: binned(profiles) }), [modules, prompts, personas, profiles]);
 }
 // parent null is a chat not saved yet, which has none.
-export function useChildren<K extends 'lore' | 'asset' | 'illustration' | 'speech' | 'remark' | 'toolchat' | 'inlay'>(kind: K, parent: string | null): Stored<K>[] {
+export function useChildren<K extends 'lore' | 'asset' | 'illustration' | 'speech' | 'remark' | 'toolchat' | 'toolfile' | 'inlay'>(kind: K, parent: string | null): Stored<K>[] {
   const { read } = useSession();
   return useRead(parent === null ? null : read.children(kind, parent), snapshotNone);
 }
@@ -389,6 +389,11 @@ export function useToolRooms(): ToolRooms {
 export function useToolHosts(module: string): ReadonlyMap<string, number> | undefined {
   const { tools } = useSession();
   return useSyncExternalStore(tools.subscribe, tools.hosts).get(module);
+}
+
+export function useToolIssues(module: string) {
+  const { tools } = useSession();
+  return useSyncExternalStore(tools.subscribe, tools.issues).get(module);
 }
 
 export function useChatTools(chat: string | null): ToolMenu[] {

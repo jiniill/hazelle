@@ -23,7 +23,7 @@ export type Frame = {
   // only, so what a bot shows of the time is never older than that. By chat, the two read last: a tool that reads
   // another chat between two looks at its own keeps both.
   outside: Map<string, { messages: object; minute: number; state: Promise<ToolState> }>;
-  // Opened with the sandbox's network variant (pictures and fonts from outside), fixed for the frame's life.
+  // Opened with the sandbox's network variant (HTTPS resources from outside), fixed for the frame's life.
   network: boolean;
   // Ended, with its port still open while the connection lets its unload callbacks run: their calls are answered.
   unloading: boolean;

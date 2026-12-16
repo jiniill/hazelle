@@ -4,7 +4,7 @@ import { ToolStopped } from '../scripts/binding';
 import type { ToolPage } from './facade';
 
 // frame: the iframe a frame tool's document runs in, which its page shows. close: resolves once the port is closed.
-export type Connection = { port: Port; ready: Promise<void>; close(): Promise<void>; frame: HTMLIFrameElement | null };
+export type Connection = { port: Port; ready: Promise<void>; close(revoked?: boolean): Promise<void>; frame: HTMLIFrameElement | null };
 // network: the frame is served the sandbox's network variant (server/static), only under the module's consent.
 export type Opening = { role: 'background' } | { role: 'frame'; network: boolean } | { role: 'page'; page: ToolPage };
 export type OpenFrame = (opening: Opening) => Connection;
@@ -47,18 +47,19 @@ export const toolFrame: OpenFrame = (opening) => {
   target?.postMessage({ kind: 'hazelle-hello' }, '*');
   return {
     port: channel.port1, ready, frame: role === 'frame' ? frame : null,
-    close() {
+    close(revoked = false) {
       if (closed) return Promise.resolve();
       closed = true;
       window.removeEventListener('message', receive);
-      target?.postMessage({ kind: 'hazelle-stop' }, '*');
+      if (!revoked) target?.postMessage({ kind: 'hazelle-stop' }, '*');
       if (!connected) reject(new ToolStopped());
       const end = () => {
         (holder ?? frame)?.remove();
         channel.port1.close();
         channel.port2.close();
       };
-      if (role !== 'frame' || !frame) {
+      // Its old CSP would still let the plugin load remote media during an unload grace period.
+      if (revoked || role !== 'frame' || !frame) {
         end();
         return Promise.resolve();
       }

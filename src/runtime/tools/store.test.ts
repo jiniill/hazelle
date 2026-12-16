@@ -8,7 +8,7 @@ import { purgeNow } from '../library/removal';
 import { exportBackup, readBackup, restoreBackup } from '../testing/backup';
 import { testServer } from '../testing';
 import { LIMITS } from '../../tool-api/limits';
-import { deleteToolData, exportTool, importTool, readToolAsset, rereadTool, saveToolAsset, saveToolChat, setToolData, setToolSettings, toolBadges, toolChatData, toolChatKeys, toolData, toolDataId, toolKeys, ToolStorage, undoToolImport } from './store';
+import { deleteToolData, exportTool, importTool, readToolAsset, removeToolBinary, rereadTool, saveToolAsset, saveToolChat, setToolData, setToolSettings, toolBadges, toolChatData, toolChatKeys, toolData, toolDataId, toolKeys, ToolStorage, undoToolImport } from './store';
 import { CLAIM_SETTLE_MS } from '../../contracts/files';
 import type { Files } from '../files/files';
 
@@ -206,6 +206,63 @@ describe('tool storage', () => {
     expect((await setToolData(session, module, 'extra', 1)).ok).toBe(true);
   });
 
+  it('reopens binary values under their own plugin and type, replacing either JSON representation and deleting only the confirmed version', async () => {
+    const session = await server.account();
+    const { store, files, open } = session;
+    const added = await importTool(store, files, source());
+    if (!added.ok) throw new Error(added.error);
+    const module = added.data.id;
+    const data = new Uint8Array([1, 2, 3]);
+    await setToolData(session, module, 'a', 'small');
+    await setToolData(session, module, 'a', data.buffer);
+    await setToolData(session, module, 'b', data.subarray(1));
+    await setToolData(session, module, 'c', new Blob([data], { type: 'audio/ogg' }));
+    await setToolData(session, module, 'd', new ArrayBuffer(0));
+    expect(store.list('tooldata')).toHaveLength(0);
+    expect(toolKeys(store, module).sort()).toEqual(['a', 'b', 'c', 'd']);
+    expect(await toolData(session, crypto.randomUUID(), 'a')).toEqual({ ok: true, data: undefined });
+    const synced = await open();
+    expect(await synced.pull()).toBeNull();
+    const fresh = new ToolStorage({ store: synced, files });
+    try {
+      expect(await fresh.read(module, 'a')).toStrictEqual(data.buffer);
+      expect(await fresh.read(module, 'b')).toStrictEqual(data.slice(1));
+      const blob = await fresh.read(module, 'c') as Blob;
+      expect(blob.type).toBe('audio/ogg');
+      expect(await blob.bytes()).toEqual(data);
+      expect(await fresh.read(module, 'd')).toStrictEqual(new ArrayBuffer(0));
+    } finally { fresh.close(); }
+    const binary = store.list('toolfile').find(({ value }) => value.key === 'a')!;
+    await setToolData(session, module, 'a', 'x'.repeat(LIMITS.rowBytes.value));
+    expect((await removeToolBinary(session, binary)).ok).toBe(false);
+    expect((await removeToolBinary(session, store.get('toolfile', binary.id)!)).ok).toBe(false);
+    await setToolData(session, module, 'a', data);
+    expect((await removeToolBinary(session, store.get('toolfile', binary.id)!)).ok).toBe(true);
+    await setToolData(session, module, 'b', 3);
+    expect(store.list('tooldata')).toHaveLength(1);
+    expect(store.list('toolfile')).toHaveLength(2);
+    expect(await toolData(session, module, 'b')).toEqual({ ok: true, data: 3 });
+  });
+
+  it('bounds binary files before upload and apart from stored JSON, preserving a previous value on failure', async () => {
+    const session = await server.account();
+    const { store, files } = session;
+    const added = await importTool(store, files, source());
+    if (!added.ok) throw new Error(added.error);
+    const module = added.data.id;
+    const save = vi.spyOn(files, 'save');
+    const limit = LIMITS.binaryValueBytes.value;
+    expect(await setToolData(session, module, 'model', new ArrayBuffer(limit + 1))).toEqual({ ok: false, error: 'too-large' });
+    expect(save).not.toHaveBeenCalled();
+    expect((await setToolData(session, module, 'a', new ArrayBuffer(limit))).ok).toBe(true);
+    expect((await setToolData(session, module, 'b', new Uint8Array(LIMITS.binaryBytes.value - limit - 2))).ok).toBe(true);
+    expect(await setToolData(session, module, 'c', new Uint8Array([1]))).toEqual({ ok: false, error: 'too-large' });
+    expect((await setToolData(session, module, 'text', 'hello')).ok).toBe(true);
+    save.mockResolvedValueOnce({ ok: true, data: [null] });
+    expect(await setToolData(session, module, 'a', new ArrayBuffer(2))).toEqual({ ok: false, error: 'files-full' });
+    expect(store.children('toolfile', module).find(({ value }) => value.key === 'a')?.value.size).toBe(limit);
+  });
+
   it('keeps a picture as one asset of its module by its hash, again after the user deletes it, and reads it for that module only', async () => {
     const { store, files } = await server.account();
     const added = await importTool(store, files, source());
@@ -303,6 +360,7 @@ describe('tool storage', () => {
     const added = await importTool(old.store, old.files, imported);
     if (!added.ok) throw new Error(added.error);
     await setToolData(old, added.data.id, 'note', 'backup note');
+    await setToolData(old, added.data.id, 'model', new Uint8Array([7, 3, 8]).buffer);
     await setToolData(old, added.data.id, 'big', 'b'.repeat(LIMITS.rowBytes.value));
     const chat = crypto.randomUUID();
     await old.store.create('chat', { title: null, character: null, models: {} }, { id: chat });
@@ -321,6 +379,7 @@ describe('tool storage', () => {
     expect(tool.manifest).toEqual(imported.manifest);
     expect(tool.settings).toEqual({ title: '메모' });
     expect(await restored.files.read(tool.file)).toEqual({ ok: true, data: imported.bytes });
+    expect(await toolData(restored, added.data.id, 'model')).toEqual({ ok: true, data: new Uint8Array([7, 3, 8]).buffer });
     expect(await toolData(restored, added.data.id, 'note')).toEqual({ ok: true, data: 'backup note' });
     expect(await toolData(restored, added.data.id, 'big')).toEqual({ ok: true, data: 'b'.repeat(LIMITS.rowBytes.value) });
     const reopened = restored.store.retainChat(chat);

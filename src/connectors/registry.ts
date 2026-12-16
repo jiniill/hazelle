@@ -7,7 +7,7 @@ import { copilot } from './copilot';
 import { deepinfra } from './deepinfra';
 import { deepseek } from './deepseek';
 import { elevenlabs } from './elevenlabs';
-import { destination } from './destination';
+import { destination } from '../contracts/target';
 import { readExtra, withExtra } from './extra';
 import { featherless } from './featherless';
 import { friendli } from './friendli';
@@ -407,7 +407,7 @@ export function addressProblem(baseUrl: string, local: readonly string[]): 'not-
 
 // Other LAN names cannot be recognized in advance and fail on first use.
 // hostname is a URL's: an IPv6 address stands in brackets and an IPv4 one is four numbers, which is how the server
-// tells an address from a name (server/ssrf.ts). A name that only starts like an address is a name.
+// tells an address from a name (contracts/target.ts). A name that only starts like an address is a name.
 function isLocal(hostname: string): boolean {
   if (hostname.startsWith('[')) return hostname === '[::1]' || /^\[f[cd][0-9a-f]{2}:/.test(hostname);
   if (/^\d+(\.\d+){3}$/.test(hostname)) return /^(127|10)\./.test(hostname) || /^192\.168\./.test(hostname) || /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) || /^169\.254\./.test(hostname);

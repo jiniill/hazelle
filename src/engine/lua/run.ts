@@ -10,7 +10,7 @@ import { risuLore } from '../../tool-api/risu-lore';
 import JSON_LUA from './json.lua?raw';
 import PRELUDE from './prelude.lua?raw';
 import { add, cbs, read, text, working, write, type Acting, type Run, type Snapshot, type Working } from './state';
-import { listens, UNSET, type Host, type ModelMessage, type Event, type Outcome, type ScriptError, type Failure, type EditStage, type ScriptUnit } from '../script-api';
+import { listens, UNSET, type Host, type ModelMessage, type Event, type Outcome, type ScriptError, type Failure, type EditStage, type ScriptUnit, type ToolIssue } from '../script-api';
 
 // name is for error messages only.
 export type Script = Pick<Extract<ScriptUnit, { kind: 'lua' }>, 'kind' | 'name' | 'code' | 'owner'>;
@@ -650,6 +650,7 @@ function setSince(lua: LuaEngine): () => string[] {
 }
 
 export type HookLog = {
+  issue?: ToolIssue;
   stage: string;
   pack: PackOwner | null;
   script: string;

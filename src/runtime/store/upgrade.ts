@@ -33,6 +33,7 @@ export function upgradeValue(kind: string, value: unknown): Record<string, unkno
   if (kind === 'module') return upgradeModule(value);
   if (kind === 'memory') return upgradeMemory(value);
   if (kind === 'stream' && !('calibration' in value)) return { ...value, calibration: unavailableCalibration('historical') };
+  if (kind === 'toolfile' && !('format' in value)) return { ...value, format: 'json' };
   if (kind === 'ledger') return upgradeLedger(value);
   if (kind === 'settings') return upgradeSettings(value);
   return null;
