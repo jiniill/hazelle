@@ -19,7 +19,7 @@ import { ToolSetting } from '../common/ToolSetting';
 import { opensPage } from '../common/ToolView';
 import type { Write } from '../common/saveQueue';
 import { useAutosave } from '../common/useAutosave';
-import { follows, GRANT_SWITCH_HELP, grantLabel, IMAGE_MODEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, REMOVE_FAILED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
+import { COMPATIBILITY_CHECK, follows, GRANT_SWITCH_HELP, grantLabel, IMAGE_MODEL, MODEL_ROLES, MODULE_MODEL_HELP, MODULE_MODELS, modelsHelp, NETWORK_CALLED, REMOVE_FAILED, SAVE_FAILED, TOOL, TOOL_FACTS, toolVersion, type Asker } from '../common/words';
 import { useChildren, useConnections, useSession, useSettings, useTool, useToolHosts, useToolIssues } from '../session';
 import { useToast } from '../toast';
 import { DeviceServices } from './DeviceServices';
@@ -141,9 +141,9 @@ function Compatibility({ module }: { module: string }) {
   const issues = useToolIssues(module);
   if (!issues?.length) return null;
   return (
-    <Disclosure label={`호환성 점검 · ${issues.length}개`}>
+    <Disclosure label={`${COMPATIBILITY_CHECK} · ${issues.length}개`}>
       <Stack gap="related">
-        <Text variant="note">실행 중 막힌 기능이에요. 다른 방법으로 성공한 경우도 있어요. 새로고침하면 기록이 사라져요.</Text>
+        <Text variant="note">실행 중 막힌 기능이에요. 다른 방법으로 정상 동작했을 수 있고, 새로고침하면 사라져요.</Text>
         {issues.map((issue) => <Text key={`${issue.resource}:${issue.host}:${issue.method ?? ''}:${issue.reason}`}>{toolIssue(issue)}</Text>)}
       </Stack>
     </Disclosure>
@@ -173,7 +173,7 @@ function PluginFiles({ module }: { module: string }) {
           setRemoving(null);
           toast.settled(removeToolBinary(session, removing), REMOVE_FAILED);
         }}>
-          {`'${removing.value.key}' 파일이 모든 기기에서 삭제돼요. 되돌릴 수 없고 플러그인이 다시 다운로드할 수 있어요.`}
+          {`'${removing.value.key}' 파일이 모든 기기에서 삭제되고 되돌릴 수 없어요. 필요하면 플러그인이 다시 다운로드할 수 있어요.`}
         </ConfirmDialog>
       )}
     </Disclosure>

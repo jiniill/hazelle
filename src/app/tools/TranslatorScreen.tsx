@@ -9,7 +9,7 @@ import { RoleChoices } from '../common/RolePicker';
 import { TranslatorNoteField } from '../common/TranslatorNoteField';
 import { count } from '../common/typedNumber';
 import { useCopy } from '../common/useCopy';
-import { CLEAR, follows, inSettings, MODEL_ROLES, noteLines, opens, STOP, TASK_MODELS, TOOL_PAGES, TRANSLATE_FAILED, TRANSLATOR_NOTE } from '../common/words';
+import { CLEAR, follows, inSettings, MODEL_ROLES, noteLines, opens, STOP, TASK_MODELS, TOOL_PAGES, TRANSLATE_FAILED, TRANSLATION_RESULT, TRANSLATOR_NOTE } from '../common/words';
 import { useConnections, useSession, useSettings } from '../session';
 import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
@@ -147,7 +147,7 @@ export function TranslatorScreen({ back }: { back: Back | null }) {
           },
         }}
         result={{
-          label: '번역 결과',
+          label: TRANSLATION_RESULT,
           text,
           placeholder: running ? '응답 기다리는 중…' : '',
           busy: running,

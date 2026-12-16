@@ -149,7 +149,7 @@ test('Risu fetch uses the relay or an exact device grant, preserves binary stora
     });
     await first.evaluate('storeTest().then(s => Promise.all([s.setItem("bytes",new Uint8Array([42,7])), s.setItem("blob", new Blob(["ok"], {type:"text/plain"})), s.setItem("buffer",new Uint8Array([8,9]).buffer)]))');
     await page.goto(settings);
-    const services = page.getByRole('button', { name: '내 PC의 서비스', exact: true });
+    const services = page.getByRole('button', { name: '이 기기의 서비스', exact: true });
     await services.click();
     const input = page.getByLabel('서비스 주소', { exact: true });
     await input.fill(origin + '/wrong');
@@ -158,7 +158,7 @@ test('Risu fetch uses the relay or an exact device grant, preserves binary stora
     await input.fill(origin);
     await page.getByRole('button', { name: '이 주소 허용' }).click();
     expect(received).toHaveLength(0);
-    await page.getByRole('button', { name: /^연결 시험 · / }).click();
+    await page.getByRole('button', { name: /^연결 확인 · / }).click();
     await expect(page.getByText(/응답을 받았어요 \(HTTP 200\)/)).toBeVisible();
     expect(received).toHaveLength(1);
     await page.getByRole('button', { name: /플러그인이 저장한 파일/ }).click();
@@ -242,11 +242,11 @@ test('device editing needs an explicit upgrade and streams reach both fetch APIs
   try {
     const file = { ...plugin, name: 'device-stream.js', buffer: Buffer.from(plugin.buffer.toString().replace('hazelle_device_test', 'hazelle_stream_test')) };
     const { chat, settings } = await install(page, file, ['외부 연결']);
-    const services = page.getByRole('button', { name: '내 PC의 서비스', exact: true });
+    const services = page.getByRole('button', { name: '이 기기의 서비스', exact: true });
     await services.click();
     await page.getByLabel('서비스 주소', { exact: true }).fill(origin);
     await page.getByRole('button', { name: '이 주소 허용' }).click();
-    await expect(page.getByRole('button', { name: /^연결 시험 · / })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^연결 확인 · / })).toBeVisible();
     // A device record from before the editing grant.
     const key = await page.evaluate((origin) => {
       const key = Object.keys(localStorage).find((key) => key.startsWith('hazelle:services:') && localStorage[key].includes(origin))!;
@@ -313,7 +313,7 @@ test('Risu can pair chat translations, keep settings and read permitted images a
     '});',
     'Risuai.addRisuReplacer("afterRequest", (text, mode) => mode === "translate" ? lastSource + " / " + text : text);',
   ].join('\n')) };
-  const { chat, settings } = await install(page, file, ['채팅에 이미지 저장', '번역 요청과 결과 편집']);
+  const { chat, settings } = await install(page, file, ['채팅에 이미지 저장', '번역 요청과 결과 바꾸기']);
   const first = await opened(page, chat);
   await first.evaluate('Risuai.setArgument("context_window", "10")');
   await first.evaluate('Risuai.setArgument("private_name", "달")');

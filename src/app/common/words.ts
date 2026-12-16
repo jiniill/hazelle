@@ -92,13 +92,16 @@ const BODY_REWRITE_HELP = '모델에 보내기 직전에 캐시 위치나 온도
 export const MODULES_MADE = '모듈 만들고 켜기';
 const MODULES_MADE_HELP = '다른 모듈은 읽기만 하고, 이 플러그인이 만든 모듈만 수정하거나 모든 채팅에 켤 수 있어요. 만든 모듈은 모듈 목록에 보여요.';
 const PLUGIN_INLAY = '채팅에 이미지 저장';
-const PLUGIN_TRANSLATION = '번역 요청과 결과 편집';
+const PLUGIN_TRANSLATION = '번역 요청과 결과 바꾸기';
 const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
-export const DEVICE_SERVICES = '내 PC의 서비스';
-export const SERVICE_FAILED = '서비스 실행 여부와 브라우저의 로컬 네트워크 권한, 서비스의 CORS 설정을 확인해 주세요. 일부 브라우저에서는 서비스도 HTTPS 주소를 써야 해요.';
-const NETWORK_RESOURCES = `Risu 플러그인은 외부 이미지, 글꼴, 스타일시트, 음성과 영상을 불러올 수 있어요. '${DEVICE_SERVICES}'는 주소마다 따로 허용해요.`;
+export const DEVICE_SERVICES = '이 기기의 서비스';
+export const SERVICE_EDIT = '수정·삭제 허용';
+export const COMPATIBILITY_CHECK = '호환성 점검';
+export const SEND_IMPORTED_IMAGES = '가져온 이미지도 보내기';
+export const SERVICE_FAILED = '서비스가 실행 중인지와 브라우저의 로컬 네트워크 권한, CORS 설정을 확인해 주세요. 일부 브라우저에서는 HTTPS 주소가 필요해요.';
+const NETWORK_RESOURCES = `Risu 플러그인은 외부 이미지, 글꼴, 스타일시트, 음성·영상을 불러올 수 있어요. '${DEVICE_SERVICES}'는 주소마다 직접 허용해야 해요.`;
 const NETWORK_HELP = `켜면 이 플러그인이 대화 내용을 외부 서버로 전송할 수 있어요. ${NETWORK_RESOURCES}`;
 // A plugin's one card (design §6.10). The ruling is that it says plainly what it allows, so its line names each grant,
 // the network first.
@@ -112,7 +115,7 @@ const GRANT_CLAUSES = {
   body: ['요청 원문을 바꾸고', '모델에 보내는 요청 원문을 바꿀 수 있어요'],
   modules: ['모듈을 만들어 모든 채팅에 켜고', '모듈을 만들어 모든 채팅에 켤 수 있어요'],
   inlay: ['채팅에 이미지를 저장하고', '채팅에 이미지를 저장할 수 있어요'],
-  translation: ['번역 요청과 결과를 편집하고', '번역 모델에 보낼 내용과 번역 결과를 바꿀 수 있어요'],
+  translation: ['번역 요청과 결과를 바꾸고', '번역 모델에 보낼 내용과 번역 결과를 바꿀 수 있어요'],
   plugins: ['다른 플러그인과 내용을 주고받고', '다른 플러그인과 내용을 주고받을 수 있어요'],
 } as const;
 const GRANT_HELP = {
@@ -125,7 +128,7 @@ const GRANT_HELP = {
   body: BODY_REWRITE_HELP,
   modules: MODULES_MADE_HELP,
   plugins: PLUGINS_TALK_HELP,
-  inlay: '이 플러그인을 켠 채팅에 이미지를 저장해요. 계정의 이미지 저장 공간을 사용해요. 가져온 이미지도 보내기를 켠 채팅에서는 모델에 보낼 수 있어요.',
+  inlay: `이 플러그인을 켠 채팅에 저장되며 계정의 이미지 저장 공간을 사용해요. '${SEND_IMPORTED_IMAGES}'를 켠 채팅에서는 메시지에 넣은 이미지를 모델에 보낼 수 있어요.`,
   translation: '이 플러그인을 켠 채팅에서 번역할 원문과 번역 지침, 번역 결과를 읽고 바꿀 수 있어요.',
 };
 // A grant's help beside its switch on the plugin's own page: the network's says what it sends too, which an install's
@@ -271,6 +274,7 @@ export const UNREADABLE_FILE = '파일을 읽지 못했어요.';
 export const WRONG_PASSWORD = '비밀번호가 맞지 않아요.';
 export const RECOVERY_KEY = '복구 키';
 
+export const TRANSLATION_RESULT = '번역 결과';
 export const TRANSLATOR_NOTE = '번역가의 노트';
 export const NOTE_PLACEHOLDER = 'Master -> 주인님\n존댓말은 그대로 유지해 주세요';
 export const noteLines = (note: string | undefined) => (note ?? '').split('\n').filter((line) => line.trim()).length;

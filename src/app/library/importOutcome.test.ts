@@ -73,7 +73,7 @@ it('says how much of a Risu plugin works before it is saved, wording declined na
     if (!read.ok) throw new Error('fixture');
     return toolPreview(read.tool.manifest, null, null).verdict;
   };
-  expect(verdict('risuai.showContainer("fullscreen")')).toEqual({ text: '이 Risu 플러그인의 코드에서 확인한 API는 지원해요.', failed: false });
+  expect(verdict('risuai.showContainer("fullscreen")')).toEqual({ text: '이 Risu 플러그인의 코드에서 확인한 기능은 지원해요.', failed: false });
   expect(verdict('risuai.addProvider(); risuai.loadPlugins(); risuai.addRisuReplacer("beforeTranslate", edit)')).toEqual({
     text: '이 Risu 플러그인이 사용하는 기능 중 일부는 지원하지 않아요.', failed: true,
     help: { label: '빠지는 기능', text: '앞으로도 지원하지 않아요: 모델 제공자 추가하기, 플러그인 새로고침. 아직 지원하지 않아요: addRisuReplacer:beforeTranslate.' },
