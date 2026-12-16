@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { sendBytes } from '../../tool-api/byte-stream';
 import { LOCAL_WORKER } from '../../contracts/sandbox';
 import { readToolFile } from '../../engine/import/risu-plugin';
 import { toolId } from '../../model/tool';
@@ -39,13 +40,14 @@ async function fixture() {
   const closed = vi.fn();
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('localStorage', { getItem: (key: string) => saved.get(key) ?? null, setItem: (key: string, value: string) => saved.set(key, value), removeItem: (key: string) => saved.delete(key) });
+  let worker!: Worker;
   vi.stubGlobal('Worker', class {
-    constructor(url: string) { expect(url).toBe(LOCAL_WORKER); }
+    constructor(url: string) { expect(url).toBe(LOCAL_WORKER); worker = this as unknown as Worker; }
     terminate() { closed(); }
     postMessage(call: LocalRequest) { calls.push(call); }
   });
   const services = new LocalServices(accountId, store, closing.signal, ['localhost:8080']);
-  return { services, closing, store, files, module, file, accountId, saved, closed, calls };
+  return { services, closing, store, files, module, file, accountId, saved, closed, calls, worker: () => worker };
 }
 
 it('scopes service grants to this browser, account, module, file and exact origin, keeping operator routes reserved', async () => {
@@ -112,5 +114,55 @@ it.each(['device', 'network', 'tab', 'file', 'close'])('ends an in-flight device
     expect(await pending).toEqual({ kind: 'stopped' });
     expect(closed).toHaveBeenCalledOnce();
     expect(await services.fetch(module, file, request, closing.signal)).toMatchObject({ code: 'local-not-allowed' });
+  } finally { closing.abort(); }
+});
+
+it('keeps old service grants limited to GET and POST until that address is explicitly extended', async () => {
+  const { services, closing, store, module, file, calls, saved } = await fixture();
+  try {
+    await setGrant(store, module, 'network', true);
+    services.set(module, file, origin, true);
+    const other = 'http://localhost:8000';
+    saved.set([...saved.keys()][0]!, JSON.stringify({ file, origins: [origin, other] }));
+    expect(services.list(module, file)).toEqual([origin, other]);
+    expect(services.edits(module, file, origin)).toBe(false);
+    for (const method of ['PUT', 'PATCH', 'DELETE'] as const) {
+      expect(await services.fetch(module, file, { ...request, method }, closing.signal)).toMatchObject({ code: 'local-upgrade' });
+    }
+    expect(calls).toHaveLength(0);
+    const old = services.fetch(module, file, request, closing.signal);
+    expect(calls).toHaveLength(1);
+    services.set(module, file, origin, true);
+    expect(services.edits(module, file, origin)).toBe(true);
+    expect(services.edits(module, file, other)).toBe(false);
+    const change = services.fetch(module, file, { ...request, method: 'PATCH' }, closing.signal);
+    expect(calls[1]?.request.method).toBe('PATCH');
+    services.set(module, file, origin, false);
+    expect(await old).toEqual({ kind: 'stopped' });
+    expect(await change).toEqual({ kind: 'stopped' });
+  } finally { closing.abort(); }
+});
+
+it.each(['origin', 'network', 'worker', 'close'])('stops a pending read after the device service sent its headers on %s loss', async (why) => {
+  const { services, closing, store, module, file, worker, closed } = await fixture();
+  try {
+    await setGrant(store, module, 'network', true);
+    services.set(module, file, origin, true);
+    const blocked = services.fetch(module, file, request, closing.signal);
+    const { transfer, done } = sendBytes(new ReadableStream({ start(controller) { controller.enqueue(Uint8Array.of(1)); } }));
+    const device = worker();
+    device.onmessage!(new MessageEvent('message', { data: { status: 200, headers: [], body: transfer } }));
+    const response = await blocked;
+    if (!(response instanceof Response)) throw new Error('fixture');
+    const reader = response.body!.getReader();
+    expect((await reader.read()).value).toEqual(Uint8Array.of(1));
+    const next = expect(reader.read()).rejects.toThrow(/abort|failed/i);
+    if (why === 'origin') services.set(module, file, origin, false);
+    if (why === 'network') await setGrant(store, module, 'network', false);
+    if (why === 'worker') device.onerror!({} as ErrorEvent);
+    if (why === 'close') closing.abort();
+    await next;
+    await done;
+    expect(closed).toHaveBeenCalledOnce();
   } finally { closing.abort(); }
 });

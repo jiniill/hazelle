@@ -91,6 +91,8 @@ const BODY_REWRITE = '요청 원문 바꾸기';
 const BODY_REWRITE_HELP = '모델에 보내기 직전에 캐시 위치나 온도 같은 샘플링 값까지 바꿀 수 있어요. 실제로 보낸 내용은 응답 정보의 요청 원문에서 볼 수 있어요.';
 export const MODULES_MADE = '모듈 만들고 켜기';
 const MODULES_MADE_HELP = '다른 모듈은 읽기만 하고, 이 플러그인이 만든 모듈만 수정하거나 모든 채팅에 켤 수 있어요. 만든 모듈은 모듈 목록에 보여요.';
+const PLUGIN_INLAY = '채팅에 이미지 저장';
+const PLUGIN_TRANSLATION = '번역 요청과 결과 편집';
 const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
@@ -109,6 +111,8 @@ const GRANT_CLAUSES = {
   requests: ['요청·응답 기록을 읽고', '채팅의 요청 원문과 응답 원문을 읽을 수 있어요'],
   body: ['요청 원문을 바꾸고', '모델에 보내는 요청 원문을 바꿀 수 있어요'],
   modules: ['모듈을 만들어 모든 채팅에 켜고', '모듈을 만들어 모든 채팅에 켤 수 있어요'],
+  inlay: ['채팅에 이미지를 저장하고', '채팅에 이미지를 저장할 수 있어요'],
+  translation: ['번역 요청과 결과를 편집하고', '번역 모델에 보낼 내용과 번역 결과를 바꿀 수 있어요'],
   plugins: ['다른 플러그인과 내용을 주고받고', '다른 플러그인과 내용을 주고받을 수 있어요'],
 } as const;
 const GRANT_HELP = {
@@ -121,6 +125,8 @@ const GRANT_HELP = {
   body: BODY_REWRITE_HELP,
   modules: MODULES_MADE_HELP,
   plugins: PLUGINS_TALK_HELP,
+  inlay: '이 플러그인을 켠 채팅에 이미지를 저장해요. 계정의 이미지 저장 공간을 사용해요. 가져온 이미지도 보내기를 켠 채팅에서는 모델에 보낼 수 있어요.',
+  translation: '이 플러그인을 켠 채팅에서 번역할 원문과 번역 지침, 번역 결과를 읽고 바꿀 수 있어요.',
 };
 // A grant's help beside its switch on the plugin's own page: the network's says what it sends too, which an install's
 // card says in its line.
@@ -134,7 +140,7 @@ export const MEMORY_CLAIM_LABEL = '장기 기억 맡기기';
 export const SET_LATER = `설정 › ${TOOL}에서 바꿀 수 있어요.`;
 // A grant's switch by its name, at an install and on the plugin's page.
 export const grantLabel = (grant: keyof typeof GRANT_CLAUSES) =>
-  ({ network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL, chats: CHATS_READ, requests: REQUESTS_READ, body: BODY_REWRITE, modules: MODULES_MADE, plugins: PLUGINS_TALK })[grant];
+  ({ network: NETWORK, model: MODULE_MODELS, memory: MEMORY_CLAIM_LABEL, illustrate: ILLUSTRATE_CLAIM_LABEL, chats: CHATS_READ, requests: REQUESTS_READ, body: BODY_REWRITE, modules: MODULES_MADE, plugins: PLUGINS_TALK, inlay: PLUGIN_INLAY, translation: PLUGIN_TRANSLATION })[grant];
 // A grant's row where an install asks it: its switch's name, what it allows as the card says it, and the card's help.
 export const grantRow = (grant: keyof typeof GRANT_CLAUSES, hosts: string[]) => ({
   label: grantLabel(grant),
@@ -427,7 +433,7 @@ export const STATUS_DONE = '끝낸 것';
 export const STATUS_HELP = '봇이나 프롬프트가 정해 둔 상태(호감도, 장소 등)를 응답마다 기록해요. 만드는 중인 기능이라 아직 일부만 동작해요.';
 export const FEATURE_NAMES: Record<Feature, string> = { translate: '번역', illustrate: '삽화', speech: '음성', memory: '장기 기억', mascot: '마스코트', preread: PRE_READ, agents: AGENTS, status: STATUS };
 // A plugin's uses, as its header declares them, wherever they are listed.
-export const USE_TAGS: Record<ToolUse, string> = { model: MODULE_MODELS, embed: ROLE_TAGS.embed, decide: ROLE_TAGS.decide, draw: PLUGIN_DRAWS, speak: PLUGIN_SPEAKS, memory: FEATURE_NAMES.memory, illustrate: FEATURE_NAMES.illustrate, network: NETWORK, chats: CHATS_READ, requests: REQUESTS_READ, body: BODY_REWRITE, modules: MODULES_MADE, plugins: PLUGINS_TALK };
+export const USE_TAGS: Record<ToolUse, string> = { model: MODULE_MODELS, embed: ROLE_TAGS.embed, decide: ROLE_TAGS.decide, draw: PLUGIN_DRAWS, speak: PLUGIN_SPEAKS, memory: FEATURE_NAMES.memory, illustrate: FEATURE_NAMES.illustrate, network: NETWORK, chats: CHATS_READ, requests: REQUESTS_READ, body: BODY_REWRITE, modules: MODULES_MADE, plugins: PLUGINS_TALK, inlay: PLUGIN_INLAY, translation: PLUGIN_TRANSLATION };
 // A feature's own model row; an agent's model is its prompt's.
 export const TASK_MODELS = { translate: '번역 모델', illustrate: '장면 모델', memory: '기억 모델', mascot: '대사 모델', preread: `${PRE_READ} 모델`, status: `${STATUS} 모델` } as const satisfies Partial<Record<Feature, string>>;
 

@@ -217,8 +217,8 @@ declare namespace Hazelle {
   // upstream-not-api, relay-host-limit, relay-traffic-limit, …). A body is text, or bytes sent as they are, with POST
   // only. The Risu frame adapter sets follow for anonymous GETs. Native calls never follow a redirect.
   type FetchRefusal = 'not-allowed' | 'not-declared' | 'flood' | 'refused' | 'offline' | 'stopped';
-  type FetchInit = { method?: 'GET' | 'POST'; follow?: boolean; headers?: Record<string, string>; body?: string | Uint8Array; signal?: AbortSignal };
-  type FetchAnswer = { ok: true; status: number; headers: [string, string][]; body: ArrayBuffer } | { ok: false; reason: FetchRefusal; code?: string };
+  type FetchInit<M extends string = 'GET' | 'POST'> = { method?: M; follow?: boolean; headers?: Record<string, string>; body?: string | Uint8Array; signal?: AbortSignal };
+  type FetchAnswer<B = ArrayBuffer> = { ok: true; status: number; headers: [string, string][]; body: B } | { ok: false; reason: FetchRefusal; code?: string };
   // busy: a turn is under way in the chat. closed: the chat is not open on screen. failed: the turn failed, which the
   // screen tells as it tells a typed message's failure.
   type SendRefusal = 'not-allowed' | 'not-declared' | 'busy' | 'closed' | 'failed';
@@ -665,7 +665,7 @@ declare namespace Hazelle {
     requests(): Promise<Requested[] | null>;
     // A picture the chat holds, by the name a message's raw text gives it in {{inlay::name}}: its MIME type and bytes.
     // null when the chat holds no picture by that name; throws when its file cannot be read.
-    inlay(name: string): Promise<FileBytes | null>;
+    inlay(name: string): Promise<(FileBytes & { label?: string }) | null>;
     // An asset of the card or of a 등장인물's (cast), its backgrounds and its avatar among them, or of a module on in
     // the chat (Setup modules), by its id, as inlay reads a picture. null when none of them has one by that id.
     asset(id: string): Promise<FileBytes | null>;
@@ -803,6 +803,9 @@ declare namespace Hazelle {
     // answered replaces; role: the model it asks for. Never a tool's own call (Chat.model). 5 s deadline, past which
     // it goes as it came, and nothing is saved in it, as in showing.
     calling(chat: Chat, messages: ModelMessage[], role: 'main' | 'aux'): ModelMessage[] | void | Promise<ModelMessage[] | void>;
+    // The Risu adapter's paired translate replacers. Only explicitly enabled Risu plugins receive these.
+    translating(chat: Chat, messages: ModelMessage[]): Promise<ModelMessage[]>;
+    translated(chat: Chat, text: string): Promise<string>;
     // needs //@uses body, which the user allows once per plugin: reaches no other tool, and reaches this one from the
     // next request after the user allows it, until they take it back. The body of the chat's own reply
     // request as its provider gets it, before each round of the reply (a model's tool calls make more than one), in
@@ -869,9 +872,13 @@ declare namespace Hazelle {
   type Binary = ArrayBuffer | Uint8Array<ArrayBuffer> | Blob;
   // A frame tool's one document, which holds its listeners and its screen together (a RisuAI plugin's, through the
   // adapter). It is shown on the tool's page only while it asks to be; closing the page hides it.
+  type DeviceMethod = 'PUT' | 'PATCH' | 'DELETE';
   interface Frame {
     // The frame adapter also reads and writes binary values in its plugin's storage.
     readonly storage: Storage<Json | Binary>;
+    createInlay(chat: Chat, bytes: Uint8Array, label: string | null): Promise<string | null>;
+    inlayPermission(): Promise<boolean>;
+    request(chat: Chat, url: string, init: FetchInit<'GET' | 'POST' | DeviceMethod>): Promise<FetchAnswer<ReadableStream<Uint8Array<ArrayBuffer>> | null>>;
     chat(): Promise<Chat | null>;              // the chat open for it now; null on the module page with no chat
     show(): void;                              // brings its page up with this document in it
     hide(): void;                              // and closes that page
@@ -955,7 +962,7 @@ declare namespace Hazelle {
   type ApiLimits = {
     readonly modelCallsAMinute: number; readonly accountCallsAMinute: number; readonly callsInFlight: number; readonly modelPictures: number; readonly modelPictureBytes: number; readonly embedTexts: number; readonly embedTokens: number;
     readonly decideQuestions: number; readonly decideIdChars: number; readonly decideOptions: number; readonly decideLevels: number;
-    readonly storageValueBytes: number; readonly storageBytes: number; readonly binaryValueBytes: number; readonly binaryBytes: number; readonly localReplyBytes: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
+    readonly storageValueBytes: number; readonly storageBytes: number; readonly binaryValueBytes: number; readonly binaryBytes: number; readonly inlayPixels: number; readonly localReplyBytes: number; readonly responseMs: number; readonly rowBytes: number; readonly chatDataBytes: number; readonly keyChars: number; readonly writesAMinute: number;
     readonly noticesAMinute: number; readonly undoablesAMinute: number; readonly badgeChars: number; readonly progressChars: number;
     readonly actions: number; readonly labelChars: number; readonly composerChars: number; readonly models: number; readonly toolNameChars: number; readonly settingLines: number;
     readonly pictureSlots: number; readonly portraits: number; readonly layerBoxes: number; readonly nodeMarks: number;

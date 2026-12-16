@@ -108,6 +108,17 @@ describe('the default translation prompt', () => {
     expect(messages[3]!.content).toMatch(/:\n\n\[Luna\]\nThe lamp is lit, jin\.$/);
   });
 
+  it('marks only an unwrapped source slot, even when the same text also occurs in a note', () => {
+    const prompt = translatorPrompt();
+    const request = { kind: 'input' as const, text: 'Hi' };
+    const plain = prompt.blocks.map((block) => block.kind === 'slot' && block.slot === 'note' ? { ...block, wrapper: null } : block);
+    const make = (blocks: typeof plain) => translate({ request, language: 'English', notes: request.text, prompt: { ...prompt, blocks } });
+    const { messages, sourceAt } = make(plain);
+    expect(messages.filter(({ content }) => content === request.text)).toHaveLength(2);
+    expect(sourceAt).toBe(messages.length - 1);
+    expect(make(plain.map((block) => block.kind === 'slot' && block.slot === 'source' ? { ...block, wrapper: 'Only this: {{slot}}' } : block)).sourceAt).toBe(-1);
+  });
+
   it('sends 번역가의 노트 after the persona, and the earlier messages without their translations when 앞 메시지 says so', () => {
     const prompt = translatorPrompt();
     const originals = prompt.blocks.map((block) => (block.kind === 'slot' && block.slot === 'recent' ? { ...block, translations: false as const } : block));

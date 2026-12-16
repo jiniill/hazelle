@@ -95,6 +95,7 @@ export const moduleLedger = {
   model: 'which model the user picked for it', models: 'which model the user picked for it',
   botModels: 'the user\'s answer for it', takesMemory: 'the user\'s answer for it', takesIllustrate: 'the user\'s answer for it', network: 'the user\'s answer for it',
   readsChats: 'the user\'s answer for it', readsRequests: 'the user\'s answer for it', rewritesBodies: 'the user\'s answer for it', makesModules: 'the user\'s answer for it',
+  savesInlays: 'the user\'s answer for it', editsTranslations: 'the user\'s answer for it',
   talksPlugins: 'the user\'s answer for it', deleted: 'a binned one is off', purging: 'a binned one is off',
 } satisfies Ledger<Module>;
 export const promptLedger = {

@@ -1,5 +1,5 @@
 import { loopback } from '../../contracts/target';
-import type { ToolIssue } from '../../engine/script-api';
+import type { ToolIssue, ToolRequest } from '../../engine/script-api';
 
 const resources = new Map<string, ToolIssue['resource']>([
   ['script-src', 'script'], ['script-src-elem', 'script'], ['script-src-attr', 'script'],
@@ -21,15 +21,17 @@ export function blockedResource(directive: string, origin: string, network: 'und
   return { resource, host, reason: 'unsupported' };
 }
 
-export function requestIssue(url: URL, { reason, code }: Extract<Hazelle.FetchAnswer, { ok: false }>): ToolIssue | null {
+export function requestIssue(url: URL, { reason, code }: Extract<Hazelle.FetchAnswer, { ok: false }>, method: ToolRequest['method']): ToolIssue | null {
   if (reason === 'stopped' || reason === 'flood') return null;
   const host = loopback(url.hostname) ? url.host : url.hostname;
-  const issue = (why: ToolIssue['reason']): ToolIssue => ({ resource: 'request', host, reason: why });
+  const issue = (why: ToolIssue['reason']): ToolIssue => ({ resource: 'request', host, method, reason: why });
   if (reason === 'not-declared') return issue('undeclared');
   if (reason === 'not-allowed') return issue('network');
   if (reason === 'offline') return issue('offline');
   switch (code) {
     case 'local-not-allowed': return issue('local');
+    case 'local-method': return issue('local-method');
+    case 'local-upgrade': return issue('local-upgrade');
     case 'local-failed': return issue('local-failed');
     case 'upstream-redirect': return issue('redirect');
     case 'not-public': return issue('private');

@@ -26,18 +26,17 @@ export const TOOL_LOG_CHARS = 200;
 const encoder = new TextEncoder();
 export const dataBytes = (key: string, value: Json) => encoder.encode(key).byteLength + encoder.encode(JSON.stringify(value)).byteLength;
 export const toolVar = (manifest: Pick<ToolManifest, 'author' | 'name'>, key: string) => `${TOOL_VARIABLES}${manifest.author}/${manifest.name}:${key}`;
-export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'requests', 'body', 'modules', 'plugins'] as const;
+export const TOOL_USES = ['model', 'embed', 'decide', 'draw', 'speak', 'memory', 'illustrate', 'network', 'chats', 'requests', 'body', 'modules', 'plugins', 'inlay', 'translation'] as const;
 export type ToolUse = (typeof TOOL_USES)[number];
-// The uses a //@uses line may name. plugins is a RisuAI plugin's alone, read from its //@allowed-ipc lines: the words
-// between plugins are Hazelle.Frame's, which no other tool has.
-export const HEADER_USES = TOOL_USES.filter((use) => use !== 'plugins');
+// Only the Risu adapter registers channels, inlays and translation replacers.
+export const HEADER_USES = TOOL_USES.filter((use) => use !== 'plugins' && use !== 'inlay' && use !== 'translation');
 // The uses that spend on a model, which the user answers as one.
 export const callsModels = (uses: readonly ToolUse[]) => uses.some((use) => use === 'model' || use === 'embed' || use === 'decide' || use === 'draw' || use === 'speak');
 // composer: the field is shown in the tool's composer popover too. lines: a text field drawn as a box that many lines tall.
 export type ToolField = { key: string; type: 'text' | 'number' | 'switch' | 'choice'; label: string; options?: string[]; default?: string | number | boolean; composer?: true; lines?: number };
 // Risu import scan: missing lists refused/unmapped methods; hosts lists literal hosts.
 // unread means API aliasing prevented an exhaustive scan.
-export type RisuScan = { verdict: 'all' | 'partial' | 'unread'; missing: string[]; hosts: string[] };
+export type RisuScan = { verdict: 'all' | 'partial' | 'unread'; missing: string[]; hosts: string[]; replacers?: true };
 // A //@tool line: a tool the chat model may call, answered by the 'tool' event. parameters: a JSON Schema object.
 export type ToolFunction = { name: string; description: string; parameters: { [key: string]: Json } };
 // A //@model line: a model of the plugin's own, called by its id (Chat.model) and picked by the user on the plugin's page.

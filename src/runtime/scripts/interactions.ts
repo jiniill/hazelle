@@ -158,7 +158,7 @@ export class ScriptInteractions {
 
   // Whether module's tool may reach the outside, read chats past the one open or the chat's model calls, make modules or
   // talk with other plugins (design §6.10), under its plugin card.
-  async granted(chat: string, module: string, use: 'network' | 'chats' | 'requests' | 'modules' | 'plugins', deadline: boolean, signal?: AbortSignal): Promise<boolean> {
+  async granted(chat: string, module: string, use: 'network' | 'chats' | 'requests' | 'modules' | 'plugins' | 'inlay', deadline: boolean, signal?: AbortSignal): Promise<boolean> {
     const stored = live(this.store.get('module', module));
     if (!stored) return false;
     const answered = stored.value[GRANTS[use]];

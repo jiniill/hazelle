@@ -5,8 +5,8 @@ import { DEVICE_SERVICES, NETWORK, SERVICE_FAILED } from './words';
 
 const RESOURCE = { script: '스크립트', image: '이미지', font: '글꼴', style: '스타일시트', media: '음성·영상', worker: '워커', frame: '외부 화면', connection: '직접 연결', request: '서버 요청', storage: '파일 저장' };
 
-export function toolIssue({ resource, host, reason }: ToolIssue): string {
-  const title = [RESOURCE[resource], host].filter(Boolean).join(' · ');
+export function toolIssue({ resource, host, method, reason }: ToolIssue): string {
+  const title = [RESOURCE[resource], method, host].filter(Boolean).join(' · ');
   const help = () => {
     switch (reason) {
       case 'network': return `신뢰하는 플러그인이라면 설정에서 '${NETWORK}'을 켜 주세요.`;
@@ -23,6 +23,8 @@ export function toolIssue({ resource, host, reason }: ToolIssue): string {
       case 'private': return '사설망 주소는 중계할 수 없어요. 서버 주소를 확인해 주세요.';
       case 'redirect': return '이동할 수 없는 주소예요. 인증 정보 없이 공개 파일을 받는 경우에만 자동 이동해요.';
       case 'local': return `신뢰하는 서비스라면 플러그인 설정의 '${DEVICE_SERVICES}'에서 주소와 포트를 허용해 주세요.`;
+      case 'local-method': return '기기에서 실행하는 서비스에만 이 방식으로 요청할 수 있어요.';
+      case 'local-upgrade': return `'${DEVICE_SERVICES}'에서 이 주소의 '수정·삭제 허용'을 눌러 주세요.`;
       case 'local-failed': return SERVICE_FAILED;
       case 'offline': return '서버에 연결하지 못했어요. 네트워크 상태와 주소를 확인해 주세요.';
       case 'quota': return '오늘의 중계 한도에 도달했어요. 내일 다시 시도해 주세요.';

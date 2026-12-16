@@ -1,12 +1,11 @@
-import type { HttpRequest } from '../../contracts/http';
 import { toBase64 } from '../../base64';
 import { isRecord } from '../../record';
 import { MOST_REDIRECTS, RELAY_HEADER, RELAY_METHODS } from '../../contracts/http';
 import { checkTarget, loopback } from '../../contracts/target';
 import { Runaway } from '../../engine/cbs/evaluate';
 import { SIGNATURE } from '../../engine/assets';
-import { fieldValue, functionOf } from '../../engine/import/tool';
-import { UNSET, type ToolEvent, type ToolIssue, type ModelMessage, type Question } from '../../engine/script-api';
+import { functionOf } from '../../engine/import/tool';
+import { UNSET, type ToolEvent, type ToolIssue, type ToolRequest, type ModelMessage, type Question } from '../../engine/script-api';
 import { defaultVariables } from '../../engine/render';
 import { unsetValue } from '../../engine/cbs/tags';
 import { live } from '../../model/library';
@@ -17,7 +16,7 @@ import { isDrawRequest, isShape } from '../../engine/illustrate';
 import { isBinary, isJson, TOOL_LOG_CHARS, TOOL_VARIABLES, toolVar, type Json } from '../../tool-api/manifest';
 import { LIMITS } from '../../tool-api/limits';
 import { imageSize } from '../../engine/import/card';
-import { called, QUIET, STORY_LOCKED, TOOL_ISSUES, type Down, type Method, type ToolOutcome } from '../../tool-api/protocol';
+import { called, deviceMethod, QUIET, STORY_LOCKED, TOOL_ISSUES, type Down, type Method, type ToolOutcome } from '../../tool-api/protocol';
 import { RISU_DECLINED, risuHas } from '../../tool-api/risu-methods';
 import { isLayerBoxes, isLayerNode } from '../../tool-api/layer-node';
 import { pluginMissed } from '../diagnostics/auto-diagnosis';
@@ -26,6 +25,7 @@ import type { ToolState } from '../evaluation/evaluation-core';
 import type { Lane } from '../evaluation/evaluation';
 import type { RanAway } from '../../engine/pipeline';
 import { changedTail } from '../evaluation/history-delta';
+import { saveInlay } from '../files/attachments';
 import { attachIllustration, type Illustrator } from '../tasks/illustrate';
 import { illustrateOf } from './hands/illustrate';
 import { chatMemory } from '../tasks/memory-read';
@@ -44,7 +44,7 @@ import { isFrameTool, type Context, type Entry, type EntryTrial, type Frame, typ
 import { decodeState, encodeState } from './state';
 import { madeModules, saveMadeModule, setMadeAlways } from './made';
 import { account, header, libraryModules, setupOf } from './hands/account';
-import { readToolAsset, saveToolAsset, setToolSettings, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
+import { readToolAsset, saveToolAsset, settingValue, setToolSettings, toolChatData, toolChatKeys, toolKeys, ToolStorage } from './store';
 import { memoryOf, memorySettingsOf } from './hands/memory';
 import { detailsOf, fileOf, messagesOf, requestsOf, sameMessage, versionsOf } from './hands/message';
 import { handedVoice, isModelSettings, modelAnswer, modelLimits, ownModel, rolesOf, textRole } from './hands/models';
@@ -69,15 +69,14 @@ function isAsked(value: unknown): value is Hazelle.AskedMessage[] {
   const pictures = value.flatMap(({ role, pictures }: Hazelle.AskedMessage): unknown[] => pictures === undefined ? [] : role === 'user' && Array.isArray(pictures) ? pictures : [null]);
   return pictures.every((bytes) => bytes instanceof Uint8Array && imageSize(bytes) !== null);
 }
-// A tool's fetch as the sandbox sends it: one of the relay's methods, text headers, and a body of text or bytes, never
-// with GET.
-type Asked = Pick<HttpRequest, 'method' | 'headers'> & { follow?: boolean; body: string | Uint8Array | null };
-function isRequest(value: unknown): value is Asked {
-  return isRecord(value) && RELAY_METHODS.some((method) => method === value.method) && (value.follow === undefined || typeof value.follow === 'boolean') && isRecord(value.headers) && Object.values(value.headers).every((each) => typeof each === 'string')
+// A frame's extra methods stop at the host unless the device service was granted explicitly.
+type Asked = Pick<ToolRequest, 'method' | 'headers'> & { follow?: boolean; body: string | Uint8Array | null };
+function isRequest(value: unknown, frame: boolean): value is Asked {
+  return isRecord(value) && (RELAY_METHODS.some((method) => method === value.method) || (frame && deviceMethod(value.method))) && (value.follow === undefined || typeof value.follow === 'boolean') && isRecord(value.headers) && Object.values(value.headers).every((each) => typeof each === 'string')
     && (value.body === null || (value.method !== 'GET' && (typeof value.body === 'string' || value.body instanceof Uint8Array)));
 }
 // The relay's envelope of it, bytes as base64.
-const relayed = (url: string, { method, headers, body }: Asked): HttpRequest => (body instanceof Uint8Array ? { url, method, headers, body: toBase64(body), binary: true } : { url, method, headers, body });
+const relayed = (url: string, { method, headers, body }: Asked): ToolRequest => (body instanceof Uint8Array ? { url, method, headers, body: toBase64(body), binary: true } : { url, method, headers, body });
 // A name that reads as unset is not held, as a tool's own state is not (decodeState).
 const held = (variables: [string, string][]) => new Map(variables.filter(([, value]) => value !== UNSET));
 const isPairs = (value: unknown) => Array.isArray(value) && value.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && (pair[1] === undefined || isJson(pair[1])));
@@ -102,10 +101,10 @@ const answers = (event: ToolEvent['kind'] | undefined, value: unknown) => {
   if (value === undefined) return true;
   switch (event) {
     case 'prompt': return isAnswer(value);
-    case 'replying': case 'sending': case 'input': case 'tool': return typeof value === 'string';
+    case 'replying': case 'translated': case 'sending': case 'input': case 'tool': return typeof value === 'string';
     case 'requesting': return isRequestMessages(value);
     case 'wiring': return isRecord(value) && isJson(value);
-    case 'calling': return isModelMessages(value);
+    case 'calling': case 'translating': return isModelMessages(value);
     case 'showing': return Array.isArray(value) && value.every((text) => typeof text === 'string');
     default: return false;
   }
@@ -174,10 +173,11 @@ function trialCall(entry: Entry, trial: EntryTrial, method: string, first: unkno
     }
     case 'settings': return { answer: entry.tool.settings };
     case 'settings.set': {
-      const field = entry.tool.manifest.settings.find(({ key }) => key === first);
-      if (!field || !fieldValue(field, second)) break;
-      entry.tool = { ...entry.tool, settings: { ...entry.tool.settings, [field.key]: second } };
-      trial.writes.push({ kind: 'setting', key: field.key, value: second });
+      if (typeof first !== 'string') break;
+      const value = settingValue(entry.tool.manifest, first, second);
+      if (value === undefined) break;
+      entry.tool = { ...entry.tool, settings: { ...entry.tool.settings, [first]: value } };
+      trial.writes.push({ kind: 'setting', key: first, value });
       return { answer: undefined };
     }
     case 'assets.save': case 'chat.picture': case 'chat.send': case 'chat.card.edit': case 'chat.portraits.edit': case 'module.save': case 'module.always':
@@ -212,6 +212,11 @@ type FrameRuntime = {
   idle(entry: Entry): void;
 };
 
+export class FetchStream {
+  readonly ok = true;
+  constructor(readonly status: number, readonly headers: [string, string][], readonly body: ReadableStream<Uint8Array>, readonly signal: AbortSignal) {}
+}
+
 export class ToolApi {
   private readonly storage: ToolStorage;
   private called: ToolHosts = new Map();
@@ -235,7 +240,7 @@ export class ToolApi {
   private issue(entry: Entry, problem: ToolIssue | null) {
     if (entry.trial || !problem || !isFrameTool(entry.tool)) return;
     const held = this.problems.get(entry.module) ?? [];
-    if (held.length >= TOOL_ISSUES || held.some(({ resource, host, reason }) => resource === problem.resource && host === problem.host && reason === problem.reason)) return;
+    if (held.length >= TOOL_ISSUES || held.some(({ resource, host, reason, method }) => resource === problem.resource && host === problem.host && reason === problem.reason && method === problem.method)) return;
     this.problems = new Map([...this.problems, [entry.module, [...held, problem]]]);
     this.notify();
     this.trace(entry, [], problem);
@@ -286,7 +291,7 @@ export class ToolApi {
 
   // Whether the tool may read chats past the one open or the chat's model calls, make modules or talk with other
   // plugins: its plugin card's answer, waited for where a chat is up to ask on.
-  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'modules' | 'plugins'): Promise<boolean> {
+  private async granted(frame: Frame, event: unknown, cancel: AbortSignal, use: 'chats' | 'requests' | 'modules' | 'plugins' | 'inlay'): Promise<boolean> {
     const { entry } = frame;
     if (!entry.tool.manifest.uses.includes(use)) return false;
     const answered = live(this.session.store.get('module', entry.module))?.value[GRANTS[use]];
@@ -327,6 +332,24 @@ export class ToolApi {
         const chat = this.chatOf(frame);
         const context = chat && this.services.pages.pageContext(chat, entry.module, frame.closing.signal);
         return context ? header(this.session.store, chat, context.scope) : null;
+      }
+      case 'frame.inlayPermission':
+        return own && !entry.trial && this.granted(frame, event, cancel, 'inlay');
+      case 'frame.inlay': {
+        const label = args[2];
+        if (!own || entry.trial || typeof first !== 'string' || !(second instanceof Uint8Array) || !(label === null || (typeof label === 'string' && label.length <= LIMITS.keyChars.value))) break;
+        const context = this.context(frame, event);
+        if (context.chat !== first || !(await this.granted(frame, event, cancel, 'inlay'))) return null;
+        this.storage.take(entry.module);
+        const allowed = () => this.runtime.allowed(first, entry.module) && (event !== undefined || this.chatOf(frame) === first)
+          && this.session.store.get('module', entry.module)?.value.savesInlays === true;
+        if (second.byteLength > LIMITS.binaryValueBytes.value) throw new Error('too-large');
+        const saved = await saveInlay(this.session, first, new Uint8Array(second), label, AbortSignal.any([cancel, context.signal]), allowed);
+        if (!saved.ok) {
+          if (saved.error === 'stopped') return null;
+          throw new Error(saved.error);
+        }
+        return saved.data;
       }
       case 'frame.show':
         if (!own) break;
@@ -490,10 +513,11 @@ export class ToolApi {
       }
       case 'settings': return this.session.store.get('tool', toolId(entry.module))!.value.settings;
       case 'settings.set': {
-        const field = entry.tool.manifest.settings.find(({ key }) => key === first);
-        if (!field || !fieldValue(field, second)) break;
+        if (typeof first !== 'string') break;
+        const value = settingValue(entry.tool.manifest, first, second);
+        if (value === undefined) break;
         this.storage.take(entry.module);
-        const saved = await setToolSettings(this.session, entry.module, { [field.key]: second });
+        const saved = await setToolSettings(this.session, entry.module, { [first]: value });
         if (!saved.ok) throw new Error(saved.error);
         return;
       }
@@ -575,11 +599,12 @@ export class ToolApi {
         if (method === 'chat.loreFired') return loreFiredOf(await context.host.loreFired(), loreEntryOf(context.chat, live(this.session.store.get('chat', context.chat))?.value.character ?? null, context.scope));
         if (method === 'chat.cbs' && typeof first === 'string') return (await this.read(frame, context, (lane) => this.session.store.evaluation.toolText(lane, context.scope, first, context.signal))).read;
         if (method === 'chat.inlay' && typeof first === 'string') {
-          const inlay = context.scope.inlays.find(({ name, type }) => name === first && type !== SIGNATURE);
+          // A picture created during this event is newer than the turn's frozen evaluation scope.
+          const inlay = this.session.store.children('inlay', context.chat).find(({ value }) => value.name === first && value.type !== SIGNATURE)?.value;
           if (!inlay) return null;
-          const read = await this.session.files.read(this.session.store.get('inlay', inlay.id)!.value.file, { signal: context.signal });
+          const read = await this.session.files.read(inlay.file, { signal: context.signal });
           if (!read.ok) throw new Error(read.error);
-          return { type: inlay.type, bytes: read.data };
+          return { type: inlay.type, bytes: read.data, ...(inlay.label && { label: inlay.label }) };
         }
         if (method === 'chat.setup') {
           const { store } = this.session;
@@ -644,11 +669,11 @@ export class ToolApi {
           if (!entry.tool.manifest.uses.includes('model')) return { ok: false, reason: 'not-declared' };
           return modelAnswer(await context.host.translate(first, second, owner, AbortSignal.any([context.signal, cancel]), args[2] === true ? parted(part) : undefined, role));
         }
-        if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second)) {
-          const answer: Hazelle.FetchAnswer = entry.tool.manifest.uses.includes('network')
-            ? await this.fetch(entry, context, relayed(first, second), cancel, own && second.follow === true)
+        if (method === 'fetch' && typeof first === 'string' && URL.canParse(first) && isRequest(second, own)) {
+          const answer: Hazelle.FetchAnswer | FetchStream = entry.tool.manifest.uses.includes('network')
+            ? await this.fetch(entry, context, relayed(first, second), cancel, own && second.follow === true, own && args[2] === true)
             : { ok: false, reason: 'not-declared' };
-          if (own && !answer.ok) this.issue(entry, requestIssue(new URL(first), answer));
+          if (own && !answer.ok) this.issue(entry, requestIssue(new URL(first), answer, second.method));
           return answer;
         }
         if (method === 'tokens' && typeof first === 'string') return context.host.tokens(first);
@@ -678,7 +703,7 @@ export class ToolApi {
     throw new Error('Invalid tool call');
   }
 
-  private async fetch(entry: Entry, context: Context, request: HttpRequest, cancel: AbortSignal, follow: boolean): Promise<Hazelle.FetchAnswer> {
+  private async fetch(entry: Entry, context: Context, request: ToolRequest, cancel: AbortSignal, follow: boolean, stream: boolean): Promise<Hazelle.FetchAnswer | FetchStream> {
     const signal = AbortSignal.any([context.signal, cancel]);
     let target = new URL(request.url);
     if (target.username || target.password) return { ok: false, reason: 'refused', code: 'bad-envelope' };
@@ -691,11 +716,13 @@ export class ToolApi {
       // Every hop crosses the same consent, cancellation, rate and traffic gates as the initial request.
       const result = await context.host.fetch(request, entry.module, signal, isFrameTool(entry.tool) ? entry.file?.id : undefined);
       // A local policy refusal belongs in inspection, never in the list of addresses actually contacted.
-      if (result.ok || result.reason === 'offline' || (result.reason === 'refused' && !['not-public', 'not-https', 'local-not-allowed', 'bad-envelope'].includes(result.code ?? ''))) this.tally(entry.module, target.hostname);
+      if (result.ok || result.reason === 'offline' || (result.reason === 'refused' && !['not-public', 'not-https', 'local-not-allowed', 'local-upgrade', 'local-method', 'bad-envelope'].includes(result.code ?? ''))) this.tally(entry.module, target.hostname);
       if (result.ok) {
         const { response } = result;
+        const headers = [...response.headers].filter(([name]) => name !== RELAY_HEADER);
+        if (stream && response.body) return new FetchStream(response.status, headers, response.body, signal);
         try {
-          return { ok: true, status: response.status, headers: [...response.headers].filter(([name]) => name !== RELAY_HEADER), body: await response.arrayBuffer() };
+          return { ok: true, status: response.status, headers, body: await response.arrayBuffer() };
         } catch {
           return { ok: false, reason: signal.aborted ? 'stopped' : 'offline' };
         }

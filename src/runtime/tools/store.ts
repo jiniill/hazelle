@@ -33,10 +33,31 @@ const SWEEP_AFTER_MS = CLAIM_SETTLE_MS + 60_000;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
 
+// A Risu header declares editable fields. setArgument can also store private keys in the same per-plugin
+// settings, so an update that exposes a key sees the previous value. Native settings always require a field.
+export function settingValue(manifest: ToolManifest, key: string, value: unknown): Settings[string] | undefined {
+  const field = manifest.settings.find((item) => item.key === key);
+  if (manifest.risu) {
+    if (!key || key.length > LIMITS.keyChars.value) return;
+    if (!field) return typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value)) ? value : undefined;
+    if (field.type === 'number') {
+      const number = typeof value === 'string' && /^[-+]?\d+$/.test(value.trim()) ? Number(value) : value;
+      return typeof number === 'number' && Number.isSafeInteger(number) ? number : undefined;
+    }
+  }
+  return field && fieldValue(field, value) ? value : undefined;
+}
+
 export function toolSettings(manifest: ToolManifest, values: Settings): Settings {
   const defaults = Object.fromEntries(manifest.settings.flatMap((field) => field.default === undefined ? [] : [[field.key, field.default]]));
   // Values survive a version that removes or changes a field; reverting code must not discard the user's settings.
-  return { ...defaults, ...values };
+  const settings = { ...defaults, ...values };
+  if (manifest.risu) for (const field of manifest.settings) {
+    if (field.type !== 'number' || !Object.hasOwn(values, field.key)) continue;
+    const number = settingValue(manifest, field.key, values[field.key]);
+    if (number !== undefined) settings[field.key] = number;
+  }
+  return settings;
 }
 
 // The tool of the same identity, which an import of this manifest replaces.
@@ -148,7 +169,19 @@ export async function undoToolImport(store: ObjectStore, module: string, previou
 }
 
 export async function setToolSettings({ store }: Pick<Session, 'store'>, module: string, change: Settings): Promise<ApiResult<unknown>> {
-  return store.update('tool', toolId(module), (current) => live(store.get('module', module)) ? { ...current, settings: { ...current.settings, ...Object.fromEntries(current.manifest.settings.flatMap((field) => Object.hasOwn(change, field.key) && fieldValue(field, change[field.key]) ? [[field.key, change[field.key]!]] : [])) } } : null);
+  let full = false;
+  const result = await store.update('tool', toolId(module), (current) => {
+    if (!live(store.get('module', module))) return null;
+    const settings = { ...current.settings };
+    for (const [key, value] of Object.entries(change)) {
+      const next = settingValue(current.manifest, key, value);
+      if (next === undefined) return null;
+      Object.defineProperty(settings, key, { value: next, enumerable: true, writable: true, configurable: true });
+    }
+    if (current.manifest.risu && dataBytes('', settings) > LIMITS.rowBytes.value) { full = true; return null; }
+    return { ...current, settings };
+  });
+  return full ? { ok: false, error: 'too-large' } : result;
 }
 
 // Every device addresses the same key. The module separates equal key names owned by different tools; a chat's badge

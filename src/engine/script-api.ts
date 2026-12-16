@@ -46,6 +46,7 @@ export type Undo = { run(): void; gone: AbortSignal };
 // paragraph null: the last.
 export type SketchPlace = { slot: string; paragraph: number | null; shape: Shape };
 
+export type ToolRequest = Omit<HttpRequest, 'method'> & { method: HttpRequest['method'] | Hazelle.DeviceMethod };
 export type ToolReach = Omit<Host, 'model'> & {
   // false: past the cap on them, and nothing was offered.
   undoable(text: string, from: PackOwner, undo: Undo): boolean;
@@ -70,10 +71,10 @@ export type ToolReach = Omit<Host, 'model'> & {
   // The voices of the chat's 음성 모델's connection, under the same answer as model.
   voices(spender: PackOwner, signal?: AbortSignal): Promise<VoicesResult>;
   // Through the relay, under module's one answer for the network; the upstream's answer whatever its status.
-  fetch(request: HttpRequest, module: string, signal?: AbortSignal, frameFile?: string): Promise<FetchResult>;
+  fetch(request: ToolRequest, module: string, signal?: AbortSignal, frameFile?: string): Promise<FetchResult>;
   // Whether module's tool may read the account's chats past this one or the chat's model calls, or make modules of its
   // own, under its module's one answer for each.
-  granted(use: 'chats' | 'requests' | 'modules' | 'plugins', module: string, signal?: AbortSignal): Promise<boolean>;
+  granted(use: 'chats' | 'requests' | 'modules' | 'plugins' | 'inlay', module: string, signal?: AbortSignal): Promise<boolean>;
 };
 // parts: 읽을 부분; into: 읽는 언어; voice: the id of one of voices' in place of the 목소리.
 export type SpeakAsked = { parts?: SpeechPart[]; into?: string; voice?: string };
@@ -84,7 +85,8 @@ export type FetchResult = { ok: true; response: Response } | { ok: false; reason
 export type ToolIssue = {
   resource: 'script' | 'image' | 'font' | 'style' | 'media' | 'worker' | 'frame' | 'connection' | 'request' | 'storage';
   host: string;
-  reason: 'network' | 'undeclared' | 'reload' | 'unsupported' | 'inline' | 'https' | 'private' | 'redirect' | 'local' | 'local-failed' | 'offline' | 'quota' | 'storage' | 'failed';
+  method?: ToolRequest['method'];
+  reason: 'network' | 'undeclared' | 'reload' | 'unsupported' | 'inline' | 'https' | 'private' | 'redirect' | 'local' | 'local-method' | 'local-upgrade' | 'local-failed' | 'offline' | 'quota' | 'storage' | 'failed';
 };
 
 export type EditStage = 'editInput' | 'editOutput' | 'editRequest';
@@ -96,6 +98,8 @@ export type ToolEvent =
   | { kind: 'sending'; text: string; turn: Hazelle.Turning & { message: Hazelle.At } }
   | { kind: 'requesting'; messages: Hazelle.RequestMessage[]; turn: Hazelle.Turning }
   | { kind: 'wiring'; body: { [key: string]: Hazelle.Json }; wire: Hazelle.Wire }
+  | { kind: 'translating'; pair: string; messages: ModelMessage[] }
+  | { kind: 'translated'; pair: string; text: string }
   | { kind: 'calling'; role: 'main' | 'aux'; messages: ModelMessage[] }
   | { kind: 'showing'; shown: Hazelle.Shown[] }
   | { kind: 'prompt'; turn: Hazelle.Turn }

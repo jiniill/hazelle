@@ -166,7 +166,6 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const reading = new Set<string>();
   const log = new RequestLog(store, kept.log ? new DeviceLog(accountId, vaultKey, kept.log) : null);
   const cues = new Cues();
-  const translator = new Translator(store, credentials, log, costs, tokens, reading, cues);
   let runner: Promise<LuaRunner> | null = null;
   // Asked for once the session has closed, it makes none: nothing would be left to end it.
   const machine = () => (closing.signal.aborted ? Promise.reject<LuaRunner>(new LuaStuck('closed')) : (runner ??= (bindings.lua ?? luaWorker)()));
@@ -193,6 +192,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const scriptExecution: ScriptExecution = new ScriptExecution({ store, read }, { lua: machine, tools }, scriptSchedule, scriptReach, scriptEffects, scriptJournal, scriptClosing.signal);
   const display = new ScriptDisplay(store, machine, (chat, result) => scriptJournal.report(chat, result), unfound, scriptExecution, scriptEffects);
   const scriptTurns = new ScriptTurns({ store, read }, scriptInteractions, scriptSchedule, scriptExecution, scriptClosing.signal);
+  const translator = new Translator(store, credentials, log, costs, tokens, reading, cues, scriptTurns);
   const scriptPreview = new ScriptPreview({ store }, machine, scriptReach, scriptTurns, tools);
   const scriptCommands = new ScriptCommands({ store, read }, tools, scriptSchedule, scriptExecution, scriptInteractions, scriptClosing.signal);
   const stopScripts = store.subscribe(() => {

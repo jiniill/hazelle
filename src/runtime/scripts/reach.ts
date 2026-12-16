@@ -8,12 +8,12 @@ import { seesPicturesNow } from '../models/connections';
 import type { Catalogs } from '../models/catalog';
 import { checkTarget, loopback } from '../../contracts/target';
 import type { LocalServices } from '../tools/local';
-import type { HttpRequest } from '../../contracts/http';
+import { deviceMethod } from '../../tool-api/protocol';
 import type { ChatScope } from '../../engine/render';
 import type { RanAway } from '../../engine/pipeline';
 import type { Counted } from '../evaluation/evaluation-core';
 import { plainPicture } from '../../engine/illustrate';
-import type { CalledResult, DecideResult, DrawResult, EmbedResult, FetchResult, ModelMessage, ModelRefusal, SpeakAsked, SpeakResult, ToolReach, VoicesResult } from '../../engine/script-api';
+import type { CalledResult, DecideResult, DrawResult, EmbedResult, FetchResult, ModelMessage, ModelRefusal, SpeakAsked, SpeakResult, ToolReach, ToolRequest, VoicesResult } from '../../engine/script-api';
 import type { Chat, Receipt, ReceiptError } from '../../model/chat';
 import { live, type PackOwner } from '../../model/library';
 import { decideModel, embedModel, ownPick, scriptModel, sharedModel, type Route } from '../models/assignment';
@@ -234,7 +234,7 @@ export class ScriptReach {
   }
 
   // A tool's own call out (design §6.10), under its module's one answer, counted as its model calls are.
-  private async fetch(chat: string, request: HttpRequest, module: string, deadline: boolean, signal?: AbortSignal, frameFile?: string): Promise<FetchResult> {
+  private async fetch(chat: string, request: ToolRequest, module: string, deadline: boolean, signal?: AbortSignal, frameFile?: string): Promise<FetchResult> {
     const from = { kind: 'module', id: module } as const;
     if (signal?.aborted || this.closing.aborted || !live(this.session.store.get('chat', chat))) return { ok: false, reason: 'stopped' };
     if (!(await this.interactions.granted(chat, module, 'network', deadline, signal))) return { ok: false, reason: 'not-allowed' };
@@ -245,15 +245,20 @@ export class ScriptReach {
     const url = new URL(request.url);
     const listed = accountBehind() && !request.publicOnly && localServices.onServer(url);
     const local = frameFile && loopback(url.hostname) && !listed;
-    if (frameFile && !local && !listed) {
-      const refused = checkTarget(url);
-      if (refused) return { ok: false, reason: 'refused', code: refused };
-      // A guest's browser cannot inspect a cross-origin redirect. Never follow one on the tool's behalf.
-      if (!accountBehind()) request = { ...request, publicOnly: true };
+    let response: Awaited<ReturnType<typeof relayRaw>>;
+    if (local) {
+      response = await metered(lane, () => localServices.fetch(module, frameFile, request, until));
+    } else {
+      const { method } = request;
+      if (deviceMethod(method)) return { ok: false, reason: 'refused', code: 'local-method' };
+      if (frameFile && !listed) {
+        const refused = checkTarget(url);
+        if (refused) return { ok: false, reason: 'refused', code: refused };
+        // A guest's browser cannot inspect a cross-origin redirect. Never follow one on the tool's behalf.
+        if (!accountBehind()) request = { ...request, publicOnly: true };
+      }
+      response = await relayRaw({ ...request, method }, until, lane);
     }
-    const response = local
-      ? await metered(lane, () => localServices.fetch(module, frameFile, request, until))
-      : await relayRaw(request, until, lane);
     if (response instanceof Response) return { ok: true, response };
     if (response.kind === 'app' && response.code === 'too-many-bot-calls') {
       this.interactions.tell(chat, 'flood', { kind: 'flood' }, from);

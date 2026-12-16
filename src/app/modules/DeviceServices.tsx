@@ -45,7 +45,7 @@ export function DeviceServices({ module, file, enabled }: { module: string; file
               onChange={(text) => { setAddress(text); setProblem(undefined); }}
               placeholder="http://127.0.0.1:11434"
               help="localhost 또는 127.0.0.1과 포트를 입력해 주세요. 이 브라우저에만 저장되고 플러그인 코드가 바뀌면 다시 허용해야 해요."
-              hint="이 플러그인이 해당 주소의 모든 경로에서 데이터를 읽고 변경할 수 있어요. 신뢰하는 서비스만 허용해 주세요."
+              hint="이 플러그인이 해당 주소의 모든 경로에서 데이터를 읽고 저장·수정·삭제할 수 있어요. 신뢰하는 서비스만 허용해 주세요."
               error={problem}
             />
             <Row kind="actions">
@@ -59,10 +59,13 @@ export function DeviceServices({ module, file, enabled }: { module: string; file
               <SettingRow
                 key={origin}
                 label={origin}
-                help="연결 시험은 이 주소의 첫 경로에 인증 정보 없이 GET 요청을 보내 응답 여부를 확인해요."
+                help="연결 시험은 이 주소의 첫 경로에 인증 정보 없이 GET 요청을 보내요. 저장·수정·삭제 권한은 시험하지 않아요."
                 description={enabled && result?.origin === origin ? result.status === null ? `응답을 확인하지 못했어요. ${SERVICE_FAILED}` : `응답을 받았어요 (HTTP ${result.status})` : undefined}
                 control={
                   <Row kind="actions">
+                    {!localServices.edits(module, file, origin) && (
+                      <Button size="sm" variant="secondary" disabled={!enabled} label={`수정·삭제 허용 · ${origin}`} onClick={() => change(origin, true)}>수정·삭제 허용</Button>
+                    )}
                     <Button size="sm" variant="secondary" label={`연결 시험 · ${origin}`} busy={checking === origin} disabled={!enabled || !!checking} onClick={() => void check(origin)}>연결 시험</Button>
                     <Button size="sm" variant="danger" label={`허용 취소 · ${origin}`} onClick={() => change(origin, false)}>허용 취소</Button>
                   </Row>

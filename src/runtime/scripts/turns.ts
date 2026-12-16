@@ -16,6 +16,7 @@ import type { Anchor } from './effects';
 import type { ScriptExecution } from './execution';
 import type { ScriptInteractions } from './interactions';
 import { requestAnswer, requestEvent, sentBack, sentOf, toolRequest } from './request';
+import { ScriptTranslations } from './translations';
 import type { ScriptSchedule } from './schedule';
 import { scriptsOf, triggersOf } from './selection';
 import { startStages } from './start';
@@ -38,6 +39,7 @@ type Answered = { tool: string; memory: { text: string; through: string | null }
 
 // The bot's scripts in the life of a chat (design §6.8).
 export class ScriptTurns {
+  readonly translations: ScriptTranslations;
   private readonly lastPrompt = new Map<string, Map<string, Answered>>();
 
   constructor(
@@ -46,7 +48,9 @@ export class ScriptTurns {
     private readonly schedule: ScriptSchedule,
     private readonly execution: ScriptExecution,
     private readonly closing: AbortSignal,
-  ) {}
+  ) {
+    this.translations = new ScriptTranslations(session.store, execution, closing);
+  }
 
   prune() {
     const { store } = this.session;

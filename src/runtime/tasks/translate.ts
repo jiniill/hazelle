@@ -1,4 +1,6 @@
 import type { Tokens } from '../models/token-calibration';
+import type { ScriptTurns } from '../scripts/turns';
+import type { ChatMessage } from '../../connectors/types';
 import type { RanAway } from '../../engine/pipeline';
 import { toolPrompt } from '../../engine/translate';
 import type { ChatScope } from '../../engine/render';
@@ -55,7 +57,7 @@ export type TranslateFailure =
 // bot: the count it is held to (runtime/models/relay), a plugin's own translation (translateForBot).
 export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream['for'], { kind: 'translation' | 'input' }>; bot?: BotLane };
 
-type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens };
+type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens; scriptTurns?: Pick<ScriptTurns, 'translations'> };
 
 // A character's text, as a new chat of its would translate it (its card's texts), which then shows it as a greeting's
 // translation: of what its switches say.
@@ -110,7 +112,7 @@ export function translate(deps: Deps, input: TranslateInput, target: Translation
 // A translation cut at its length keeps what it wrote, and its receipt says it was cut, unless the cut took a protected
 // span (protected-lost).
 async function translateWith(
-  { store, credentials, log, tokens }: Deps,
+  { store, credentials, log, tokens, scriptTurns }: Deps,
   { prompt, route, notes }: TranslateWith,
   { scope, of, take, translations, request, language, lane }: TranslateInput,
   target: TranslationTarget,
@@ -122,17 +124,22 @@ async function translateWith(
   const assembled = await evaluatingTask(store.evaluation.translation(lane, { scope, of, take, prompt, translations, notes, request, language, seed: crypto.randomUUID() }, signal));
   if ('kind' in assembled) return { ok: false, failure: assembled };
   const { spans } = assembled;
-  const text = gather((live) => onText(restore(live, spans).text));
-  const answer = await generate({
-    credentials,
-    log,
-    ...routeFields(store, route, writer.settings),
-    messages: assembled.messages,
-    call: { ...(await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } })), ...(target.bot && { bot: target.bot }) },
-    signal,
-    onText: text,
-  });
-  return translated(callOf(route), answer, text.value(), spans, language, of);
+  const send = async (messages: ChatMessage[]) => {
+    const text = gather((live) => onText(restore(live, spans).text));
+    const answer = await generate({
+      credentials,
+      log,
+      ...routeFields(store, route, writer.settings),
+      messages,
+      call: { ...(await newCall({ store, tokens }, route, { ...target, for: { ...target.for, ...(of && { of }), ...(spans.length > 0 && { spans }) } })), ...(target.bot && { bot: target.bot }) },
+      signal,
+      onText: text,
+    });
+    return { answer, text: text.value() };
+  };
+  const made = target.chat && scriptTurns ? await scriptTurns.translations.run(target.chat, scope, assembled, signal, send) : await send(assembled.messages);
+  if (!made) return { ok: false, failure: { kind: 'stopped' } };
+  return translated(callOf(route), made.answer, made.text, spans, language, of);
 }
 
 // A translation the server was already making when this page came (tech-spec §6, Detached replies). Only a saved
@@ -217,6 +224,7 @@ export class Translator {
     // The calls this page reads (runtime/models/streams).
     private readonly reading: Set<string>,
     private readonly cues: Cues,
+    private readonly scriptTurns: Pick<ScriptTurns, 'translations'>,
   ) {}
 
   readonly subscribe = this.state.subscribe;
@@ -249,7 +257,7 @@ export class Translator {
   translate(chat: string, { id: version, text: original }: Version, input: TranslateInput): Promise<void> {
     if (this.closed || this.aborts.has(version)) return Promise.resolve();
     const target: TranslationTarget = { id: crypto.randomUUID(), chat: this.store.get('chat', chat) ? chat : null, result: crypto.randomUUID(), for: { kind: 'translation', version } };
-    return this.run(chat, version, target, input.of, (signal, onText) => translate({ store: this.store, credentials: this.credentials, log: this.log, tokens: this.tokens }, input, target, signal, onText), (made) => {
+    return this.run(chat, version, target, input.of, (signal, onText) => translate({ store: this.store, credentials: this.credentials, log: this.log, tokens: this.tokens, scriptTurns: this.scriptTurns }, input, target, signal, onText), (made) => {
       if (this.store.get('chat', chat)) return appendTranslation(this.store, chat, version, made.translation, target.result);
       const translation = loose(made.translation);
       return setTextTranslation(this.store, input.chat.character!, original, made.language!, translation).then(async (saved) => {

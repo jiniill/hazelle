@@ -60,6 +60,8 @@ function moduleFacts(store: Reader['store'], id: string): Facts {
     rewritesBodies: module.rewritesBodies === true,
     makesModules: module.makesModules === true,
     talksPlugins: module.talksPlugins === true,
+    savesInlays: module.savesInlays === true,
+    editsTranslations: module.editsTranslations === true,
     made: module.madeBy !== undefined,
     ownModel: module.model !== undefined,
     tool: tool ? { name: known(tool.manifest.name), version: known(tool.manifest.version), uses: counted(tool.manifest.uses), size: tool.size } : null,

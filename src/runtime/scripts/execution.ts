@@ -29,7 +29,7 @@ type Units = { lua: ScriptUnit[]; event: Event } | { tool: ToolUnit; event: Tool
 
 const ownerOf = (units: Units): PackOwner | null => 'tool' in units ? { kind: 'module', id: units.tool.module } : null;
 // What an event hands a tool to rewrite, in the shape of its answer; an event that hands nothing is answered an addition.
-const handed = (event: ToolEvent) => 'text' in event ? event.text : event.kind === 'requesting' || event.kind === 'calling' ? event.messages : event.kind === 'showing' ? event.shown.map(({ text }) => text) : event.kind === 'wiring' ? event.body : undefined;
+const handed = (event: ToolEvent) => 'text' in event ? event.text : event.kind === 'requesting' || event.kind === 'calling' || event.kind === 'translating' ? event.messages : event.kind === 'showing' ? event.shown.map(({ text }) => text) : event.kind === 'wiring' ? event.body : undefined;
 
 // A tool's answer where nothing can stop the wait (showing, calling) is waited for LIMITS.deadlineMs; one that misses it
 // is cut off and the stage goes on. The stages of a turn (sending, prompt, requesting, replying) have none, as Risu's
@@ -39,7 +39,7 @@ const handed = (event: ToolEvent) => 'text' in event ? event.text : event.kind =
 // before it. answer: what a tool (unit) answered makes of the value, an Error when it cannot. quiet: nothing it does is saved.
 // turn: a step the turn waits on as on its pre agents, with no deadline: ended by 멈추기, which passes the value on as
 // it came, told each tool's name as it starts and null once past them all, and free to ask for a card.
-type Chained<T> = { event(value: T): ToolEvent; scope(writes: Writes): ChatScope; answer(answered: unknown, value: T, unit: ToolUnit): T | Error; quiet?: true; turn?: { signal: AbortSignal; running: ToolWait } };
+type Chained<T> = { event(value: T): ToolEvent; scope(writes: Writes): ChatScope; answer(answered: unknown, value: T, unit: ToolUnit): T | Error; quiet?: true; signal?: AbortSignal; turn?: { signal: AbortSignal; running: ToolWait } };
 
 export class ScriptExecution {
   constructor(
@@ -83,9 +83,9 @@ export class ScriptExecution {
     let writes: Writes = [];
     const { turn } = step;
     for (const unit of units) {
-      if (this.closing.aborted || turn?.signal.aborted) break;
+      if (this.closing.aborted || turn?.signal.aborted || step.signal?.aborted) break;
       const deadline = new AbortController();
-      const stop = AbortSignal.any([this.closing, turn?.signal ?? deadline.signal]);
+      const stop = AbortSignal.any([this.closing, turn?.signal ?? deadline.signal, ...(step.signal ? [step.signal] : [])]);
       const timer = turn ? undefined : setTimeout(() => deadline.abort(new ToolLate()), LIMITS.deadlineMs.value);
       const ended = turn ? undefined : () => clearTimeout(timer);
       const name = unit.tool.manifest.displayName;

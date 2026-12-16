@@ -118,3 +118,13 @@ describe('the Risu scan', () => {
     expect(scanRisu('const icon = `<svg xmlns="http://www.w3.org/2000/svg"></svg>`;').hosts).toEqual([]);
   });
 });
+
+it('asks only Risu plugins for inlay writes and translation mode, ignoring examples in comments', () => {
+  const header = '//@api 3.0\n//@name test\n';
+  expect(read(header + '// createInlay(data); addRisuReplacer(fn, "translate")')).toMatchObject({ tool: { manifest: { uses: [] } } });
+  expect(read(header + 'await Risuai.createInlay(bytes)')).toMatchObject({ tool: { manifest: { uses: ['inlay'], risu: { verdict: 'all' } } } });
+  const register = 'Risuai.addRisuReplacer("beforeRequest", hook);';
+  expect(read(header + register)).toMatchObject({ tool: { manifest: { uses: [], risu: { replacers: true } } } });
+  expect(read(header + register + ' function hook(m, type) { if (type === "translate") return m; }')).toMatchObject({ tool: { manifest: { uses: ['translation'] } } });
+  for (const use of ['inlay', 'translation']) expect(read('//@api 1\n//@author me\n//@name test\n//@uses ' + use).ok).toBe(false);
+});

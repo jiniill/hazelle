@@ -101,6 +101,8 @@ export type Module = Pack & Mark & {
   rewritesBodies?: boolean;
   makesModules?: boolean;
   talksPlugins?: boolean;
+  savesInlays?: boolean;
+  editsTranslations?: boolean;
   madeBy?: string;
   model?: ModelRef;
   models?: Record<string, ModelRef>;
@@ -174,9 +176,9 @@ export type Asset = { name: string; type: string; size: number; file: FileRef; u
 export type Original = { name: string; path: string; size: number; file: FileRef };
 
 // Kind `inlay`, a chat's own picture, which its messages name by name ({{inlay::name}}). attached: the user put it in
-// the composer, so it goes to a model that sees pictures; absent, it came with a chat brought from Risu and goes only
-// where the chat's movedPictures is on.
-export type Inlay = Omit<Asset, 'use'> & { attached?: true };
+// the composer, so it goes to a model that sees pictures. Imported and plugin-created pictures go only where
+// movedPictures is on. label: the original name given by createInlay, independent of the id used by message tags.
+export type Inlay = Omit<Asset, 'use'> & { attached?: true; label?: string };
 
 // Kind `textfile`, a text file the user put in the composer, which its message names by name ({{textfile::name}}) and
 // which goes to the model with that message (engine/pipeline). title: the file's own name.

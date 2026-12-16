@@ -106,7 +106,7 @@ function fakeApi({ open = true } = {}) {
     on: (event: string, handler: Handler) => { handlers.set(event, handler); },
     storage: store,
     settings: async () => settings, setSetting: async (key: string, value: string | number | boolean) => { settings[key] = value; }, account: async () => account, chats, read, modules: async () => made.list, saveModule, setModuleAlways, post: () => {}, page: null,
-    frame: { storage: store, chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look, room, roomed: (listener: typeof layer.told) => { layer.told = listener; } },
+    frame: { storage: store, request: (from: Hazelle.Chat, url: string, init: Hazelle.FetchInit) => from.fetch(url, init), chat: async () => (open ? chat : null), show: vi.fn(), hide: vi.fn(), menu: (items: { id: string; label: string }[]) => { menus.push(items); }, missing: (name: string) => { missing.push(name); }, functions, tell: posted, heard: (listener: typeof layer.heard) => { layer.heard = listener; }, layer: vi.fn(), missed: vi.fn(), place, composer: async (id: string) => (id === 'chat-1' ? [1, 3, 3, 4] as Hazelle.LayerBox : null), pressed: (listener: typeof layer.press) => { layer.press = listener; }, layered: (listener: typeof layer.word) => { layer.word = listener; }, rendered: screen, redrawn: (listener: () => void) => { layer.redrawn = listener; }, look, room, roomed: (listener: typeof layer.told) => { layer.told = listener; } },
   } as unknown as Hazelle.Api;
   // The plugin's layer with no page under it: body alone is in it, a row alone in its chat's screen, and what is made
   // there is another stand-in.
@@ -693,6 +693,21 @@ describe('the Risu adapter', () => {
     expect(fake.missing).toEqual([]);
   });
 
+  it('runs cleanup registered through VEIL’s registerPluginUnload and onUnload when the frame stops', async () => {
+    const fake = fakeApi();
+    const scope: Record<string, unknown> = {};
+    const stop = installRisu(fake.api, scope, fake.layer.of);
+    const { Risuai } = scope as ReturnType<typeof install>;
+    const cleanup = vi.fn();
+    await Risuai.registerPluginUnload!(cleanup as never);
+    await Risuai.onUnload!(cleanup as never);
+    expect(cleanup).not.toHaveBeenCalled();
+    stop();
+    await Promise.resolve();
+    expect(cleanup).toHaveBeenCalledTimes(2);
+    expect(fake.missing).toEqual([]);
+  });
+
   it('makes its layer when the app first lays it or it first reaches for its page, and closes it as it stops', async () => {
     const idle = fakeApi();
     installRisu(idle.api, {}, idle.layer.of)();
@@ -976,7 +991,7 @@ describe('the Risu adapter', () => {
     expect([picture.ok, picture.headers.get('content-type'), [...new Uint8Array(await picture.arrayBuffer())]]).toEqual([true, 'image/png', [137, 80]]);
     expect((await nativeFetch('https://api.example.com/empty')).status).toBe(204);
     await expect(nativeFetch('https://10.0.0.1/')).rejects.toThrow(new TypeError('Failed to fetch: refused (not-public)'));
-    await expect(nativeFetch('https://api.example.com/', { method: 'PUT', body: 'x' })).rejects.toThrow(new TypeError('Failed to fetch: Hazelle sends GET and POST only, not PUT'));
+    await expect(nativeFetch('https://api.example.com/', { method: 'TRACE', body: 'x' })).rejects.toThrow(new TypeError('Failed to fetch: unsupported method TRACE'));
     await expect(nativeFetch('https://api.example.com/', { method: 'GET', body: 'x' })).rejects.toThrow(TypeError);
     expect(fetch).toHaveBeenCalledTimes(4);
   });
@@ -999,7 +1014,7 @@ describe('the Risu adapter', () => {
     expect(chatFetch).toHaveBeenLastCalledWith(url, { method: 'GET', headers: {}, signal: expect.any(AbortSignal) });
     await expect(send(url, { credentials: 'include' })).rejects.toThrow(TypeError);
     await expect(send(url, { signal: AbortSignal.abort() })).rejects.toMatchObject({ name: 'AbortError' });
-    await expect(send(url, { method: 'DELETE' })).rejects.toThrow(TypeError);
+    await expect(send(url, { method: 'OPTIONS' })).rejects.toThrow(TypeError);
     await expect(send('/api/')).rejects.toThrow(TypeError);
     expect(chatFetch).toHaveBeenCalledTimes(3);
     expect(browser).toHaveBeenCalledTimes(2);

@@ -10,9 +10,9 @@ class LocalPort {
   peer: LocalPort | null = null;
   readonly sent: unknown[] = [];
   silent = false;
-  postMessage(message: unknown) {
+  postMessage(message: unknown, options: Transferable[] | StructuredSerializeOptions = []) {
     if (this.closed || this.silent) return;
-    const data: unknown = structuredClone(message);
+    const data: unknown = structuredClone(message, Array.isArray(options) ? { transfer: options } : options);
     this.sent.push(data);
     queueMicrotask(() => { if (!this.peer?.closed) this.peer?.onmessage?.(new MessageEvent('message', { data })); });
   }

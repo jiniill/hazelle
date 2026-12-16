@@ -104,6 +104,7 @@ export function PluginSection({ module }: { module: Stored<'module'> }) {
   const models = hasLua(module) || callsModels(manifest.uses);
   // The model's switch is the row above them, a bot's script having one too.
   const flags = grantsOf(manifest.uses).filter((grant) => grant !== 'model');
+  if (manifest.risu?.replacers && !flags.includes('translation')) flags.push('translation');
   return (
     <Section
       title={TOOL}
@@ -143,7 +144,7 @@ function Compatibility({ module }: { module: string }) {
     <Disclosure label={`호환성 점검 · ${issues.length}개`}>
       <Stack gap="related">
         <Text variant="note">실행 중 막힌 기능이에요. 다른 방법으로 성공한 경우도 있어요. 새로고침하면 기록이 사라져요.</Text>
-        {issues.map((issue) => <Text key={`${issue.resource}:${issue.host}:${issue.reason}`}>{toolIssue(issue)}</Text>)}
+        {issues.map((issue) => <Text key={`${issue.resource}:${issue.host}:${issue.method ?? ''}:${issue.reason}`}>{toolIssue(issue)}</Text>)}
       </Stack>
     </Disclosure>
   );

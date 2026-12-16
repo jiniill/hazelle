@@ -25,6 +25,7 @@ export type Frame = {
   outside: Map<string, { messages: object; minute: number; state: Promise<ToolState> }>;
   // Opened with the sandbox's network variant (HTTPS resources from outside), fixed for the frame's life.
   network: boolean;
+  translation?: { pair: string; chat: string; ready: boolean };
   // Ended, with its port still open while the connection lets its unload callbacks run: their calls are answered.
   unloading: boolean;
 };

@@ -1,8 +1,8 @@
-import type { HttpRequest } from '../../contracts/http';
+import type { ToolRequest } from '../../engine/script-api';
 import { destination, loopback, portOf } from '../../contracts/target';
 
-export type LocalRequest = { service: string; request: HttpRequest; test: boolean };
-export type LocalReply = { status: number; headers: [string, string][]; body: ArrayBuffer | null };
+export type LocalRequest = { service: string; request: ToolRequest; test: boolean };
+export type LocalReply = { status: number; headers: [string, string][]; body: MessagePort | null };
 
 // Keep the port visible even for the scheme's default. A grant always names one exact loopback service, never
 // the app itself, its alias on another loopback spelling, a subdomain, a URL with credentials or a redirect.

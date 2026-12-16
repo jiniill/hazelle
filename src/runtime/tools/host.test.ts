@@ -20,11 +20,12 @@ import { importPortraits } from '../tasks/likeness';
 import { ToolLate, ToolStuck } from '../scripts/binding';
 import type { Session } from '../session';
 import { directTransport, holdTransport } from '../models/relay';
-import { answerable, stubRelay, testLog, testServer, TURNING } from '../testing';
+import { answerable, inTurn, saying, speaking, stubRelay, testLog, testServer, TURNING } from '../testing';
 import { RELAY_HEADER } from '../../contracts/http';
 import { setGrant, setModels } from '../library/pack';
 import { blankCard } from '../../engine/import/card';
-import { chatNow } from '../chat/chat-context';
+import { chatNow, translationInput } from '../chat/chat-context';
+import { translate, translateOnTool } from '../tasks/translate';
 import { projectGreetings } from '../chat/greetings';
 import { upsertChatLore } from '../library/lore';
 import { inProcessRisu, inProcessTools } from '../testing/tool-transport';
@@ -663,6 +664,130 @@ it('keeps a switch answered while its plugin card waited', () => withTools(async
   await vi.waitFor(() => expect(session.store.get('module', f.module)!.value).toMatchObject({ network: true, botModels: false }));
 }));
 
+// A pairer with a source queue shared across chats, as in 원문 번역문 병기.
+async function pairing(session: Session, connect: (open: OpenFrame) => ToolHost) {
+  await answerable(session);
+  const added = await importTool(session.store, session.files, risuPlugin('pair', 'addRisuReplacer("translate")'));
+  if (!added.ok) throw new Error(added.error);
+  const module = added.data.id;
+  await setModuleAlways(session.store, module, true);
+  const opened = { title: null, character: null, models: {} };
+  const makeChat = async () => {
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, opened, null);
+    return chat;
+  };
+  const chat = await makeChat();
+  const events: string[] = [];
+  const transport = inProcessRisu((scope) => {
+    const { addRisuReplacer } = scope.Risuai as { addRisuReplacer: (name: string, handler: (value: never, mode: string) => unknown) => void };
+    const pending: string[] = [];
+    addRisuReplacer('beforeRequest', (messages: Hazelle.ModelMessage[], mode) => {
+      const message = messages.at(-1)!;
+      events.push(mode + ' ' + message.content);
+      pending.push(message.content.replace(/^# Source\n/u, ''));
+      message.content += '!';
+      return messages;
+    });
+    addRisuReplacer('afterRequest', (text: string, mode) => {
+      events.push(mode + ' ' + text);
+      return [pending.shift(), text].join(' / ');
+    });
+  });
+  const host = connect(transport.open);
+  await host.warm(chat);
+  const ask = (text: string, where = chat, signal = new AbortController().signal) => {
+    const input = translationInput(session, where, opened, [], { kind: 'input', text });
+    const target = { id: crypto.randomUUID(), chat: where, result: crypto.randomUUID(), for: { kind: 'input', typed: text, language: input.language } } as const;
+    return translate(session, input, target, signal, () => {});
+  };
+  const grant = (yes: boolean) => setGrant(session.store, module, 'translation', yes);
+  return { host, events, ask, grant, makeChat, chat, transport, module };
+}
+
+it('pairs a chat translation only with consent, sends edits without the added source heading and leaves standalone translations alone', () => withTools(async (session, connect) => {
+  const { host, events, ask, grant } = await pairing(session, connect);
+  try {
+    const log = stubRelay(inTurn([saying('첫째'), saying('둘째'), saying('셋째'), saying('넷째')]));
+    await grant(false);
+    expect(await ask('one')).toMatchObject({ ok: true, translation: { text: '첫째' } });
+    await grant(true);
+    expect(await ask('two')).toMatchObject({ ok: true, translation: { text: 'two / 둘째' } });
+    expect(await ask('# Source\nthree')).toMatchObject({ ok: true, translation: { text: 'three / 셋째' } });
+    expect(await translateOnTool(session, 'four', 'Korean', new AbortController().signal, () => {})).toMatchObject({ ok: true, translation: { text: '넷째' } });
+    expect(events).toEqual(['translate # Source\ntwo', 'translate 둘째', 'translate # Source\nthree', 'translate 셋째']);
+    expect(log.map(({ sent }) => JSON.parse(sent.body!).messages.at(-1).content)).toEqual(['one', 'two!', '# Source\nthree!', 'four']);
+  } finally { host.close(); }
+}));
+
+it('keeps a shared pairer in order across chats and lets a queued request leave immediately on cancellation', () => withTools(async (session, connect) => {
+  const { host, events, ask, grant, makeChat, chat } = await pairing(session, connect);
+  try {
+    const second = await makeChat();
+    await grant(true);
+    const held = speaking();
+    const log = stubRelay(inTurn([held.response, saying('둘째')]));
+    const run = vi.spyOn(session.scriptTurns.translations, 'run');
+    const first = ask('one');
+    await vi.waitFor(() => expect(log).toHaveLength(1));
+    const controller = new AbortController();
+    const cancelled = ask('gone', chat, controller.signal);
+    const last = ask('two', second);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(3));
+    controller.abort();
+    expect(await cancelled).toMatchObject({ ok: false, failure: { kind: 'stopped' } });
+    expect(events).toEqual(['translate # Source\none']);
+    held.say('첫째');
+    held.end();
+    expect(await first).toMatchObject({ ok: true, translation: { text: 'one / 첫째' } });
+    expect(await last).toMatchObject({ ok: true, translation: { text: 'two / 둘째' } });
+    expect(events).toEqual(['translate # Source\none', 'translate 첫째', 'translate # Source\ntwo', 'translate 둘째']);
+  } finally { host.close(); }
+}));
+
+it('never recycles a lost source or lets a pairer hide the provider losing protected tokens', () => withTools(async (session, connect) => {
+  const { host, events, ask, grant } = await pairing(session, connect);
+  try {
+    await grant(true);
+    const held = speaking();
+    const log = stubRelay(inTurn([saying('누락'), saying('⟦1⟧ 안녕'), held.response, saying('다음')]));
+    expect(await ask('<img src="a.png"> Hello')).toEqual({ ok: false, failure: { kind: 'protected-lost', count: 1 } });
+    expect(await ask('<img src="b.png"> Hi')).toMatchObject({ ok: true, translation: { text: '<img src="b.png"> Hi / <img src="b.png"> 안녕' } });
+    const prior = ask('prior');
+    await vi.waitFor(() => expect(log).toHaveLength(3));
+    await grant(false);
+    await grant(true);
+    held.say('이전');
+    held.end();
+    expect(await prior).toMatchObject({ ok: true, translation: { text: '이전' } });
+    expect(await ask('next')).toMatchObject({ ok: true, translation: { text: 'next / 다음' } });
+    expect(events).not.toContain('translate 이전');
+    expect(events).not.toContain('translate 누락');
+  } finally { host.close(); }
+}));
+
+it('defers a failed pairer’s restart while the plugin is visible and recovers once the user closes it', () => withTools(async (session, connect) => {
+  const { host, events, ask, grant, module, chat, transport } = await pairing(session, connect);
+  try {
+    await grant(true);
+    stubRelay(inTurn([saying(''), saying('기본'), saying('복구')]));
+    expect(await ask('lost')).toMatchObject({ ok: false, failure: { kind: 'failed' } });
+    transport.frames[0]!.api!.frame!.show();
+    await vi.waitFor(() => expect(host.frames().get(module)?.asking).toBe(true));
+    const slot = { chat, place: vi.fn(), close: vi.fn(), look: () => LOOK };
+    const detach = host.attach(module, slot);
+    await vi.waitFor(() => expect(slot.place).toHaveBeenCalledOnce());
+    expect(await ask('ordinary')).toMatchObject({ ok: true, translation: { text: '기본' } });
+    expect(slot.close).not.toHaveBeenCalled();
+    expect(transport.frames).toHaveLength(1);
+    detach();
+    expect(await ask('back')).toMatchObject({ ok: true, translation: { text: 'back / 복구' } });
+    expect(events).toEqual(['translate # Source\nlost', 'translate # Source\nback', 'translate 복구']);
+    expect(transport.frames).toHaveLength(2);
+  } finally { host.close(); }
+}));
+
 async function networkFrame(session: Session, connect: (open: OpenFrame) => ToolHost) {
   await answerable(session);
   const added = await importTool(session.store, session.files, risuPlugin('test', 'nativeFetch;'));
@@ -744,9 +869,9 @@ it('does not send private addresses through a hosted relay and reports the grant
     expect(log).toHaveLength(0);
     expect(host.hosts().get(module)).toBeUndefined();
     expect(host.issues().get(module)).toEqual([
-      { resource: 'request', host: '192.168.0.1', reason: 'private' },
-      { resource: 'request', host: '127.0.0.1:8000', reason: 'local' },
-      { resource: 'request', host: 'example.org', reason: 'https' },
+      { resource: 'request', method: 'GET', host: '192.168.0.1', reason: 'private' },
+      { resource: 'request', method: 'GET', host: '127.0.0.1:8000', reason: 'local' },
+      { resource: 'request', method: 'GET', host: 'example.org', reason: 'https' },
     ]);
   } finally { host.close(); }
 }));
@@ -1986,5 +2111,100 @@ it('runs the porting sample as imported: each reply gets its picture as a 삽화
     await slots.attachPicture(reply, Uint8Array.from(atob(PICTURE), (char) => char.charCodeAt(0)));
     expect(pictures()[0]!.rev).toBeGreaterThan(before);
     expect(session.store.children('illustration', other)).toEqual([]);
+  } finally { host.close(); }
+}));
+
+it('retains private Risu arguments through a new declaration and accepts only safe integers for int settings', () => withTools(async (session, connect) => {
+  const { host, module, transport, chat } = await networkFrame(session, connect);
+  const api = transport.frames[0]!.api!;
+  try {
+    await api.setSetting('context_window', '10');
+    expect(await api.settings()).toMatchObject({ context_window: '10' });
+    const changed = await importTool(session.store, session.files, risuPlugin('test', '//@arg context_window int Window\nnativeFetch;'));
+    expect(changed).toMatchObject({ ok: true, data: { id: module } });
+    await host.warm(chat);
+    const latest = transport.frames.at(-1)!.api!;
+    expect(await latest.settings()).toMatchObject({ context_window: 10 });
+    for (const invalid of ['10px', '1.2', '', ' ', '1e2', '9007199254740993', true, 0.25]) {
+      await expect(latest.setSetting('context_window', invalid)).rejects.toThrow('Invalid tool call');
+    }
+    await latest.setSetting('context_window', ' 12 ');
+    await expect(latest.setSetting('large', 'x'.repeat(LIMITS.rowBytes.value))).rejects.toThrow('too-large');
+    expect(await latest.settings()).toEqual({ context_window: 12 });
+    expect(await latest.storage.keys()).toEqual([]);
+  } finally { host.close(); }
+}));
+
+it('streams Risu downloads before EOF and cancels after headers without widening relay methods', () => withTools(async (session, connect) => {
+  const { host, nativeFetch, module } = await networkFrame(session, connect);
+  const cancelled = vi.fn();
+  const log = stubRelay(() => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(Uint8Array.of(9)); },
+    cancel: cancelled,
+  }), { headers: { [RELAY_HEADER]: 'upstream' } }));
+  try {
+    const url = 'https://example.org/file';
+    for (const method of ['PUT', 'PATCH', 'DELETE']) {
+      await expect(nativeFetch(url, { method })).rejects.toThrow('local-method');
+    }
+    expect(log).toHaveLength(0);
+    expect(host.issues().get(module)?.map(({ method }) => method)).toEqual(['PUT', 'PATCH', 'DELETE']);
+    const cancel = new AbortController();
+    const reader = (await nativeFetch(url, { signal: cancel.signal })).body!.getReader();
+    expect((await reader.read()).value).toEqual(Uint8Array.of(9));
+    const pending = reader.read();
+    cancel.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(cancelled).toHaveBeenCalledOnce());
+  } finally { host.close(); }
+}));
+
+it('saves a tagged Risu inlay only with permission in its active chat, validates data URLs and refuses late revoked writes', () => withTools(async (session, connect) => {
+  await answerable(session);
+  const added = await importTool(session.store, session.files, risuPlugin('images', 'Risuai.createInlay(bytes)'));
+  if (!added.ok) throw new Error(added.error);
+  const module = added.data.id;
+  await setModuleAlways(session.store, module, true);
+  const chat = crypto.randomUUID();
+  await server.hold(session.store, chat);
+  await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+  type Risu = {
+    createInlay(data: string | Uint8Array, opts?: { name?: string }): Promise<string | null>;
+    readInlay(id: string): Promise<{ name: string; data: string } | null>;
+    requestPluginPermission(name: string): Promise<boolean>;
+  };
+  let risu!: Risu;
+  const transport = inProcessRisu((scope) => { risu = scope.Risuai as Risu; });
+  const host = connect(transport.open);
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=';
+  const fake = vi.fn(async () => ({ close: vi.fn() }));
+  vi.stubGlobal('createImageBitmap', fake);
+  try {
+    await setGrant(session.store, module, 'inlay', false);
+    await host.warm(chat);
+    expect(await risu.requestPluginPermission('inlay')).toBe(false);
+    expect(await risu.createInlay(png)).toBeNull();
+    expect(session.store.children('inlay', chat)).toHaveLength(0);
+    await setGrant(session.store, module, 'inlay', true);
+    expect(await risu.requestPluginPermission('inlay')).toBe(true);
+    await expect(risu.createInlay('https://example.org/pic.png')).rejects.toThrow(/data URI/);
+    await expect(risu.createInlay('data:image/svg+xml;base64,AAAA')).rejects.toThrow(/data URI/);
+    await expect(risu.createInlay(new Uint8Array([1, 2]))).rejects.toThrow('not-a-picture');
+    expect(fake).not.toHaveBeenCalled();
+    const name = await risu.createInlay(png, { name: '달.png' });
+    expect(name).toMatch(/^[a-f0-9-]{36}$/);
+    expect(await risu.readInlay(name!)).toEqual({ name: '달.png', data: png, type: 'image', ext: 'png' });
+    const [held] = session.store.children('inlay', chat);
+    expect(held?.value).toMatchObject({ name, type: 'image/png', label: '달.png' });
+    expect(held?.value.attached).toBeUndefined();
+    const api = transport.frames[0]!.api!.frame!;
+    const open = (await api.chat())!;
+    expect(await api.createInlay({ ...open, id: 'elsewhere' }, new Uint8Array(), null)).toBeNull();
+    fake.mockImplementationOnce(async () => {
+      await setGrant(session.store, module, 'inlay', false);
+      return { close: vi.fn() };
+    });
+    expect(await risu.createInlay(png)).toBeNull();
+    expect(session.store.children('inlay', chat)).toHaveLength(1);
   } finally { host.close(); }
 }));

@@ -69,16 +69,27 @@ What the server can still see:
 
 Supported: character cards v2/v3 (PNG, charx, JSON), `.risum` modules (including the one inside a charx), lorebooks, regex scripts, CBS, `.risup` presets, bot HTML/CSS, Lua and block triggers.
 
-Hazelle accepts RisuAI v3 plugins through an adapter. Older plugin APIs are unsupported. Import checks the API names and addresses it can recognize in the code. In the plugin's settings, **호환성 점검** lists blocked resources and requests seen since the last page load. The chat's inspection log also shows the first occurrence. A plugin may have recovered by another route.
-
-- Turn on **외부 연결** only for plugins you trust with your chat. It allows HTTP API calls through the host and direct HTTPS loads of images, stylesheets, fonts, audio and video. Account downloads of public HTTPS files can follow five redirects on GET requests with no headers except an optional `Accept`. The host drops that header on redirect and checks each new address. Guests use the browser, which requires CORS and cannot follow these redirects.
-- The frame can read its own `blob:` and `data:` URLs without network permission. A plugin loading an inline module can use the document's script nonce. External script URLs and inline HTML event handlers remain blocked.
-- The plugin's storage preserves top-level `ArrayBuffer`, `Uint8Array` and `Blob` values. Binary files sync encrypted with the account and count toward its image storage. The browser keeps an encrypted copy when space permits, so the next session can open it locally. Logging out removes that copy. The limits are 24 MiB per file and 32 MiB per plugin, separate from its JSON allowance. Review or delete individual files under **플러그인이 저장한 파일**. A plugin may download a deleted file again.
-- For a service running on this device, enable **외부 연결**, open **내 PC의 서비스**, and enter an exact HTTP or HTTPS address with a port, such as `http://127.0.0.1:11434`. The host must be `127.0.0.1` or `localhost`. **이 주소 허용** allows this plugin to read and change data at every path on that service. The grant stays in this browser for this account and this installed file. A code change needs a new grant. **연결 시험** sends an unauthenticated GET to the root. **허용 취소** stops active calls. The service must allow the app's origin via CORS and the browser may ask for local network access. Some browsers require an HTTPS service when Hazelle itself uses HTTPS. These calls omit browser credentials, reject redirects and accept responses up to 32 MiB. Addresses reserved by a self-hosted installation in `HAZELLE_LOCAL_PROVIDERS` still use its server.
-
 Not imported: RisuAI's long-term memory data, and encrypted cards and backups. The import summary shows what was skipped.
 
 RisuAI's bugs and quirks are deliberately not reproduced, even where existing bots rely on them.
+
+### RisuAI v3 plugins
+
+Hazelle runs v3 plugins through an adapter. Older plugin APIs are unsupported. Import checks for known API names and addresses in the code. In the plugin's settings, **호환성 점검** lists blocked resources and requests seen since the last page load. The chat's inspection log also shows the first occurrence. A plugin may have recovered by another route.
+
+- Turn on **외부 연결** only for plugins you trust with your chat. It enables API calls through the host and direct HTTPS loads of images, stylesheets, fonts, audio and video. Public HTTPS downloads can follow up to five redirects on an account when the request is a GET with at most an `Accept` header. The host drops that header on redirect and checks each new address. Guests use the browser, which requires CORS and cannot inspect these redirects.
+- The plugin frame can read its own `blob:` and `data:` URLs without network permission. Inline modules can use the document's script nonce. External script URLs and inline HTML event handlers remain blocked.
+- Risu settings are private to the plugin, including keys outside its settings form. Integer fields accept decimal integer strings in JavaScript's safe range. Plugin storage preserves top-level `ArrayBuffer`, `Uint8Array` and `Blob` values. These files sync encrypted and count toward the account's image storage. Limits are 24 MiB per file and 32 MiB per plugin, separate from JSON. The browser caches encrypted copies when space permits and removes them on logout. Deleting a file in **플러그인이 저장한 파일** removes it across devices. The plugin may download it again.
+- **번역 요청과 결과 편집** gives a plugin's Risu replacers the chat's translation prompt and result. Calls using the same plugin wait for each other so a plugin can match each result to its source. The standalone translator, translations requested by a plugin and replies resumed after a reload skip these callbacks.
+- **채팅에 이미지 저장** lets `createInlay` save image bytes or an image data URI in the current chat. Images must decode and fit within 24 MiB and 32 million pixels. The plugin can read them back by ID with `readInlay`. To send imported images in messages to the model, enable **가져온 이미지도 보내기** for the chat.
+
+### Services on your device
+
+Enable **외부 연결**, open **내 PC의 서비스** and enter an exact HTTP or HTTPS address with a port, such as `http://127.0.0.1:11434`. The host must be `127.0.0.1` or `localhost`. **이 주소 허용** permits the plugin to read, save, edit and delete data at every path on that service. The grant is specific to this browser, account and installed plugin file. Changing the code requires a new grant.
+
+- Previously approved addresses keep GET and POST. Use **수정·삭제 허용** for an individual address to add PUT, PATCH and DELETE. A new address includes these methods. Remote calls and addresses reserved by a self-hosted installation in `HAZELLE_LOCAL_PROVIDERS` still use the existing GET and POST routes.
+- **연결 시험** sends an unauthenticated GET to the root. The service must allow the app's origin and requested methods via CORS. Browsers may ask for local network access or require HTTPS for the service. Device requests omit browser credentials and reject redirects.
+- The plugin can read progress from `fetch` or `nativeFetch` before the response ends. Device responses have a 32 MiB cumulative limit and a five-minute timeout. **허용 취소** stops active calls, including streams that already received headers.
 
 ## Self-hosting
 

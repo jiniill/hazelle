@@ -1,5 +1,7 @@
+import { deviceMethod } from '../tool-api/protocol';
 import { isBinary } from '../tool-api/manifest';
-import { toBase64 } from '../base64';
+import { LIMITS } from '../tool-api/limits';
+import { fromBase64, toBase64 } from '../base64';
 import type { pageLayer } from './layer';
 import { RISU_ABSENT, RISU_DATABASE_GAPS, RISU_DECLINED, RISU_NODE_GAPS, RISU_REPLACERS, risuHas } from '../tool-api/risu-methods';
 import { risuAsset } from '../tool-api/risu-assets';
@@ -250,18 +252,22 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const chatless = <T extends object>(value: T) => Object.defineProperty(value, 'chats', { get: () => { tell('character.chats'); return undefined; } });
   const listed = ({ id, name }: Listed) => Object.defineProperties({ id, name }, Object.fromEntries([...CHAT_KEYS].filter((key) => key !== 'id').map((key) => [key, { get: () => { tell('character.chats:whole'); return undefined; } }])));
   // The chat of a turn stage while its handlers run, by chat id since one frame serves every chat: Risu's calls then
-  // read the turn, with what the bot's scripts wrote in it, and what they write lands with it. A chat's stages run one
-  // at a time (the story lock), so one never nests in another. showing is never one: nothing it does is saved.
-  const staged = new Map<string, Hazelle.Chat>();
+  // read the turn, with what the bot's scripts wrote in it, and what they write lands with it. A translation can
+  // overlap a turn. Remove each finished handler even when another handler started after it.
+  const staged = new Map<string, Hazelle.Chat[]>();
   const during = async <T>(chat: Hazelle.Chat, run: () => Promise<T>) => {
-    const outer = staged.get(chat.id);
-    staged.set(chat.id, chat);
-    try { return await run(); } finally { if (outer) staged.set(chat.id, outer); else staged.delete(chat.id); }
+    const active = staged.get(chat.id) ?? [];
+    active.push(chat);
+    staged.set(chat.id, active);
+    try { return await run(); } finally {
+      active.splice(active.indexOf(chat), 1);
+      if (!active.length) staged.delete(chat.id);
+    }
   };
   // saved: the frame's own chat, where the story is written at once as Risu writes it; a turn's chat refuses it.
   const both = async () => {
     const saved = await frame.chat();
-    return saved && { saved, chat: staged.get(saved.id) ?? saved };
+    return saved && { saved, chat: staged.get(saved.id)?.at(-1) ?? saved };
   };
   const current = async () => (await both())?.chat ?? null;
   const buttons = new Map<string, { label: string; run: Callback }>();
@@ -320,6 +326,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   const handlers: Record<Mode, Set<Handler>> = { display: new Set(), output: new Set(), input: new Set(), process: new Set() };
   const listeners = new Set<Listener>();
   const unloads: Callback[] = [];
+  const onUnload = async (callback: Callback) => { unloads.push(callback); };
   // The chat's screen in the root document (layer.ts): the open chat's messages as Risu's rows, the greeting first,
   // shown anew at the next look into it once the app says the rows read last were drawn anew, and at once for a plugin
   // that watches.
@@ -505,14 +512,14 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     };
   };
   // nativeFetch over the tool's fetch, which the relay carries: a refusal rejects as a failed fetch does, and the answer
-  // is a Response made here, read whole before it is handed over. A body that is no text (a form, a blob, bytes) goes
+  // is a Response made here, with a stream pulled as the plugin reads it. A body that is no text (a form, a blob, bytes) goes
   // as the bytes fetch itself would send, under the content type it would name.
   const localFetch = typeof scope.fetch === 'function' ? (scope.fetch as typeof fetch).bind(scope) : null;
   const fetchOf = async (url: string | URL, init: RequestInit = {}) => {
     if (localFetch && /^(?:blob|data):/i.test(String(url))) return localFetch(url, init);
     init.signal?.throwIfAborted();
     const method = (init.method ?? 'GET').toUpperCase();
-    if (method !== 'GET' && method !== 'POST') throw new TypeError(`Failed to fetch: Hazelle sends GET and POST only, not ${method}`);
+    if (method !== 'GET' && method !== 'POST' && !deviceMethod(method)) throw new TypeError(`Failed to fetch: unsupported method ${method}`);
     if (init.body != null && method === 'GET') throw new TypeError('Failed to fetch: a GET carries no body');
     const headers = new Headers(init.headers);
     let body: string | Uint8Array | undefined;
@@ -527,7 +534,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     const chat = await current();
     if (!chat) throw new TypeError('Failed to fetch: no chat is open');
     const follow = method === 'GET' && (init.redirect === undefined || init.redirect === 'follow');
-    const answer = await chat.fetch(String(url), { method, ...(follow && { follow }), headers: Object.fromEntries(headers), ...(body !== undefined && { body }), ...(init.signal && { signal: init.signal }) });
+    const answer = await frame.request(chat, String(url), { method, ...(follow && { follow }), headers: Object.fromEntries(headers), ...(body !== undefined && { body }), ...(init.signal && { signal: init.signal }) });
     if (!answer.ok) throw new TypeError(`Failed to fetch: ${answer.reason}${answer.code ? ` (${answer.code})` : ''}`);
     return new Response(NULL_BODY.has(answer.status) ? null : answer.body, { status: answer.status, headers: answer.headers });
   };
@@ -544,7 +551,10 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   };
   // The three Risu stores are one synced tool storage here, each under its own prefix so their keys never meet.
   const local = storage('local:');
-  const getArgument = async (key: string) => (await api.settings())[key];
+  const getArgument = async (key: string) => {
+    const settings = await api.settings();
+    return Object.hasOwn(settings, key) ? settings[key] : undefined;
+  };
   const setArgument = (key: string, value: string | number) => api.setSetting(key, value);
   // Risu's translation cache, from each text translated to its translation, over the open chat's translations only, where
   // Risu's spans every chat.
@@ -703,7 +713,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       listen('tool');
     },
     unregisterMCP: async (identifier: string) => { if (mcps.delete(identifier)) await offer(); },
-    onUnload: async (callback: Callback) => { unloads.push(callback); },
+    onUnload,
+    registerPluginUnload: onUnload,
     log: async (message: string) => console.log(message),
     pluginStorage: storage('plugin:'),
     getLocalPluginStorage: async () => local,
@@ -754,7 +765,7 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       }
       return lorebook.map((entry) => reads.get(entry) ?? loreEntry(entry));
     },
-    requestPluginPermission: async () => true,
+    requestPluginPermission: async (name: string) => name === 'inlay' ? frame.inlayPermission() : true,
     // Risu's log of its requests, the newest first, each url cut to its origin and path: here the model calls the app
     // made in the open chat (Chat requests). null while the user has not let the plugin read them, as Risu answers a
     // refused permission. response and status are left out where the app kept none.
@@ -810,6 +821,8 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
     addRisuReplacer: async (type: string, replacer: Replacer) => {
       if (!RISU_REPLACERS.has(type)) refuse(`addRisuReplacer:${type}`);
       replacers[type as keyof typeof replacers].add(replacer);
+      listen('translating');
+      listen('translated');
       for (const stage of type === 'beforeRequest' ? ['requesting', 'calling'] as const : ['replying'] as const) listen(stage);
     },
     removeRisuReplacer: async (type: string, replacer: Replacer) => { replacers[type as keyof typeof replacers]?.delete(replacer); },
@@ -854,18 +867,34 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       if (!chat) throw new Error('No active chat found');
       return chat.cbs(String(text ?? ''));
     },
+    createInlay: async (data: Uint8Array | string, options?: { name?: string }) => {
+      const chat = await current();
+      if (!chat) return null;
+      let bytes: Uint8Array;
+      if (typeof data === 'string') {
+        const prefix = /^data:image\/(?:png|jpeg|jpg|webp|gif|avif);base64,/i.exec(data)?.[0];
+        if (!prefix) throw new TypeError('Expected a base64 image data URI');
+        if (data.length - prefix.length > Math.ceil(LIMITS.binaryValueBytes.value / 3) * 4) throw new Error('too-large');
+        bytes = fromBase64(data.slice(prefix.length));
+      } else {
+        if (!(data instanceof Uint8Array)) throw new TypeError('Expected Uint8Array or an image data URI');
+        if (data.byteLength > LIMITS.binaryValueBytes.value) throw new Error('too-large');
+        bytes = data.buffer.byteLength === data.byteLength ? data : data.slice();
+      }
+      return frame.createInlay(chat, bytes, options?.name ?? null);
+    },
     // Risu's inlay asset; type is the MIME type's own word (image, video, audio), as Risu's are.
     readInlay: async (id: string) => {
       const chat = await current();
       const inlay = chat && await chat.inlay(String(id));
       if (!inlay) return null;
       const [type, ext] = inlay.type.split('/');
-      return { data: `data:${inlay.type};base64,${toBase64(inlay.bytes)}`, ext, name: id, type };
+      return { data: `data:${inlay.type};base64,${toBase64(inlay.bytes)}`, ext, name: inlay.label ?? id, type };
     },
     nativeFetch: fetchOf,
     // globalFetch defaults JSON requests to POST; rawResponse returns bytes.
     // Preserve Risu failure envelope even for malformed JSON: { ok: false, data: message, status: 400 }.
-    risuFetch: async (url: string, arg: { body?: unknown; headers?: Record<string, string>; method?: 'GET' | 'POST'; rawResponse?: boolean; abortSignal?: AbortSignal } = {}) => {
+    risuFetch: async (url: string, arg: { body?: unknown; headers?: Record<string, string>; method?: 'GET' | 'POST' | Hazelle.DeviceMethod; rawResponse?: boolean; abortSignal?: AbortSignal } = {}) => {
       try {
         const response = await fetchOf(url, { method: arg.method ?? 'POST', headers: { ...(arg.method !== 'GET' && { 'Content-Type': 'application/json' }), ...arg.headers }, body: JSON.stringify(arg.body), signal: arg.abortSignal ?? null });
         const data: unknown = arg.rawResponse ? new Uint8Array(await response.arrayBuffer()) : await response.json();
@@ -898,7 +927,15 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
   };
   // The chat's own request and reply are Risu's 'model'; a script's call for the 보조 모델 is its 'otherAx', the mode
   // Lua's axLLM asks with unless told another.
-  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'wiring' | 'tool']: Hazelle.Events[E] } = {
+  const replaceAfter = async (text: string, mode: 'model' | 'translate') => {
+    let content = text;
+    for (const replacer of [...replacers.afterRequest]) {
+      const next = await replacer(content as never, mode);
+      if (typeof next === 'string') content = next;
+    }
+    return content;
+  };
+  const stages: { [E in (typeof STAGES)[Mode] | 'calling' | 'translating' | 'translated' | 'wiring' | 'tool']: Hazelle.Events[E] } = {
     // What an MCP tool answers goes back to the model as its text; a part that is none (a picture, a resource) is told
     // to 점검, and an answer with no text at all fails the call.
     tool: (chat, name, args) => during(chat, async () => {
@@ -910,14 +947,13 @@ export function installRisu(api: Hazelle.Api, scope: Scope, layerOf: typeof page
       if (!texts.length) throw new Error('The MCP tool answered no text');
       return texts.join('\n');
     }),
-    replying: (chat, text) => during(chat, async () => {
-      let content = text;
-      for (const replacer of [...replacers.afterRequest]) {
-        const next = await replacer(content as never, 'model');
-        if (typeof next === 'string') content = next;
-      }
-      return edited('output', content);
+    replying: (chat, text) => during(chat, async () => edited('output', await replaceAfter(text, 'model'))),
+    translating: (chat, messages) => during(chat, async () => {
+      let risu: unknown = messages.map(({ role, content, cache }) => ({ role, content, ...(cache && { cachePoint: true }) }));
+      for (const replacer of [...replacers.beforeRequest]) risu = await replacer(risu as never, 'translate');
+      return fromRisu(risu, new Set());
     }),
+    translated: (chat, text) => during(chat, () => replaceAfter(text, 'translate')),
     sending: (chat, text) => during(chat, () => edited('input', text)),
     requesting: (chat, messages) => during(chat, async () => {
       const processed: Hazelle.RequestMessage[] = [];

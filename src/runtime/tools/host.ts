@@ -8,6 +8,7 @@ import { live } from '../../model/library';
 import { toolId, type Tool, type ToolUnit } from '../../model/tool';
 import type { FileRef } from '../../vault/files';
 import type { Json, ToolFunction } from '../../tool-api/manifest';
+import { sendBytes } from '../../tool-api/byte-stream';
 import { LOG_LEVELS, type Down, type EventName } from '../../tool-api/protocol';
 import { LIMITS } from '../../tool-api/limits';
 import type { ScriptOutcome } from '../scripts/lua/event';
@@ -16,7 +17,7 @@ import type { Session } from '../session';
 import type { StoreChange } from '../store/object-index';
 import type { ObjectStore } from '../store/store';
 import { Heartbeat } from '../worker';
-import { ToolApi, logged, type ToolServices } from './api';
+import { FetchStream, ToolApi, logged, type ToolServices } from './api';
 import { header } from './hands/account';
 import type { LaidLayer, MenuItem, ToolFrames, ToolMenu, ToolLayer, ToolPage, ToolRooms, ToolShown, ToolSlot, Tools } from './facade';
 import { toolFrame, type OpenFrame } from './frame';
@@ -24,7 +25,7 @@ import type { DraftTrial } from './drafts';
 import { isFrameTool, noCalls, ToolFailure, type Entry, type EntryCode, type EntryTrial, type Frame, type TrialCalls, type TrialWrite } from './frame-state';
 import { rereadTool, toolsOf } from './store';
 
-const EVENTS = new Set<EventName>(['reply', 'opened', 'writing', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'showing', 'prompt', 'change', 'branch', 'menu', 'action', 'illustrate', 'illustrating', 'input', 'tool', 'settings', 'open', 'message']);
+const EVENTS = new Set<EventName>(['reply', 'opened', 'writing', 'replying', 'sending', 'requesting', 'wiring', 'calling', 'translating', 'translated', 'showing', 'prompt', 'change', 'branch', 'menu', 'action', 'illustrate', 'illustrating', 'input', 'tool', 'settings', 'open', 'message']);
 const IDLE_MS = 10 * 60_000;
 // A stored value as a change compares it: a file's by its id, which its bytes name, so 4 MB is never stringified.
 const storedAt = (store: ObjectStore, kind: 'tooldata' | 'toolfile', id: string) => {
@@ -49,6 +50,8 @@ const eventFields = (event: ToolEvent): Partial<Extract<Down, { kind: 'event' }>
     case 'requesting': return { messages: event.messages, turning: event.turn };
     case 'wiring': return { body: event.body, wire: event.wire };
     case 'calling': return { messages: event.messages, role: event.role };
+    case 'translating': return { messages: event.messages };
+    case 'translated': return { text: event.text };
     case 'showing': return { shown: event.shown };
     case 'prompt': return { turn: event.turn };
     case 'change': return { change: event.change };
@@ -216,9 +219,31 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     if (entry.file?.id !== unit.tool.file.id || !this.allowed(chat, entry.module)) throw new ToolStopped();
     entry.chats.add(chat);
     this.idle(entry);
-    const frame = await until(this.background(entry), signal);
+    const translation = event.kind === 'translating' || event.kind === 'translated';
+    const enabled = () => entry.tool.manifest.risu?.replacers && live(this.session.store.get('module', entry.module))?.value.editsTranslations === true;
+    if (translation && !enabled()) return noOutcome();
+    // A frame first started (or restarted) after the request has no source to pair with this reply.
+    if (event.kind === 'translated' && entry.background?.translation?.pair !== event.pair) return noOutcome();
+    let frame = await until(this.background(entry), signal);
     if (!frame.listens.has(event.kind)) return noOutcome();
-    return this.dispatch(frame, chat, scope, event, host, signal);
+    if (!translation) return this.dispatch(frame, chat, scope, event, host, signal);
+    if (event.kind === 'translating' && frame.translation) {
+      // A previous call ended without its counterpart (e.g. the provider failed). Risu plugins can retain a
+      // FIFO of sources in their closures. Start clean instead of giving the next reply to the previous source.
+      // Let a visible plugin or a busy frame finish its work. While it does, use the ordinary translation.
+      if (entry.slot || entry.shown || frame.pending.size || frame.calls.size) return noOutcome();
+      this.endFrame(frame, new ToolStopped());
+      frame = await until(this.background(entry), signal);
+      if (!frame.listens.has(event.kind)) return noOutcome();
+    }
+    if (!enabled() || !this.allowed(chat, entry.module)) return noOutcome();
+    if (event.kind === 'translating') frame.translation = { pair: event.pair, chat, ready: false };
+    else if (frame.translation?.pair !== event.pair || !frame.translation.ready || frame.translation.chat !== chat) return noOutcome();
+    const outcome = await this.dispatch(frame, chat, scope, event, host, signal);
+    if (!enabled() || frame.translation?.pair !== event.pair) return noOutcome();
+    if (event.kind === 'translated') delete frame.translation;
+    else frame.translation.ready = true;
+    return outcome;
   }
 
   // A studio draft run on chat as no installed plugin: under its own module id, no consent, journal, stall count or stored
@@ -504,7 +529,14 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       const cancel = new AbortController();
       frame.calls.set(call, cancel);
       void this.api.call(frame, data.method, data.args, data.event, cancel.signal, (from, text) => this.send(frame, { kind: 'part', call, from, text })).then(
-        (value) => this.send(frame, { kind: 'answer', call, ok: true, value }),
+        (value) => {
+          if (!(value instanceof FetchStream)) return this.send(frame, { kind: 'answer', call, ok: true, value });
+          // A streamed call occupies its slot until EOF, cancellation, frame shutdown or timeout.
+          const { transfer, done } = sendBytes(value.body, AbortSignal.any([value.signal, frame.closing.signal, AbortSignal.timeout(LIMITS.responseMs.value)]));
+          const answer: Hazelle.FetchAnswer<MessagePort> = { ok: true, status: value.status, headers: value.headers, body: transfer };
+          this.send(frame, { kind: 'answer', call, ok: true, value: answer }, [transfer]);
+          return done;
+        },
         (error: unknown) => this.send(frame, { kind: 'answer', call, ok: false, value: told(error) }),
       ).finally(() => frame.calls.delete(call));
       return;
@@ -543,7 +575,9 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
     this.idle(frame.entry);
   }
 
-  private send(frame: Frame, message: Down) { if (!frame.closing.signal.aborted || frame.unloading) frame.connection.port.postMessage(message); }
+  private send(frame: Frame, message: Down, transfer: Transferable[] = []) {
+    if (!frame.closing.signal.aborted || frame.unloading) frame.connection.port.postMessage(message, transfer);
+  }
 
   private idle(entry: Entry) {
     if (entry.idle) clearTimeout(entry.idle);
@@ -614,6 +648,13 @@ export class ToolHost implements Tools, Binding<ToolUnit, ToolEvent, ToolReach> 
       // A manifest changed once a frame holds the code restarts the tool; before, the entry takes it (rereadTool's).
       if (!tool || !live(this.session.store.get('module', entry.module)) || tool.file.id !== entry.file?.id || (loadedOn(entry) && tool.manifest !== entry.tool.manifest && JSON.stringify(tool.manifest) !== JSON.stringify(entry.tool.manifest))) { this.end(entry, new ToolStopped()); continue; }
       this.settingsChanged(entry, tool);
+      const frame = entry.background;
+      if (frame?.translation && (this.session.store.get('module', entry.module)?.value.editsTranslations !== true || !this.allowed(frame.translation.chat, entry.module))) {
+        frame.translation.ready = false;
+        for (const [id, pending] of frame.pending) {
+          if (pending.event === 'translating' || pending.event === 'translated') this.settle(frame, id, new ToolStopped());
+        }
+      }
       // A withdrawn network answer cannot wait for the frame's next start: its CSP still lets pictures out.
       if (framesOf(entry).some((frame) => frame.network) && !this.api.networkOn(entry)) { this.end(entry, new ToolStopped()); continue; }
       // A consent given while it runs restarts a frame no slot shows, for its pictures from outside; one shown keeps its

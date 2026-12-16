@@ -547,10 +547,11 @@ export type TranslationInput = {
 // translated ones. Typed text is its own source either way; the messages before it are read as a source is.
 // No chat means depth/card-replacement lore has no destination. spans masks protected source and must round-trip;
 // no source slot means no spans.
-export const assembleTranslation = (input: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid | RanAway => stoppable(() => translation(input));
+export type TranslationPrompt = { source: string; sourceAt: number; messages: ChatMessage[]; spans: string[] };
+export const assembleTranslation = (input: TranslationInput): TranslationPrompt | ProtectInvalid | RanAway => stoppable(() => translation(input));
 
 // A message whose CBS ran away is its source as written, tags and all, and the display says so.
-function translation({ scope, of, take, prompt, translations, notes, request, language, seed, countTokens }: TranslationInput): { source: string; messages: ChatMessage[]; spans: string[] } | ProtectInvalid {
+function translation({ scope, of, take, prompt, translations, notes, request, language, seed, countTokens }: TranslationInput): TranslationPrompt | ProtectInvalid {
   const rules = protectRules(prompt.protect ?? []);
   if ('kind' in rules) return rules;
   const { texts: displayed, staged, variables } = renderChat('display', scope, take);
@@ -562,7 +563,10 @@ function translation({ scope, of, take, prompt, translations, notes, request, la
   const laid = lay(scope, prompt.blocks, history, variables, seed, remembered(countTokens), language);
   const { parts } = templateOf<'translate'>(prompt.blocks, laid, { description: [], persona: scope.persona, lorebook: laid.lorebook, note: notes, recent: recentOf(scope, texts, before, translations), source });
   const kept = keptSpans(parts, spans, keepTokens(spans.length, 'the source kept out of the translation', 'translate, drop, change or add'));
-  return { source, messages: taskMessages(parts), spans: kept };
+  const sent = taskSent(parts);
+  // Only mark the actual source slot. The same text may also occur in a note or the translation history.
+  const sourceAt = sent.findLastIndex(({ from, message }) => from.kind === 'block' && from.slot === 'source' && message.content === source);
+  return { source, sourceAt, messages: sent.map(({ message }) => message), spans: kept };
 }
 
 // kept: what the source's tokens stand for; never: what the task must not do to one.

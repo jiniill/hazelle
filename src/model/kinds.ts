@@ -154,7 +154,7 @@ const ENTRIES = {
 } satisfies Record<Entry['type'], Check>;
 
 // Typed by the tool contract's own list, which the model may not import as a value (eslint/boundaries.js).
-const TOOL_USES: Record<ToolUse, true> = { model: true, embed: true, decide: true, draw: true, speak: true, memory: true, illustrate: true, network: true, chats: true, requests: true, body: true, modules: true, plugins: true };
+const TOOL_USES: Record<ToolUse, true> = { model: true, embed: true, decide: true, draw: true, speak: true, memory: true, illustrate: true, network: true, chats: true, requests: true, body: true, modules: true, plugins: true, inlay: true, translation: true };
 const picture = shape({ name: str, type: str, size: num, file: shape({ id: str, key: str }) });
 const toggle = shape({ key: str, label: str, kind: str });
 const mark = shape({ label: str });
@@ -219,7 +219,7 @@ const SHAPES = {
   original: shape({ ...all(str, 'name', 'path'), size: num, file: shape({ id: str, key: str }) }),
   likeness: shape({ portraits: listOf(shape({ ...all(str, 'name', 'look', 'artist', 'source'), aliases: listOf(str), outfits: listOf(shape(all(str, 'name', 'tags'))) })), at: num, receipt: orNull(isRecord) }),
   share: shape({ share: str, key: str }),
-  inlay: (value) => picture(value) && isRecord(value) && (value.attached === undefined || value.attached === true),
+  inlay: (value) => picture(value) && isRecord(value) && optStr(value.label) && (value.attached === undefined || value.attached === true),
   textfile: shape(all(str, 'name', 'title', 'text')),
   chat: shape({ title: orNull(str), character: orNull(str), models: isRecord, cast: (value) => value === undefined || listOf(str)(value), bookmarks: (value) => value === undefined || listOf(shape({ message: str }))(value), loreFolders: (value) => value === undefined || listOf(shape({ id: str, name: str }))(value), movedPictures: (value) => value === undefined || value === true, sendsPrompt: (value) => value === undefined || value === true, starred: (value) => value === undefined || value === true, webSearch: (value) => value === undefined || value === true, rooms: (value) => value === undefined || (isRecord(value) && Object.values(value).every((shown) => shown === 'folded' || shown === 'hidden')), folder: optStr }),
   entry: (value) => isRecord(value) && typeof value.type === 'string' && Object.hasOwn(ENTRIES, value.type) && ENTRIES[value.type as Entry['type']](value),

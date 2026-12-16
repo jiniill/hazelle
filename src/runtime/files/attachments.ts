@@ -1,7 +1,8 @@
 import type { ChatMessage, InputPicture } from '../../connectors/types';
-import { imageType } from '../../engine/import/card';
+import { imageSize, imageType } from '../../engine/import/card';
 import type { Assembled } from '../../engine/pipeline';
-import type { Inlay, TextFile } from '../../model/library';
+import { live, type Inlay, type TextFile } from '../../model/library';
+import { LIMITS } from '../../tool-api/limits';
 import { toBase64 } from '../../base64';
 import type { ApiResult } from '../api';
 import type { Drafts } from '../device/drafts';
@@ -45,13 +46,41 @@ export async function addDraftFile({ drafts }: { drafts: Drafts }, key: string, 
   return 'added';
 }
 
+// A plugin never supplies the tag id or the flag that would send the picture as a composer attachment.
+export async function saveInlay(
+  { store, files }: { store: ObjectStore; files: Files }, chat: string, bytes: Uint8Array<ArrayBuffer>, label: string | null,
+  signal: AbortSignal, allowed: () => boolean,
+): Promise<ApiResult<string>> {
+  const size = imageSize(bytes);
+  if (!size) return { ok: false, error: 'not-a-picture' };
+  if (bytes.byteLength > LIMITS.binaryValueBytes.value || size.width * size.height > LIMITS.inlayPixels.value) return { ok: false, error: 'too-large' };
+  return store.pinned(async () => {
+    const valid = () => !signal.aborted && allowed() && !!live(store.get('chat', chat));
+    if (!valid()) return { ok: false, error: 'stopped' } as const;
+    try {
+      const decoded = await createImageBitmap(new Blob([bytes], { type: size.type }), { resizeWidth: 1, resizeHeight: 1 });
+      decoded.close();
+    } catch { return { ok: false, error: 'not-a-picture' } as const; }
+    if (!valid()) return { ok: false, error: 'stopped' } as const;
+    const saved = await files.save([bytes], { signal });
+    if (!saved.ok) return saved;
+    const [file] = saved.data;
+    if (!file) return { ok: false, error: 'files-full' } as const;
+    const name = crypto.randomUUID();
+    const picture = { name, type: size.type, size: bytes.byteLength, file, ...(label && { label }) };
+    const held = await keepAttachments(store, chat, [picture], [], valid);
+    return held.ok ? { ok: true, data: name } as const : held;
+  }, signal);
+}
+
 // Save attachment rows before the turn reads them; retain the new chat across its first render.
 // Retrying a failed send reuses existing names instead of duplicating rows.
-export async function keepAttachments(store: ObjectStore, chat: string, pictures: readonly Inlay[], files: readonly TextFile[]): Promise<ApiResult<null>> {
+export async function keepAttachments(store: ObjectStore, chat: string, pictures: readonly Inlay[], files: readonly TextFile[], allowed?: () => boolean): Promise<ApiResult<null>> {
   const lease = store.retainChat(chat);
   try {
     const unloaded = await lease.ready;
     if (unloaded) return unloaded;
+    if (allowed && !allowed()) return { ok: false, error: 'stopped' };
     const heldPictures = new Set(store.children('inlay', chat).map(({ value }) => value.name));
     const heldFiles = new Set(store.children('textfile', chat).map(({ value }) => value.name));
     const writes = [

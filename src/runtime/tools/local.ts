@@ -1,6 +1,9 @@
 import { ChangeSignal } from '../../change-signal';
 import { destination } from '../../contracts/target';
-import type { HttpRequest } from '../../contracts/http';
+import type { ToolRequest } from '../../engine/script-api';
+import { LIMITS } from '../../tool-api/limits';
+import { readBytes } from '../../tool-api/byte-stream';
+import { deviceMethod } from '../../tool-api/protocol';
 import { LOCAL_WORKER } from '../../contracts/sandbox';
 import { live } from '../../model/library';
 import { toolId } from '../../model/tool';
@@ -10,20 +13,29 @@ import type { ObjectStore } from '../store/store';
 import { moduleWorker } from '../worker';
 import { serviceAddress, serviceOf, type LocalReply, type LocalRequest } from './local-request';
 
-function send(message: LocalRequest, signal: AbortSignal): Promise<LocalReply | null> {
+function send(message: LocalRequest, signal: AbortSignal, end: () => void): Promise<Response | null> {
   return new Promise((resolve) => {
-    if (signal.aborted) return resolve(null);
+    if (signal.aborted) { end(); return resolve(null); }
     const worker = moduleWorker(LOCAL_WORKER);
-    const finish = (reply: LocalReply | null) => {
+    const finish = () => {
       signal.removeEventListener('abort', stop);
       worker.terminate();
-      resolve(reply);
+      end();
     };
-    const stop = () => finish(null);
+    const stop = () => { finish(); resolve(null); };
     signal.addEventListener('abort', stop, { once: true });
     worker.onerror = stop;
     worker.onmessageerror = stop;
-    worker.onmessage = ({ data }: MessageEvent<LocalReply | null>) => finish(data);
+    worker.onmessage = ({ data }: MessageEvent<LocalReply | null>) => {
+      if (!data) return stop();
+      signal.removeEventListener('abort', stop);
+      // After headers the caller owns the response. A crashed worker must also settle a pending body read.
+      const failed = new AbortController();
+      worker.onerror = worker.onmessageerror = () => failed.abort(new TypeError('Device service worker failed'));
+      const body = data.body ? readBytes(data.body, AbortSignal.any([signal, failed.signal]), finish) : null;
+      if (!body) finish();
+      resolve(new Response(body, { status: data.status, headers: data.headers }));
+    };
     try { worker.postMessage(message); } catch { stop(); }
   });
 }
@@ -65,13 +77,22 @@ export class LocalServices {
   // A self-hosted installation's named providers already have a route and must never switch devices implicitly.
   onServer(url: URL) { return this.providers.includes(destination(url)); }
 
-  list(module: string, file: string): string[] {
+  // Addresses saved before device editing was offered keep only their original GET and POST access.
+  private grants(module: string, file: string): Map<string, boolean> {
+    const grants = new Map<string, boolean>();
     try {
       const saved: unknown = JSON.parse(localStorage.getItem(this.key(module)) ?? 'null');
-      if (!isRecord(saved) || saved.file !== file || !Array.isArray(saved.origins)) return [];
-      return saved.origins.filter((origin): origin is string => typeof origin === 'string' && serviceAddress(origin) === origin && !this.onServer(new URL(origin)));
-    } catch { return []; }
+      if (!isRecord(saved) || saved.file !== file || !Array.isArray(saved.origins)) return grants;
+      const edits = new Set(Array.isArray(saved.edits) ? saved.edits : []);
+      for (const origin of saved.origins) {
+        if (typeof origin === 'string' && serviceAddress(origin) === origin && !this.onServer(new URL(origin))) grants.set(origin, edits.has(origin));
+      }
+    } catch { grants.clear(); }
+    return grants;
   }
+
+  list(module: string, file: string) { return [...this.grants(module, file).keys()]; }
+  edits(module: string, file: string, origin: string) { return this.grants(module, file).get(origin) === true; }
 
   private enabled(module: string, file: string) {
     const tool = this.store.get('tool', toolId(module))?.value;
@@ -83,11 +104,11 @@ export class LocalServices {
     if (!origin) return 'invalid';
     if (this.onServer(new URL(origin))) return 'provider';
     if (allow && !this.enabled(module, file)) return 'disabled';
-    const origins = new Set(this.list(module, file));
-    if (allow) origins.add(origin);
+    const origins = this.grants(module, file);
+    if (allow) origins.set(origin, true);
     else if (!origins.delete(origin)) return null;
     try {
-      if (origins.size) localStorage.setItem(this.key(module), JSON.stringify({ file, origins: [...origins] }));
+      if (origins.size) localStorage.setItem(this.key(module), JSON.stringify({ file, origins: [...origins.keys()], edits: [...origins.keys()].filter((url) => origins.get(url)) }));
       else localStorage.removeItem(this.key(module));
     } catch { return 'unavailable'; }
     this.changed();
@@ -99,20 +120,24 @@ export class LocalServices {
     return reply instanceof Response ? reply.status : null;
   }
 
-  async fetch(module: string, file: string, request: HttpRequest, signal: AbortSignal, test = false): Promise<Response | RelayFailure> {
+  async fetch(module: string, file: string, request: ToolRequest, signal: AbortSignal, test = false): Promise<Response | RelayFailure> {
     const service = serviceOf(new URL(request.url));
-    const allowed = () => service && this.enabled(module, file) && this.list(module, file).includes(service);
     if (!service || request.publicOnly || request.proxy) return { kind: 'app', code: 'not-public' };
-    if (!allowed()) return { kind: 'app', code: 'local-not-allowed' };
+    const refusal = () => {
+      const edits = this.grants(module, file).get(service);
+      if (edits === undefined || !this.enabled(module, file)) return 'local-not-allowed';
+      return deviceMethod(request.method) && !edits ? 'local-upgrade' : null;
+    };
+    const code = refusal();
+    if (code) return { kind: 'app', code };
     const stop = new AbortController();
-    const check = () => { if (!allowed()) stop.abort(); };
+    const check = () => { if (refusal()) stop.abort(); };
     this.running.add(check);
-    const until = AbortSignal.any([this.closing, signal, stop.signal, AbortSignal.timeout(300_000)]);
-    try {
-      const reply = await send({ service, request, test }, until).catch(() => null);
-      if (until.aborted || !allowed()) return { kind: 'stopped' };
-      if (!reply) return { kind: 'app', code: 'local-failed' };
-      return new Response(reply.body, { status: reply.status, headers: reply.headers });
-    } finally { this.running.delete(check); }
+    const end = () => { this.running.delete(check); };
+    const until = AbortSignal.any([this.closing, signal, stop.signal, AbortSignal.timeout(LIMITS.responseMs.value)]);
+    const reply = await send({ service, request, test }, until, end).catch(() => { end(); return null; });
+    check();
+    if (until.aborted) return { kind: 'stopped' };
+    return reply ?? { kind: 'app', code: 'local-failed' };
   }
 }
