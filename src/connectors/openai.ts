@@ -1,3 +1,4 @@
+import { KEY_PAGES } from './key-pages';
 import type { ConnectionType } from './types';
 
 export const openai: ConnectionType = {
@@ -7,7 +8,7 @@ export const openai: ConnectionType = {
   group: 'maker',
   major: true,
   description: 'OpenAI API로 GPT를 써요.',
-  keyPage: 'https://platform.openai.com/api-keys',
+  keyPage: KEY_PAGES.openai,
   // Not chat completions: there GPT-5.6 refuses function tools while reasoning is on (live, 2026-10-29).
   endpoint: { baseUrl: 'https://api.openai.com/v1', protocol: 'responses' },
   detect: { key: /^sk-proj-/, host: 'api.openai.com' },

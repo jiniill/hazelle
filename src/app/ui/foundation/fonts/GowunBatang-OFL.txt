@@ -1,4 +1,4 @@
-Gowun Batang Regular and Bold, subset to the glyphs of the first page's words (src/contracts/start.ts, src/app/start/example.ts) plus Latin and digits.
+Gowun Batang Regular and Bold, subset for the welcome headings and first example line, and for home, sign-in and the starter character’s greeting plus Latin and digits. Source: @fontsource/gowun-batang 5.3.0.
 The license text follows.
 
 Copyright 2021 The Gowun Batang Project Authors (https://github.com/yangheeryu/Gowun-Batang) GowunBatang-Bold.ttf: Copyright 2021 The Gowun Batang Project Authors (https://github.com/yangheeryu/Gowun-Batang)

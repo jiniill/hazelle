@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { recentProblems } from '../../runtime/diagnostics/diagnostics';
 import { clearDownloads, downloadOutput } from './download';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -34,6 +35,19 @@ function temporaryStorage() {
   vi.stubGlobal('document', { createElement: () => ({ click }) });
   return { directory, stream, click, held };
 }
+
+it('leaves an absent spool directory absent at startup and handles unavailable private storage', async () => {
+  const getDirectoryHandle = vi.fn().mockRejectedValue(new DOMException('No downloads yet', 'NotFoundError'));
+  const getDirectory = vi.fn(async () => ({ getDirectoryHandle }));
+  vi.stubGlobal('navigator', { storage: { getDirectory }, locks: {} });
+  const before = recentProblems().length;
+  await clearDownloads();
+  expect(getDirectoryHandle).toHaveBeenCalledExactlyOnceWith('risu-alpha-backup-downloads', { create: false });
+  expect(recentProblems()).toHaveLength(before);
+  getDirectory.mockRejectedValueOnce(new DOMException('No directory', 'UnknownError'));
+  await clearDownloads();
+  expect(recentProblems().at(-1)?.text).toContain('임시 다운로드');
+});
 
 it('aborts and removes a temporary file without downloading', async () => {
   const { directory, stream, click } = temporaryStorage();

@@ -8,3 +8,6 @@ export const QUOTE_SHAPE: Record<QuoteShape, string> = { color: '색만', break:
 export const QuoteShapeContext = createContext<QuoteShape>('color');
 
 export const useQuoteShape = () => useContext(QuoteShapeContext);
+
+// Whether a bubble message's reply is a bubble a block, or one bubble whole.
+export const BubblesContext = createContext(true);

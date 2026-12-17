@@ -111,13 +111,11 @@ export class BrowserLogCache {
       if (row) store.put(row, [this.account, chat, call]);
       else store.delete([this.account, chat, call]);
     }
-    let kept = 0;
-    const newest = store.index('recent').openKeyCursor(IDBKeyRange.bound([this.account, -Infinity], [this.account, Infinity]), 'prev');
-    newest.onsuccess = () => {
-      const cursor = newest.result;
-      if (!cursor) return;
-      if (++kept > keep) store.delete(cursor.primaryKey);
-      cursor.continue();
+    // The log is bounded. Read its primary keys in time order in one request, without copying any sealed bodies.
+    const oldest = store.index('recent').getAllKeys(IDBKeyRange.bound([this.account, -Infinity], [this.account, Infinity]));
+    oldest.onsuccess = () => {
+      const keys = oldest.result;
+      for (let index = 0; index < keys.length - keep; index++) store.delete(keys[index]!);
     };
     await done;
   }
@@ -173,7 +171,7 @@ class BrowserCache implements DeviceCache {
   }
 
   async read(generation: Generation, chat: string): Promise<CachedScope | null> {
-    const { tx, done } = await this.transaction();
+    const { tx, done } = await this.transaction('readonly');
     let saved: CachedScope | null = null;
     this.compare(tx, (stored) => sameGeneration(stored, generation), () => this.scope(tx, chat, (scope) => { saved = scope; }));
     await done;
@@ -181,16 +179,16 @@ class BrowserCache implements DeviceCache {
   }
 
   async scopes(generation: Generation): Promise<Map<string, CacheState>> {
-    const { tx, done } = await this.transaction();
+    const { tx, done } = await this.transaction('readonly');
     const found = new Map<string, CacheState>();
     this.compare(tx, (stored) => sameGeneration(stored, generation), () => {
-      const walk = tx.objectStore('states').openCursor(IDBKeyRange.bound([this.account], [this.account, []]));
-      walk.onsuccess = () => {
-        const at = walk.result;
-        if (!at) return;
-        const [, chat] = at.key as [string, string];
-        if (chat) found.set(chat, at.value as CacheState);
-        at.continue();
+      // Exclude the feed ('') and read each chat's cursor in key order without a round trip per chat.
+      const range = IDBKeyRange.bound([this.account, ''], [this.account, []], true);
+      const store = tx.objectStore('states');
+      const keys = store.getAllKeys(range);
+      const values = store.getAll(range);
+      values.onsuccess = () => {
+        keys.result.forEach((key, index) => found.set((key as [string, string])[1], values.result[index] as CacheState));
       };
     });
     await done;

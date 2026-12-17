@@ -1,33 +1,30 @@
-import { Component, lazy, Suspense, type ComponentType, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { noteStep } from '../../runtime/diagnostics/auto-diagnosis';
 import { noteThrown } from '../../runtime/diagnostics/diagnostics';
-import { releaseMoved } from '../../runtime/installation';
+import { releaseMoved, reloadScreen, screenImport } from '../../runtime/installation';
 import { Button, Intro, Progress, Screen } from '../ui';
 import { RELOAD_RETRY } from './failure';
 
-type Loaded<P> = { default: ComponentType<P> };
+function Waiting() {
+  return <Screen align="center"><Progress late steps={[{ label: '화면을 불러오는 중' }]} /></Screen>;
+}
 
-// A lazy screen whose chunk can be started before it is drawn. lazy() suspends once even for a chunk that has arrived,
-// and React then holds the fallback it showed for 300 ms; a started chunk that has arrived is handed over at once, so
-// nothing suspends. A failed start is forgotten: the draw loads again, and its failure reaches ScreenLoad.
-export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (module: M) => ComponentType<P>) {
-  let arrived: M | null = null;
-  let loading: Promise<M> | null = null;
-  const fetch = () => (loading ??= load().then(
-    (module) => (arrived = module),
-    (error: unknown) => {
-      loading = null;
-      throw error;
-    },
-  ));
-  const drawn = lazy(() => {
-    const module = arrived;
-    if (!module) return fetch().then((module) => ({ default: pick(module) }));
-    // A thenable that answers inside then(), which lazy reads before it would suspend.
-    const now = { then: (done: (loaded: Loaded<P>) => void) => done({ default: pick(module) }) };
-    return now as unknown as Promise<Loaded<P>>;
-  });
-  return { Screen: drawn, start: () => fetch().then(() => {}, () => {}) };
+// Suspense can hold its fallback for 300 ms after a fast import. Show the same progress while a screen loads and
+// switch as soon as it arrives. A failure on screen reaches ScreenLoad.
+export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (module: M) => ComponentType<P>, fallback: ReactNode = <Waiting />) {
+  type Loaded = { View: ComponentType<P> };
+  let arrived: Loaded | null = null;
+  const fetch = screenImport(() => load().then((module) => (arrived = { View: pick(module) })));
+  function Screen(props: P) {
+    const [result, setResult] = useState<Loaded | { error: unknown } | null>(arrived);
+    useEffect(() => {
+      if (!result) void fetch().then(setResult, (error: unknown) => setResult({ error }));
+    }, [result]);
+    if (!result) return fallback;
+    if ('error' in result) throw result.error;
+    return <result.View {...props} />;
+  }
+  return Object.assign(Screen, { start: () => fetch().then(() => {}, () => {}) });
 }
 
 // A tab left open across a deploy asks for chunks the new release no longer serves. A screen that failed reloads the
@@ -71,11 +68,11 @@ export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, 
     if (this.state.failed) return (
       <Screen align="center">
         <Intro title="화면을 열지 못했어요">{RELOAD_RETRY}</Intro>
-        <Button onClick={() => location.reload()}>새로고침</Button>
+        <Button onClick={reloadScreen}>새로고침</Button>
       </Screen>
     );
     return (
-      <Suspense fallback={<Screen align="center"><Progress late steps={[{ label: '화면을 불러오는 중' }]} /></Screen>}>
+      <Suspense fallback={<Waiting />}>
         {this.props.children}
       </Suspense>
     );

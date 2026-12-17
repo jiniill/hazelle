@@ -45,11 +45,13 @@ it('keeps the typed key and pick through a refused try, and takes focus back to 
   const submit = hostElements();
   const root = createRoot(document.createElement('div'));
   await act(async () => root.render(<StartPage doors={null} />));
+  await act(() => vi.dynamicImportSettled());
   act(() => live.fields.get('제공자')!.onChange('anthropic'));
   act(() => live.fields.get('key')!.onChange('typed'));
   expect(live.fields.get('key')!.focus).toBe(false);
 
   await act(async () => submit());
+  await act(() => vi.dynamicImportSettled());
   live.fields.clear();
   await act(async () => live.refuse!('키가 거절됐어요.'));
   expect(live.fields.get('key')).toMatchObject({ label: 'Anthropic API 키', value: 'typed', focus: true });

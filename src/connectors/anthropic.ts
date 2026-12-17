@@ -1,3 +1,4 @@
+import { KEY_PAGES } from './key-pages';
 import { VERSION } from './anthropic-messages';
 import { errorValue } from './errors';
 import type { BatchAnswer, Batches, ConnectionType } from './types';
@@ -47,7 +48,7 @@ export const anthropic: ConnectionType = {
   group: 'maker',
   major: true,
   description: 'Anthropic API로 Claude를 써요.',
-  keyPage: 'https://platform.claude.com/settings/keys',
+  keyPage: KEY_PAGES.anthropic,
   endpoint: { baseUrl: 'https://api.anthropic.com/v1', protocol: 'anthropic-messages' },
   detect: { key: /^sk-ant-/, host: 'api.anthropic.com' },
   // Every active model takes batches, billed at half of all usage, cache reads and writes too.

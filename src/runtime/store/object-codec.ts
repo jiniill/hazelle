@@ -13,50 +13,46 @@ const codecWorkers = () => Math.min(4, Math.max(1, (navigator.hardwareConcurrenc
 
 export class CodecAborted extends Error {}
 export class CodecUnavailable extends Error {}
-type CodecTransport = { run(job: CodecJob): Promise<CodecResult[]>; close(): void };
+type CodecTransport = { readonly size: number; run(job: CodecJob): Promise<CodecResult[]>; close(): void };
 
-// Per-store workers share a cloned, nonextractable derived key; dispatch to least loaded.
+// Per-store workers share a cloned, nonextractable derived key. Admission below caps concurrent jobs, so adding a
+// worker only when all are busy keeps a small vault to one worker and still opens a large feed in parallel.
 // Any worker crash ends the pool: transport failure must never masquerade as corrupt individual objects.
-function objectCodecTransport(account: string, key: CryptoKey, count: number): CodecTransport {
+function objectCodecTransport(account: string, key: CryptoKey): CodecTransport {
   const workers: Worker[] = [];
-  const loads: number[] = [];
+  const idle: Worker[] = [];
   let failure: Error | null = null;
-  const pending = new PendingRequests<CodecResult[], number>();
+  const pending = new PendingRequests<CodecResult[]>();
   const end = (error: Error) => {
-    failure ??= error;
+    if (failure) return;
+    failure = error;
     for (const worker of workers) worker.terminate();
     pending.rejectAll(() => failure);
   };
-  try {
-    for (let index = 0; index < count; index++) workers.push(moduleWorker(workerUrl));
-  } catch {
-    end(new CodecUnavailable('Object codec worker could not start'));
-  }
-  for (const worker of workers) {
-    loads.push(0);
+  const start = () => {
+    const worker = moduleWorker(workerUrl);
+    workers.push(worker);
     worker.onmessage = ({ data }: MessageEvent<CodecUp>) => {
       const call = pending.take(data.id);
       if (!call) return;
-      loads[call.context]!--;
+      idle.push(worker);
       call.resolve(data.results);
     };
     worker.onerror = worker.onmessageerror = () => end(new CodecUnavailable('Object codec worker failed'));
-    try {
-      worker.postMessage({ kind: 'init', account, key } satisfies CodecDown);
-    } catch {
-      end(new CodecUnavailable('Object codec worker could not initialize'));
-    }
-  }
+    worker.postMessage({ kind: 'init', account, key } satisfies CodecDown);
+    return worker;
+  };
   return {
+    get size() { return workers.length; },
     run: (job) => {
       if (failure) return Promise.reject(failure);
-      const index = loads.indexOf(Math.min(...loads));
-      loads[index]!++;
-      const { id, promise } = pending.add(index);
+      const { id, promise } = pending.add();
+      let worker = idle.pop();
       try {
-        workers[index]!.postMessage({ kind: 'batch', id, job } satisfies CodecDown);
+        worker ??= start();
+        worker.postMessage({ kind: 'batch', id, job } satisfies CodecDown);
       } catch {
-        end(new CodecUnavailable('Object codec request could not be sent'));
+        end(new CodecUnavailable(worker ? 'Object codec request could not be sent' : 'Object codec worker could not initialize'));
       }
       return promise;
     },
@@ -81,7 +77,11 @@ export class ObjectCodec {
   // Strict scans preserve codec errors; ordinary reads treat opening failures as unreadable bodies.
   opener(rows: SealedChange[], signal: AbortSignal, { strict = false, accept }: { strict?: boolean; accept: (row: SealedChange) => boolean }): (index: number) => Promise<unknown> {
     type Window = { end: number; slots: Map<number, number>; batch: Promise<CodecResult[]> };
-    const ahead = this.workers + 1;
+    // A chat of short messages often opens faster on the already running worker than it takes to start more.
+    // Keep a larger pool busy once it exists. Independent scans and seals can still grow it concurrently.
+    const running = this.transport?.size ?? 0;
+    const reuse = running < this.workers && rows.length <= 8192 && rows.reduce((total, row) => total + (row.body?.length ?? 0), 0) <= 2 * 1024 * 1024;
+    const ahead = reuse ? Math.max(1, running) : this.workers + 1;
     const windows: Window[] = [];
     let next = 0;
     const dispatch = () => {
@@ -130,7 +130,7 @@ export class ObjectCodec {
     const work = this.admit().then(async () => {
       try {
         check();
-        this.transport ??= objectCodecTransport(this.account, this.key, this.workers);
+        this.transport ??= objectCodecTransport(this.account, this.key);
         const results = await this.transport.run(job);
         check();
         return results;

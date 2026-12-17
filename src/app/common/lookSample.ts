@@ -1,4 +1,4 @@
-import { storyHtml } from '../../engine/display';
+import { storyHtml } from '../../engine/story-html';
 
 // One made-up chat for every place that shows how a look reads: a preset's card, 디스플레이's preview, a theme's
 // picture of the app.

@@ -29,7 +29,7 @@
   .title {
     margin: 0;
     color: var(--scene-text);
-    font-family: var(--font-story);
+    font-family: var(--font-welcome);
     font-weight: var(--weight-bold);
     line-height: var(--landing-leading);
     letter-spacing: var(--landing-tracking);
@@ -111,6 +111,8 @@
     .hero {
       grid-template-rows: auto 1fr;
       grid-template-columns: 1fr auto;
+      /* The lantern's glow can swing past the right edge on a touch screen. */
+      overflow-x: clip;
     }
 
     .top {
@@ -119,6 +121,15 @@
 
     .onward {
       align-self: end;
+    }
+
+    /* Keep the step names and leave enough of the scrollable form to tap a field. */
+    .panel .steps {
+      grid-template-columns: repeat(3, auto);
+    }
+
+    .steps .lantern {
+      display: none;
     }
   }
 
@@ -412,7 +423,7 @@
     max-width: 92%;
     padding: var(--space-12) var(--space-16);
     border-radius: var(--radius-lg);
-    font-family: var(--font-story);
+    font-family: var(--font-welcome);
     font-size: var(--landing-said);
     line-height: var(--leading-relaxed);
     white-space: pre-wrap;
@@ -551,7 +562,7 @@
   }
 
   .placeName {
-    font-family: var(--font-story);
+    font-family: var(--font-welcome);
     font-size: var(--landing-place);
     font-weight: var(--weight-bold);
     line-height: var(--landing-leading);
@@ -646,7 +657,7 @@
 
   .promise {
     color: var(--scene-text);
-    font-family: var(--font-story);
+    font-family: var(--font-welcome);
     font-size: var(--landing-point);
     font-weight: var(--weight-bold);
     line-height: var(--landing-leading);

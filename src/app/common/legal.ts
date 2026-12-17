@@ -1,33 +1,31 @@
-import { HOSTED, REPOSITORY } from '../../contracts/installation';
+import { HOSTED } from '../../contracts/installation';
 import { AUTO_KEEP_DAYS } from '../../contracts/auto-diagnosis';
 import { GUESTS_PER_ADDRESS, KEEP_YEARS, RETENTION_DAYS, SELF_RESTORES_PER_DAY, VISITORS_PER_ADDRESS } from '../../contracts/admin';
 import { COMMENTS_PER_DAY, GUEST_ADDRESS_CAP_MULTIPLIER, HOLD_DAYS_MAX, POSTS_PER_DAY } from '../../contracts/board';
 import { PULSE_FLOORS } from '../../contracts/pulse';
 import { withParticle } from './particles';
 import { AUTO_DIAGNOSIS, CALL_ROUTE, PULSE, RESTORE_SPAN } from './words';
+import * as links from './legalLinks';
+
 // The only place the terms and the privacy page are written. Every factual sentence states what the code does: a change
 // to accounts, storage, deletion, the relay or the operator's routes may make one false.
 
-export const OPERATOR = '정말고마워요';
-export const PLUGIN_GUIDE = `${REPOSITORY}/blob/master/src/tool-api/README.md`;
 // The date the current text takes effect, set by the operator. Changing either text sets it anew.
 export const EFFECTIVE: string = '2026년 12월 3일';
 
 type Block = string | string[];
 export type LegalText = { path: string; title: string; sections: { title: string; body: Block[] }[] };
 
-export const CONTACT = 'contact@hazelle.app';
-const ASK = `문의는 게시판에서 운영자에게만 보내기로 보내 주시기 바랍니다. 계정이 없거나 로그인할 수 없으면 ${CONTACT}으로 보내 주시기 바랍니다.`;
+const ASK = `문의는 게시판에서 운영자에게만 보내기로 보내 주시기 바랍니다. 계정이 없거나 로그인할 수 없으면 ${links.CONTACT}으로 보내 주시기 바랍니다.`;
 const OPENROUTER_NAMED = `OpenRouter에 보내는 요청에는 앱의 이름(Hazelle), 주소(${HOSTED}), 분류(roleplay)가 함께 전달됩니다. OpenRouter는 이를 앱별 사용량 집계와 순위 표시에 사용합니다.`;
 
 export const TERMS: LegalText = {
-  path: '/terms',
-  title: '이용약관',
+  ...links.TERMS,
   sections: [
     {
       title: '서비스',
       body: [
-        `헤이젤(이하 "서비스")는 RisuAI 봇을 가져와 AI 모델과 대화하는 웹 서비스입니다. 서비스는 법인이 아닌 개인 ${OPERATOR}(이하 "운영자")가 운영합니다.`,
+        `헤이젤(이하 "서비스")는 RisuAI 봇을 가져와 AI 모델과 대화하는 웹 서비스입니다. 서비스는 법인이 아닌 개인 ${links.OPERATOR}(이하 "운영자")가 운영합니다.`,
         '서비스는 현재 베타 단계입니다. 운영자가 정한 인원까지만 가입할 수 있으며, 기능이 변경되거나 장애가 발생할 수 있고, 저장한 내용이 유실될 수 있습니다. RisuAI에 있는 원본은 삭제하지 말고 보관하시고, 설정 › 계정 › 전체 백업으로 백업을 자주 받아 두시기 바랍니다.',
         '서비스 이용은 현재 무료입니다. 모델 사용료는 이용자가 연결한 모델 제공자에게 직접 지불합니다.',
       ],
@@ -148,8 +146,7 @@ export const TERMS: LegalText = {
 };
 
 export const PRIVACY: LegalText = {
-  path: '/privacy',
-  title: '개인정보 처리방침',
+  ...links.PRIVACY,
   sections: [
     {
       title: '요약',
@@ -268,7 +265,7 @@ export const PRIVACY: LegalText = {
           '브라우저와 서버 사이의 통신은 Cloudflare, Inc.(미국)의 네트워크를 거쳐 전달됩니다.',
           '매일 한 번 서버에 저장된 내용을 백업하여 그 사본을 Cloudflare의 파일 저장소(R2)에 둡니다. 백업 사본은 7일이 지나면 삭제합니다.',
           `모델 제공자에게 전달되는 요청은 서울의 서버에서 나갑니다. ${withParticle(CALL_ROUTE.label, '을/를')} ${withParticle(`"${CALL_ROUTE.routes.proxy}"`, '으로/로')} 바꾼 경우에는 Cloudflare, Inc.(미국)의 네트워크에서 나갑니다.`,
-          `${CONTACT}으로 보낸 메일은 Cloudflare, Inc.(미국)를 거쳐 Google LLC(미국)의 Gmail 계정으로 전달되어 보관됩니다. 보낸 사람의 메일 주소와 내용은 문의를 처리하는 데에만 사용하며, 처리한 날부터 1년이 지나면 삭제합니다.`,
+          `${links.CONTACT}으로 보낸 메일은 Cloudflare, Inc.(미국)를 거쳐 Google LLC(미국)의 Gmail 계정으로 전달되어 보관됩니다. 보낸 사람의 메일 주소와 내용은 문의를 처리하는 데에만 사용하며, 처리한 날부터 1년이 지나면 삭제합니다.`,
         ],
         '보관 기간은 위 목록과 아래 "삭제"에 따릅니다. Vultr와 Cloudflare가 개인정보를 처리하는 방법은 각 회사의 개인정보 처리방침에 따릅니다.',
       ],
@@ -327,15 +324,14 @@ export const PRIVACY: LegalText = {
     },
     {
       title: '문의',
-      body: [`개인정보 보호책임자: ${OPERATOR} (${CONTACT})`, ASK, '이 방침이 변경되면 운영자가 보낸 알림으로 통지합니다.'],
+      body: [`개인정보 보호책임자: ${links.OPERATOR} (${links.CONTACT})`, ASK, '이 방침이 변경되면 운영자가 보낸 알림으로 통지합니다.'],
     },
   ],
 };
 
 // A self-host's page in place of TERMS and PRIVACY, which are hazelle.app's: what leaves the installation and where.
 export const OUTBOUND: LegalText = {
-  path: '/outbound',
-  title: '밖으로 나가는 정보',
+  ...links.OUTBOUND,
   sections: [
     {
       title: '이 헤이젤',

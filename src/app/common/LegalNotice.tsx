@@ -1,8 +1,8 @@
 import { Link, Row, Stack, Text } from '../ui';
-import { GUIDE_INDEX, INSTALL_GUIDE } from '../../contracts/guides';
+import { GUIDE_INDEX, INSTALL_GUIDE } from '../../contracts/guide-links';
 import { HOSTED, REPOSITORY } from '../../contracts/installation';
 import { selfHost } from '../../runtime/installation';
-import { OPERATOR, OUTBOUND, PRIVACY, TERMS } from './legal';
+import { OPERATOR, OUTBOUND, PRIVACY, TERMS } from './legalLinks';
 import { BUILT_VERSION } from '../../runtime/installation';
 import { PULSE } from './words';
 

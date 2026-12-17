@@ -1,18 +1,18 @@
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from 'react';
-import type { ConnectionType } from '../../connectors/types';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { KEY_PAGES } from '../../connectors/key-pages';
 import { OPEN_APP, START_AGAIN, START_PAGE } from '../../contracts/start';
-import { grantReturn } from '../../runtime/account/grant';
 import { countFirstPage } from '../../runtime/service/first-page';
-import { KEY_OFFERED, KeyForm, keyTypeOf, NO_KEY } from '../common/KeyForm';
+import { KEY_OFFERED } from '../common/keyChoices';
 import { LegalNotice } from '../common/LegalNotice';
+import { screenChunk } from '../common/ScreenLoad';
 import { Beat, Brand, Button, ExampleTalk, Hero, Indoors, KeyPlaces, Link, NightScene, PanelBody, Progress, Promises, Row, Said, SayChoices, Stack, Text, TrialSteps, Upcoming, WalkOnHint } from '../ui';
 import { EXAMPLE, type ExampleLine, type ExampleStrand } from './example';
 import { LOADING_TITLE } from '../common/words';
 
-const Trial = lazy(() => import('./Trial').then(({ Trial }) => ({ default: Trial })));
+const TrialEntry = screenChunk(() => import('./TrialEntry'), (module) => module.TrialEntry, <Progress title={LOADING_TITLE} steps={[{ label: '연결 준비' }]} />);
 
 const PLACES = KEY_OFFERED.map(({ id, name }) => {
-  const href = keyTypeOf(id).keyPage!;
+  const href = KEY_PAGES[id];
   return { name, href, site: new URL(href).host, action: '키 받기' };
 });
 
@@ -22,9 +22,7 @@ const BEATS_COUNTED = { example: 'read', trial: 'door' } as const;
 export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: () => void } | null }) {
   const { heading, line, example, keys, trial, features, move, install, finish } = START_PAGE;
   const [step, setStep] = useState(0);
-  const [typed, setTyped] = useState(NO_KEY);
-  const [entered, setEntered] = useState<{ type: ConnectionType; secret: string } | null>(null);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [approached, setApproached] = useState(() => !doors || new URLSearchParams(location.search).has('code') || location.hash === '#trial');
   const [talking, setTalking] = useState(false);
   const [replied, setReplied] = useState(false);
   const [inside, setInside] = useState(false);
@@ -34,10 +32,20 @@ export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: ()
     doors.onOpen();
   };
 
-  // Back from a provider's sign-in, the visit goes on where it left: at the key form.
+  // Keep the room in the walk from the start. Load its form a screen before it, or on keyboard navigation.
   useEffect(() => {
-    if (grantReturn()) document.getElementById('trial')!.scrollIntoView();
-  }, []);
+    if (approached) return;
+    const approach = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setApproached(true);
+    }, { rootMargin: '100% 0px' });
+    approach.observe(document.getElementById('trial')!);
+    const tab = (event: KeyboardEvent) => { if (event.key === 'Tab') setApproached(true); };
+    document.addEventListener('keydown', tab);
+    return () => {
+      approach.disconnect();
+      document.removeEventListener('keydown', tab);
+    };
+  }, [approached]);
 
   useEffect(() => {
     if (!doors) return;
@@ -77,23 +85,7 @@ export function StartPage({ doors }: { doors: { onOpen: () => void; onSignIn: ()
         <Indoors id="trial" title={trial.title} line={doors ? trial.line : START_AGAIN.line} inside={inside} talking={step === 2} onInside={setInside}>
           <TrialSteps steps={trial.steps} at={step} />
           <PanelBody>
-            {entered ? (
-              <Suspense fallback={<Progress title={LOADING_TITLE} steps={[{ label: '연결 준비' }]} />}>
-                <Trial
-                  type={entered.type}
-                  secret={entered.secret}
-                  kept={doors !== null}
-                  onStep={setStep}
-                  onReplied={() => setReplied(true)}
-                  onRefused={(message) => {
-                    setEntered(null);
-                    setRefused(message);
-                  }}
-                />
-              </Suspense>
-            ) : (
-              <KeyForm typed={typed} onType={setTyped} refused={refused} privacy={doors ? trial.privacy : START_AGAIN.privacy} grant={doors !== null} onGrant={countFirstPage} more={doors && <Button variant="ghost" onClick={enter}>{trial.skip}</Button>} foot={<WalkOnHint>{trial.walkOn}</WalkOnHint>} onEnter={(type, secret) => { if (doors) countFirstPage('keyed'); setRefused(null); setEntered({ type, secret }); }} />
-            )}
+            {approached && <TrialEntry enter={doors && enter} onStep={setStep} onReplied={() => setReplied(true)} />}
           </PanelBody>
         </Indoors>
         <Beat title={features.title} kind="points">

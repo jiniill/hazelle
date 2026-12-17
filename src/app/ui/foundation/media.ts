@@ -4,6 +4,9 @@ import { useSyncExternalStore } from 'react';
 // and media.test.ts fails on an @media that is not one of them.
 export const MEDIA = {
   tallScreen: '(max-aspect-ratio: 1/1)',
+  // The smaller forest layers (scripts/size-forest.mts) cover these screens at the scene's pixel density.
+  smallPortrait: '(max-aspect-ratio: 1/1) and (max-width: 480px) and (max-height: 854px)',
+  smallLandscape: '(min-aspect-ratio: 1/1) and (max-width: 960px) and (max-height: 540px)',
   // A small phone with its browser bars showing: the first page's room gives up picture so the form still fits.
   shortTallScreen: '(max-aspect-ratio: 1/1) and (max-height: 600px)',
   // A phone on its side: the hero's words take the whole height, and the chat's header hides while the story is read.

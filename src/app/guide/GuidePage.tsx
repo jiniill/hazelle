@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Bullets, Button, Callout, CodeBlock, Contents, ControlName, Disclosure, Figure, HowTo, Intro, Link, List, ListItem, PathBar, Section, Stack, Table, Text } from '../ui';
-import { GUIDE_INDEX, GUIDE_TOPICS, GUIDE_WORDS, GUIDES, guideMeta, spans, type Guide, type GuideBlock, type GuideStep, type GuideTopic } from '../../contracts/guides';
+import { GUIDE_INDEX } from '../../contracts/guide-links';
+import { GUIDE_TOPICS, GUIDE_WORDS, GUIDES, guideMeta, spans, type Guide, type GuideBlock, type GuideStep, type GuideTopic } from '../../contracts/guides';
 import { PublicScreen } from '../common/PublicScreen';
 
 // main.tsx asks before the account flow, so a guide reads the same signed in or out.

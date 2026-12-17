@@ -5,7 +5,7 @@ import type { Rung } from '../../../model/illustration';
 import type { Block, IllustratePrompt, PictureSettings, PictureTags } from '../../../model/prompt';
 import { illustrationPrompt } from '../../library/prompts';
 import type { ReplyError } from '../../models/generate';
-import { providerCause } from '../../models/relay';
+import { providerCause } from '../../../connectors/errors';
 import type { ObjectStore } from '../../store/store';
 import { chatIllustrate } from '../../tasks/features';
 import { illustrateOwner, imageRoute } from '../../tasks/illustrate';

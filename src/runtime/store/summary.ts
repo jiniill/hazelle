@@ -1,6 +1,6 @@
 import { readingOf, type Display } from '../../engine/display';
 import type { ChatScope } from '../../engine/render';
-import { chatTitle, previewLine, recentIn, shown, type Chat, type ChatItem, type Message, type Summary, type SummaryRead } from '../../model/chat';
+import { chatTitle, OPENING_MESSAGES, previewLine, recentIn, shown, type Chat, type ChatItem, type Message, type Summary, type SummaryRead } from '../../model/chat';
 import { live } from '../../model/library';
 import type { ApiFailure } from '../api';
 import type { ObjectStore } from './store';
@@ -11,6 +11,11 @@ import { displayScope, pinned } from '../chat/chat-context';
 import { pause } from '../pause';
 
 const VERSION = 1;
+const clip = (text: string, limit: number) => text.length <= limit ? text : text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, '');
+const lineOf = (message: Message, text: string) => {
+  const version = shown(message);
+  return previewLine(text, version.translation?.text ?? version.text);
+};
 export type ChatModel = ChatItem & { display: Display };
 // shown tracks the folded overlay, never persisted in Summary: unconfirmed writes must not reach the server through it.
 // from: what its display was made of. Its clock is the one thing a display that stands does not answer for.
@@ -81,6 +86,14 @@ export class ChatProjections {
 
   get(chat: string): Projection | null {
     return !this.closed && this.life.scope(chat)?.state === 'loaded' ? this.projections.get(chat) ?? null : null;
+  }
+
+  // Only the last confirmed display is safe to read without folding all versions, branches and deletes.
+  opening(chat: string): Summary | null {
+    if (this.closed || this.life.showing(chat)) return null;
+    const saved = this.source.get('summary', summaryId(chat));
+    if (!saved || saved.parent !== chat || saved.value.count < OPENING_MESSAGES || !saved.value.preview) return null;
+    return summaryStale(this.source, chat, saved.value) ? null : saved.value;
   }
 
   // EvaluationStuck suppresses display regex and refuses read-only evaluation while its dependencies still match.
@@ -222,7 +235,7 @@ export class ChatProjections {
     if (!projection || this.life.showing(chat) || projection.shown !== this.source.shownMark(chat)) return null;
     const id = summaryId(chat);
     const current = this.source.get('summary', id);
-    if (current && !summaryStale(this.source, chat, current.value) && current.value.title === projection.summary.title && current.value.preview === projection.summary.preview && alike(current.value.stuck, projection.summary.stuck)) return null;
+    if (current && !summaryStale(this.source, chat, current.value) && current.value.title === projection.summary.title && current.value.preview === projection.summary.preview && alike(current.value.opening, projection.summary.opening) && alike(current.value.stuck, projection.summary.stuck)) return null;
     // The projection's source versions travel with it. A concurrent edit can never make an old summary look current.
     return { type: 'restore', id, kind: 'summary', parent: chat, value: projection.summary };
   }
@@ -269,13 +282,20 @@ export class ChatProjections {
     // A message is named as the reader reads it: its translation when it has one.
     const texts = display.texts.map((_, index) => readingOf(display, index, false).text);
     const last = messages.at(-1);
+    const previous = messages.at(-2);
+    const preview = last ? clip(lineOf(last, texts.at(-1)!), 256) : '';
+    const earlier = messages.length >= OPENING_MESSAGES && previous && preview ? lineOf(previous, texts.at(-2)!) : '';
     const summary: Summary = {
       version: VERSION, head, chatRev: stored.rev, rendered,
       dependencies,
       ...(verdict && { stuck: { dependencies: verdict } }),
       character: stored.value.character, count: messages.length,
-      title: chatTitle(stored.value, messages, texts).slice(0, 256),
-      preview: last === undefined ? '' : previewLine(texts.at(-1)!, shown(last).translation?.text ?? shown(last).text).slice(0, 256),
+      title: clip(chatTitle(stored.value, messages, texts), 256),
+      preview,
+      ...(messages.length >= OPENING_MESSAGES && { opening: earlier && previous && last ? {
+        previous: earlier.length > 96 ? clip(earlier, 95).trimEnd() + '…' : earlier,
+        previousRole: previous.role, lastRole: last.role,
+      } : null }),
       at, order: head || stored.rev, recent: recentIn(messages),
     };
     return { summary, model: { ...summary, id, chat: stored.value, messages, display }, shown: marks, from: { scope, take } };

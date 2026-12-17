@@ -7,6 +7,7 @@ export type ObjectAddress = { id: string; kind: string; parent: string | null };
 
 // Format 1: leading format byte, then AES-256-GCM over deflate-raw JSON.
 const FORMAT = 1;
+const decoder = new TextDecoder();
 
 // The server cannot move a body to another object, kind, parent or account without failing this AAD.
 const objectAad = (accountId: string, { id, kind, parent }: ObjectAddress) => `risu-alpha/object/v1/${accountId}/${id}/${kind}/${parent ?? ''}`;
@@ -36,5 +37,5 @@ export async function openObject(key: CryptoKey, accountId: string, address: Obj
   if (!compressed) return undefined;
   // Synchronous: a stream per object cost more than the inflating itself, across thousands of objects on open. The
   // reused buffer is read before the next await, where another open could write it.
-  return JSON.parse(new TextDecoder().decode(inflate(compressed)));
+  return JSON.parse(decoder.decode(inflate(compressed)));
 }

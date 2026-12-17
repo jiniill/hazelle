@@ -6,7 +6,7 @@ import type { SessionFacts } from '../../contracts/accounts';
 import { randomBytes } from '../../vault/aead';
 import { USERNAME_TAKEN } from '../common/failure';
 import { probeRoot } from '../ui/probe';
-import type { Unlocked } from './AccountFlow';
+import type { FirstDoors, Unlocked } from './AccountFlow';
 import type { Stop } from './PasswordScreen';
 
 const seen = vi.hoisted(() => ({
@@ -14,7 +14,7 @@ const seen = vi.hoisted(() => ({
   choice: false,
   password: null as { mode: string; username: string; password?: string; onBack?: () => void; onSignIn?: () => void; onDone: (username: string, password: string) => Promise<Stop | null> } | null,
   recovery: null as { username: string } | null,
-  signIn: null as { username?: string; solo?: boolean; onGuest?: () => void } | null,
+  signIn: null as { username?: string; solo?: boolean; onGuest?: () => void; onPrepare: () => void } | null,
 }));
 vi.mock('./UnreachableScreen', () => ({ UnreachableScreen: (props: NonNullable<typeof seen.failure>) => { seen.failure = props; return null; } }));
 vi.mock('./GuestDataScreen', () => ({ GuestDataScreen: () => { seen.choice = true; return null; } }));
@@ -29,19 +29,13 @@ vi.mock('../ui', async (original) => ({
 }));
 // The router's side of a step is router.test's; here, what the flow hands it.
 const held = vi.hoisted(() => ({ steps: null as { count: () => number; closeAbove: (keep: number) => void } | null }));
-vi.mock('../shell/router', () => ({
+vi.mock('../shell/router/history', () => ({
   holdBack: (steps: NonNullable<typeof held.steps>) => {
     held.steps = steps;
     return () => void (held.steps = null);
   },
 }));
 vi.mock('../common/download', () => ({ clearDownloads: vi.fn(async () => {}) }));
-vi.mock('../../runtime/account/account', async (original) => ({
-  ...await original<typeof import('../../runtime/account/account')>(),
-  loadSession: vi.fn(),
-  checkUsername: vi.fn(),
-  uploadGuest: vi.fn(),
-}));
 vi.mock('../../runtime/account/guest-transfer', async (original) => ({
   ...await original<typeof import('../../runtime/account/guest-transfer')>(),
   guestWithContent: vi.fn(async () => ({ ok: true, data: null })),
@@ -51,6 +45,13 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   vi.stubGlobal('indexedDB', new IDBFactory());
+  // The real signup functions in this partial mock must use this test's vault and database.
+  vi.doMock('../../runtime/account/account', async (original) => ({
+    ...await original<typeof import('../../runtime/account/account')>(),
+    loadSession: vi.fn(),
+    checkUsername: vi.fn(),
+    uploadGuest: vi.fn(),
+  }));
   vi.stubGlobal('localStorage', { getItem: () => '', setItem: vi.fn() });
   seen.failure = null;
   seen.choice = false;
@@ -58,7 +59,10 @@ beforeEach(() => {
   seen.recovery = null;
   seen.signIn = null;
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.doUnmock('../../runtime/account/account');
+  vi.unstubAllGlobals();
+});
 
 // The flow's steps scroll the page to their top.
 const scrolled = vi.fn();
@@ -71,6 +75,35 @@ function flowRoot() {
 const waitFor = (check: () => void) => vi.waitFor(async () => {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
   check();
+});
+
+it('keeps a first visitor at the door they chose before a slow session check answered', async () => {
+  vi.stubGlobal('location', { pathname: '/' });
+  vi.stubGlobal('localStorage', { getItem: () => null });
+  const { loadSession } = await import('../../runtime/account/account');
+  let reply!: () => void;
+  const open = { ok: true, data: { session: null, door: { kind: 'open' } } } as const;
+  vi.mocked(loadSession).mockImplementationOnce(() => new Promise((resolve) => { reply = () => resolve(open); })).mockResolvedValue(open);
+  const { AccountFlow } = await import('./AccountFlow');
+  const first = vi.fn<(doors: FirstDoors) => null>(() => null);
+  const returning = vi.fn();
+  const root = flowRoot();
+  try {
+    await act(() => root.render(<AccountFlow first={first} onReturning={returning}>{() => null}</AccountFlow>));
+    await waitFor(() => expect(first).toHaveBeenCalledOnce());
+    await act(() => first.mock.lastCall![0].onSignIn());
+    expect(seen.signIn).not.toBeNull();
+    await act(async () => reply());
+    expect(first).toHaveBeenCalledOnce();
+    expect(held.steps?.count()).toBe(1);
+    expect(returning).not.toHaveBeenCalled();
+    const { guestWithContent } = await import('../../runtime/account/guest-transfer');
+    seen.signIn!.onPrepare();
+    expect(returning).toHaveBeenCalledExactlyOnceWith();
+    expect(guestWithContent).not.toHaveBeenCalled();
+  } finally {
+    await act(() => root.unmount());
+  }
 });
 
 it.each([

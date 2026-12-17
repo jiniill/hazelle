@@ -1,4 +1,4 @@
-import { act, Profiler, useEffect, type ReactNode } from 'react';
+import { act, Profiler, useEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CONNECTION_TYPES } from '../../connectors/registry';
 import type { ConnectionType } from '../../connectors/types';
@@ -28,11 +28,8 @@ vi.mock('../prompts/PromptScreen', () => ({ PromptScreen: ({ stored }: { stored:
 vi.mock('../connections/ConnectionKeyScreen', () => ({ ConnectionKeyScreen: ({ type }: { type: ConnectionType }) => { seen.connects.push(`key ${type.id}`); return null; } }));
 vi.mock('../connections/ConnectionRefusal', () => ({ ConnectionRefusedScreen: ({ type, refusal }: { type: ConnectionType; refusal: { code: string } }) => { seen.connects.push(`${refusal.code} ${type.id}`); return null; } }));
 vi.mock('../common/Missing', () => ({ Missing: ({ what }: { what: string }) => { seen.missing.push(what); return null; } }));
-// The probe has no DOM to draw the loading screen into; a lazy screen resolves within the render's act.
-vi.mock('../common/ScreenLoad', async () => {
-  const { Suspense } = await import('react');
-  return { ScreenLoad: ({ children }: { children: ReactNode }) => <Suspense fallback={null}>{children}</Suspense> };
-});
+// The probe has no DOM to draw the loading screen into.
+vi.mock('../ui', async (original) => ({ ...await original<typeof import('../ui')>(), Screen: () => null }));
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -62,6 +59,7 @@ function page(initial: Stored<Kind>[], guest = false) {
     unreadable: () => 0,
     subscribe: (listener: (changes: readonly StoreChange[]) => void) => { listeners.add(listener); return () => listeners.delete(listener); },
     retainChat: retain,
+    evaluation: { prepareDisplay: vi.fn() },
     scopeState: (id: string) => models.has(id) ? 'loaded' : 'unloaded',
     scopeError: () => null,
   } as unknown as ObjectStore;

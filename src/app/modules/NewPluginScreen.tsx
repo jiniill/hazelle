@@ -6,7 +6,7 @@ import { askPlugin, type PluginAsked, type TestRun } from '../../runtime/tools/p
 import { sharedModel } from '../../runtime/models/assignment';
 import { newOf } from '../common/acts';
 import { describeAskFailure } from '../common/failure';
-import { PLUGIN_GUIDE } from '../common/legal';
+import { PLUGIN_GUIDE } from '../common/legalLinks';
 import { ModelMenu } from '../common/ModelMenu';
 import { STOP, TOOL } from '../common/words';
 import { useChats, useConnections, useSession } from '../session';

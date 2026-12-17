@@ -1,4 +1,5 @@
 import { fileStem } from '../../engine/file-name';
+import { noteProblem } from '../../runtime/diagnostics/diagnostics';
 import type { BackupOutput } from '../../runtime/export/backup-zip';
 
 const TEMPORARY = 'risu-alpha-backup-downloads';
@@ -40,13 +41,19 @@ export function downloadOutput(filename: string): Promise<BackupOutput> {
 // On startup/lock/logout remove every plaintext spool, including active exports, so none outlives the unlocked page.
 // Browser downloads still copying can fail: no event tells when they finished.
 export async function clearDownloads(): Promise<void> {
-  if (spooling()) await sweep(true);
+  if (!spooling()) return;
+  try {
+    await sweep(true);
+  } catch (error) {
+    // A new device has no spool directory. Private browsing can expose the API but refuse the directory itself.
+    if (!(error instanceof DOMException && error.name === 'NotFoundError')) noteProblem('임시 다운로드 폴더를 정리하지 못했어요.');
+  }
 }
 
 async function sweep(everything: boolean): Promise<FileSystemDirectoryHandle> {
+  if (spools.size) await Promise.all([...spools].filter((spool) => everything || spool.written).map((spool) => spool.end()));
   const root = await navigator.storage.getDirectory();
-  const directory = await root.getDirectoryHandle(TEMPORARY, { create: true });
-  await Promise.all([...spools].filter((spool) => everything || spool.written).map((spool) => spool.end()));
+  const directory = await root.getDirectoryHandle(TEMPORARY, { create: !everything });
   const names: string[] = [];
   for await (const name of directory.keys()) names.push(name);
   await Promise.all(names.map((name) => navigator.locks.request(lockName(name), { ifAvailable: true }, async (lock) => {

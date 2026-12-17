@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { VeilContext } from '../foundation/veil';
-import { readingScope, type Reading } from '../layout/ChatFrame';
+import type { Reading } from '../foundation/theme';
+import { readingScope } from '../layout/ChatFrame';
 import styles from './LogExport.module.css';
 import { useMath } from './math';
 import { pageLook, staticHtml, type Snapshot } from './snapshot';

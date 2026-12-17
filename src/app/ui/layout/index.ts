@@ -1,5 +1,5 @@
 export { Beside } from './Beside';
-export { ChatFrame, ChatTitle, readingDefault, type Reading, type StageSide } from './ChatFrame';
+export { ChatFrame, ChatTitle, type StageSide } from './ChatFrame';
 export { Columns } from './Columns';
 export { Contents } from './Contents';
 export { Disclosure } from './Disclosure';

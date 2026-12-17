@@ -1,12 +1,13 @@
 import { fromBase64, toBase64 } from '../base64';
 const NONCE_BYTES = 12;
+const encoder = new TextEncoder();
 
 export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
   return crypto.getRandomValues(new Uint8Array(length));
 }
 
 export function encodeText(text: string): Uint8Array<ArrayBuffer> {
-  return new TextEncoder().encode(text);
+  return encoder.encode(text);
 }
 
 // Sealed form: nonce ‖ AES-GCM ciphertext. The AAD binds the ciphertext to where it belongs.

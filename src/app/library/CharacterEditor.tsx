@@ -4,7 +4,8 @@ import { setFeatureAt } from '../../runtime/tasks/features';
 import type { ObjectStore } from '../../runtime/store/store';
 import { BookOpen, Braces, Eye, Gauge, IdCard, Images, Languages, MessageSquareQuote, Package, Palette, ScrollText, SlidersHorizontal, Sparkles, Square, ToggleRight, UserRound, Variable, type LucideIcon } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { storyHtml } from '../../engine/display';
+import { ADDITIONAL_MOST } from '../../engine/additional';
+import { storyHtml } from '../../engine/story-html';
 import { greetingRule } from '../../engine/lorebook/activate';
 import { unused } from '../../engine/pipeline';
 import type { ChatSummary } from '../../model/chat';
@@ -42,7 +43,7 @@ import { FaceChange } from '../common/FaceChange';
 import { useTypedNumber } from '../common/typed';
 import { mergeStatus, saveWords, useAutosave } from '../common/useAutosave';
 import { useIdentityFields } from '../common/useIdentityFields';
-import { ADDITIONAL_TEXT, LOREBOOK, ADDITIONAL_TEXT_HELP, ASSET, BOT_MODELS, BOT_MODELS_HELP, CARD_WRITES, CARD_WRITES_HELP, copyOf, DEFAULT_VARIABLES, FEATURES_TITLE, inFeature, inSettings, NOTE_PLACEHOLDER, opens, ORIGINAL_GONE, PAGES, SAVE_FAILED, SCRIPTS, SEE_ORIGINAL, STATUS, STOP, THINGS, TRANSLATOR_NOTE, CARD_INSTRUCTIONS, RETRANSLATE, SCRIPT_WRITES, SCRIPT_WRITES_HELP } from '../common/words';
+import { ADDITIONAL_TEXT, LOREBOOK, MODEL_ROLES, ASSET, BOT_MODELS, BOT_MODELS_HELP, CARD_WRITES, CARD_WRITES_HELP, copyOf, DEFAULT_VARIABLES, FEATURES_TITLE, inFeature, inSettings, NOTE_PLACEHOLDER, opens, ORIGINAL_GONE, PAGES, SAVE_FAILED, SCRIPTS, SEE_ORIGINAL, STATUS, STOP, THINGS, TRANSLATOR_NOTE, CARD_INSTRUCTIONS, RETRANSLATE, SCRIPT_WRITES, SCRIPT_WRITES_HELP } from '../common/words';
 import { useDisplay } from '../display';
 import { editing } from './editing';
 import { CharacterActionItems } from './gallery/CharacterCard';
@@ -273,7 +274,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
               aside={trial.cbs}
               value={text.additionalText}
               onChange={(value) => change({ additionalText: value })}
-              help={{ text: ADDITIONAL_TEXT_HELP, open: { label: opens(inSettings('models')), onClick: () => navigate({ kind: 'models' }) } }}
+              help={{ text: `빈 줄로 나눈 문단 중 대화 초반과 가장 관련 있는 ${ADDITIONAL_MOST}개를 ${MODEL_ROLES.embed}로 찾아 설명 뒤에 넣어요.`, open: { label: opens(inSettings('models')), onClick: () => navigate({ kind: 'models' }) } }}
             />
           </>
         )}

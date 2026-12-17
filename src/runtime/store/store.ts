@@ -141,9 +141,7 @@ export class ObjectStore {
       this.bootstrap = state.until;
       this.bootstrapped = state.complete;
       this.limits = state.limits;
-      this.objects.loadRevisions(revisions);
-      this.known = Math.max(state.cursor, state.until ?? 0);
-      for (const [, rev] of [...revisions.heads, ...revisions.revisions]) this.known = Math.max(this.known, rev);
+      this.known = Math.max(state.cursor, state.until ?? 0, this.objects.loadRevisions(revisions));
       const rows = saved.changes.sort((a, b) => a.rev - b.rev);
       const opened = this.opener(rows, false, stop);
       for (const [index, row] of rows.entries()) {
@@ -228,6 +226,10 @@ export class ObjectStore {
     return this.cachedObjects.enabled ? known : since;
   }
 
+  private knownAfter(changes: SealedChange[]) {
+    return changes.reduce((known, change) => Math.max(known, change.rev), this.known);
+  }
+
   readonly subscribe = this.changes.subscribe;
   readonly waiting = this.connection.waiting;
 
@@ -306,6 +308,20 @@ export class ObjectStore {
 
   entryHead(chat: string): number {
     return this.objects.entryHead(chat);
+  }
+
+  // A bootstrap skips entries altogether. A summary may predate an edit made on another device just before it
+  // closed. Check for a later entry without pulling its body or moving any sync cursor. The normal pull owns errors.
+  async confirmEntryHead(chat: string, head: number, signal: AbortSignal): Promise<boolean> {
+    const stop = AbortSignal.any([signal, this.closing.signal]);
+    if (!this.timeline || stop.aborted || head <= 0) return false;
+    const known = this.entryHead(chat);
+    if (known >= head) return known === head;
+    const query = feedQuery({ timeline: this.timeline, since: head, kind: 'entry', parent: chat, metadata: true });
+    try {
+      const result = await this.backend.feed(query, stop);
+      return !stop.aborted && result.ok && result.data.timeline === this.timeline && !result.data.more && !result.data.changes.length && this.entryHead(chat) <= head;
+    } catch { return false; }
   }
 
   loadedHead(chat: string): number {
@@ -906,7 +922,7 @@ export class ObjectStore {
         after.bootstrapped = true;
         after.more = true;
       }
-      if (after.more) next = page(after.cursor, after.bootstrapped, result.data.changes.reduce((known, change) => Math.max(known, change.rev), this.known));
+      if (after.more) next = page(after.cursor, after.bootstrapped, this.knownAfter(result.data.changes));
       const opened = this.opener(result.data.changes, false, stop);
       for (const [index, change] of result.data.changes.entries()) {
         if (stop.aborted) {
@@ -943,26 +959,42 @@ export class ObjectStore {
       const failure = await this.pull();
       if (failure) return failure;
     }
-    let more = true;
-    while (more) {
-      if (signal.aborted) return this.halted();
-      const query = feedQuery({ since: scope.cursor, known: this.cacheKnown(scope.cursor), parent: chat, timeline: this.timeline! });
-      const result = await this.reaching(() => this.backend.feed(query, signal), signal);
-      if (signal.aborted) return this.halted();
-      if (!result.ok) return this.serverFailure(result);
-      this.limits = result.data.limits;
-      const opened = this.opener(result.data.changes, true, signal);
-      for (const [index, change] of result.data.changes.entries()) {
+    const page = (since: number, known = this.known, stop = signal) => {
+      const query = feedQuery({ since, known: this.cacheKnown(since, known), parent: chat, timeline: this.timeline! });
+      return this.reaching((active) => this.backend.feed(query, active), stop);
+    };
+    // Like the main feed, fetch just one page ahead while opening this one. Only applied rows advance the cache.
+    let next: { controller: AbortController; answer: Promise<ApiResult<FeedAnswer>> } | null = null;
+    try {
+      do {
         if (signal.aborted) return this.halted();
-        await this.apply(change, () => opened(index), true, signal);
-        if (this.unopened(change)) return { ok: false, error: 'unreadable' };
-      }
-      if (signal.aborted) return this.halted();
-      scope.cursor = result.data.cursor;
-      more = result.data.more;
-      this.cacheWrite(result.data.changes, { chat, cursor: scope.cursor, complete: scope.state === 'loaded' || !more });
+        const result: ApiResult<FeedAnswer> = await (next?.answer ?? page(scope.cursor));
+        next = null;
+        if (signal.aborted) return this.halted();
+        if (!result.ok) return this.serverFailure(result);
+        const { limits, changes, cursor, more } = result.data;
+        this.limits = limits;
+        if (more) {
+          const controller = new AbortController();
+          const answer = page(cursor, this.knownAfter(changes), AbortSignal.any([signal, controller.signal]));
+          // A failed decode can abandon this request before it is awaited.
+          void answer.catch(() => {});
+          next = { controller, answer };
+        }
+        const opened = this.opener(changes, true, signal);
+        for (const [index, change] of changes.entries()) {
+          if (signal.aborted) return this.halted();
+          await this.apply(change, () => opened(index), true, signal);
+          if (this.unopened(change)) return { ok: false, error: 'unreadable' };
+        }
+        if (signal.aborted) return this.halted();
+        scope.cursor = cursor;
+        this.cacheWrite(changes, { chat, cursor, complete: scope.state === 'loaded' || !more });
+      } while (next);
+      return null;
+    } finally {
+      next?.controller.abort();
     }
-    return null;
   }
 
   // A chat's row that came with a body yet holds no value once applied: the chat cannot be shown whole.

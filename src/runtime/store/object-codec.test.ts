@@ -30,6 +30,53 @@ function scripted(run: (job: CodecJob) => Promise<CodecResult[]>) {
 }
 
 describe('persistent object codec', () => {
+  it('uses the worker that opened the feed for short messages and grows the pool for large bodies', async () => {
+    const made = scripted(async (job) => job.items.map(({ id }) => ({ ok: true, value: id })));
+    const codec = new ObjectCodec('account', await key(), 4);
+    const stop = signal();
+    const read = async (body: string) => {
+      const rows = Array.from({ length: OPEN_ITEMS * 4 }, (_, rev) => ({ ...item, id: String(rev), rev, body }));
+      const opened = codec.opener(rows, stop, { accept: () => true });
+      for (const [index, row] of rows.entries()) expect(await opened(index)).toBe(row.id);
+    };
+    await codec.open([{ ...item, body: 'feed' }], stop);
+    await read('small');
+    expect(made).toHaveLength(1);
+    await read('a'.repeat(12_000));
+    expect(made).toHaveLength(4);
+    codec.close();
+  });
+
+  it('reuses one worker for sequential batches and grows only for overlapping work', async () => {
+    const made = scripted(async () => []);
+    const codec = new ObjectCodec('account', await key(), 4);
+    const open = () => codec.open([{ ...item, body: 'body' }], signal());
+    await open();
+    await open();
+    expect(made).toHaveLength(1);
+    await Promise.all([open(), open()]);
+    expect(made).toHaveLength(2);
+    await open();
+    expect(made).toHaveLength(2);
+    codec.close();
+  });
+
+  it('ends pending work and the pool if a second worker cannot start', async () => {
+    let made = 0;
+    const terminate = vi.fn();
+    vi.stubGlobal('Worker', class {
+      constructor() { if (++made > 1) throw new Error('No more workers'); }
+      postMessage() {}
+      terminate = terminate;
+    });
+    const codec = new ObjectCodec('account', await key(), 2);
+    const open = () => codec.open([{ ...item, body: 'body' }], signal());
+    await Promise.all([open(), open(), open()].map((batch) => expect(batch).rejects.toBeInstanceOf(CodecUnavailable)));
+    codec.close();
+    expect(made).toBe(2);
+    expect(terminate).toHaveBeenCalledOnce();
+  });
+
   it('keeps the vault wire format, ordered item errors and oversized-body suppression', async () => {
     const secret = await key();
     const values = [{ ...item, value: { label: '첫째' } }, { ...item, id: 'two', value: { label: '둘째' } }];

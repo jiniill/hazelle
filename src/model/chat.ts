@@ -688,6 +688,8 @@ export type ChatSummary = { id: string; chat: Chat; count: number | null; title:
 export const chatFolderOf = ({ chat }: Pick<ChatSummary, 'chat'>) => chat.folder ?? null;
 export type ChatItem = ChatSummary & { count: number; preview: string; messages: Message[] };
 export type SummaryRead = StoreRead & { rev: number };
+// Only long chats carry a second line in the account feed. The last line is already in preview.
+export const OPENING_MESSAGES = 100;
 export type Summary = {
   version: number;
   head: number;
@@ -697,6 +699,7 @@ export type Summary = {
   character: string | null;
   title: string;
   preview: string;
+  opening?: { previous: string; previousRole: Message['role']; lastRole: Message['role'] } | null;
   count: number;
   at: number | null;
   order: number;

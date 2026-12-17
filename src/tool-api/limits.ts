@@ -56,3 +56,6 @@ export type LimitName = keyof typeof LIMITS;
 // What a plugin reads as hazelle.limits.
 export const handedLimits = (): { readonly [Name in LimitName]: number } =>
   Object.freeze(Object.fromEntries(Object.entries(LIMITS).map(([name, { value }]) => [name, value])) as { [Name in LimitName]: number });
+
+// As many as the 판단 모델's choices hold beside its "anyone else" (runtime/tasks/speech).
+export const ROLES_MOST = LIMITS.decideOptions.value - 1;

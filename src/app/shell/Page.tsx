@@ -1,5 +1,6 @@
-import { lazy, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Stored } from '../../model/kinds';
+import { OPENING_MESSAGES } from '../../model/chat';
 import { entryOf } from '../../connectors/types';
 import { binsChat, isBinned, isUntouchedStarter, live } from '../../model/library';
 import { transportProblem } from '../../runtime/models/relay';
@@ -8,71 +9,85 @@ import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
 import { GuestLine } from '../common/GuestNotice';
 import { Missing, type Absent } from '../common/Missing';
-import { ScreenLoad } from '../common/ScreenLoad';
+import { ScreenLoad, screenChunk } from '../common/ScreenLoad';
 import { findStarred } from '../common/RolePicker';
 import { NO_CHARACTER, CHAT_LOADING } from '../common/words';
+import { useWorn } from '../display';
 import { HomeScreen } from '../library/HomeScreen';
-import { ShareArrival } from '../library/ShareArrival';
 import { ShelfFace, shelfName } from '../library/shelf';
-import { useAccount, useCharacter, useChatModel, useChatSummary, useConnections, useSession, useSettings, useStored, useTool } from '../session';
-import { Button, Callout, Empty, Intro, ListDetail, NavBar, Progress, Screen, useWide } from '../ui';
-import { backBar, closeLayer, navigate } from './router';
+import { useAccount, useCharacter, useChatModel, useChatPreview, useChatSummary, useConnections, useSession, useSettings, useStored, useTool } from '../session';
+import { Button, Callout, Empty, Intro, ListDetail, NavBar, prepareReading, Progress, Screen, Section, Stack, Text, useWide } from '../ui';
+import { backBar, closeLayer, navigate, useRoute } from './router';
 import { backTo, HOME, href, listOf, up, type Back, type Below, type Route } from './routes';
 import { FeaturesList, SettingsList, settingsEntry } from './settings/SettingsNav';
 
-const ToolPageScreen = lazy(() => import('../modules/ToolPageScreen').then(({ ToolPageScreen }) => ({ default: ToolPageScreen })));
-const AdminScreen = lazy(() => import('../admin/AdminScreen').then(({ AdminScreen }) => ({ default: AdminScreen })));
-const AdminListScreen = lazy(() => import('../admin/AdminListScreen').then(({ AdminListScreen }) => ({ default: AdminListScreen })));
-const ChatScreen = lazy(() => import('../chat/ChatScreen').then(({ ChatScreen }) => ({ default: ChatScreen })));
-const ConnectionAddScreen = lazy(() => import('../connections/ConnectionAddScreen').then(({ ConnectionAddScreen }) => ({ default: ConnectionAddScreen })));
-const ConnectionDirectScreen = lazy(() => import('../connections/ConnectionDirectScreen').then(({ ConnectionDirectScreen }) => ({ default: ConnectionDirectScreen })));
-const ConnectionKeyScreen = lazy(() => import('../connections/ConnectionKeyScreen').then(({ ConnectionKeyScreen }) => ({ default: ConnectionKeyScreen })));
-const ConnectionModelsScreen = lazy(() => import('../connections/ConnectionModelsScreen').then(({ ConnectionModelsScreen }) => ({ default: ConnectionModelsScreen })));
-const ConnectionRefusedScreen = lazy(() => import('../connections/ConnectionRefusal').then(({ ConnectionRefusedScreen }) => ({ default: ConnectionRefusedScreen })));
-const ConnectionSignInScreen = lazy(() => import('../connections/ConnectionSignInScreen').then(({ ConnectionSignInScreen }) => ({ default: ConnectionSignInScreen })));
-const ConnectionsScreen = lazy(() => import('../connections/ConnectionsScreen').then(({ ConnectionsScreen }) => ({ default: ConnectionsScreen })));
-const CharacterEditScreen = lazy(() => import('../library/CharacterEditScreen').then(({ CharacterEditScreen }) => ({ default: CharacterEditScreen })));
-const GalleryScreen = lazy(() => import('../library/gallery/GalleryScreen').then(({ GalleryScreen }) => ({ default: GalleryScreen })));
-const ModelScreen = lazy(() => import('../models/ModelScreen').then(({ ModelScreen }) => ({ default: ModelScreen })));
-const ProfileScreen = lazy(() => import('../models/ProfileScreen').then(({ ProfileScreen }) => ({ default: ProfileScreen })));
-const ModelsScreen = lazy(() => import('../models/ModelsScreen').then(({ ModelsScreen }) => ({ default: ModelsScreen })));
-const MarketScreen = lazy(() => import('../modules/MarketScreen').then(({ MarketScreen }) => ({ default: MarketScreen })));
-const MarketPluginScreen = lazy(() => import('../modules/MarketPluginScreen').then(({ MarketPluginScreen }) => ({ default: MarketPluginScreen })));
-const ModuleScreen = lazy(() => import('../modules/ModuleScreen').then(({ ModuleScreen }) => ({ default: ModuleScreen })));
-const ModulesScreen = lazy(() => import('../modules/ModulesScreen').then(({ ModulesScreen }) => ({ default: ModulesScreen })));
-const PluginScreen = lazy(() => import('../modules/PluginScreen').then(({ PluginScreen }) => ({ default: PluginScreen })));
-const PluginTestScreen = lazy(() => import('../modules/PluginTestScreen').then(({ PluginTestScreen }) => ({ default: PluginTestScreen })));
-const PluginPublishScreen = lazy(() => import('../modules/PluginPublishScreen').then(({ PluginPublishScreen }) => ({ default: PluginPublishScreen })));
-const NewPluginScreen = lazy(() => import('../modules/NewPluginScreen').then(({ NewPluginScreen }) => ({ default: NewPluginScreen })));
-const StudioScreen = lazy(() => import('../modules/StudioScreen').then(({ StudioScreen }) => ({ default: StudioScreen })));
-const PluginsScreen = lazy(() => import('../modules/PluginsScreen').then(({ PluginsScreen }) => ({ default: PluginsScreen })));
-const PersonaEditor = lazy(() => import('../personas/PersonaEditor').then(({ PersonaEditor }) => ({ default: PersonaEditor })));
-const PersonaList = lazy(() => import('../personas/PersonaList').then(({ PersonaList }) => ({ default: PersonaList })));
-const PromptScreen = lazy(() => import('../prompts/PromptScreen').then(({ PromptScreen }) => ({ default: PromptScreen })));
-const PromptsScreen = lazy(() => import('../prompts/PromptsScreen').then(({ PromptsScreen }) => ({ default: PromptsScreen })));
-const AccountScreen = lazy(() => import('../settings/AccountScreen').then(({ AccountScreen }) => ({ default: AccountScreen })));
-const FeatureScreen = lazy(() => import('../settings/FeatureScreen').then(({ FeatureScreen }) => ({ default: FeatureScreen })));
-const SetupScreen = lazy(() => import('../settings/SetupScreen').then(({ SetupScreen }) => ({ default: SetupScreen })));
-const ChatSettingsScreen = lazy(() => import('../settings/ChatSettingsScreen').then(({ ChatSettingsScreen }) => ({ default: ChatSettingsScreen })));
-const ThemeScreen = lazy(() => import('../settings/ThemeScreen').then(({ ThemeScreen }) => ({ default: ThemeScreen })));
-const DisplayScreen = lazy(() => import('../settings/DisplayScreen').then(({ DisplayScreen }) => ({ default: DisplayScreen })));
-const ControlsScreen = lazy(() => import('../settings/ControlsScreen').then(({ ControlsScreen }) => ({ default: ControlsScreen })));
-const SoundsScreen = lazy(() => import('../settings/SoundsScreen').then(({ SoundsScreen }) => ({ default: SoundsScreen })));
-const CacheScreen = lazy(() => import('../settings/CacheScreen').then(({ CacheScreen }) => ({ default: CacheScreen })));
-const UsageScreen = lazy(() => import('../settings/UsageScreen').then(({ UsageScreen }) => ({ default: UsageScreen })));
-const NoticesScreen = lazy(() => import('../settings/NoticesSection').then(({ NoticesScreen }) => ({ default: NoticesScreen })));
-const BoardScreen = lazy(() => import('../board/BoardScreen').then(({ BoardScreen }) => ({ default: BoardScreen })));
-const PostScreen = lazy(() => import('../board/PostScreen').then(({ PostScreen }) => ({ default: PostScreen })));
-const WriteScreen = lazy(() => import('../board/WriteScreen').then(({ WriteScreen }) => ({ default: WriteScreen })));
-const EditScreen = lazy(() => import('../board/WriteScreen').then(({ EditScreen }) => ({ default: EditScreen })));
-const ActivityScreen = lazy(() => import('../board/ActivityScreen').then(({ ActivityScreen }) => ({ default: ActivityScreen })));
-const MineScreen = lazy(() => import('../board/MineScreen').then(({ MineScreen }) => ({ default: MineScreen })));
-const LabsScreen = lazy(() => import('../settings/LabsScreen').then(({ LabsScreen }) => ({ default: LabsScreen })));
-const TranslatorScreen = lazy(() => import('../tools/TranslatorScreen').then(({ TranslatorScreen }) => ({ default: TranslatorScreen })));
-const SpeakerScreen = lazy(() => import('../tools/SpeakerScreen').then(({ SpeakerScreen }) => ({ default: SpeakerScreen })));
-const CalculatorScreen = lazy(() => import('../tools/CalculatorScreen').then(({ CalculatorScreen }) => ({ default: CalculatorScreen })));
-const SearchScreen = lazy(() => import('../search/SearchScreen').then(({ SearchScreen }) => ({ default: SearchScreen })));
-const ChatSide = lazy(() => import('./ChatSide').then(({ ChatSide }) => ({ default: ChatSide })));
+const ToolPageScreen = screenChunk(() => import('../modules/ToolPageScreen'), (module) => module.ToolPageScreen);
+const AdminScreen = screenChunk(() => import('../admin/AdminScreen'), (module) => module.AdminScreen);
+const AdminListScreen = screenChunk(() => import('../admin/AdminListScreen'), (module) => module.AdminListScreen);
+const ChatScreen = screenChunk(() => import('../chat/ChatScreen'), (module) => module.ChatScreen);
+const ConnectionAddScreen = screenChunk(() => import('../connections/ConnectionAddScreen'), (module) => module.ConnectionAddScreen);
+const ConnectionDirectScreen = screenChunk(() => import('../connections/ConnectionDirectScreen'), (module) => module.ConnectionDirectScreen);
+const ConnectionKeyScreen = screenChunk(() => import('../connections/ConnectionKeyScreen'), (module) => module.ConnectionKeyScreen);
+const ConnectionModelsScreen = screenChunk(() => import('../connections/ConnectionModelsScreen'), (module) => module.ConnectionModelsScreen);
+const ConnectionRefusedScreen = screenChunk(() => import('../connections/ConnectionRefusal'), (module) => module.ConnectionRefusedScreen);
+const ConnectionSignInScreen = screenChunk(() => import('../connections/ConnectionSignInScreen'), (module) => module.ConnectionSignInScreen);
+const ConnectionsScreen = screenChunk(() => import('../connections/ConnectionsScreen'), (module) => module.ConnectionsScreen);
+const CharacterEditScreen = screenChunk(() => import('../library/CharacterEditScreen'), (module) => module.CharacterEditScreen);
+const ShareArrival = screenChunk(() => import('../library/ShareArrival'), (module) => module.ShareArrival);
+const GalleryScreen = screenChunk(() => import('../library/gallery/GalleryScreen'), (module) => module.GalleryScreen);
+const ModelScreen = screenChunk(() => import('../models/ModelScreen'), (module) => module.ModelScreen);
+const ProfileScreen = screenChunk(() => import('../models/ProfileScreen'), (module) => module.ProfileScreen);
+const ModelsScreen = screenChunk(() => import('../models/ModelsScreen'), (module) => module.ModelsScreen);
+const MarketScreen = screenChunk(() => import('../modules/MarketScreen'), (module) => module.MarketScreen);
+const MarketPluginScreen = screenChunk(() => import('../modules/MarketPluginScreen'), (module) => module.MarketPluginScreen);
+const ModuleScreen = screenChunk(() => import('../modules/ModuleScreen'), (module) => module.ModuleScreen);
+const ModulesScreen = screenChunk(() => import('../modules/ModulesScreen'), (module) => module.ModulesScreen);
+const PluginScreen = screenChunk(() => import('../modules/PluginScreen'), (module) => module.PluginScreen);
+const PluginTestScreen = screenChunk(() => import('../modules/PluginTestScreen'), (module) => module.PluginTestScreen);
+const PluginPublishScreen = screenChunk(() => import('../modules/PluginPublishScreen'), (module) => module.PluginPublishScreen);
+const NewPluginScreen = screenChunk(() => import('../modules/NewPluginScreen'), (module) => module.NewPluginScreen);
+const StudioScreen = screenChunk(() => import('../modules/StudioScreen'), (module) => module.StudioScreen);
+const PluginsScreen = screenChunk(() => import('../modules/PluginsScreen'), (module) => module.PluginsScreen);
+const PersonaEditor = screenChunk(() => import('../personas/PersonaEditor'), (module) => module.PersonaEditor);
+const PersonaList = screenChunk(() => import('../personas/PersonaList'), (module) => module.PersonaList);
+const PromptScreen = screenChunk(() => import('../prompts/PromptScreen'), (module) => module.PromptScreen);
+const PromptsScreen = screenChunk(() => import('../prompts/PromptsScreen'), (module) => module.PromptsScreen);
+const AccountScreen = screenChunk(() => import('../settings/AccountScreen'), (module) => module.AccountScreen);
+const FeatureScreen = screenChunk(() => import('../settings/FeatureScreen'), (module) => module.FeatureScreen);
+const SetupScreen = screenChunk(() => import('../settings/SetupScreen'), (module) => module.SetupScreen);
+const ChatSettingsScreen = screenChunk(() => import('../settings/ChatSettingsScreen'), (module) => module.ChatSettingsScreen);
+const ThemeScreen = screenChunk(() => import('../settings/ThemeScreen'), (module) => module.ThemeScreen);
+const DisplayScreen = screenChunk(() => import('../settings/DisplayScreen'), (module) => module.DisplayScreen);
+const ControlsScreen = screenChunk(() => import('../settings/ControlsScreen'), (module) => module.ControlsScreen);
+const SoundsScreen = screenChunk(() => import('../settings/SoundsScreen'), (module) => module.SoundsScreen);
+const CacheScreen = screenChunk(() => import('../settings/CacheScreen'), (module) => module.CacheScreen);
+const UsageScreen = screenChunk(() => import('../settings/UsageScreen'), (module) => module.UsageScreen);
+const NoticesScreen = screenChunk(() => import('../settings/NoticesSection'), (module) => module.NoticesScreen);
+const BoardScreen = screenChunk(() => import('../board/BoardScreen'), (module) => module.BoardScreen);
+const PostScreen = screenChunk(() => import('../board/PostScreen'), (module) => module.PostScreen);
+const WriteScreen = screenChunk(() => import('../board/WriteScreen'), (module) => module.WriteScreen);
+const EditScreen = screenChunk(() => import('../board/WriteScreen'), (module) => module.EditScreen);
+const ActivityScreen = screenChunk(() => import('../board/ActivityScreen'), (module) => module.ActivityScreen);
+const MineScreen = screenChunk(() => import('../board/MineScreen'), (module) => module.MineScreen);
+const LabsScreen = screenChunk(() => import('../settings/LabsScreen'), (module) => module.LabsScreen);
+const TranslatorScreen = screenChunk(() => import('../tools/TranslatorScreen'), (module) => module.TranslatorScreen);
+const SpeakerScreen = screenChunk(() => import('../tools/SpeakerScreen'), (module) => module.SpeakerScreen);
+const CalculatorScreen = screenChunk(() => import('../tools/CalculatorScreen'), (module) => module.CalculatorScreen);
+const SearchScreen = screenChunk(() => import('../search/SearchScreen'), (module) => module.SearchScreen);
+const ChatSide = screenChunk(() => import('./ChatSide'), (module) => module.ChatSide);
+
+// Start with the requested route, even while Layout is still showing the previous page during a chat's load.
+export function usePreparePage(kind: Route['kind']) {
+  useEffect(() => {
+    if (kind === 'chat' || kind === 'new-chat') void ChatScreen.start();
+  }, [kind]);
+}
+
+// A chat opened by its address can fetch the screen while its store opens, after the account is unlocked.
+export function PreparePage() {
+  usePreparePage(useRoute().kind);
+  return null;
+}
 
 const side = (at: SideAt) => <ScreenLoad at={`${at.open.kind}/${at.open.id ?? ''}`}><ChatSide {...at} /></ScreenLoad>;
 type At<K extends Route['kind']> = Extract<Route, { kind: K }>;
@@ -269,6 +284,33 @@ function CharacterPage({ at, wide, back }: { at: At<'shelf' | 'edit'>; wide: boo
   return <CharacterEditScreen key={shelf.id} shelf={shelf} at={at.kind === 'edit' ? at : {}} back={back} />;
 }
 
+function ChatProgress({ id, look, name }: { id: string | null; look: string | undefined; name: string }) {
+  const { reading } = useWorn(look);
+  useEffect(() => prepareReading(reading.font), [reading.font]);
+  const recent = useChatPreview(id);
+  const line = (role: 'user' | 'assistant', text: string) => (
+    <Stack gap="related">
+      <Text variant="note">{role === 'user' ? '나' : name}</Text>
+      <Text>{text}</Text>
+    </Stack>
+  );
+  return (
+    <>
+      <Progress late={!recent} steps={[{ label: CHAT_LOADING }]} />
+      {recent && (
+        <Section title="최근 대화">
+          {recent.opening ? (
+            <Stack>
+              {line(recent.opening.previousRole, recent.opening.previous)}
+              {line(recent.opening.lastRole, recent.preview)}
+            </Stack>
+          ) : <Text>{recent.preview}</Text>}
+        </Section>
+      )}
+    </>
+  );
+}
+
 function ChatPage({ at, wide, onPaired }: { at: At<'new-chat' | 'chat'>; wide: boolean; onPaired: (paired: boolean) => void }) {
   const stored = useStored('chat', at.kind === 'chat' ? at.id : null);
   const summary = useChatSummary(at.kind === 'chat' ? at.id : null);
@@ -293,14 +335,16 @@ function ChatPage({ at, wide, onPaired }: { at: At<'new-chat' | 'chat'>; wide: b
     return missing(stored && binsChat(stored.value, () => shelf !== null) ? 'deleted-chat' : 'chat', wide);
   }
   const item = chatModel.model;
+  // Leave the progress bar in place when a confirmed preview arrives below it.
+  const preview = !at.find && (summary.count ?? 0) >= OPENING_MESSAGES && chatModel.state !== 'failed';
   if (!item || chatModel.state !== 'loaded') return (
-    <Screen align="center" top={<NavBar title={summary.title} {...backBar(back)} />}>
+    <Screen align={preview ? 'start' : 'center'} top={<NavBar title={summary.title} {...backBar(back)} />}>
       {chatModel.state === 'failed' ? (
         <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: chatModel.retry }}>
           {describeFailure(chatModel.error!)}
         </Callout>
       ) : (
-        <Progress late steps={[{ label: CHAT_LOADING }]} />
+        <ChatProgress id={preview ? at.id : null} look={shelf?.character.look} name={shelf ? shelfName(shelf) : '모델'} />
       )}
     </Screen>
   );

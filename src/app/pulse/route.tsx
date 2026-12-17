@@ -1,10 +1,9 @@
-import { lazy } from 'react';
 import { HOSTED } from '../../contracts/installation';
 import { selfHost } from '../../runtime/installation';
-import { ScreenLoad } from '../common/ScreenLoad';
+import { ScreenLoad, screenChunk } from '../common/ScreenLoad';
 import { PULSE } from '../common/words';
 
-const PulsePage = lazy(() => import('./PulsePage').then(({ PulsePage }) => ({ default: PulsePage })));
+const PulsePage = screenChunk(() => import('./PulsePage'), (module) => module.PulsePage);
 
 // main.tsx asks before the account flow, as for /terms: the page reads the same signed in or out.
 export function pulsePage(path: string) {

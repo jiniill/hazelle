@@ -22,6 +22,37 @@ export function ownScript(url: string): string | null {
   return url.startsWith(bundle) ? url.slice(bundle.length) : null;
 }
 
+const missed = new Set<string>();
+
+export function watchScreenFiles() {
+  addEventListener('error', ({ target }) => {
+    if (!(target instanceof HTMLLinkElement) || (target.rel !== 'modulepreload' && target.rel !== 'stylesheet')) return;
+    const file = ownScript(target.href);
+    if (file && /^[\w.-]+\.(js|css)$/.test(file)) missed.add(target.href);
+  }, true);
+}
+
+// Vite waits for a stylesheet only on the first import that asks for it. Share that promise with the screen.
+// A second import after a stylesheet failure would resolve without it, so keep that failure for ScreenLoad.
+export function screenImport<M>(load: () => Promise<M>) {
+  let pending: Promise<M> | undefined;
+  return () => pending ??= load().catch((error: unknown) => {
+    const missingStyle = error instanceof Error && [...missed].some((url) => url.endsWith('.css') && error.message.includes(url));
+    if (!missingStyle) pending = undefined;
+    throw error;
+  });
+}
+
+// WebKit can reuse a failed module request even across location.reload(). Revalidate only those files on a
+// manual retry. A missing file or an offline server must not hold up the reload indefinitely.
+export async function reloadScreen() {
+  if (missed.size) {
+    const signal = AbortSignal.timeout(2000);
+    await Promise.allSettled([...missed].map((url) => fetch(url, { method: 'HEAD', cache: 'reload', redirect: 'error', signal })));
+  }
+  location.reload();
+}
+
 export const readRelease = () => api<Release>('GET', 'release');
 
 // A deploy that changed the page: the server serves another build than this page's. A page with no build stamped

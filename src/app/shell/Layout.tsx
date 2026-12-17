@@ -4,8 +4,9 @@ import { useDisplay } from '../display';
 import { keysOf, Quiet, SHORTCUT_GROUPS, SHORTCUTS, useShortcut } from '../shortcuts';
 import { useChatOpening } from '../session';
 import { backLayers, Dialog, LayerWindow, Section, Shell, Shortcuts, Stack, Text, useLingering, useWide } from '../ui';
-import { Page } from './Page';
-import { closeLayer, holdBack, navigate, ShownRoute, useAddress } from './router';
+import { Page, usePreparePage } from './Page';
+import { closeLayer, navigate, ShownRoute, useAddress } from './router';
+import { holdBack } from './router/history';
 import { HOME, settingsPage, sidebarPage, type Route } from './routes';
 import { SETTINGS } from '../common/words';
 import { settingsEntry, SettingsSidebar } from './settings/SettingsNav';
@@ -18,6 +19,7 @@ export function Layout() {
   // What is on screen stays while the chat asked for opens: one that opens soon follows it with no loading screen
   // between. The sidebar beside it reads the route asked for, and marks that chat at once.
   const { route, under } = useLingering(asked, useChatOpening(asked.route.kind === 'chat' ? asked.route.id : null));
+  usePreparePage(asked.route.kind);
   const wide = useWide();
   useEffect(() => holdBack(backLayers), []);
   const [collapsed, setCollapsed] = usePersisted(COLLAPSED, (stored) => stored === '1', false, (folded) => (folded ? '1' : '0'));

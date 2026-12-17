@@ -12,6 +12,7 @@ import { forgetVault } from '../device/device-cache';
 import type { SealedChange } from '../../contracts/objects';
 import { openSession } from '../session';
 import { ObjectStore } from './store';
+import { ObjectCodec } from './object-codec';
 import { summaryId } from './summary';
 import { Usage } from '../models/usage';
 import { exportBackup } from '../testing/backup';
@@ -501,6 +502,62 @@ it('opens the store after a restore without the device copy when its clear faile
   expect(ids(next)).toEqual(['kept']);
   expect(f.resets()).toBe(1);
   next.close();
+});
+
+it('fetches only one chat page ahead while opening rows and commits the pages in order', async () => {
+  const f = await fixture();
+  await f.add('chat', 'chat', null, { title: null, character: null, models: {} });
+  const store = await f.open();
+  await store.pull();
+  const rows: SealedChange[] = [];
+  for (const id of ['a', 'b', 'c']) rows.push(await f.add(id, 'entry', 'chat', { type: 'delete', message: id, at: rows.length }));
+  f.fetch.mockClear();
+  for (const row of rows) f.fetch.mockImplementationOnce(async () => Response.json({ limits, timeline: 't0', changes: [row], cursor: row.rev, more: row.id !== 'c' }));
+  let resume!: () => void;
+  const held = new Promise<void>((resolve) => { resume = resolve; });
+  const open = ObjectCodec.prototype.open;
+  const decoding = vi.spyOn(ObjectCodec.prototype, 'open').mockImplementationOnce(async function (this: ObjectCodec, items, signal) {
+    await held;
+    return open.call(this, items, signal);
+  });
+  const lease = store.retainChat('chat', { summarize: false });
+  try {
+    await vi.waitFor(() => expect(decoding).toHaveBeenCalledOnce());
+    expect(f.fetch).toHaveBeenCalledTimes(2);
+    expect(f.cache.states.has('chat')).toBe(false);
+    resume();
+    expect(await lease.ready).toBeNull();
+    expect(f.fetch.mock.calls.map(([path]) => new URL(path, 'https://test').searchParams.get('since'))).toEqual(['0', '2', '3']);
+    expect(store.children('entry', 'chat').map(({ id }) => id)).toEqual(['a', 'b', 'c']);
+    await vi.waitFor(() => expect(f.cache.states.get('chat')).toMatchObject({ cursor: 4, complete: true }));
+  } finally {
+    resume();
+    lease.release();
+    store.close();
+  }
+});
+
+it('cancels the next chat page and leaves the cache alone when the first cannot be opened', async () => {
+  const f = await fixture();
+  await f.add('chat', 'chat', null, { title: null, character: null, models: {} });
+  const store = await f.open();
+  await store.pull();
+  const aborted = vi.fn();
+  const row = { id: 'bad', kind: 'entry', parent: 'chat', rev: 2, body: 'broken' };
+  f.fetch.mockImplementationOnce(async () => Response.json({ limits, timeline: 't0', changes: [row], cursor: 2, more: true }))
+    .mockImplementationOnce((_path, init) => new Promise((_resolve, reject) => init.signal!.addEventListener('abort', () => {
+      aborted();
+      reject(init.signal!.reason);
+    })));
+  const lease = store.retainChat('chat', { summarize: false });
+  try {
+    expect(await lease.ready).toEqual({ ok: false, error: 'unreadable' });
+    expect(aborted).toHaveBeenCalledOnce();
+    expect(f.cache.states.has('chat')).toBe(false);
+  } finally {
+    lease.release();
+    store.close();
+  }
 });
 
 it('aborts the page a pull is waiting on when its store ends', async () => {

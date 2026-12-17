@@ -212,6 +212,8 @@ test('a new account imports a card, chats through the fake provider and finds th
     await page.getByRole('button', { name: '가져오기', exact: true }).click();
     await (await chooser).setFiles(file);
     await expect(page.getByText('백업을 가져왔어요.', { exact: true })).toBeVisible();
+    // Closing the backup releases the dialog and its navigation hold after the success toast.
+    await expect(page.getByRole('dialog', { name: '백업 가져오는 중', exact: true })).toHaveCount(0);
     expect(violations).toEqual([]);
   });
 
@@ -386,8 +388,10 @@ test('a new account imports a card, chats through the fake provider and finds th
   await test.step('크게 편집 draws the code editor with its own stylesheet, which the page policy admits by its nonce', async () => {
     await page.goto('/');
     await page.getByRole('complementary', { name: '캐릭터 바로가기' }).getByRole('link', { name: /^Mira/ }).first().click();
+    // Once the chat opens, its character is edited beside it. A press during the transition opens a separate page.
+    await expect(page.getByPlaceholder('메시지', { exact: true })).toBeVisible();
     await page.getByRole('complementary', { name: '캐릭터 목록' }).getByRole('button', { name: /^Mira/ }).first().click();
-    await page.getByRole('navigation', { name: '개요' }).getByRole('button', { name: '캐릭터', exact: true }).click();
+    await page.getByRole('complementary', { name: '캐릭터', exact: true }).getByRole('button', { name: '캐릭터', exact: true }).click();
     await page.getByRole('textbox', { name: '설명', exact: true }).click();
     await page.keyboard.press('Control+Shift+X');
     await expect(page.locator('.cm-scroller')).toHaveCSS('display', 'flex');

@@ -12,9 +12,9 @@ import { DatabaseBlocked } from '../../vault/database';
 import { canonicalUsername, openVault, wrapWithPassword, type Credential, type VaultKey } from '../../vault/keys';
 import { clearDownloads } from '../common/download';
 import { describeFailure, USERNAME_TAKEN, wrongSecret } from '../common/failure';
-import { readPersisted } from '../common/usePersisted';
+import { enterAs, returning, storedEntry } from './entry';
 import type { Account } from '../session';
-import { holdBack } from '../shell/router';
+import { holdBack } from '../shell/router/history';
 import { Brand, Progress, Screen } from '../ui';
 import { GuestDataScreen } from './GuestDataScreen';
 import { MovingScreen, type Moved } from './MovingScreen';
@@ -60,24 +60,11 @@ function refusedName(failure: ApiFailure): Stop {
 
 // Remember last account to avoid presenting a lapsed session as an empty guest/lost data.
 // Explicit guest choice stores empty; older browsers infer from device cache. Storage failure loses only the hint.
-const ENTRY = 'risu-alpha:entry';
-const storedEntry = () => readPersisted<string | null>(ENTRY, (value) => value, null);
-// A browser that entered an account or picked the guest here: it opens a workspace again, so what that waits for is
-// fetched while the server answers (main.tsx, loadState).
-export const returning = () => storedEntry() !== null;
 async function entry(): Promise<string | null> {
   const stored = storedEntry();
   if (stored !== null) return stored === '' ? null : stored;
   return (await cachedAccounts().catch(() => false)) ? '' : null;
 }
-function enterAs(username: string) {
-  try {
-    localStorage.setItem(ENTRY, username);
-  } catch {
-    // A hint only.
-  }
-}
-
 // A browser that has held neither an account nor a guest, asking for the site's front door. A search engine is one.
 // entry() reads a chosen guest ('') as no account, so the stored hint is asked apart: a person who picked 손님으로 쓰기 has been here.
 const firstVisit = async () => location.pathname === '/' && !selfHost() && !returning() && (await entry()) === null && (await recallGuest()) === null;
@@ -90,9 +77,8 @@ const guestTransfer = () => import('../../runtime/account/guest-transfer');
 
 // Signed out, the page opens as this browser's guest (design F1), unless it came from leaving an account or this
 // browser has opened one before; guest: the person picked 손님으로 쓰기.
-async function loadState(notice: string | null = null, prefer: 'auto' | 'guest' | 'login' = 'auto', greets = false): Promise<Loaded> {
+async function loadState(notice: string | null, prefer: 'auto' | 'guest' | 'login', greeting?: Promise<boolean>): Promise<Loaded> {
   void clearDownloads();
-  if (returning()) void guestTransfer().catch(() => {});
   const result = await loadSession();
   if (!result.ok) return { kind: 'unreachable', message: describeFailure(result) };
   const boot = result.data;
@@ -104,7 +90,7 @@ async function loadState(notice: string | null = null, prefer: 'auto' | 'guest' 
       return { kind: 'signup', step: 'password', draft: null, password: '', setup: true };
     }
     if (door.kind === 'solo') return { kind: 'login', notice, username: door.username, solo: true };
-    if (greets && prefer === 'auto' && notice === null && (await firstVisit())) return { kind: 'first' };
+    if (await greeting) return { kind: 'first' };
     const known = prefer === 'auto' ? await entry() : null;
     if (prefer === 'login' || notice !== null || known !== null) return { kind: 'login', notice, username: known ?? '', solo: false };
     return { kind: 'guest', ...(await guestAccount()), signupOpen: door.kind === 'open', facts: guestFacts() };
@@ -116,8 +102,9 @@ async function loadState(notice: string | null = null, prefer: 'auto' | 'guest' 
 
 // children renders what is behind it, so account/ never imports the shell.
 // first: what a first visit opens on; without it the flow goes straight on to the guest.
-export function AccountFlow({ first, children }: { first?: (doors: FirstDoors) => ReactNode; children: (unlocked: Unlocked) => ReactNode }) {
+export function AccountFlow({ first, onReturning, children }: { first?: (doors: FirstDoors) => ReactNode; onReturning?: () => void; children: (unlocked: Unlocked) => ReactNode }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
+  const checking = useRef(0);
   // The screens back returns to, newest last. While a step screen stands the router holds an entry for each, so the
   // browser's back walks them as the screens' own 이전 does; a reload starts the trail over.
   const trail = useRef<State[]>([]);
@@ -167,15 +154,27 @@ export function AccountFlow({ first, children }: { first?: (doors: FirstDoors) =
 
   // from: the screen this load is a step from.
   function reload(notice: string | null = null, prefer: 'auto' | 'guest' | 'login' = 'auto', from: State | null = null) {
+    // The first visit can choose a door before the initial session check finishes. Only the latest check may open it.
+    const attempt = ++checking.current;
     retrace(from ? [...trail.current, from] : []);
     show({ kind: 'loading' });
-    void loadState(notice, prefer, first !== undefined).then(settle).catch(failed);
+    const greeting = first && prefer === 'auto' && notice === null ? firstVisit() : undefined;
+    // Queue the session before any chunk requests: on a phone they can occupy every connection.
+    void loadState(notice, prefer, greeting).then((next) => {
+      if (checking.current === attempt) return settle(next);
+    }).catch((error: unknown) => {
+      if (checking.current === attempt) failed(error);
+    });
+    if (prefer === 'guest' || (prefer === 'auto' && storedEntry() === '')) onReturning?.();
+    // The page stands before the server answers; a session or a one-person door found then replaces it.
+    void greeting?.then((yes) => {
+      if (yes && checking.current === attempt) setState((now) => (now.kind === 'loading' ? { kind: 'first' } : now));
+    }).catch(() => {});
   }
 
   useEffect(() => {
-    // The page stands before the server answers; a session or a one-person door found then replaces it.
-    if (first) void firstVisit().then((yes) => yes && setState((now) => (now.kind === 'loading' ? { kind: 'first' } : now))).catch(() => {});
     reload();
+    return () => { checking.current++; };
   }, []);
 
   useEffect(() => (stepping ? holdBack({ count: () => trail.current.length, closeAbove: stepBack, subscribe: trailed.subscribe }) : undefined), [stepping]);
@@ -183,10 +182,16 @@ export function AccountFlow({ first, children }: { first?: (doors: FirstDoors) =
   const moving = (title: string) => (step: GuestTransferStep) =>
     setState((now) => (now.kind === 'moving' ? { kind: 'moving', moved: { title, steps: { ...now.moved.steps, [step.kind]: step } } } : now));
 
+  function prepareLogin() {
+    onReturning?.();
+    void guestTransfer().catch(() => {});
+  }
+
   // Every account entry reconciles guest data: finish this account's interrupted upload,
   // otherwise await explicit upload/discard before opening it.
   async function land(session: SessionFacts, vaultKey: VaultKey) {
     try {
+      onReturning?.();
       const held = await (await guestTransfer()).guestWithContent();
       if (!held.ok) return show({ kind: 'unreachable', message: describeFailure(held) });
       const guest = held.data;
@@ -323,6 +328,7 @@ export function AccountFlow({ first, children }: { first?: (doors: FirstDoors) =
       return (
         <SignInScreen
           account={null}
+          onPrepare={prepareLogin}
           username={state.username}
           solo={state.solo}
           notice={state.notice}
@@ -349,6 +355,7 @@ export function AccountFlow({ first, children }: { first?: (doors: FirstDoors) =
       return (
         <SignInScreen
           account={signedIn.session.username}
+          onPrepare={prepareLogin}
           notice={state.notice}
           onSubmit={async (username, method, secret) => {
             const credential = await credentialFor(username, method, secret);

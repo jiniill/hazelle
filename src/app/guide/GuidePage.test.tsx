@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { GUIDES, INSTALL_GUIDE } from '../../contracts/guides';
+import { INSTALL_GUIDE } from '../../contracts/guide-links';
+import { GUIDES } from '../../contracts/guides';
 import { guidePage } from './GuidePage';
 
 it('lists each guide’s questions in its contents, under an id no section of it takes', () => {

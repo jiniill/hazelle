@@ -7,7 +7,7 @@ import { classNames } from '../foundation/classNames';
 import { Icon } from '../foundation/Icon';
 import { Text } from '../foundation/Text';
 import { useShape, type Shapes } from '../foundation/theme';
-import { QuoteShapeContext } from '../foundation/quotes';
+import { BubblesContext, QuoteShapeContext } from '../foundation/quotes';
 import { useHover } from '../foundation/media';
 import { RowMemoryContext } from '../collections/row-memory';
 import { SlackContext, WordsContext, type Words } from './Story';
@@ -81,9 +81,6 @@ const SHAPES: Record<Shapes['message'], Shape> = {
   row: { root: styles.row, words: () => 'ground', tools: () => 'float', time: 'head', speaker: () => true },
   bubble: { root: styles.balloon, words: (_, each) => (each ? 'each' : 'box'), tools: () => 'float', time: 'beside', speaker: (mine) => !mine },
 };
-
-// Whether a bubble message's reply is a bubble a block, or one bubble whole.
-export const BubblesContext = createContext(true);
 
 // Whether the message shape drawn can set a reply a bubble a block: where it cannot, the choice changes nothing.
 export const useSplitsReplies = () => SHAPES[useShape('message')].words(false, true) === 'each';

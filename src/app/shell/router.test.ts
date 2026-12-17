@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChangeSignal } from '../../change-signal';
 import { HOSTED } from '../../contracts/installation';
 import { markSelfHost } from '../../runtime/installation';
-import { backBar, closeLayer, holdBack, linkTo, navigate, openPart } from './router';
+import { backBar, closeLayer, linkTo, navigate, openPart } from './router';
+import { holdBack } from './router/history';
 import { href, type Route } from './routes';
 
 afterEach(() => {

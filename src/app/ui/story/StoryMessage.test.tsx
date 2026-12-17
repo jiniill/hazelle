@@ -2,7 +2,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, test, vi } from 'vitest';
 import { ThemeContext } from '../foundation/theme';
 import { THEMES } from '../themes';
-import { BubblesContext, StoryMessage, ToolsFollowContext } from './StoryMessage';
+import { BubblesContext } from '../foundation/quotes';
+import { StoryMessage, ToolsFollowContext } from './StoryMessage';
 import styles from './StoryMessage.module.css';
 
 vi.mock('../foundation/media', async (actual) => ({ ...(await actual()), useHover: () => true }));

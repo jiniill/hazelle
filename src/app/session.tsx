@@ -7,6 +7,7 @@ import type { ChatScope } from '../engine/render';
 import { nest, type FolderSet } from '../model/folders';
 import { binned, live } from '../model/library';
 import type { Kind, Stored } from '../model/kinds';
+import type { Summary } from '../model/chat';
 import type { AccountFacts, Standing } from '../runtime/account/account';
 import type { Memory } from '../model/memory';
 import type { Files } from '../runtime/files/files';
@@ -120,6 +121,7 @@ function useChatLease(id: string | null, reports: boolean) {
   const [attempt, retry] = useReducer((value: number) => value + 1, 0);
   useEffect(() => {
     if (id === null || !there) return;
+    store.evaluation.prepareDisplay();
     const lease = store.retainChat(id);
     if (reports) void lease.ready.then((failure) => {
       // A lease released before its chat opened ends it stopped, which is leaving the chat, not a failure.
@@ -156,6 +158,21 @@ export function useChatOpening(id: string | null) {
 export function useChatSummary(id: string | null) {
   const { read } = useSession();
   return useRead(id === null ? null : read.summary(id), snapshotNull);
+}
+
+export function useChatPreview(id: string | null) {
+  const store = useStore();
+  const saved = useSyncExternalStore(store.subscribe, () => id === null ? null : store.projections.opening(id));
+  const [confirmed, setConfirmed] = useState<Summary | null>(null);
+  useEffect(() => {
+    if (id === null || !saved) return;
+    const controller = new AbortController();
+    void store.confirmEntryHead(id, saved.head, controller.signal).then((current) => {
+      if (!controller.signal.aborted && current) setConfirmed(saved);
+    });
+    return () => controller.abort();
+  }, [store, id, saved]);
+  return saved === confirmed ? saved : null;
 }
 
 export function useSummaries() {

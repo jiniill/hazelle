@@ -47,18 +47,61 @@ it('keeps a screen that failed to its place, and draws the next place anew', asy
 });
 
 it('draws a started chunk that has arrived without suspending, and forgets a failed start so the next one loads again', async () => {
-  const Done = () => 'done';
+  const Done = vi.fn(() => null);
   const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ Done });
-  const { Screen, start } = screenChunk(load, (module: { Done: typeof Done }) => module.Done);
-  await start();
-  await start();
+  const Screen = screenChunk(load, (module: { Done: typeof Done }) => module.Done);
+  await Screen.start();
+  await Screen.start();
   expect(load).toHaveBeenCalledTimes(2);
   const root = probeRoot();
   waits = 0;
   await act(() => root.render(<ScreenLoad><Screen /></ScreenLoad>));
   expect(waits).toBe(0);
+  expect(Done).toHaveBeenCalledOnce();
   expect(load).toHaveBeenCalledTimes(2);
   await act(() => root.unmount());
+});
+
+it('shares an in-flight start and draws the latest props as soon as the chunk arrives', async () => {
+  const Done = vi.fn<(props: { id: string }) => null>(() => null);
+  let arrive!: () => void;
+  const load = vi.fn(() => new Promise<{ Done: typeof Done }>((resolve) => { arrive = () => resolve({ Done }); }));
+  const Screen = screenChunk(load, (module) => module.Done);
+  const started = Screen.start();
+  const root = probeRoot();
+  waits = 0;
+  await act(() => root.render(<Screen id="a" />));
+  expect(waits).toBe(1);
+  await act(() => root.render(<Screen id="b" />));
+  expect(Done).not.toHaveBeenCalled();
+  await act(async () => {
+    arrive();
+    await started;
+  });
+  expect(load).toHaveBeenCalledOnce();
+  expect(Done.mock.calls.map(([props]) => props.id)).toEqual(['b']);
+  await act(() => root.unmount());
+});
+
+it('keeps a pending panel quiet and routes its rejected load through the screen boundary', async () => {
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const Done = vi.fn(() => null);
+  const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ Done });
+  const Panel = screenChunk(load, (module: { Done: typeof Done }) => module.Done, null);
+  const root = probeRoot();
+  waits = 0;
+  failures = 0;
+  try {
+    await act(() => root.render(<ScreenLoad at="/a"><Panel /></ScreenLoad>));
+    expect(failures).toBeGreaterThan(0);
+    expect(waits).toBe(0);
+    await act(() => root.render(<ScreenLoad at="/b"><Panel /></ScreenLoad>));
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(Done).toHaveBeenCalledOnce();
+  } finally {
+    await act(() => root.unmount());
+    quiet.mockRestore();
+  }
 });
 
 it('reloads a failed screen once for a release the server moved on to, and shows the failure otherwise', async () => {

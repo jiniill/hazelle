@@ -1,6 +1,5 @@
-import { ChatToolPanel } from './ChatToolPanel';
 import { ChatToolLayers } from './ChatToolLayers';
-import { lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { ChatItem, ChatSummary } from '../../model/chat';
 import type { CharacterShelf } from '../../model/library';
 import { navigate } from '../shell/router';
@@ -8,23 +7,18 @@ import type { Back } from '../shell/routes';
 import { useShortcut } from '../shortcuts';
 import { useToastFloor } from '../toast';
 import { useDisplay, useWorn } from '../display';
+import { screenChunk } from '../common/ScreenLoad';
 import { backdropShades } from '../common/reading';
 import { useAssetUrl } from '../session';
 import { day } from '../common/time';
 import { aimedAtPanel, BackdropPicture, ChatFrame, Pill, Scrubber, SidePeeks, StepButtons, StoryBackdrop, ToolsFollowContext, usePanelsBeside, useWide } from '../ui';
 import { ChatAutopilot } from './ChatAutopilot';
 import { ChatBookmarks } from './ChatBookmarks';
-import { ChatInspect } from './ChatInspect';
 import { ChatLineage } from './ChatLineage';
 import { ChatComposer } from './ChatComposer';
-import { ChatDialogs, ChatHeaderActions, ChatHeading } from './ChatHeader';
-import { ChatInfo } from './ChatInfo';
+import { ChatHeaderActions, ChatHeading } from './ChatHeader';
 import { ChatLog } from './ChatLog';
 import { ChatState } from './ChatState';
-import { ChatPhone } from './ChatPhone';
-import { ChatStateDetail } from './ChatStateDetail';
-import { ChatMemory } from './ChatMemory';
-import { ChatMemoryRecord } from './ChatMemoryRecord';
 import { ChatSearch } from './ChatSearch';
 import { ChatStatusPeek } from './ChatStatus';
 import { ChatToggles } from './ChatToggles';
@@ -36,8 +30,18 @@ import { useComposerFold } from './useComposerFold';
 import { PACES, useGlide } from './useGlide';
 import type { SearchSeed } from './useChatSearch';
 
+// Keep the story and composer mounted while a panel or dialog loads.
+const ChatInspect = screenChunk(() => import('./ChatInspect'), (module) => module.ChatInspect, null);
+const ChatInfo = screenChunk(() => import('./ChatInfo'), (module) => module.ChatInfo, null);
+const ChatMemory = screenChunk(() => import('./ChatMemory'), (module) => module.ChatMemory, null);
+const ChatMemoryRecord = screenChunk(() => import('./ChatMemoryRecord'), (module) => module.ChatMemoryRecord, null);
+const ChatPhone = screenChunk(() => import('./ChatPhone'), (module) => module.ChatPhone, null);
+const ChatStateDetail = screenChunk(() => import('./ChatStateDetail'), (module) => module.ChatStateDetail, null);
+const ChatToolPanel = screenChunk(() => import('./ChatToolPanel'), (module) => module.ChatToolPanel, null);
+const ChatDialogs = screenChunk(() => import('./ChatDialogs'), (module) => module.ChatDialogs, null);
+
 // The lorebook panel brings the lorebook editor and the CBS language with it, so a chat loads them only when it opens.
-const ChatLore = lazy(() => import('./ChatLore').then(({ ChatLore }) => ({ default: ChatLore })));
+const ChatLore = screenChunk(() => import('./ChatLore'), (module) => module.ChatLore, null);
 
 const STEP_LABELS = { up: '위로 · 길게 누르면 맨 위로', down: '아래로 · 길게 누르면 맨 아래로' };
 
@@ -136,11 +140,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
           ) : panel?.kind === 'phone' ? (
             <ChatPhone chat={chat} onClose={actions.closePanel} />
           ) : panel?.kind === 'lore' ? (
-            id && (
-              <Suspense fallback={null}>
-                <ChatLore id={id} onClose={actions.closePanel} />
-              </Suspense>
-            )
+            id && <ChatLore id={id} onClose={actions.closePanel} />
           ) : panel?.kind === 'tool' ? (
             id && <ChatToolPanel key={panel.module} chat={id} module={panel.module} onClose={actions.closePanel} />
           ) : panel ? (
@@ -185,7 +185,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
           <ChatLog chat={chat} />
         </ToolsFollowContext>
       </ChatFrame>
-      <ChatDialogs chat={chat} />
+      {(chat.dialog || chat.reshaping) && <ChatDialogs chat={chat} />}
     </>
   );
 }

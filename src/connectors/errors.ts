@@ -50,3 +50,9 @@ export function providerCode(text: string): string | null {
   }
   return isRecord(body) ? errorCode(body.error) : null;
 }
+
+// What a provider's refusal comes to by its status, which the app's failure notice words and a plugin's draw answer
+// names.
+export type ProviderCause = 'key' | 'balance' | 'missing' | 'busy' | 'server' | 'refused';
+export const providerCause = (status: number): ProviderCause =>
+  status === 401 || status === 403 ? 'key' : status === 402 ? 'balance' : status === 404 ? 'missing' : status === 429 ? 'busy' : status >= 500 ? 'server' : 'refused';

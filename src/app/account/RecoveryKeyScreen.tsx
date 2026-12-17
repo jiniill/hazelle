@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ACTS, exportOf } from '../common/acts';
 import { Button, Callout, Checkbox, CodeCard, IconButton, Intro, Link, Screen, Steps, Text } from '../ui';
 import { download } from '../common/download';
-import { PRIVACY, TERMS } from '../common/legal';
+import { PRIVACY, TERMS } from '../common/legalLinks';
 import { selfHost } from '../../runtime/installation';
 import { RECOVERY_KEY } from '../common/words';
 

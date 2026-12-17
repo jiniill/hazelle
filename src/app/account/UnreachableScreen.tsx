@@ -1,6 +1,6 @@
 import { ACTS } from '../common/acts';
 import { REPOSITORY } from '../../contracts/installation';
-import { CONTACT } from '../common/legal';
+import { CONTACT } from '../common/legalLinks';
 import { Brand, Button, Intro, Link, Screen, Text } from '../ui';
 
 export function UnreachableScreen({ message, onRetry }: { message: string; onRetry: () => void }) {

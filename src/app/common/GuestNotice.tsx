@@ -1,6 +1,6 @@
 import { CloudOff, Eraser, HardDriveDownload, MonitorSmartphone, Smartphone, Unplug } from 'lucide-react';
 import { selfHost } from '../../runtime/installation';
-import { PRIVACY, TERMS } from './legal';
+import { PRIVACY, TERMS } from './legalLinks';
 import { evictsUnlessInstalled } from './platform';
 import { useAccount, type GuestDoors } from '../session';
 import { Button, Link, NoticeBar, NoticeCard, Text } from '../ui';

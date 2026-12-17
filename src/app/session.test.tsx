@@ -186,10 +186,14 @@ it('draws again only the row whose picture loaded', async () => {
   }
   try {
     await act(() => root.render(<SessionProvider session={{ store, assets } as Session} account={account}><Row picture="a" /><Row picture="b" /></SessionProvider>));
-    await act(async () => {
+    // AssetUrls batches notifications in a later task, after the read promise settles.
+    await act(() => new Promise<void>((resolve) => {
+      const unsubscribe = assets.subscribe(() => {
+        unsubscribe();
+        resolve();
+      });
       loads.get('a')!();
-      await new Promise((resolve) => setTimeout(resolve));
-    });
+    }));
     expect(draws.get('a')).toEqual([undefined, expect.stringMatching(/^blob:/)]);
     expect(draws.get('b')).toEqual([undefined]);
   } finally {

@@ -4,24 +4,11 @@ import { IconButton } from '../controls/IconButton';
 import { faceStyle, FONTS } from '../foundation/fonts';
 import { Icon } from '../foundation/Icon';
 import { schemeAttributes, type Scheme } from '../foundation/scheme';
-import { ThemeContext, usePart, useShape, type Letters, type Shapes, type Spacing, type Width } from '../foundation/theme';
+import { ThemeContext, usePart, useShape, type Reading, type Shapes, type Spacing, type Width } from '../foundation/theme';
 import { usePanelsBeside, useShortWide } from '../foundation/media';
 import { useReadingRail } from '../story/readingRail';
 import styles from './ChatFrame.module.css';
 import { tokenPx } from '../foundation/tokenPx';
-
-// How the story reads (읽기 설정). tokens.css holds each look; reply is how the view meets a reply (useFollow).
-export type Reading = Letters & { reply: 'follow' | 'stay' };
-
-// The look before any reading setting. The size is read from tokens.css, not repeated here, since Story keeps it
-// outside the chat.
-export const readingDefault = (): Reading => ({
-  font: 'serif',
-  size: tokenPx('--prose-size'),
-  leading: 'normal',
-  width: 'normal',
-  reply: 'follow',
-});
 
 const LEADING: Record<Spacing, string> = { narrow: styles.leadingNarrow, normal: styles.leadingNormal, wide: styles.leadingWide, widest: styles.leadingWidest };
 const WIDTH: Record<Width, string> = { narrow: styles.widthNarrow, normal: styles.widthNormal, wide: styles.widthWide, widest: styles.widthWidest, full: styles.widthFull };

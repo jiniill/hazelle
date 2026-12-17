@@ -1,4 +1,5 @@
 import { Hono, type Context } from 'hono';
+import { compress } from 'hono/compress';
 import { createMiddleware } from 'hono/factory';
 import { ACCOUNT_USAGE_HEADERS } from '../contracts/http';
 import { FILE_ID } from '../contracts/files';
@@ -30,7 +31,7 @@ const reset = async (c: Context<AppEnv>) => fail(c, 409, 'cache-reset', { by: aw
 
 // The store keeps the account's objects and answers only on its current timeline (account-store.ts). A device that
 // holds nothing yet sends no timeline and adopts the one its first page states.
-objects.get('/', async (c) => {
+objects.get('/', compress({ encoding: 'gzip', threshold: 8192 }), async (c) => {
   const since = count(c.req.query('since'));
   const known = count(c.req.query('known') ?? c.req.query('since'));
   const untilAsked = c.req.query('until');
@@ -53,7 +54,9 @@ objects.get('/', async (c) => {
   if ('stale' in page || 'reset' in page) return reset(c);
   c.header(ACCOUNT_USAGE_HEADERS.bytes, String(page.bytes));
   await tellUnread(c);
-  return c.json({
+  // Bodies are sealed, but the base64 and repeated record fields still compress well. Give the middleware
+  // the actual size so that an empty sync or a single change skips the compressor.
+  const body = JSON.stringify({
     limits: BATCH_LIMITS,
     timeline: page.timeline,
     ...(page.until === null ? {} : { until: page.until }),
@@ -62,6 +65,7 @@ objects.get('/', async (c) => {
     more: page.more,
     ...(page.total === undefined ? {} : { total: page.total }),
   } satisfies FeedAnswer);
+  return c.body(body, 200, { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(body)) });
 });
 
 objects.post('/batch', canWrite, throttle, async (c) => {

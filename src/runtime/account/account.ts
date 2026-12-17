@@ -1,14 +1,14 @@
 import { ChangeSignal } from '../../change-signal';
-import type { Door, Notice, SessionFacts, Storage } from '../../contracts/accounts';
-import { createVault, openVault, passwordCredential, recoveryCredential, sameVaultKey, type Credential, type Method, type VaultKey, type VaultRecord } from '../../vault/keys';
+import type { Notice, SessionFacts, Storage } from '../../contracts/accounts';
+import { createVault, openVault, passwordCredential, recoveryCredential, sameVaultKey, type Credential, type Method, type VaultKey } from '../../vault/keys';
 import { api, holdAccount, SLOW_ROUTE_WAIT, type ApiResult, type Heard } from '../api';
 import { page } from '../service/pages';
 import { stretchInWorker } from './password';
 import { guestSignupRecovery, recallGuest } from '../../vault/device';
+import type { SignedIn } from './boot';
 import type { GuestTransferOptions } from './guest-transfer';
 
-export type SignedIn = { session: SessionFacts; vault: VaultRecord };
-type Boot = { session: null; door: Door } | SignedIn;
+export { loadSession, type SignedIn } from './boot';
 export type Signup = { accountId: string; username: string; passwordProof: string; passwordWrap: string; recoveryProof: string; recoveryWrap: string };
 
 // null: a recovery key that is not one, so nothing was sent.
@@ -68,7 +68,6 @@ export class AccountFacts {
 // A guest's: the server holds nothing of it, so it has no caps, no notices and no word from the server to wait for.
 export const guestFacts = () => new AccountFacts({ suspended: false, state: 'active', storage: { bytes: null, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0 });
 
-export const loadSession = () => api<Boot>('GET', 'session');
 export const signUp = (signup: Signup, signal?: AbortSignal) => api<SessionFacts>('POST', 'signup', signup, signal);
 export const checkUsername = (username: string) => api<undefined>('POST', 'signup/check', { username });
 export async function logIn(username: string, credential: Credential, options: GuestTransferOptions = {}): Promise<ApiResult<SignedIn>> {

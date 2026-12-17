@@ -3,30 +3,21 @@ import { toolMenu } from './toolMenu';
 import { BookKey, BookOpen, Bookmark, ClipboardList, FolderInput, GitGraph, Keyboard, Package, PanelRight, PlaneTakeoff, ScanSearch, Search, SlidersHorizontal, Smartphone, SquarePen, ToggleRight, UsersRound } from 'lucide-react';
 import { ACTS } from '../common/acts';
 import { FeatureSwitches } from '../common/FeatureSwitches';
-import { NoticesBox, useWaitingNotices } from '../common/NoticesBox';
+import { useWaitingNotices } from '../common/NoticesBox';
 import { PLACES } from '../common/places';
 import { AgentSwitches } from '../common/AgentSwitches';
-import type { Writes } from '../../model/chat';
 import { BOOKMARK, CAST, CHARACTER_EDIT, CHAT_LORE, EXPORT, FEATURE_NAMES, FEATURES_TITLE, LINEAGE, NO_CHARACTER, ONBOARDING, PHONE, STATUS_DETAIL, READING_SETTINGS } from '../common/words';
 import { useRemembering, useSession, useToolFrames } from '../session';
 import { navigate } from '../shell/router';
 import { runShortcut } from '../shortcuts';
 import { Avatar, ChatTitle, Divider, IconButton, Menu, MenuItem, MoreMenu, ToolButton, useAside, useMenuHandle, useMenuOpener, useWide } from '../ui';
 import { ChatCastMenu } from './ChatCastMenu';
-import { ChatOnboarding } from './ChatOnboarding';
 import { MOVE_TO_FOLDER } from '../common/folders/FolderParts';
-import { ChatCarry } from './ChatCarry';
-import { ChatNameDialog } from './ChatEdits';
 import { ChatFolderMenu, useChatFolders } from './ChatFolderMenu';
 import { useFamily } from './ChatLineage';
 import { alone } from './lineage';
-import { ChatExport } from './ChatExport';
 import { ChatModel } from './ChatModel';
-import { ChatPresetsDialog } from './ChatPresets';
-import { PersonaDialog } from './ChatPersonaPicker';
-import { ChatPromptPicker, PromptDialog } from './ChatPromptPicker';
-import { ReadingDialog } from './ChatReading';
-import { SceneDialog } from './ChatPicture';
+import { ChatPromptPicker } from './ChatPromptPicker';
 import type { OpenChat } from './useChat';
 
 export function ChatHeading({ chat }: { chat: OpenChat }) {
@@ -130,38 +121,4 @@ export function ChatHeaderActions({ chat }: { chat: OpenChat }) {
 // 분기 지도 is offered where it has a family to draw: a branch, a copy or an original.
 function LineageItem({ current, shelf, onClick }: { current: string; shelf: OpenChat['shelf']; onClick: () => void }) {
   return alone(useFamily(current, shelf)) ? null : <MenuItem icon={GitGraph} label={LINEAGE} onClick={onClick} />;
-}
-
-// The persona and prompt dialogs mount here, not beside their chips: a folded composer hides its tool bar and a hidden
-// header its actions, and a dialog inside them.
-export function ChatDialogs({ chat }: { chat: OpenChat }) {
-  const { dialog, item, reshaping, pictureSizes, actions } = chat;
-  if (reshaping) return <SceneDialog reshaping={reshaping} sizes={pictureSizes} onDraw={actions.draw} onClose={() => actions.reshape(null)} />;
-  if (dialog === 'persona') return (
-    <PersonaDialog
-      persona={chat.persona}
-      characterName={chat.shelf?.character.card.name ?? null}
-      pinned={chat.shelf?.character.persona}
-      onChoose={actions.choosePersona}
-      onPin={actions.pinPersona}
-      onClose={actions.closeDialog}
-    />
-  );
-  if (dialog === 'prompt') return <PromptDialog prompt={chat.prompt} plain={chat.card === null} out={chat.promptOut && chat.card === null} onChoose={actions.setPrompt} onKeepOut={actions.keepPromptOut} onEdit={(id) => actions.side({ kind: 'prompts', id, pane: null })} onClose={actions.closeDialog} />;
-  if (dialog === 'presets') return <ChatPresetsDialog chat={chat} />;
-  if (dialog === 'notices') return <NoticesBox onClose={actions.closeDialog} />;
-  if (dialog === 'reading') return <ReadingDialog character={chat.shelf && { id: chat.shelf.id, look: chat.shelf.character.look }} onClose={actions.closeDialog} />;
-  if (dialog === 'onboarding' && chat.onboarding) {
-    const done = (answers: Writes) => {
-      actions.startWith(answers);
-      actions.closeDialog();
-    };
-    return <ChatOnboarding chatId={chat.chatId} chat={chat.place} onboarding={chat.onboarding} name={chat.card!.name} onDone={done} onClose={actions.closeDialog} />;
-  }
-  if (dialog === 'export' && item) return <ChatExport item={item} messages={chat.messages} view={chat.view} placed={chat.placed} pictures={chat.pictures} flipped={chat.flipped} busy={chat.busy} bot={chat.decor.bot} characterName={chat.card?.name ?? null} names={chat.names} replyLanguage={chat.translate.replyLanguage} onTranslate={chat.features.translate ? actions.translate : undefined} onClose={actions.closeDialog} />;
-  if (dialog === 'carry' && item) return <ChatCarry chat={item.id} onClose={actions.closeDialog} />;
-  if (dialog === 'rename' && item) {
-    return <ChatNameDialog title={item.title} origin={item.chat.origin !== undefined} onSave={actions.rename} onClose={actions.closeDialog} />;
-  }
-  return null;
 }

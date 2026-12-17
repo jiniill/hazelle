@@ -1,7 +1,7 @@
 import { Bookmark, Bot, Info, Languages, Pin, PinOff, Square, SquarePen } from 'lucide-react';
 import { memo, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { resolveAssets, type PictureUrl } from '../../engine/assets';
-import { storyHtml } from '../../engine/display';
+import { storyHtml } from '../../engine/story-html';
 import { firstLine, handEdited, shown, translationOutdated, type Message } from '../../model/chat';
 import { placeMark, translatedMarks, withoutMarks } from '../../model/illustration';
 import type { Stored } from '../../model/kinds';

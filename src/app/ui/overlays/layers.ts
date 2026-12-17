@@ -25,7 +25,7 @@ const changes = new ChangeSignal();
 const backing = () => open.filter((layer) => layer.current.takesBack);
 const pressed = () => open.findLast((layer) => layer.current.step === undefined)?.current;
 
-// What the router asks, since the kit may not import it (shell/router.ts holdBack, wired in Layout).
+// What the router asks, since the kit may not import it (shell/router/history.ts holdBack, wired in Layout).
 export const backLayers = {
   count: () => backing().length,
   // refocus, as Esc: a covering panel's press outside waits for a click that a back never brings.

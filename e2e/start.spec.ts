@@ -319,6 +319,20 @@ test('someone already using the app can walk it again and try it, uncounted, kee
 test.describe(() => {
   test.use({ viewport: { width: 390, height: 664 }, hasTouch: true });
 
+  test('a short touch screen fits the lantern glow and leaves the trial key field reachable', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 320 });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: '바로 시작하기', exact: true })).toBeVisible();
+    expect(await page.evaluate<number>('document.documentElement.scrollWidth - innerWidth')).toBe(0);
+
+    await page.evaluate(`document.getElementById('trial').scrollIntoView()`);
+    const key = page.getByLabel(/API 키$/);
+    await key.scrollIntoViewIfNeeded();
+    await expect(key).toBeInViewport({ ratio: 1 });
+    await key.tap();
+    await expect(key).toBeFocused();
+  });
+
   test('one swipe moves one stop, a sideways start included, and a list inside the panel scrolls first', async ({ page }) => {
     const scrollTop = () => page.evaluate<number>('Math.round(scrollY)');
     const finger = await page.context().newCDPSession(page);
@@ -339,6 +353,7 @@ test.describe(() => {
     await expect.poll(scrollTop, { timeout: 5000 }).toBe(example);
 
     await page.evaluate(`document.getElementById('trial').scrollIntoView()`);
+    await expect(page.getByLabel(/API 키$/)).toBeVisible();
     await page.evaluate(`(() => {
       let scroller = document.querySelector('#trial input').parentElement;
       while (!/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
@@ -377,6 +392,9 @@ test('a phone gets the same page', async ({ page }) => {
 test('a refused key stays on the page and says so', async ({ page }) => {
   await page.route('https://api.anthropic.com/**', (route) => (route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: CORS }) : route.fulfill({ status: 401, headers: CORS, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } })));
   await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(page.getByLabel(/API 키$/)).toHaveCount(0);
+  await page.evaluate(`document.getElementById('trial').scrollIntoView()`);
   await page.getByLabel(/API 키$/).fill(KEY);
   await page.getByRole('button', { name: '모델 선택', exact: true }).click();
   await expect(page.getByRole('alert')).toBeVisible();

@@ -259,6 +259,13 @@ export class Evaluation {
     return (this.run(key, null, null, { kind: 'sample', script, text }, signal) as Promise<{ sampled: string }>).then(({ sampled }) => sampled);
   }
 
+  // Fetch the display engine alongside a chat's encrypted history. Tokenization can wait until after display.
+  prepareDisplay() {
+    if (this.closed || this.worker) return;
+    try { this.open(); }
+    catch { /* Dispatch retries and reports failures when there is a job to answer. */ }
+  }
+
   warm() {
     const worker = this.worker;
     if (this.closed || !worker || this.warmed === worker || this.warming !== null) return;

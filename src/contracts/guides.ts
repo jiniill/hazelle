@@ -1,6 +1,7 @@
 // The public guides (design §6.13). One text for both readers: static.ts writes it into the page for a crawler that
 // runs no script, app/guide draws it. A picture is a file under public/guide.
 
+import { INSTALL_GUIDE } from './guide-links';
 import { RELEASE_FILES, REPOSITORY } from './installation';
 
 // A Hazelle control's name stands in 「」 and is drawn as a button's name; another app's menu stays in quotes.
@@ -23,9 +24,6 @@ export type Guide = {
   end: { title: string; line: string; link: string; label: string };
 };
 
-export const GUIDE_INDEX = { path: '/guide', title: '헤이젤 가이드', line: 'API 키 연결, 백업 옮기기, 테마 바꾸기, 대화 프리셋 쓰는 법, 플러그인 공유하는 법, 내 기기에 설치하는 법을 모았어요.' };
-// The install guide as the links to it from outside the guides name it: the legal row (short), the first page, 앱 정보.
-export const INSTALL_GUIDE = { path: '/guide/install', title: '헤이젤을 내 기기에 설치하는 법', short: '내 기기에 설치' };
 export const GUIDE_TOPICS: Record<GuideTopic, string> = { connect: '연결', move: '옮기기', feature: '기능', install: '설치' };
 export const GUIDE_WORDS = { path: '가이드', contents: '목차', needs: '준비할 것', faq: '자주 묻는 질문' };
 

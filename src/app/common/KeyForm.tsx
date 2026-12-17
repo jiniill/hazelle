@@ -5,14 +5,10 @@ import { START_PAGE } from '../../contracts/start';
 import type { Granting } from '../../runtime/account/grant';
 import { Button, Callout, ChoiceGroup, Row, Stack, TextField } from '../ui';
 import { KeyGrant } from './KeyGrant';
+import { KEY_OFFERED } from './keyChoices';
 import { PICK_MODEL } from './words';
 
-export const KEY_OFFERED = [
-  { id: 'openai', name: 'GPT' },
-  { id: 'anthropic', name: 'Claude' },
-  { id: 'google', name: 'Gemini' },
-] as const;
-export const keyTypeOf = (id: string) => CONNECTION_TYPES.find((type) => type.id === id)!;
+const keyTypeOf = (id: string) => CONNECTION_TYPES.find((type) => type.id === id)!;
 
 // The one way in that needs no key made by hand, and whose free models need no payment.
 const GRANTING = CONNECTION_TYPES.find((type): type is Granting => type.id === 'openrouter')!;

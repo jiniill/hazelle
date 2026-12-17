@@ -18,19 +18,24 @@ type Props = {
   notice?: string | null;
   // Signed out: the way back to this browser's guest, where 계정 만들기 is.
   onGuest?: () => void;
+  // Load the next screen's code once typing begins. A recovery file can go straight to submit.
+  onPrepare: () => void;
   onSubmit: (username: string, method: Method, secret: string) => Promise<string | null>;
   onLogout?: () => void;
 };
 
 // Signing in and unlocking are the same act: the password (or the recovery key) opens the vault.
-export function SignInScreen({ account, username: known = '', solo = false, notice, onGuest, onSubmit, onLogout }: Props) {
+export function SignInScreen({ account, username: known = '', solo = false, notice, onGuest, onPrepare, onSubmit, onLogout }: Props) {
   const [username, setUsername] = useState(known);
   const { busy, failure, run, setFailure } = useAttempt();
   const credential = useCredential(setFailure);
   const { method, secret, recovery } = credential;
   const verb = account ? OPEN_STEPS.unlock : '로그인';
 
-  const attempt = (text: string) => run(() => onSubmit(account ?? username, method, text));
+  const attempt = (text: string) => run(() => {
+    onPrepare();
+    return onSubmit(account ?? username, method, text);
+  });
 
   return (
     <Screen
@@ -74,7 +79,10 @@ export function SignInScreen({ account, username: known = '', solo = false, noti
             파일에서 {ACTS.import.label}
           </FileButton>
         )}
-        <TextField {...credential.field} />
+        <TextField {...credential.field} onChange={(value) => {
+          if (!secret && value) onPrepare();
+          credential.field.onChange(value);
+        }} />
       </Stack>
       {failure && (
         <Callout tone="warn" alert>

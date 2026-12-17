@@ -119,6 +119,7 @@ type Check = (value: unknown) => boolean;
 const str: Check = (value) => typeof value === 'string';
 const num: Check = (value) => typeof value === 'number';
 const bool: Check = (value) => typeof value === 'boolean';
+const speaker: Check = (value) => value === 'user' || value === 'assistant';
 const orNull = (check: Check): Check => (value) => value === null || check(value);
 const listOf = (check: Check): Check => (value) => Array.isArray(value) && value.every(check);
 const shape = (fields: Record<string, Check>): Check => (value) => isRecord(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
@@ -223,7 +224,12 @@ const SHAPES = {
   textfile: shape(all(str, 'name', 'title', 'text')),
   chat: shape({ title: orNull(str), character: orNull(str), models: isRecord, cast: (value) => value === undefined || listOf(str)(value), bookmarks: (value) => value === undefined || listOf(shape({ message: str }))(value), loreFolders: (value) => value === undefined || listOf(shape({ id: str, name: str }))(value), movedPictures: (value) => value === undefined || value === true, sendsPrompt: (value) => value === undefined || value === true, starred: (value) => value === undefined || value === true, webSearch: (value) => value === undefined || value === true, rooms: (value) => value === undefined || (isRecord(value) && Object.values(value).every((shown) => shown === 'folded' || shown === 'hidden')), folder: optStr }),
   entry: (value) => isRecord(value) && typeof value.type === 'string' && Object.hasOwn(ENTRIES, value.type) && ENTRIES[value.type as Entry['type']](value),
-  summary: shape({ version: num, head: num, chatRev: num, dependencies: listOf(isRecord), rendered: shape({ now: num, timeZone: str }), character: orNull(str), title: str, preview: str, count: num, at: orNull(num), order: num, recent: listOf(isRecord) , stuck: (value) => value === undefined || shape({ dependencies: listOf(isRecord) })(value) }),
+  summary: shape({
+    version: num, head: num, chatRev: num, dependencies: listOf(isRecord), rendered: shape({ now: num, timeZone: str }),
+    character: orNull(str), title: str, preview: str, count: num, at: orNull(num), order: num, recent: listOf(isRecord),
+    opening: (value) => value === undefined || orNull(shape({ previous: str, previousRole: speaker, lastRole: speaker }))(value),
+    stuck: (value) => value === undefined || shape({ dependencies: listOf(isRecord) })(value),
+  }),
   // A batch's marker holds no key: no server object holds its call.
   stream: (value) => shape({ calibration, call: shape({ ...all(str, 'connection', 'source', 'model', 'modelName'), entry: optStr }), at: num, result: str, for: shape({ kind: str }) })(value) && (shape({ key: isRecord })(value) || shape({ batch: str })(value)),
   vectors: shape({ model: str, items: (value) => isRecord(value) && Object.values(value).every(shape({

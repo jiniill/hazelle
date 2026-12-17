@@ -21,6 +21,24 @@ async function write(cookie: string, id: string, input: Record<string, unknown>)
 }
 
 describe('objects', () => {
+  it('compresses large feeds for clients that accept gzip, keeping small syncs and the stored size unchanged', async () => {
+    const { cookie } = await t.signUp();
+    const path = 'objects?since=0';
+    const gzip = { 'accept-encoding': 'gzip, deflate, br' };
+    const empty = await t.get(path, cookie, gzip);
+    expect(empty.headers.has('content-encoding')).toBe(false);
+    expect((await write(cookie, A, { kind: 'settings', body: 'YWJj'.repeat(4096) })).status).toBe(200);
+    const plain = await t.get(path, cookie, { 'accept-encoding': 'gzip;q=0, br' });
+    expect(plain.headers.has('content-encoding')).toBe(false);
+    const packed = await t.get(path, cookie, gzip);
+    expect(packed.headers.get('content-encoding')).toBe('gzip');
+    expect(packed.headers.get('vary')).toContain('Accept-Encoding');
+    expect(packed.headers.get('x-account-bytes')).toBe(plain.headers.get('x-account-bytes'));
+    expect(packed.headers.has('content-length')).toBe(false);
+    const opened = new Response(packed.body!.pipeThrough(new DecompressionStream('gzip')));
+    expect(await opened.json()).toEqual(await plain.json());
+  });
+
   it('reclaims files before publishing references, even over the cap, and publishes nothing for a deleting file', async () => {
     const { cookie } = await t.signUp();
     const bytes = new Uint8Array([1, 2, 3]);

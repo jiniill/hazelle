@@ -37,6 +37,8 @@
   }
 
   .boot {
+    /* This temporary copy disappears as soon as the application is ready. */
+    font-family: var(--font-system);
     min-height: 100dvh;
     display: grid;
     place-items: center;

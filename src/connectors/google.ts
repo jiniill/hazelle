@@ -1,3 +1,4 @@
+import { KEY_PAGES } from './key-pages';
 import { bareModel, inputUsage } from './chat-completions';
 import { decisionsOf } from './decide';
 import { streamError } from './errors';
@@ -126,7 +127,7 @@ export const google: ConnectionType = {
   group: 'maker',
   major: true,
   description: 'Gemini API로 Gemini를 써요.',
-  keyPage: 'https://aistudio.google.com/apikey',
+  keyPage: KEY_PAGES.google,
   endpoint: { baseUrl: 'https://generativelanguage.googleapis.com/v1beta', protocol: 'gemini' },
   detect: { key: /^AIza[0-9A-Za-z_-]{35}$/, host: 'generativelanguage.googleapis.com' },
   // Half-rate batch input/output; keep unspecified cache discounts at full price to err high.

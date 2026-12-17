@@ -24,7 +24,7 @@ import { WORK, WORK_OFF, workAhead, workUnderWay } from '../common/work';
 import { playSound, unlockSound } from '../common/sounds';
 import { DisplayProvider, useDisplay } from '../display';
 import { BOARD, inSettings, NOTICES, LOADING_TITLE, OPEN_STEPS, PURGE_FREES, SEE } from '../common/words';
-import { ImportProvider } from '../library/ImportFlow';
+import { ImportProvider } from '../library/ImportProvider';
 import { PasteReader } from './PasteReader';
 import { SessionProvider, useHeldLeave, useSaves, useSession, useSettings, useStore } from '../session';
 import { notePlace, noteStep } from '../../runtime/diagnostics/auto-diagnosis';
@@ -33,6 +33,7 @@ import { Brand, Progress, Screen, Text } from '../ui';
 import { Arrivals } from './Arrivals';
 import { BotNotes } from './BotNotes';
 import { Layout } from './Layout';
+import { PreparePage } from './Page';
 import { navigate, useRoute } from './router';
 import { reportedPlace, type Route } from './routes';
 
@@ -288,6 +289,7 @@ export function Workspace({ accountId, vaultKey, username, ...account }: Unlocke
   if (failure) return <UnreachableScreen message={failure} onRetry={() => setAttempt((held) => held + 1)} />;
   if (!session) return (
     <Screen top={<Brand />} align="center">
+      <PreparePage />
       <Progress hero title={LOADING_TITLE} note={FIRST_LOAD} steps={[{ label: OPEN_STEPS.account, finished: true }, { label: OPEN_STEPS.unlock, finished: true }, { label: '내용 받기', done: progress.objects, total: progress.total }, { label: '화면 준비' }]} />
       {progress.waiting && <Text variant="note" align="center">{RECONNECTING.message} · {RECONNECTING.detail}</Text>}
     </Screen>

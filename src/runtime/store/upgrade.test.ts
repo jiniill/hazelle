@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { blankCard } from '../../engine/import/card';
 import { PLAIN_LUA } from '../../engine/import/types';
+import { OPENING_MESSAGES } from '../../model/chat';
 import { memoryId } from '../../model/memory';
 import { STARTER_PRESETS } from '../../model/settings';
 import { startChat } from '../chat/chat-log';
@@ -25,6 +26,14 @@ const upgraded = {
 };
 
 describe('upgradeValue', () => {
+  it('keeps the saved line until a long chat can be displayed again', () => {
+    const summary = { count: OPENING_MESSAGES, preview: 'last line' };
+    const current = { ...summary, opening: null };
+    expect(upgradeValue('summary', summary)).toEqual(current);
+    expect(upgradeValue('summary', current)).toBeNull();
+    expect(upgradeValue('summary', { ...summary, count: 2 })).toBeNull();
+  });
+
   it('reads tool files saved before binary storage as JSON without changing new files', () => {
     const file = { key: 'note', size: 3, file: { id: 'file', key: 'key' } };
     expect(upgradeValue('toolfile', file)).toEqual({ ...file, format: 'json' });

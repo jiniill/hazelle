@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import { tokenPx } from './tokenPx';
 import type { FontId } from './fonts';
 import { MODE, SchemeContext, schemeAttributes, type Mode, type Scheme } from './scheme';
 
@@ -61,6 +62,19 @@ export type Width = Spacing | 'full';
 // 글꼴, 글자 크기, 줄 간격 and 읽기 폭: what 읽기 sets. A theme that states them starts with its own, and the reader's
 // changes while wearing it are kept as that theme's, apart from the ones made in a theme that states none.
 export type Letters = { font: FontId; size: number; leading: Spacing; width: Width };
+
+// How the story reads (읽기 설정). tokens.css holds each look; reply is how the view meets a reply (useFollow).
+export type Reading = Letters & { reply: 'follow' | 'stay' };
+
+// The look before any reading setting. The size is read from tokens.css, not repeated here, since Story keeps it
+// outside the chat.
+export const readingDefault = (): Reading => ({
+  font: 'serif',
+  size: tokenPx('--prose-size'),
+  leading: 'normal',
+  width: 'normal',
+  reply: 'follow',
+});
 
 // What a theme sets of the things no reader's setting owns, each by name: the values are tokens.css's. The first of
 // each is 기본's and writes no rule. Only a theme with tones is named on its

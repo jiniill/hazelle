@@ -1,34 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type SyntheticEvent } from 'react';
 import { hasFinePointer, MEDIA, mediaQuery } from '../foundation/media';
 import { LayersOfScene, useLayer, usePaintedScene, type Layer, type Walk, type Walked } from './paintedScene';
 import { along, paceOfPage, samePace, stillness, useWalkOn, type Pace } from './walkStops';
 import arin from './art/arin.webp';
-import boughTall from './art/bough-tall.webp';
-import boughWide from './art/bough-wide.webp';
+import arinPhone from './art/phone/arin.webp';
 import cabin from './art/cabin.webp';
-import hillTall from './art/hill-tall.webp';
-import hillWide from './art/hill-wide.webp';
 import moon from './art/moon.webp';
-import ridgeTall from './art/ridge-tall.webp';
-import ridgeWide from './art/ridge-wide.webp';
-import roomTall from './art/room-tall.webp';
-import roomWide from './art/room-wide.webp';
-import rowATall from './art/rowA-tall.webp';
-import rowAWide from './art/rowA-wide.webp';
-import rowBTall from './art/rowB-tall.webp';
-import rowBWide from './art/rowB-wide.webp';
-import rowCTall from './art/rowC-tall.webp';
-import rowCWide from './art/rowC-wide.webp';
-import rowDTall from './art/rowD-tall.webp';
-import rowDWide from './art/rowD-wide.webp';
-import skyTall from './art/sky-tall.webp';
-import skyWide from './art/sky-wide.webp';
 import styles from './NightScene.module.css';
 
-const ROW_A = { wide: rowAWide, tall: rowATall };
-const ROW_B = { wide: rowBWide, tall: rowBTall };
-const ROW_C = { wide: rowCWide, tall: rowCTall };
-const ROW_D = { wide: rowDWide, tall: rowDTall };
+type Forest = 'sky' | 'ridge' | 'hill' | 'rowA' | 'rowB' | 'rowC' | 'rowD' | 'bough' | 'room';
+const forest = import.meta.glob<string>(['./art/*-*.webp', './art/phone/*-*.webp'], { import: 'default', eager: true });
 
 // How far the walk has come at a tuned share of the scroll: it slows at 아린's clearing and the lanterns while each is read, then closes on the cabin's door, reached as the threshold is crossed.
 const WALK: readonly (readonly [number, number])[] = [[0, 0], [0.1725, 2100], [0.27, 2160], [0.331, 3250], [0.44, 3450], [0.512, 5800], [1, 7600]];
@@ -55,16 +36,16 @@ const PAINTS = typeof WebGL2RenderingContext === 'function' && !stillness();
 
 // Far planes share pictures with near ones: seen at another depth, between other trees, a row reads as new.
 // Each comes out of the fog well before it is near, so the fog does its far colors, and leaves before it fills the screen.
-const ROWS: readonly { art: { wide: string; tall: string }; z: number; seen: Seen; takes?: string }[] = [
-  { art: ROW_B, z: 19000, seen: { in: [0.3, 0.5], out: [0.84, 0.9] } },
-  { art: ROW_D, z: 13000, seen: { in: [0.16, 0.36], out: [0.8, 0.86] } },
-  { art: ROW_B, z: 8500, seen: { in: [0.1, 0.28], out: [0.72, 0.8] } },
-  { art: ROW_D, z: 5500, seen: { in: [0.06, 0.2], out: [0.513, 0.52] } },
-  { art: ROW_B, z: 3400, seen: { in: [0.04, 0.14], out: [0.38, 0.44] } },
-  { art: ROW_D, z: 2000, seen: { in: [0.02, 0.1], out: [0.22, 0.27] } },
-  { art: ROW_A, z: 1000, seen: { out: [0.1, 0.16] }, takes: '11s' },
-  { art: ROW_B, z: 600, seen: { out: [0.07, 0.12] }, takes: '9s' },
-  { art: ROW_C, z: 200, seen: { out: [0.05, 0.09] }, takes: '7s' },
+const ROWS: readonly { art: Forest; z: number; seen: Seen; takes?: string }[] = [
+  { art: 'rowB', z: 19000, seen: { in: [0.3, 0.5], out: [0.84, 0.9] } },
+  { art: 'rowD', z: 13000, seen: { in: [0.16, 0.36], out: [0.8, 0.86] } },
+  { art: 'rowB', z: 8500, seen: { in: [0.1, 0.28], out: [0.72, 0.8] } },
+  { art: 'rowD', z: 5500, seen: { in: [0.06, 0.2], out: [0.513, 0.52] } },
+  { art: 'rowB', z: 3400, seen: { in: [0.04, 0.14], out: [0.38, 0.44] } },
+  { art: 'rowD', z: 2000, seen: { in: [0.02, 0.1], out: [0.22, 0.27] } },
+  { art: 'rowA', z: 1000, seen: { out: [0.1, 0.16] }, takes: '11s' },
+  { art: 'rowB', z: 600, seen: { out: [0.07, 0.12] }, takes: '9s' },
+  { art: 'rowC', z: 200, seen: { out: [0.05, 0.09] }, takes: '7s' },
 ];
 
 // The room fully covers the forest from the threshold to 0.52 tuned, so what leaves there is never seen going.
@@ -84,7 +65,10 @@ const MOON: Walk = (share, { h }) => {
 const ROOM: Walk = (share) => {
   const entered = smooth(between(0.455, 0.5096, share));
   const leaving = smooth(between(0.5096, 0.67, share));
-  return { opacity: entered * (1 - smooth(between(0.52, 0.67, share))), scale: 0.9 + entered * 0.1 + leaving * 0.14 };
+  const opacity = entered * (1 - smooth(between(0.52, 0.67, share)));
+  const scale = 0.9 + entered * 0.1 + leaving * 0.14;
+  // A stop rounds to a whole scroll pixel. Settle the last invisible fraction onto the room's opaque floor.
+  return opacity >= 0.9999 ? { covers: true, opacity: 1, scale: Math.max(1, scale) } : { opacity, scale };
 };
 const DAWN: Walk = (share) => ({ opacity: between(0.56, 1, share) });
 // The carried lantern dips and rises with each step of the walk, and is not needed once the sun is up.
@@ -102,11 +86,16 @@ const ready = ({ currentTarget }: SyntheticEvent<HTMLImageElement>) => {
   currentTarget.dataset['ready'] = '';
 };
 
-function Art({ wide, tall, priority }: { wide: string; tall: string; priority?: boolean }) {
+// Keep every URL on a source. A detached img with src already starts the wide download in WebKit, before
+// React has put it inside its picture and the browser can choose the phone's layer.
+function Art({ name, priority }: { name: Forest; priority?: boolean }) {
   return (
     <picture>
-      <source media={MEDIA.tallScreen} srcSet={tall} />
-      <img className={styles.art} src={wide} alt="" decoding="async" fetchPriority={priority ? 'high' : 'auto'} onLoad={ready} />
+      <source media={MEDIA.smallPortrait} srcSet={forest[`./art/phone/${name}-tall.webp`]} />
+      <source media={MEDIA.tallScreen} srcSet={forest[`./art/${name}-tall.webp`]} />
+      <source media={MEDIA.smallLandscape} srcSet={forest[`./art/phone/${name}-wide.webp`]} />
+      <source srcSet={forest[`./art/${name}-wide.webp`]} />
+      <img className={styles.art} alt="" decoding="async" fetchPriority={priority ? 'high' : 'auto'} onLoad={ready} />
     </picture>
   );
 }
@@ -141,7 +130,7 @@ export function NightScene({ glow, talking, inside }: { glow: number; talking: b
     painting.current.answered();
   }, [glow]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (stillness()) return;
     // Measured against the page's content, not the window: a phone's bars coming and going must not rebuild the walk mid-scroll.
     let fitted = '';
@@ -151,7 +140,7 @@ export function NightScene({ glow, talking, inside }: { glow: number; talking: b
       fitted = size;
       setPace(() => paceOfPage());
     };
-    fit();
+    // The observer's first delivery sees the laid-out page without a synchronous layout during mount.
     const refit = new ResizeObserver(fit);
     refit.observe(document.body);
     return () => refit.disconnect();
@@ -201,18 +190,18 @@ export function NightScene({ glow, talking, inside }: { glow: number; talking: b
   return (
     <LayersOfScene value={ofScene}>
       <div ref={stage} className={styles.scene} data-glow={glow} data-talking={talking || undefined} data-inside={inside || undefined} aria-hidden="true">
-        <Painted className={styles.flat}><Art wide={skyWide} tall={skyTall} priority /></Painted>
+        <Painted className={styles.flat}><Art name="sky" priority /></Painted>
         <Painted className={styles.moonPath} layer={{ walk: MOON }}>
           <div className={styles.halo} />
           <img className={styles.moon} src={moon} alt="" decoding="async" />
         </Painted>
         <Painted className={styles.dawn} layer={{ walk: DAWN }} />
         <Painted className={styles.sun} layer={{ walk: SUN }} />
-        <Plane {...RIDGE}><Art wide={ridgeWide} tall={ridgeTall} /></Plane>
-        {walking && <Plane {...HILL}><Art wide={hillWide} tall={hillTall} /></Plane>}
+        <Plane {...RIDGE}><Art name="ridge" /></Plane>
+        {walking && <Plane {...HILL}><Art name="hill" /></Plane>}
         {ROWS.map(({ art, z, seen, takes }) => (seen.in && !walking ? null : (
           <Plane key={z} z={z} seen={seen}>
-            {takes ? <div className={styles.sway} style={{ '--sway-takes': takes } as CSSProperties}><Art wide={art.wide} tall={art.tall} priority={z === 200} /></div> : <Art wide={art.wide} tall={art.tall} />}
+            {takes ? <div className={styles.sway} style={{ '--sway-takes': takes } as CSSProperties}><Art name={art} priority={z === 200} /></div> : <Art name={art} />}
           </Plane>
         )))}
         {walking && (
@@ -222,12 +211,16 @@ export function NightScene({ glow, talking, inside }: { glow: number; talking: b
         )}
         <Plane {...ARIN}>
           <div className={styles.arin}>
-            <img src={arin} alt="" decoding="async" />
+            <picture>
+              <source media={`${MEDIA.smallPortrait}, ${MEDIA.smallLandscape}`} srcSet={arinPhone} />
+              <source srcSet={arin} />
+              <img alt="" decoding="async" />
+            </picture>
             <div className={styles.arinGlow} />
           </div>
         </Plane>
         <Plane {...BOUGH}>
-          <div className={styles.bough}><Art wide={boughWide} tall={boughTall} /></div>
+          <div className={styles.bough}><Art name="bough" /></div>
         </Plane>
         <Painted className={styles.haze} />
         <Painted className={styles.warmth} />
@@ -247,7 +240,7 @@ export function NightScene({ glow, talking, inside }: { glow: number; talking: b
         {(walking || inside) && (
           <Painted className={styles.room} layer={{ walk: ROOM }}>
             <div className={styles.roomPicture}>
-              <Art wide={roomWide} tall={roomTall} />
+              <Art name="room" />
               <div className={styles.roomHearth} />
               <div className={styles.roomLamp} />
             </div>

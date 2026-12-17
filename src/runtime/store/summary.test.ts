@@ -5,12 +5,94 @@ import type { ObjectStore } from './store';
 import type { Write } from './object-writes';
 import { saveSummaries, summaryId } from './summary';
 import { memoryId } from '../../model/memory';
+import { OPENING_MESSAGES, type Entry } from '../../model/chat';
 import { testServer } from '../testing';
 
 const server = testServer();
 
 const message = (parent: string, text: string): Write => ({ type: 'create', kind: 'entry', id: crypto.randomUUID(), parent, value: { type: 'message', role: 'user', at: 0, text, receipt: null } });
 const root = (id: string, persona?: string): Write => ({ type: 'create', kind: 'chat', id, parent: null, value: { title: null, character: null, models: {}, ...(persona && { persona }) } });
+
+it('previews only the confirmed display of a long chat, until its history or display inputs change', async () => {
+  const { store, open } = await server.account();
+  const [chat, first, last, gone, persona] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  const add = (value: Entry, id: string = crypto.randomUUID()): Write => ({ type: 'create', kind: 'entry', id, parent: chat, value });
+  const text = { at: 0, receipt: null };
+  const rows: Write[] = [
+    { type: 'create', kind: 'persona', id: persona, parent: null, value: { name: 'Luna', description: '', picture: null } },
+    root(chat, persona), ...Array.from({ length: OPENING_MESSAGES - 2 }, () => message(chat, 'earlier')),
+    add({ ...text, type: 'message', role: 'user', text: 'before the edit' }, first),
+    add({ ...text, type: 'version', message: first, replaces: first, edit: true, text: 'Hello {{user}}' }),
+    add({ ...text, type: 'message', role: 'assistant', text: 'original' }, last),
+    add({ ...text, type: 'version', message: last, replaces: null, edit: false, text: 'unselected' }),
+    add({ type: 'select', message: last, version: last, at: 1 }),
+    add({ ...text, type: 'translation', version: last, text: '번역된 답장' }),
+    add({ ...text, type: 'message', role: 'user', text: 'removed' }, gone),
+    add({ type: 'delete', message: gone, at: 2 }),
+  ];
+  expect((await store.batch(rows, undefined, { unheld: true })).ok).toBe(true);
+  expect(await saveSummaries(store, [chat])).toBeNull();
+  const phone = await open();
+  await phone.pull();
+  expect(phone.scopeState(chat)).toBe('unloaded');
+  expect(phone.projections.opening(chat)).toMatchObject({
+    count: OPENING_MESSAGES, preview: '번역된 답장',
+    opening: { previousRole: 'user', previous: 'Hello Luna', lastRole: 'assistant' },
+  });
+  const head = phone.projections.opening(chat)!.head;
+  expect(await phone.confirmEntryHead(chat, head, new AbortController().signal)).toBe(true);
+  expect(await phone.confirmEntryHead(chat, head, AbortSignal.abort())).toBe(false);
+  await phone.update('persona', persona, (value) => ({ ...value, name: 'Mina' }));
+  expect(phone.projections.opening(chat)).toBeNull();
+  expect(store.projections.opening(chat)).not.toBeNull();
+  expect((await store.batch([add({ type: 'delete', message: last, at: 3 })], undefined, { unheld: true })).ok).toBe(true);
+  expect(store.projections.opening(chat)).toBeNull();
+});
+
+it('withholds a stale preview on a new device when a deletion landed without its summary', async () => {
+  const { store, open } = await server.account();
+  const chat = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const last: Write = { type: 'create', id, kind: 'entry', parent: chat, value: { type: 'message', role: 'assistant', text: 'deleted', at: 1, receipt: null } };
+  expect((await store.batch([root(chat), ...Array.from({ length: OPENING_MESSAGES }, () => message(chat, 'line')), last], undefined, { unheld: true })).ok).toBe(true);
+  expect(await saveSummaries(store, [chat])).toBeNull();
+  const gone: Write = { type: 'create', id: crypto.randomUUID(), kind: 'entry', parent: chat, value: { type: 'delete', message: id, at: 2 } };
+  expect((await store.batch([gone], undefined, { unheld: true })).ok).toBe(true);
+  const phone = await open();
+  await phone.pull();
+  const saved = phone.projections.opening(chat)!;
+  expect(saved.preview).toBe('deleted');
+  expect(phone.entryHead(chat)).toBe(0);
+  expect(await phone.confirmEntryHead(chat, saved.head, new AbortController().signal)).toBe(false);
+  expect(phone.scopeState(chat)).toBe('unloaded');
+  const lease = phone.retainChat(chat);
+  expect(await lease.ready).toBeNull();
+  expect(phone.projections.get(chat)?.summary.preview).toBe('line');
+  lease.release();
+});
+
+it('never stores half an emoji where a preview line ends', async () => {
+  const { store } = await server.account();
+  const chat = crypto.randomUUID();
+  const before = '가'.repeat(94);
+  const last = '나'.repeat(255);
+  const rows = [
+    root(chat), ...Array.from({ length: OPENING_MESSAGES - 2 }, () => message(chat, 'line')),
+    message(chat, before + '🌲!'), message(chat, last + '🌲!'),
+  ];
+  expect((await store.batch(rows, undefined, { unheld: true })).ok).toBe(true);
+  expect(await saveSummaries(store, [chat])).toBeNull();
+  expect(store.projections.opening(chat)).toMatchObject({ preview: last, opening: { previous: before + '…' } });
+});
+
+it('leaves short chats out of the opening preview', async () => {
+  const { store } = await server.account();
+  const chat = crypto.randomUUID();
+  expect((await store.batch([root(chat), message(chat, 'one'), message(chat, 'two')], undefined, { unheld: true })).ok).toBe(true);
+  expect(await saveSummaries(store, [chat])).toBeNull();
+  expect(store.get('summary', summaryId(chat))!.value).not.toHaveProperty('opening');
+  expect(store.projections.opening(chat)).toBeNull();
+});
 
 // As the worker does on a stall: the chat is judged before the job fails.
 function stickOnce(store: ObjectStore, chat: string) {

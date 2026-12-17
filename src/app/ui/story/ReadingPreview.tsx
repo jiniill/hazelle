@@ -1,5 +1,6 @@
 import { Avatar } from '../foundation/Avatar';
-import { readingScope, type Reading } from '../layout/ChatFrame';
+import type { Reading } from '../foundation/theme';
+import { readingScope } from '../layout/ChatFrame';
 import styles from './ReadingPreview.module.css';
 import { Story } from './Story';
 import { StoryMessage } from './StoryMessage';

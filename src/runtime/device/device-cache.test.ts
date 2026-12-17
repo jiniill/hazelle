@@ -120,6 +120,24 @@ it('keeps the generation rules MemoryCache keeps', async () => {
   expect(await generationSteps(deviceCache('contract'))).toEqual(GENERATION_STEPS);
 });
 
+it('pairs bulk chat cursors with their keys, leaving out the feed, other accounts and stale generations', async () => {
+  const { deviceCache } = await import('./device-cache');
+  const state = (cursor: number) => ({ cursor, complete: true, until: null, limits: null });
+  const seed = async (id: string, chats: string[]) => {
+    const cache = deviceCache(id);
+    const generation = await cache.adopt((await cache.open()).generation, 'timeline');
+    const scopes = chats.map((chat, index) => ({ chat, state: state(index + 1) }));
+    await cache.write(generation, { changes: [], feed: state(9), raised: { heads: [], revisions: [] }, scopes });
+    return { cache, generation };
+  };
+  const { cache, generation } = await seed('a', ['z', 'a', '한글']);
+  await seed('b', ['other']);
+  expect(await cache.scopes(generation)).toEqual(new Map([['z', state(1)], ['a', state(2)], ['한글', state(3)]]));
+  await cache.clear(generation);
+  await expect(cache.scopes(generation)).rejects.toThrow();
+  await expect(cache.read(generation, 'z')).rejects.toThrow();
+});
+
 it('forgets only the account’s drafts and rejects its late writes', async () => {
   const { draftCache, forgetVault } = await import('./device-cache');
   const account = draftCache('account');
@@ -140,7 +158,10 @@ it('keeps the account’s newest log rows across its chats, and forgets them wit
   await logCache('other').write([{ chat: 'a', call: '1', row: { ...row(0), account: 'other' } }], 2);
   expect(await account.read('a')).toEqual([['3', row(3)]]);
   expect(await account.read('b')).toEqual([['2', row(2)]]);
-  await account.write([{ chat: 'b', call: '2', row: null }], 2);
+  await account.write([{ chat: 'b', call: '4', row: row(3) }], 2);
+  expect(await account.read('a')).toEqual([['3', row(3)]]);
+  expect(await account.read('b')).toEqual([['4', row(3)]]);
+  await account.write([{ chat: 'b', call: '4', row: null }], 2);
   expect(await account.read('b')).toEqual([]);
   await forgetVault('account');
   await expect(account.write([{ chat: 'a', call: '4', row: row(4) }], 2)).rejects.toThrow('This account was logged out');

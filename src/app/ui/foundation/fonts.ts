@@ -34,6 +34,16 @@ export function loadFont(id: FontId) {
   load().catch(() => fetched.delete(id));
 }
 
+// While a saved chat opens, let its first rows measure with the chosen face. The default serif's small regular
+// face is already declared in tokens.css, so it needs only the font request. A failed load leaves the fallback.
+export function prepareReading(id: FontId) {
+  if (id !== 'serif') return loadFont(id);
+  if (!document.fonts || fetched.has(id)) return;
+  const family = getComputedStyle(document.documentElement).getPropertyValue('--font-story');
+  fetched.add(id);
+  void document.fonts.load(`1em ${family}`).catch(() => fetched.delete(id));
+}
+
 // --prose-font on the element whose text reads in the face, and --prose-grow for a hand face drawn small at its size
 // (tokens.css --font-<id>-grow). A render may call it: loading once is all it does.
 export function faceStyle(id: FontId): CSSProperties {

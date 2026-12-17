@@ -1,4 +1,4 @@
-import { INSTALL_GUIDE } from './guides';
+import { INSTALL_GUIDE } from './guide-links';
 
 // The first visitor's page: the server writes these words for crawlers (static.ts) and the app draws the same words
 // around its live parts (app/start), so what a search engine reads is what a person reads.

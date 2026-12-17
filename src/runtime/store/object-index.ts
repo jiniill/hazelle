@@ -37,9 +37,18 @@ export class ObjectIndex {
     return this.revisions.get(JSON.stringify('list' in read ? { kind: read.kind, list: true } : { kind: read.kind, parent: read.parent })) ?? 0;
   }
 
-  loadRevisions({ heads, revisions }: CacheRevisions) {
-    for (const [chat, head] of heads) this.heads.set(chat, head);
-    for (const [read, rev] of revisions) this.revisions.set(read, rev);
+  // Return the highest restored revision while the rows are in hand.
+  loadRevisions({ heads, revisions }: CacheRevisions): number {
+    let highest = 0;
+    for (const [chat, head] of heads) {
+      this.heads.set(chat, head);
+      highest = Math.max(highest, head);
+    }
+    for (const [read, rev] of revisions) {
+      this.revisions.set(read, rev);
+      highest = Math.max(highest, rev);
+    }
+    return highest;
   }
 
   takeRaised(): CacheRevisions {

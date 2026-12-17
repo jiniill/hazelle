@@ -14,7 +14,12 @@ export async function compressClient(dir: string) {
     for (const entry of files) {
       const path = join(entry.parentPath, entry.name);
       const body = await readFile(path);
-      const [br, compressed] = await Promise.all([brotli(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } }), gz(body, { level: 9 })]);
+      // Pay for the denser encoding once at build time. The server streams these files as they are.
+      const params = {
+        [constants.BROTLI_PARAM_MODE]: entry.name.endsWith('.wasm') ? constants.BROTLI_MODE_GENERIC : constants.BROTLI_MODE_TEXT,
+        [constants.BROTLI_PARAM_QUALITY]: constants.BROTLI_MAX_QUALITY,
+      };
+      const [br, compressed] = await Promise.all([brotli(body, { params }), gz(body, { level: 9 })]);
       await Promise.all(([['br', br], ['gz', compressed]] as const).map(async ([extension, bytes]) => {
         if (bytes.length < body.length) await writeFile(`${path}.${extension}`, bytes);
         else await rm(`${path}.${extension}`, { force: true });

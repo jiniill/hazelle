@@ -8,7 +8,45 @@
   src: url('./fonts/NanumSquareRoundEB-hazelle.woff2') format('woff2');
   unicode-range: U+D5E4, U+C774, U+C824;
 }
-/* The first page's own words only, so its titles do not pull in dozens of the full face's chunks; a live reply's other glyphs fall through to --font-serif. */
+/* Common controls fit in one file per weight. Other text still takes the full face by unicode range. */
+@font-face {
+  font-family: 'IBM Plex Sans KR UI';
+  font-weight: 300;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansKR-300-ui.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Sans KR UI';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansKR-400-ui.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Sans KR UI';
+  font-weight: 500;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansKR-500-ui.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'IBM Plex Sans KR UI';
+  font-weight: 600;
+  font-display: swap;
+  src: url('./fonts/IBMPlexSansKR-600-ui.woff2') format('woff2');
+}
+/* The welcome headings and first line of the example. The rest of the walk can use the story faces. */
+@font-face {
+  font-family: 'Gowun Batang Welcome';
+  font-weight: 400;
+  font-display: swap;
+  src: url('./fonts/GowunBatang-400-welcome.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Gowun Batang Welcome';
+  font-weight: 700;
+  font-display: swap;
+  src: url('./fonts/GowunBatang-700-welcome.woff2') format('woff2');
+}
+/* Screen titles and the starter's greeting share the same serif subset. */
 @font-face {
   font-family: 'Gowun Batang Story';
   font-weight: 400;
@@ -346,10 +384,12 @@
 }
 
 :root {
-  --font-serif: 'Gowun Batang', serif;
-  --font-story: 'Gowun Batang Story', var(--font-serif);
-  --font-sans: 'IBM Plex Sans KR', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', 'IBM Plex Sans KR', monospace;
+  --font-story: 'Gowun Batang Story';
+  --font-serif: var(--font-story), 'Gowun Batang', serif;
+  --font-welcome: 'Gowun Batang Welcome', var(--font-serif);
+  --font-plex: 'IBM Plex Sans KR UI', 'IBM Plex Sans KR';
+  --font-sans: var(--font-plex), system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', var(--font-plex), monospace;
   --font-brand: 'NanumSquareRound', var(--font-sans);
   /* A screen's title; the settings window (Shell.module.css) sets its own. */
   --screen-title-font: var(--font-serif);
@@ -920,7 +960,7 @@
   --landing-room-in: 700ms;
   --landing-room-wait: 450ms;
   --landing-room-out: 300ms;
-  --landing-room-columns: 54fr 46fr;
+  --landing-room-columns: 54fr minmax(min(100%, 16rem), 46fr);
   --landing-room-seat: clamp(24px, 8svh, 88px);
   --landing-room-seat-end: var(--landing-room-seat);
   --landing-room-gap: var(--space-24);
@@ -1329,5 +1369,14 @@
   :root,
   [data-mode='dark'] {
     --landing-room-seat: 24svh;
+  }
+}
+
+@media (min-aspect-ratio: 1/1) and (max-height: 500px) {
+  :root,
+  [data-mode='dark'] {
+    --landing-room-gap: var(--space-12);
+    --landing-room-words-gap: var(--space-8);
+    --landing-room-words-talking: none;
   }
 }

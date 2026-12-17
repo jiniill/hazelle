@@ -222,20 +222,22 @@ export const ANYWHERE: Box = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
 export function painterOn(canvas: HTMLCanvasElement, uploaded: () => void) {
   const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
   if (!gl) return null;
-  const compiled = (kind: number, source: string) => {
+  const program = gl.createProgram();
+  const attach = (kind: number, source: string) => {
     const shader = gl.createShader(kind)!;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
-    return shader;
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
   };
-  const program = gl.createProgram();
-  gl.attachShader(program, compiled(gl.VERTEX_SHADER, VERTEX));
-  gl.attachShader(program, compiled(gl.FRAGMENT_SHADER, FRAGMENT));
+  attach(gl.VERTEX_SHADER, VERTEX);
+  attach(gl.FRAGMENT_SHADER, FRAGMENT);
   gl.linkProgram(program);
   gl.useProgram(program);
   const spot = (name: string) => gl.getUniformLocation(program, name);
   const u = { box: spot('box'), place: spot('place'), screen: spot('screen'), window: spot('window'), shape: spot('shape'), opacity: spot('opacity'), fade: spot('fade'), clip: spot('clip'), ring: spot('ring'), count: spot('count'), at: spot('at'), color: spot('color') };
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  const corners = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, corners);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const corner = gl.getAttribLocation(program, 'corner');
   gl.enableVertexAttribArray(corner);
@@ -244,16 +246,22 @@ export function painterOn(canvas: HTMLCanvasElement, uploaded: () => void) {
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   // One texture per picture file, shared by every piece that shows it, and the time it arrived for its fade in.
-  const pictures = new Map<string, { texture: WebGLTexture | null; arrived: number }>();
+  const pictures = new Map<string, { img: HTMLImageElement; texture: WebGLTexture | null; arrived: number }>();
   const pictureOf = (img: HTMLImageElement, tiled = false) => {
     const source = img.currentSrc || img.src;
     if (!source || !img.complete || !img.naturalWidth) return null;
     const known = pictures.get(source);
     if (known) return known.texture ? known : null;
-    const entry = { texture: null as WebGLTexture | null, arrived: 0 };
+    const entry = { img, texture: null as WebGLTexture | null, arrived: 0 };
     pictures.set(source, entry);
     void img.decode().then(
       () => {
+        // The page can close or switch orientation during decode.
+        if (pictures.get(source) !== entry) return;
+        if ((img.currentSrc || img.src) !== source) {
+          pictures.delete(source);
+          return;
+        }
         const texture = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
@@ -266,20 +274,46 @@ export function painterOn(canvas: HTMLCanvasElement, uploaded: () => void) {
         entry.arrived = performance.now();
         uploaded();
       },
-      () => pictures.delete(source),
+      () => { if (pictures.get(source) === entry) pictures.delete(source); },
     );
     return null;
   };
 
+  // Uniform uploads copy the values. Reuse the buffers for every layer of every frame.
+  const matrix = new Float32Array(9);
+  matrix[8] = 1;
+  const positions = new Float32Array(MOST_STOPS);
+  const colors = new Float32Array(MOST_STOPS * 4);
   const placeAt = (box: Box, place: Affine, opacity: number, clip: Box) => {
     gl.uniform4f(u.box, box.x, box.y, box.w, box.h);
-    gl.uniformMatrix3fv(u.place, false, [place[0], place[1], 0, place[2], place[3], 0, place[4], place[5], 1]);
+    matrix[0] = place[0];
+    matrix[1] = place[1];
+    matrix[3] = place[2];
+    matrix[4] = place[3];
+    matrix[6] = place[4];
+    matrix[7] = place[5];
+    gl.uniformMatrix3fv(u.place, false, matrix);
     gl.uniform1f(u.opacity, opacity);
     gl.uniform4f(u.clip, clip.x, clip.y, clip.x + clip.w, clip.y + clip.h);
   };
 
   return {
     pictureOf,
+    // A responsive picture replaces its source on rotation. Keep only the current orientation on the GPU.
+    discardReplaced() {
+      for (const [source, { img, texture }] of pictures) {
+        if ((img.currentSrc || img.src) === source) continue;
+        if (texture) gl.deleteTexture(texture);
+        pictures.delete(source);
+      }
+    },
+    close() {
+      for (const { texture } of pictures.values()) if (texture) gl.deleteTexture(texture);
+      pictures.clear();
+      gl.deleteBuffer(corners);
+      gl.useProgram(null);
+      gl.deleteProgram(program);
+    },
     begin(width: number, height: number, density: number) {
       const wide = Math.round(width * density);
       const tall = Math.round(height * density);
@@ -301,15 +335,20 @@ export function painterOn(canvas: HTMLCanvasElement, uploaded: () => void) {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },
     gradient(gradient: Gradient, box: Box, place: Affine, opacity: number, clip: Box) {
-      const stops = gradient.stops.slice(0, MOST_STOPS);
+      const count = Math.min(MOST_STOPS, gradient.stops.length);
       gl.uniform1i(u.shape, gradient.kind === 'radial' ? 1 : 2);
       if (gradient.kind === 'radial') {
         const side = Math.min(gradient.cx * box.w, (1 - gradient.cx) * box.w, gradient.cy * box.h, (1 - gradient.cy) * box.h);
         gl.uniform4f(u.ring, gradient.cx, gradient.cy, gradient.circle ? side / box.w : gradient.rx, gradient.circle ? side / box.h : gradient.ry);
       }
-      gl.uniform1i(u.count, stops.length);
-      gl.uniform1fv(u.at, [...stops.map((stop) => stop.at), ...Array<number>(MOST_STOPS - stops.length).fill(1)]);
-      gl.uniform4fv(u.color, [...stops.flatMap((stop) => stop.color), ...Array<number>((MOST_STOPS - stops.length) * 4).fill(0)]);
+      for (let i = 0; i < count; i++) {
+        const stop = gradient.stops[i]!;
+        positions[i] = stop.at;
+        colors.set(stop.color, i * 4);
+      }
+      gl.uniform1i(u.count, count);
+      gl.uniform1fv(u.at, positions, 0, count);
+      gl.uniform4fv(u.color, colors, 0, count * 4);
       placeAt(box, place, opacity, clip);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     },

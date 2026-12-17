@@ -42,6 +42,37 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('prepares one idle worker while history opens and uses it for the first display', async () => {
+  const { workers, jobs } = fakeWorkers();
+  const evaluation = new Evaluation(none);
+  evaluation.prepareDisplay();
+  evaluation.prepareDisplay();
+  expect(workers).toHaveLength(1);
+  const worker = workers[0]!;
+  expect(worker.posted).toEqual([]);
+  const showing = evaluation.display(screen(), scope, new Set());
+  const job = jobs(worker)[0]!;
+  worker.receive({ id: job.id, result: await new Evaluator().run(job.input, () => {}) });
+  await showing;
+  evaluation.close();
+  evaluation.prepareDisplay();
+  expect(worker.ended).toBe(true);
+  expect(workers).toHaveLength(1);
+});
+
+it('retries a failed worker start when there is a display to evaluate', async () => {
+  const evaluation = new Evaluation(none);
+  vi.stubGlobal('Worker', class { constructor() { throw new Error('unavailable'); } });
+  evaluation.prepareDisplay();
+  const { workers, jobs } = fakeWorkers();
+  const showing = evaluation.display(screen(), scope, new Set());
+  const worker = workers[0]!;
+  const job = jobs(worker)[0]!;
+  worker.receive({ id: job.id, result: await new Evaluator().run(job.input, () => {}) });
+  await showing;
+  evaluation.close();
+});
+
 it('defers tokenizer warming until a worker exists, warms once, and cancels on close', async () => {
   vi.useFakeTimers();
   const { workers, jobs } = fakeWorkers();

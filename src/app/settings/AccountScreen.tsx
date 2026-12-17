@@ -14,7 +14,7 @@ import { backBar, navigate } from '../shell/router';
 import type { AccountSection, Back } from '../shell/routes';
 import { useToast } from '../toast';
 import { LegalNotice } from '../common/LegalNotice';
-import { INSTALL_GUIDE } from '../../contracts/guides';
+import { INSTALL_GUIDE } from '../../contracts/guide-links';
 import { useLoaded } from '../common/useLoaded';
 import { AUTO_DIAGNOSIS, BOARD, CALL_ROUTE, PAGES, PULSE, UNKNOWN, CHANGE_FAILED, SEE, PURGE_FREES } from '../common/words';
 import { Avatar, Button, ChoiceGroup, Columns, ConfirmDialog, FaceRow, Gauge, Link, NavBar, Panel, Screen, SettingGroup, SettingRow, Stack, Switch, Text } from '../ui';

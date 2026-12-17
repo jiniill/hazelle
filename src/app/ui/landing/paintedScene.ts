@@ -5,7 +5,7 @@ import { scrollRange, type Pace } from './walkStops';
 
 type Screen = { w: number; h: number };
 // Where the walk has a layer at a tuned share of the scroll: x and y in CSS pixels, scale about its transform-origin.
-export type Walked = { scale?: number; x?: number; y?: number; opacity?: number };
+export type Walked = { scale?: number; x?: number; y?: number; opacity?: number; covers?: boolean };
 export type Walk = (share: number, screen: Screen) => Walked;
 // near: how much looking around moves it. carried: it goes where the visitor's lantern is.
 export type Layer = { walk?: Walk; near?: number; carried?: boolean };
@@ -46,8 +46,19 @@ type Piece = {
 };
 type Loops = Pick<Piece, 'flicker' | 'fly'>;
 type Motion = { origin: readonly [number, number]; takes: number; from: number; to: number; turns: boolean };
-type Planned = { root: HTMLElement; layer: Layer; origin: readonly [number, number]; opacity: number; motion: Motion | null; pieces: Piece[] };
+type Planned = { root: HTMLElement; layer: Layer; walked: Walked; origin: readonly [number, number]; opacity: number; motion: Motion | null; pieces: Piece[] };
 type Tween = { x: number; y: number; opacity: number; began: number };
+
+// Walk from the front until a layer fills the screen. Its hidden layers catch up on the step that reveals them.
+export function walkVisible(plans: Pick<Planned, 'layer' | 'walked'>[], at: number, size: Screen) {
+  for (let index = plans.length - 1; index >= 0; index--) {
+    const plan = plans[index]!;
+    if (!plan.layer.walk) continue;
+    plan.walked = plan.layer.walk(at, size);
+    if (plan.walked.covers) return index;
+  }
+  return 0;
+}
 
 const seconds = (text: string) => parseFloat(text) / (text.trim().endsWith('ms') ? 1000 : 1);
 
@@ -72,8 +83,8 @@ const within = (node: Element, frame: DOMRect): Box => {
   const { left, top, width, height } = node.getBoundingClientRect();
   return { x: left - frame.left, y: top - frame.top, w: width, h: height };
 };
-const originOf = (node: Element, box: Box) => {
-  const [x, y] = getComputedStyle(node).transformOrigin.split(' ').map(parseFloat);
+const originOf = (style: CSSStyleDeclaration, box: Box) => {
+  const [x, y] = style.transformOrigin.split(' ').map(parseFloat);
   return [box.x + x!, box.y + y!] as const;
 };
 const meet = (one: Box, other: Box): Box => {
@@ -97,13 +108,18 @@ const tileOf = (source: string, loaded: () => void) => {
 const NO_LOOPS: Loops = { flicker: null, fly: null };
 
 // The scene's CSS lays every piece out and colors it; the canvas moves it and paints what it says.
-function piecesOf(root: HTMLElement, frame: DOMRect, loaded: () => void) {
+function piecesOf(root: HTMLElement, frame: DOMRect, loaded: () => void, rootStyle: CSSStyleDeclaration, rootBox: Box) {
   const pieces: Piece[] = [];
+  // The fireflies share one blurred disk. Keep it for this layout only, as the theme and scale can change.
+  const glows = new Map<string, ReturnType<typeof roundGlow>>();
   const background = (key: Element | null, style: CSSStyleDeclaration, box: Box, clip: Box, loops: Loops) => {
     const core = parseColor(style.backgroundColor);
     const shadows = parseShadows(style.boxShadow);
     if (core && shadows.length && parseFloat(style.borderTopLeftRadius) >= box.w / 2) {
-      const { reach, gradient } = roundGlow(core, box.w / 2, shadows);
+      const light = `${box.w} ${style.backgroundColor} ${style.boxShadow}`;
+      const glow = glows.get(light) ?? roundGlow(core, box.w / 2, shadows);
+      glows.set(light, glow);
+      const { reach, gradient } = glow;
       pieces.push({ key, box: { x: box.x + box.w / 2 - reach, y: box.y + box.h / 2 - reach, w: reach * 2, h: reach * 2 }, clip, paint: { kind: 'gradient', gradient }, ...loops });
       return;
     }
@@ -112,32 +128,32 @@ function piecesOf(root: HTMLElement, frame: DOMRect, loaded: () => void) {
     const tiled = /url\("?([^")]*)"?\)/.exec(style.backgroundImage)?.[1];
     if (tiled && style.backgroundRepeat.startsWith('repeat')) pieces.push({ key, box, clip, paint: { kind: 'picture', img: tileOf(tiled, loaded), cover: null, fade: undefined, tiled: true }, ...loops });
   };
-  const pseudo = (node: Element, which: '::before' | '::after', clip: Box) => {
+  const pseudo = (node: Element, which: '::before' | '::after', box: Box, clip: Box) => {
     const style = getComputedStyle(node, which);
     if (style.content === 'none' || style.content === 'normal') return;
-    const box = within(node, frame);
     background(null, style, { x: box.x + parseFloat(style.left), y: box.y + parseFloat(style.top), w: parseFloat(style.width), h: parseFloat(style.height) }, clip, NO_LOOPS);
   };
-  const visit = (node: Element, clip: Box) => {
-    const style = getComputedStyle(node);
+  const visit = (node: Element, clip: Box, style = getComputedStyle(node)) => {
     if (style.display === 'none') return;
-    const box = within(node, frame);
+    const box = node === root ? rootBox : within(node, frame);
     const flickers = style.getPropertyValue('--flicker');
     const loops: Loops = {
       flicker: flickers ? { takes: seconds(flickers), flare: parseFloat(style.getPropertyValue('--flare')) || 1 } : null,
       fly: node.classList.contains(styles.fly) ? { takes: seconds(style.getPropertyValue('--takes')), after: seconds(style.getPropertyValue('--after')) } : null,
     };
-    pseudo(node, '::before', clip);
+    // The cabin's halo and pool are the only pseudo-elements in the scene.
+    const cabin = node.classList.contains(styles.cabin);
+    if (cabin) pseudo(node, '::before', box, clip);
     background(node, style, box, clip, loops);
     if (node instanceof HTMLImageElement) {
       const [x, y] = style.objectPosition.split(' ').map(share);
       pieces.push({ key: node, box, clip, paint: { kind: 'picture', img: node, cover: style.objectFit === 'cover' ? [x!, y!] : null, fade: parseFade(style.maskImage || style.webkitMaskImage) ?? undefined, tiled: false }, ...loops });
     }
     const inner = style.overflow === 'hidden' ? meet(clip, box) : clip;
-    for (const child of node.children) visit(child, inner);
-    pseudo(node, '::after', clip);
+    for (const child of node.children) if (child.tagName !== 'SOURCE') visit(child, inner);
+    if (cabin) pseudo(node, '::after', box, clip);
   };
-  visit(root, ANYWHERE);
+  visit(root, ANYWHERE, rootStyle);
   return pieces;
 }
 
@@ -149,8 +165,8 @@ function motionOf(root: HTMLElement, frame: DOMRect): Motion | null {
   const style = getComputedStyle(mover);
   const token = (name: string) => style.getPropertyValue(name);
   return turns
-    ? { origin: originOf(mover, within(mover, frame)), takes: seconds(token('--scene-bough-sway')), from: parseFloat(token('--scene-bough-from')), to: parseFloat(token('--scene-bough-to')), turns }
-    : { origin: originOf(mover, within(mover, frame)), takes: seconds(token('--sway-takes')), from: parseFloat(token('--scene-sway-from')), to: parseFloat(token('--scene-sway-to')), turns };
+    ? { origin: originOf(style, within(mover, frame)), takes: seconds(token('--scene-bough-sway')), from: parseFloat(token('--scene-bough-from')), to: parseFloat(token('--scene-bough-to')), turns }
+    : { origin: originOf(style, within(mover, frame)), takes: seconds(token('--sway-takes')), from: parseFloat(token('--scene-sway-from')), to: parseFloat(token('--scene-sway-to')), turns };
 }
 
 // A loop's keyframes: where in the loop, then its values; each stretch eased.
@@ -206,6 +222,8 @@ export function usePaintedScene(on: boolean, stage: RefObject<HTMLDivElement | n
     let answering = false;
     let lastShare = NaN;
     let planned: Planned[] = [];
+    let first = 0;
+    let followsAim = false;
     let range = 1;
     let size: Screen = { w: 0, h: 0 };
     let artIn = 1;
@@ -245,7 +263,11 @@ export function usePaintedScene(on: boolean, stage: RefObject<HTMLDivElement | n
       loopEase = easing(tokens.getPropertyValue('--ease-loop'));
       planned = [...layers]
         .sort(([one], [other]) => (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
-        .map(([root, layer]) => ({ root, layer, origin: originOf(root, within(root, frameOf)), opacity: parseFloat(getComputedStyle(root).opacity), motion: motionOf(root, frameOf), pieces: piecesOf(root, frameOf, repaint) }));
+        .map(([root, layer]) => {
+          const style = getComputedStyle(root);
+          const box = within(root, frameOf);
+          return { root, layer, walked: {}, origin: originOf(style, box), opacity: parseFloat(style.opacity), motion: motionOf(root, frameOf), pieces: piecesOf(root, frameOf, repaint, style, box) };
+        });
       for (const plan of planned) {
         const was = before.get(plan.root);
         if (answering && was && was.opacity !== plan.opacity) tweens.set(plan.root, { x: 0, y: 0, opacity: was.opacity - plan.opacity, began: now });
@@ -268,22 +290,27 @@ export function usePaintedScene(on: boolean, stage: RefObject<HTMLDivElement | n
       frame = 0;
       timer = 0;
       if (!painter) return;
-      if (!fitted) fit(now);
+      const changed = !fitted;
+      if (changed) fit(now);
       const at = tunedAt(paceNow.current, Math.min(Math.max(scrollY / range, 0), 1));
       const moved = at !== lastShare;
       lastShare = at;
+      if (changed || moved) first = walkVisible(planned, at, size);
       const time = (now - began) / 1000;
       let ambient = false;
       let fading = false;
       let tweening = false;
       painter.begin(size.w, size.h, Math.min(devicePixelRatio, DENSITY));
-      for (const plan of planned) {
-        const walked = plan.layer.walk?.(at, size) ?? {};
+      followsAim = false;
+      for (let index = first; index < planned.length; index++) {
+        const plan = planned[index]!;
+        const { walked } = plan;
         const lit = tweens.get(plan.root);
         const settling = left(lit, now);
         if (settling) tweening = true;
         const opacity = walked.opacity ?? plan.opacity + (lit?.opacity ?? 0) * settling;
         if (opacity <= 0) continue;
+        if (plan.layer.near || plan.layer.carried) followsAim = true;
         const looking = plan.layer.near && aimed.looks ? plan.layer.near * lookReach : 0;
         const carried = plan.layer.carried ? 1 : 0;
         let place: Affine = times(
@@ -349,13 +376,20 @@ export function usePaintedScene(on: boolean, stage: RefObject<HTMLDivElement | n
       },
       aim: ({ x, y }, looks) => {
         Object.assign(aimed, { x, y, looks });
-        repaint();
+        if (followsAim) repaint();
       },
     };
     const resized = new ResizeObserver(refit);
     resized.observe(scene);
+    // Cover art already fills its plane. Only the cutouts take a dimension from the arriving picture.
+    const loaded = ({ target }: Event) => {
+      if (target instanceof HTMLImageElement && target.parentElement instanceof HTMLPictureElement) painter?.discardReplaced();
+      if (target instanceof HTMLImageElement && target.classList.contains(styles.art)) repaint();
+      else refit();
+    };
     const lost = (event: Event) => {
       event.preventDefault();
+      painter?.close();
       painter = null;
       shown();
     };
@@ -365,19 +399,20 @@ export function usePaintedScene(on: boolean, stage: RefObject<HTMLDivElement | n
       repaint();
     };
     addEventListener('scroll', repaint, { passive: true });
-    // A picture's box takes its height from the picture.
-    scene.addEventListener('load', refit, true);
+    scene.addEventListener('load', loaded, true);
     surface.addEventListener('webglcontextlost', lost);
     surface.addEventListener('webglcontextrestored', restored);
     repaint();
     return () => {
       resized.disconnect();
       removeEventListener('scroll', repaint);
-      scene.removeEventListener('load', refit, true);
+      scene.removeEventListener('load', loaded, true);
       surface.removeEventListener('webglcontextlost', lost);
       surface.removeEventListener('webglcontextrestored', restored);
       cancelAnimationFrame(frame);
       clearTimeout(timer);
+      painter?.close();
+      painter = null;
     };
   }, []);
 

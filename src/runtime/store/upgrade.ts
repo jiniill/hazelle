@@ -10,7 +10,7 @@ import { KINDS, isValue, type Kind, type Stored } from '../../model/kinds';
 import { firstTurns } from '../../model/turns';
 import { STARTER_PRESETS } from '../../model/settings';
 import type { ModelRef } from '../../connectors/assignment';
-import type { TranslateSwitches } from '../../model/chat';
+import { OPENING_MESSAGES, type TranslateSwitches } from '../../model/chat';
 import type { IllustrateSwitches } from '../../model/illustration';
 import type { Prompt, PromptSort } from '../../model/prompt';
 import type { ApiResult } from '../api';
@@ -32,6 +32,8 @@ export function upgradeValue(kind: string, value: unknown): Record<string, unkno
   if (kind === 'character') return upgradeCharacter(value);
   if (kind === 'module') return upgradeModule(value);
   if (kind === 'memory') return upgradeMemory(value);
+  // Older summaries know the last line alone. Only a full display can supply its speaker and the line before it.
+  if (kind === 'summary' && typeof value.count === 'number' && value.count >= OPENING_MESSAGES && !('opening' in value)) return { ...value, opening: null };
   if (kind === 'stream' && !('calibration' in value)) return { ...value, calibration: unavailableCalibration('historical') };
   if (kind === 'toolfile' && !('format' in value)) return { ...value, format: 'json' };
   if (kind === 'ledger') return upgradeLedger(value);
@@ -262,6 +264,7 @@ export async function moveTaskModels(store: ObjectStore): Promise<void> {
 // Batch write back upgraded held copies, merging with current values so concurrent edits survive.
 // Later-loaded memory upgrades persist on their next change. Failures stay silent: the next read upgrades again.
 export async function saveUpgraded(store: ObjectStore): Promise<void> {
-  const rewrites = store.takeUpgraded().filter(({ kind }) => kind !== 'ledger').map(({ id }) => ({ type: 'rewrite' as const, id }));
+  // A summary is regenerated on opening its chat. Rewriting every old one here would upload empty previews.
+  const rewrites = store.takeUpgraded().filter(({ kind }) => kind !== 'ledger' && kind !== 'summary').map(({ id }) => ({ type: 'rewrite' as const, id }));
   if (rewrites.length) await store.batch(rewrites);
 }
