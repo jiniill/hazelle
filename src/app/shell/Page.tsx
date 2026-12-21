@@ -246,7 +246,7 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
 // A stale link, or a chat removed on another device, must never turn a chat edit into a shared one.
 function ForChat({ children }: { children: ReactNode }) {
   const { present } = useSettingsScope();
-  return present ? children : <Missing what="chat" back={{ to: settingsEntry(), label: '공용 설정으로' }} />;
+  return present ? children : <Missing what="chat" back={{ to: settingsEntry(), label: '공용 설정으로 가기' }} />;
 }
 
 // What stands beside a list while nothing is picked from it.

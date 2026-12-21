@@ -95,6 +95,7 @@ const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
 export const DEVICE = '이 기기';
+export const DEVICE_ONLY = `${DEVICE}만`;
 export const DEVICE_SERVICES = `${DEVICE}의 서비스`;
 export const SERVICE_EDIT = '수정·삭제 허용';
 export const COMPATIBILITY_CHECK = '호환성 점검';

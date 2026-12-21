@@ -12,7 +12,7 @@ import { choices, SIDE, lookOf, presetOf, type Preset } from '../common/reading'
 import { usePresetActs } from '../common/usePresetActs';
 import { useTypedNumber } from '../common/typed';
 import { reader } from '../common/typedNumber';
-import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
+import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, DEVICE_ONLY, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
 import { useDisplay } from '../display';
 import { useSettings, useStore } from '../session';
 import { DeviceSettings } from './DeviceSettings';
@@ -96,7 +96,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
         </Disclosure>
       </Section>
       {acts.dialog}
-      <Section title="색" tag={{ label: DEVICE }}>
+      <Section title="색" tag={{ label: DEVICE_ONLY }}>
         <SettingGroup label="색">
           <SettingRow label="모드" control={<ChoiceGroup layout="fit" label="모드" options={choices(MODE)} value={display.mode} onChange={(mode) => changeDisplay({ mode })} />} />
           <SettingRow
@@ -109,7 +109,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           <SettingRow label="강조" control={<ChoiceGroup label="강조" options={colorChoices('accent', ACCENT)} value={display.accent} onChange={(accent) => changeDisplay({ accent })} />} />
         </SettingGroup>
       </Section>
-      <Section title="이미지" tag={{ label: DEVICE }}>
+      <Section title="이미지" tag={{ label: DEVICE_ONLY }}>
         <SettingGroup label="이미지">
           <HidePicturesRow />
           <PictureWidestRow />
@@ -135,7 +135,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           />
         </SettingGroup>
       </Section>
-      <Section title="텍스트" tag={{ label: DEVICE }}>
+      <Section title="텍스트" tag={{ label: DEVICE_ONLY }}>
         <SettingGroup label="텍스트">
           <ReadingRows />
           <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />

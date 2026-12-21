@@ -18,7 +18,7 @@ type Reader = Pick<ObjectStore, 'get'>;
 export type PromptDoor = { id: string; pane: PromptPane | null } | null;
 
 // Where a change of a task's switches lands: the chat's character, or with none every character that keeps none of its own.
-export const appliesTo = (card: NamedCharacter) => (card ? `${characterChats(card.name)}에 적용돼요.` : '따로 정하지 않은 모든 캐릭터의 채팅에 적용돼요.');
+export const appliesTo = (card: NamedCharacter) => (card ? `${characterChats(card.name)}에 적용돼요.` : '따로 설정하지 않은 캐릭터의 채팅에 적용돼요.');
 
 // Offered once a character keeps a task's switches as its own.
 export function FollowShared({ own, onReset }: { own: boolean; onReset: () => void }) {

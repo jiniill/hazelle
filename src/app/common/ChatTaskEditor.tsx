@@ -21,7 +21,7 @@ import { characterChats, FEATURE_NAMES, SCOPE, SETTINGS, TALK_PROMPT, TOOL, held
 type Props = { current: ChatTarget; overview: Overview; feature: Feature; quick?: boolean };
 type CharacterFeature = 'translate' | 'illustrate' | 'speech';
 
-const target = (name: string) => `변경 대상 · ${name}`;
+const target = (name: string) => `적용 대상 · ${name}`;
 
 export function MemoryPromptNotice({ overview }: { overview: Overview }) {
   const { issue } = taskState(overview, 'memory');

@@ -46,7 +46,7 @@ const CONSTANT = '항상 삽입';
 type Switching = { label: string; field: 'enabled' | 'constant'; on: boolean; done: string };
 const SWITCHINGS: Switching[] = [
   { label: CONSTANT, field: 'constant', on: true, done: '항상 삽입으로 바꿨어요' },
-  { label: '키워드로 삽입', field: 'constant', on: false, done: '키워드로 삽입하게 바꿨어요' },
+  { label: '키워드로 삽입', field: 'constant', on: false, done: '키워드로 삽입되도록 바꿨어요' },
   { label: '켜기', field: 'enabled', on: true, done: '켰어요' },
   { label: '끄기', field: 'enabled', on: false, done: '껐어요' },
 ];

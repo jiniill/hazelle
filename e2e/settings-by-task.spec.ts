@@ -39,8 +39,8 @@ test('chat settings keep an unsaved chat across the phone sheet, full settings a
   await button('이 채팅').click();
   await settingsPage(page, '내 구성');
   await expect(page.getByRole('button', { name: /^장기 기억/ })).toContainText('기록 안 함');
-  await button('모델 연결 관계').click();
-  await expect(button('모델 연결 관계')).toHaveAttribute('aria-expanded', 'true');
+  await button('모델 연결 보기').click();
+  await expect(button('모델 연결 보기')).toHaveAttribute('aria-expanded', 'true');
   await page.getByRole('searchbox', { name: '설정 검색' }).fill('답변 길이');
   await page.getByRole('navigation', { name: '설정' }).getByRole('button', { name: /응답 최대 길이/ }).click();
   await page.getByRole('button', { name: /^응답 최대 길이 ·/ }).click();
@@ -109,7 +109,7 @@ test('a scoped link without a chat cannot edit shared values and phone search ke
   await page.goto('/settings/translate?scope=chat');
   await expect(page.getByText(/이 채팅을 찾을 수 없어요/)).toBeVisible();
   await expect(page.getByRole('switch', { name: '응답 번역' })).toHaveCount(0);
-  await button('공용 설정으로').click();
+  await button('공용 설정으로 가기').click();
   await button('설정 검색').click();
   const search = page.getByRole('searchbox', { name: '설정 검색' });
   await expect(search).toBeFocused();

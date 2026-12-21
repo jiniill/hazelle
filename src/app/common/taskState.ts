@@ -49,7 +49,7 @@ export function taskState(overview: Overview, feature: Feature): TaskState {
   const state = (label: string, issue?: Issue) => ({ label, source, issue });
   if (feature === 'speech') {
     const { auto, runs } = overview.speech;
-    if (!auto) return state('직접 읽기');
+    if (!auto) return state('직접 재생');
     if ('kind' in runs) return state(runs.kind === 'no-voice' || runs.kind === 'voice-elsewhere' ? `${VOICE} 선택 필요` : `${SPEECH_MODEL} 연결 필요`, { kind: 'speech', why: describeSpeechFailure(runs), row: SPEECH_MODEL });
     return state(AUTO_SPEECH);
   }
@@ -61,7 +61,7 @@ export function taskState(overview: Overview, feature: Feature): TaskState {
     const { writes, draws } = whyNot(task);
     if (draws) return state(`${IMAGE_MODEL} 연결 필요`, { kind: 'image', why: draws, row: IMAGE_MODEL });
     if (writes) {
-      if ('kind' in task.runs && task.runs.kind === 'no-model' && 'kind' in overview.roles.main.runs && overview.roles.main.runs.kind === 'no-model') return state(task.feature === 'memory' ? `연결 후 ${AUTO_MEMORY}` : `${CONNECT_MAIN} 필요`);
+      if ('kind' in task.runs && task.runs.kind === 'no-model' && 'kind' in overview.roles.main.runs && overview.roles.main.runs.kind === 'no-model') return state(task.feature === 'memory' ? `모델 연결 후 ${AUTO_MEMORY}` : `${CONNECT_MAIN} 필요`);
       if ('kind' in task.runs && task.runs.kind === 'prompt-missing') return state('프롬프트 선택 필요', { kind: 'prompt', why: writes, row: task.feature === 'memory' ? undefined : `${FEATURE_NAMES[task.feature]} 프롬프트` });
       return state(`${TASK_MODELS[task.feature]} 확인 필요`, { kind: 'model', why: writes, row: TASK_MODELS[task.feature] });
     }
@@ -74,9 +74,9 @@ export function taskState(overview: Overview, feature: Feature): TaskState {
       if (input) return state(`내 메시지 → ${languageLabel(inputLanguage)}`);
       return state('직접 번역');
     }
-    case 'illustrate': return state(task.auto ? '자동 삽화' : '직접 생성');
+    case 'illustrate': return state(task.auto ? '자동 생성' : '직접 생성');
     case 'memory': return state(task.on ? AUTO_MEMORY : '기록 안 함');
-    case 'mascot': return state('응답마다 감상');
+    case 'mascot': return state('응답마다 반응');
     case 'preread': return state('자동 요약');
     case 'status': return state(task.writers.length ? `${FEATURE_NAMES.status} ${task.writers.length}개` : NOT_USED);
   }

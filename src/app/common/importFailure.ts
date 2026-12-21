@@ -32,7 +32,7 @@ const DETAIL_FAILURE: Record<string, string> = {
   'tool-function': '모델 도구 줄을 읽지 못했어요.',
   'tool-model': '모델 줄을 읽지 못했어요.',
   'tool-composer-needed': '입력창 버튼을 쓰려면 //@composer도 있어야 해요.',
-  'tool-illustrate': `//@illustrate는 한 줄만 쓸 수 있어요. hide에는 ${ILLUSTRATE_OPTIONS.join(', ')}만 한 번씩 넣어 주세요.`,
+  'tool-illustrate': `//@illustrate는 한 줄만 쓸 수 있어요. hide에는 ${ILLUSTRATE_OPTIONS.join(', ')}만 중복 없이 쓸 수 있어요.`,
   'tool-illustrate-needed': '삽화 메뉴를 바꾸려면 //@uses illustrate도 있어야 해요.',
   'tool-uses': `//@uses에는 ${HEADER_USES.join(', ')}만 쓸 수 있어요.`,
   'tool-unknown': '알 수 없는 줄이에요.',

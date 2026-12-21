@@ -45,7 +45,7 @@ function Apart({ feature }: { feature: keyof typeof APART }) {
   // A new chat is not stored until its first send; its address names its character.
   const character = useStored('character', under?.kind === 'new-chat' ? under.character : (chat?.value.character ?? null));
   if (!character || !APART[feature](store, character.id).own) return null;
-  return <Callout tone="tip">{`${aliased(character.value.card.name, character.value.alias)}의 채팅은 따로 정한 설정을 써요. 이 화면은 ${appliesTo(null)}`}</Callout>;
+  return <Callout tone="tip">{`${aliased(character.value.card.name, character.value.alias)}의 채팅에는 '${SCOPE.character}' 설정이 적용돼요. ${SCOPE.default} 설정은 ${appliesTo(null)}`}</Callout>;
 }
 
 // What the feature is, for the two whose name does not say it.
@@ -81,15 +81,15 @@ function SharedFeature({ feature, back }: { feature: Feature; back: Back | null 
     <Screen width="form" top={<NavBar title={FEATURE_NAMES[feature]} description={SCOPE.default} help={HEAD_HELP[feature]} {...backBar(back)} actions={toggle} />}>
       {overview.sources[feature] === 'prompt' && prompt.kind === 'prompt' && (
         <Callout tone="tip" action={{ label: '프롬프트 설정 열기', onClick: () => navigate({ kind: 'prompt', id: prompt.prompt.id, pane: 'features' }) }}>
-          {`기본 프롬프트 '${prompt.prompt.value.name}'에서 이 기능을 ${overview.allowed[feature] ? '켜' : '꺼'} 두었어요. 그 프롬프트의 선택이 공용보다 우선해요.`}
+          {`기본 프롬프트 '${prompt.prompt.value.name}'에서 이 기능을 ${overview.allowed[feature] ? '켜' : '꺼'} 두었어요. 공용보다 프롬프트 설정이 먼저 적용돼요.`}
         </Callout>
       )}
       {feature in APART && <Apart feature={feature as keyof typeof APART} />}
       {feature === 'memory' && <MemoryPromptNotice overview={overview} />}
       {allowed ? <Defaults /> : (
         <Stack gap="related">
-          <Text variant="note">공용 설정을 따르는 채팅에서는 이 기능을 사용하지 않아요.</Text>
-          <Disclosure label="다시 켤 때 쓸 설정">
+          <Text variant="note">공용 설정을 따르는 채팅에서는 이 기능을 쓰지 않아요.</Text>
+          <Disclosure label="켤 때 쓸 설정">
             <Stack gap="section"><Defaults /></Stack>
           </Disclosure>
         </Stack>

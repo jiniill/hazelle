@@ -62,7 +62,7 @@ export function SetupScreen({ back }: { back: Back | null }) {
           </List>
         </Section>
       ))}
-      <Disclosure label="모델 연결 관계">
+      <Disclosure label="모델 연결 보기">
         <FlowMap
           label={PAGES.setup}
           columns={map.columns}
