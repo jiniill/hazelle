@@ -56,7 +56,7 @@ type ItemProps = {
   control?: ReactNode;
   detail?: ReactNode;
   children?: ReactNode;
-  // selected: the one chosen of a set, marked ✓. current: the item open beside the list (ListDetail). expanded: the row opens
+  // selected: the one chosen of a set, marked ✓ after its trailing. current: the item open beside the list (ListDetail). expanded: the row opens
   // its detail in place.
   selected?: boolean;
   current?: boolean;
@@ -69,7 +69,7 @@ export function ListItem({ leading, folder = false, title, badge, code, descript
   const windowed = useContext(Windowed);
   const places = useContext(Places);
   const self = useSeekRow<HTMLLIElement>(title);
-  const end = trailing ?? (selected ? <CheckMark /> : (places || (folder && expanded === undefined)) && onClick ? <Icon icon={ChevronRight} /> : undefined);
+  const end = trailing ?? (!selected && (places || (folder && expanded === undefined)) && onClick ? <Icon icon={ChevronRight} /> : undefined);
   const meta =
     code || tags.length > 0 ? (
       <>
@@ -97,11 +97,12 @@ export function ListItem({ leading, folder = false, title, badge, code, descript
       meta={meta}
       preview={description}
       trailing={
-        (note || error || end) && (
+        (note || error || end || selected) && (
           <span className={styles.end}>
             {error && <ErrorMark why={error} />}
             {note && <span className={styles.note}>{note}</span>}
             {end}
+            {selected && <CheckMark />}
           </span>
         )
       }

@@ -47,8 +47,32 @@ export function useRowEdits(setOpen: (id: string, on: boolean) => void) {
 export type RowEdits = ReturnType<typeof useRowEdits>;
 export type OpenRows = ReturnType<typeof useOpenRows>;
 
-export function OpenRow({ title, note, tag, open, onOpen, opening, children }: { title: string; note?: string; tag: string | null; open: boolean; onOpen: (open: boolean) => void; opening: Ref<FragmentInstance> | undefined; children: ReactNode }) {
-  return <ListItem title={title} note={note} trailing={tag && <Tag>{tag}</Tag>} expanded={open} onClick={() => onOpen(!open)} detail={open && <Stack gap="group"><Fragment ref={opening}>{children}</Fragment></Stack>} />;
+type OpenRowProps = {
+  title: string;
+  note?: string;
+  tag: string | null;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  opening: Ref<FragmentInstance> | undefined;
+  // While the list's rows are picked (useSelection), whether this one is: it stays shut, and a press picks it.
+  picked?: boolean;
+  onPick?: () => void;
+  children: ReactNode;
+};
+
+export function OpenRow({ title, note, tag, open, onOpen, opening, picked, onPick, children }: OpenRowProps) {
+  const picking = picked !== undefined;
+  return (
+    <ListItem
+      title={title}
+      note={note}
+      trailing={tag && <Tag>{tag}</Tag>}
+      selected={picked}
+      expanded={picking ? undefined : open}
+      onClick={picking ? onPick : () => onOpen(!open)}
+      detail={open && !picking && <Stack gap="group"><Fragment ref={opening}>{children}</Fragment></Stack>}
+    />
+  );
 }
 
 // An open row's foot: its save state and its delete. children: tools before the save state, such as moves.

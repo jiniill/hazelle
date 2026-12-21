@@ -32,6 +32,15 @@ export const addLore = (store: ObjectStore, owner: string, folder: string | null
 export const editLore = (store: ObjectStore, id: string, patch: Partial<Lore>): Promise<ApiResult<Stored<'lore'>>> =>
   store.update('lore', id, (current) => ({ ...current, ...patch }));
 
+// 여러 항목 한꺼번에 바꾸기: one switch of several entries at once. Resolves the ids it changed, so 되돌리기 is the same
+// call with the switch the other way; an entry already so is not written.
+export async function switchLore(store: ObjectStore, ids: readonly string[], field: 'enabled' | 'constant', on: boolean): Promise<ApiResult<string[]>> {
+  const changed = ids.filter((id) => store.get('lore', id)?.value[field] === !on);
+  const written = await allWritten(changed.map((id) => editLore(store, id, { [field]: on })));
+  noteStep(`lore-switch:${written.ok ? field : written.error}`, changed.length);
+  return written.ok ? { ok: true, data: changed } : written;
+}
+
 export const blankLore = (store: Pick<ObjectStore, 'children'>, owner: string): Lore => newLore(store.children('lore', owner).map(({ value }) => value), null);
 
 // 로어북에 추가 (design §6.2): what a chat's memory holds goes into a lorebook, as an entry of its own, or its text
