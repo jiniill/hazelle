@@ -1,6 +1,6 @@
 import { FEATURE_ICONS } from '../common/featureIcons';
 import { sendsNotes, type translatorOf } from '../../runtime/tasks/translate';
-import { PerCharacter, type PromptDoor } from '../common/TaskPrompt';
+import { FollowShared, type PromptDoor } from '../common/TaskPrompt';
 import { TRANSLATE_SWITCHES, TranslateRows } from '../common/TranslateRows';
 import { CHARACTER_EDIT, inFeature, NOTE_UNSENT, opens, scopeTag, TRANSLATOR_NOTE } from '../common/words';
 import { useSettings } from '../session';
@@ -17,7 +17,7 @@ type Props = {
   card: { name: string } | null;
   note: string | undefined;
   onChange: TranslationActions['setTranslate'];
-  onOwnChange: TranslationActions['setOwnTranslate'];
+  onReset: TranslationActions['resetTranslate'];
   onEditPrompt: (door: PromptDoor) => void;
   onEditCharacter: (() => void) | undefined;
 };
@@ -41,9 +41,9 @@ function ChatTranslate(props: Props) {
   );
 }
 
-function TranslateForm({ translate, translation, card, note, onChange, onOwnChange, onEditPrompt, onEditCharacter }: Props) {
+function TranslateForm({ translate, translation, card, note, onChange, onReset, onEditPrompt, onEditCharacter }: Props) {
   return (
-    <Section level={3} title="번역" tag={scopeTag(card && translate.own ? 'character' : 'default')}>
+    <Section level={3} title="번역" tag={scopeTag(card ? 'character' : 'default')}>
       <Stack gap="related">
         <TranslateRows
           translate={translate}
@@ -53,9 +53,8 @@ function TranslateForm({ translate, translation, card, note, onChange, onOwnChan
           opens="up"
           onChange={onChange}
           onEditPrompt={onEditPrompt}
-        >
-          <PerCharacter card={card} own={translate.own} onChange={onOwnChange} />
-        </TranslateRows>
+        />
+        <FollowShared own={translate.own} onReset={onReset} />
       </Stack>
     </Section>
   );

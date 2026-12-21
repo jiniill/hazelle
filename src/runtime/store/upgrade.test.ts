@@ -8,7 +8,7 @@ import { startChat } from '../chat/chat-log';
 import { testServer } from '../testing';
 import { setAccountTaskModel } from '../models/assignment';
 import { accountSettings } from '../account-settings';
-import { createCharacter, setOwnIllustrate, setOwnTranslate, setTranslate } from '../library/characters';
+import { createCharacter, setIllustrate, setTranslate } from '../library/characters';
 import { addAgent, addPrompt, COMMENTATOR_ID, ILLUSTRATOR_ID, MEMORY_PROMPT_ID, TRANSLATOR_ID } from '../library/prompts';
 import { moveTaskModels, readRow, saveUpgraded, upgradeValue } from './upgrade';
 
@@ -267,9 +267,9 @@ it('moves a task prompt’s model into every layer that runs the prompt and has 
     const [follows, chooses, owns] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
     for (const id of [follows, chooses, owns]) {
       await createCharacter(store, id, id);
-      await setOwnTranslate(store, id, true);
+      await setTranslate(store, id, {});
     }
-    await setOwnIllustrate(store, follows, true);
+    await setIllustrate(store, follows, {});
     await setTranslate(store, chooses, { prompt: other });
     await setTranslate(store, owns, { model: ref('own') });
 

@@ -35,7 +35,7 @@ import { Button, Callout, Disclosure, NavBar, NumberInput, Screen, seekRow, Sett
 import { useSettingsScope } from './SettingsScope';
 import { MemoryDefaults } from './MemoryDefaults';
 
-// Over a chat whose character keeps 번역, 삽화 or 음성 of its own (캐릭터별 설정), this page's values do not reach that chat:
+// Over a chat whose character keeps 번역, 삽화 or 음성 of its own, this page's values do not reach that chat:
 // said here, since a change made for it would seem to do nothing.
 const APART = { translate: translateSwitches, illustrate: illustrateSwitches, speech: speechSwitches };
 function Apart({ feature }: { feature: keyof typeof APART }) {
@@ -45,7 +45,7 @@ function Apart({ feature }: { feature: keyof typeof APART }) {
   // A new chat is not stored until its first send; its address names its character.
   const character = useStored('character', under?.kind === 'new-chat' ? under.character : (chat?.value.character ?? null));
   if (!character || !APART[feature](store, character.id).own) return null;
-  return <Callout tone="tip">{`${aliased(character.value.card.name, character.value.alias)}의 채팅은 캐릭터별 설정을 써요. 이 화면은 ${appliesTo(null, false)}`}</Callout>;
+  return <Callout tone="tip">{`${aliased(character.value.card.name, character.value.alias)}의 채팅은 따로 정한 설정을 써요. 이 화면은 ${appliesTo(null)}`}</Callout>;
 }
 
 // What the feature is, for the two whose name does not say it.

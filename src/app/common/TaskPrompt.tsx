@@ -7,26 +7,26 @@ import type { PromptPane } from '../shell/routes';
 import { byPromptName } from './promptCopies';
 import type { TaskRuns } from './taskRuns';
 import { RolePicker } from './RolePicker';
-import { defaultMark, DELETED_PROMPT, follows, MODEL_ROLES, SAVE_FAILED, TASK_MODELS } from './words';
+import { characterChats, defaultMark, DELETED_PROMPT, follows, MODEL_ROLES, resetTo, SAVE_FAILED, SCOPE, TASK_MODELS } from './words';
 import { defaultPrompt, SORT_PROMPT } from './prompt-words';
 import { useConnections, useSession, useSettings, usePrompts } from '../session';
 import { useToast } from '../toast';
-import { ChipButton, Divider, Menu, MenuHeading, MenuItem, SettingRow, Switch, Tag } from '../ui';
+import { Button, ChipButton, Divider, Menu, MenuHeading, MenuItem, Row, Tag } from '../ui';
 type NamedCharacter = { name: string } | null;
 type Reader = Pick<ObjectStore, 'get'>;
 // A prompt and the editor pane a door names; null, the prompt list.
 export type PromptDoor = { id: string; pane: PromptPane | null } | null;
 
-export const appliesTo = (card: NamedCharacter, own: boolean) => (card && own ? `${card.name}의 채팅에만 적용돼요.` : '캐릭터별 설정이 없는 모든 채팅에 적용돼요.');
+// Where a change of a task's switches lands: the chat's character, or with none every character that keeps none of its own.
+export const appliesTo = (card: NamedCharacter) => (card ? `${characterChats(card.name)}에 적용돼요.` : '따로 정하지 않은 모든 캐릭터의 채팅에 적용돼요.');
 
-export function PerCharacter({ card, own, onChange }: { card: NamedCharacter; own: boolean; onChange: (own: boolean) => void }) {
+// Offered once a character keeps a task's switches as its own.
+export function FollowShared({ own, onReset }: { own: boolean; onReset: () => void }) {
   return (
-    card && (
-      <SettingRow
-        label="캐릭터별 설정"
-        help={`켜면 ${card.name}의 채팅에만 이 설정을 적용해요.`}
-        control={<Switch label="캐릭터별 설정" checked={own} onChange={onChange} />}
-      />
+    own && (
+      <Row kind="actions">
+        <Button variant="link" size="sm" onClick={onReset}>{resetTo(SCOPE.default)}</Button>
+      </Row>
     )
   );
 }

@@ -1,5 +1,5 @@
 import type { Feature } from '../../model/features';
-import { setCharacterTask, setIllustrate, setSpeech, setTranslate, setVoices, speechSwitches, translateSwitches, illustrateSwitches } from '../../runtime/library/characters';
+import { followShared, setIllustrate, setSpeech, setTranslate, setVoices, speechSwitches, translateSwitches, illustrateSwitches } from '../../runtime/library/characters';
 import { sceneWriterOf } from '../../runtime/tasks/illustrate';
 import type { Overview } from '../../runtime/tasks/overview';
 import { translatorOf } from '../../runtime/tasks/translate';
@@ -13,10 +13,10 @@ import { IllustrateHolder, IllustrateRows } from './IllustrateRows';
 import { useMemoryEditor } from './MemoryFields';
 import type { ChatTarget } from './ReplySettings';
 import { SpeechRows } from './SpeechRows';
-import type { PromptDoor } from './TaskPrompt';
+import { FollowShared, type PromptDoor } from './TaskPrompt';
 import { TranslateRows } from './TranslateRows';
 import { taskState } from './taskState';
-import { characterChats, FEATURE_NAMES, SCOPE, SETTINGS, TALK_PROMPT, TOOL, heldBy, opens, resetTo } from './words';
+import { characterChats, FEATURE_NAMES, SCOPE, SETTINGS, TALK_PROMPT, TOOL, heldBy, opens } from './words';
 
 type Props = { current: ChatTarget; overview: Overview; feature: Feature; quick?: boolean };
 type CharacterFeature = 'translate' | 'illustrate' | 'speech';
@@ -85,7 +85,6 @@ function MemoryEditor({ current }: { current: ChatTarget }) {
   );
 }
 
-// The first edit in this scope belongs to the indicated character even while it still follows 공용.
 function CharacterEditor({ current, feature, quick }: { current: ChatTarget; feature: CharacterFeature; quick: boolean }) {
   const { chat, name } = current;
   const id = chat.character;
@@ -106,37 +105,33 @@ function CharacterEditor({ current, feature, quick }: { current: ChatTarget; fea
       {task.feature === 'translate' ? (
         <TranslateRows
           quick={quick}
-          translate={{ ...task.value, own: !!id }}
+          translate={task.value}
           translation={task.translation}
           card={card}
           opens="down"
-          onChange={(change) => toast.settled(id ? setCharacterTask(store, id, 'translate', change) : setTranslate(store, null, change))}
+          onChange={(change) => toast.settled(setTranslate(store, id, change))}
           onEditPrompt={editPrompt}
         />
       ) : task.feature === 'illustrate' ? (
         <IllustrateRows
-          illustrate={{ ...task.value, own: !!id }}
+          illustrate={task.value}
           sceneWriter={task.sceneWriter}
           hide={'held' in task.sceneWriter ? task.sceneWriter.held.tool.manifest.illustrate?.hide : undefined}
           card={card}
           opens="down"
-          onChange={(change) => toast.settled(id ? setCharacterTask(store, id, 'illustrate', change) : setIllustrate(store, null, change))}
+          onChange={(change) => toast.settled(setIllustrate(store, id, change))}
           onEditPrompt={editPrompt}
         />
       ) : (
         <SpeechRows
-          speech={{ ...task.value, own: !!id }}
+          speech={task.value}
           card={card}
           opens="down"
-          onChange={(change) => toast.settled(id ? setCharacterTask(store, id, 'speech', change) : setSpeech(store, null, change))}
+          onChange={(change) => toast.settled(setSpeech(store, id, change))}
           onVoices={(change) => toast.settled(setVoices(store, id, change))}
         />
       )}
-      {id && task.value.own && (
-        <Row kind="actions">
-          <Button variant="link" size="sm" onClick={() => toast.settled(setCharacterTask(store, id, feature, null))}>{resetTo(SCOPE.default)}</Button>
-        </Row>
-      )}
+      <FollowShared own={task.value.own} onReset={() => toast.settled(followShared(store, id!, feature))} />
     </>
   );
 }

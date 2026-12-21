@@ -28,7 +28,7 @@ type Props = {
   opens: 'up' | 'down';
   onChange: (change: Partial<IllustrateSwitches>) => void;
   onEditPrompt: (door: PromptDoor) => void;
-  // Rows that belong with the switch, such as the chat's 캐릭터별 설정.
+  // Rows that belong with the switch, such as 설정's place for the pictures.
   children?: ReactNode;
 };
 
@@ -109,7 +109,7 @@ export function IllustrateRows({ illustrate, sceneWriter, hide = [], card, opens
       />
       <SettingRow
         label="삽화 프롬프트"
-        control={<TaskPromptMenu task="illustrate" chosen={illustrate.prompt} heading={appliesTo(card, illustrate.own)} opens={opens} onPick={(prompt) => onChange({ prompt })} onEdit={onEditPrompt} />}
+        control={<TaskPromptMenu task="illustrate" chosen={illustrate.prompt} heading={appliesTo(card)} opens={opens} onPick={(prompt) => onChange({ prompt })} onEdit={onEditPrompt} />}
       />
     </DetailFold>
   );
@@ -210,7 +210,7 @@ function ImageModelMenu({ routes, illustrate, card, opens, onPick }: Pick<Props,
       label={IMAGE_MODEL}
       trigger={(opener) => <ChipButton variant="field" opens={opens} label={'kind' in choice ? NOT_STARRED : entryName(choice.model)} title={IMAGE_MODEL} tone={'kind' in choice ? 'warn' : 'plain'} {...opener} />}
     >
-      <MenuHeading>{appliesTo(card, illustrate.own)}</MenuHeading>
+      <MenuHeading>{appliesTo(card)}</MenuHeading>
       <MenuItem label={follows(`첫 ${IMAGE_MODEL}`)} description={entryName(routes[0]!.model)} checked={!own} onClick={() => onPick({ model: undefined })} />
       <ModelChoices routes={routes} current={own ?? null} onPick={(model) => onPick({ model })} />
     </Menu>

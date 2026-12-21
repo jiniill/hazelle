@@ -322,14 +322,16 @@ test('Risu can pair chat translations, keep settings and read permitted images a
   expect(second).toBeTruthy();
   expect(id).not.toBe(second);
   const asked = await fakeProvider(() => ['등대가 빛난다.']);
+  // The source is the displayed text, which an always-on module of an earlier spec may have drawn on.
+  const PAIRED = /The lighthouse shines\..* \/ 등대가 빛난다\./;
   const last = page.getByRole('article').last();
   await last.hover();
   await last.getByRole('button', { name: '번역', exact: true }).click();
-  await expect(last).toContainText('The lighthouse shines. / 등대가 빛난다.');
+  await expect(last).toContainText(PAIRED);
   expect(asked).toHaveLength(1);
   expect(JSON.stringify(asked)).not.toContain('# Source');
   const again = await opened(page, chat);
-  await expect(last).toContainText('The lighthouse shines. / 등대가 빛난다.');
+  await expect(last).toContainText(PAIRED);
   expect(await again.evaluate('Promise.all([Risuai.getArgument("context_window"), Risuai.getArgument("private_name")])')).toEqual([10, '달']);
   expect(await again.evaluate('Risuai.readInlay("' + id + '")')).toEqual({ data: png, type: 'image', ext: 'png', name: '달.png' });
   expect(await again.evaluate('Risuai.readInlay("' + second + '")')).toMatchObject({ data: png, name: second });

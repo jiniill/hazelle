@@ -4,7 +4,7 @@ import { textTranslation } from '../../model/library';
 import { appendUserMessage, startChat } from '../chat/chat-log';
 import { RELAY_HEADER } from '../../contracts/http';
 import { answerable, inTurn, saying, stubPage, stubRelay, testConnection, testModel, testServer } from '../testing';
-import { createCharacter, setOwnTranslate, setTranslate, setTranslatorNote, translateSwitches } from '../library/characters';
+import { createCharacter, setTranslate, setTranslatorNote, translateSwitches } from '../library/characters';
 import { setDefaultModel } from '../models/assignment';
 import { setToolModel, setToolNote, translate, toolTranslatorOf, translatorOf, translateOnTool, translateText, type Translating } from './translate';
 import { takeTurn } from '../chat/turn';
@@ -326,7 +326,6 @@ describe('Translator', () => {
       expect(model(SHARED_CHAT)).toBe('aux');
       await setTranslate(session.store, null, { model: ref('tr') });
       expect([model(SHARED_CHAT), model(theirs)]).toEqual(['tr', 'tr']);
-      await setOwnTranslate(session.store, character, true);
       await setTranslate(session.store, character, { model: ref('aux') });
       expect([model(SHARED_CHAT), model(theirs)]).toEqual(['tr', 'aux']);
       await setTranslate(session.store, null, { model: undefined });

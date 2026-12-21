@@ -8,12 +8,12 @@ const live = vi.hoisted(() => ({ judge: {} as object }));
 vi.mock('../session', () => ({ useStore: () => ({}), useSettings: () => ({}), useConnections: () => [] }));
 vi.mock('../../runtime/models/assignment', () => ({ decideModel: () => live.judge }));
 vi.mock('../common/SpeechRows', () => ({ SpeechRows: ({ children }: { children: ReactNode }) => children }));
-vi.mock('../common/TaskPrompt', () => ({ PerCharacter: () => null }));
+vi.mock('../common/TaskPrompt', () => ({ FollowShared: () => null }));
 vi.mock('../ui/overlays/Hint', () => ({ Hint: () => null }));
 
 const voice = { connection: 'eleven', id: 'sarah', name: 'Sarah' };
 const form = (roles: SpeechSetup['roles']) =>
-  renderToStaticMarkup(speechTool({ speech: { auto: false, own: false, roles, voices: { picked: {}, defaults: null } } as SpeechSetup, card: { name: '카페' }, onChange: () => {}, onOwnChange: () => {}, onVoicesChange: () => {}, onCast: () => {}, player: null }).open as ReactElement);
+  renderToStaticMarkup(speechTool({ speech: { auto: false, own: false, roles, voices: { picked: {}, defaults: null } } as SpeechSetup, card: { name: '카페' }, onChange: () => {}, onReset: () => {}, onVoicesChange: () => {}, onCast: () => {}, player: null }).open as ReactElement);
 
 it("counts a character's 배역 in one row that opens its editor, and draws none for a character without them", () => {
   const cast = form([{ name: '미나', voice }, { name: '준호', voice }]);

@@ -25,7 +25,7 @@ type Props = {
   opens: Opens;
   onChange: (change: Partial<SpeechSwitches>) => void;
   onVoices: (change: Partial<SpeechVoices>) => void;
-  // Rows that belong with the switch, such as the chat's 캐릭터별 설정.
+  // Rows that belong with the switch, such as the chat's 배역.
   children?: ReactNode;
 };
 
@@ -40,7 +40,7 @@ export function SpeechRows({ speech, card, opens, onChange, onVoices, children }
         help="응답이 오면 바로 소리 내어 읽어요. 읽을 때마다 음성 모델 사용량이 차감돼요."
         control={<Switch label={AUTO_SPEECH} checked={speech.auto} onChange={(auto) => onChange({ auto })} />}
       />
-      <SpeechModelRow model={speech.model} heading={appliesTo(card, speech.own)} opens={opens} onChange={(model) => onChange({ model })} />
+      <SpeechModelRow model={speech.model} heading={appliesTo(card)} opens={opens} onChange={(model) => onChange({ model })} />
       {!('kind' in route) && <VoiceRows route={route} speech={speech} card={card} opens={opens} onChange={onVoices} />}
       {children}
     </SettingGroup>
@@ -158,7 +158,7 @@ const UNSET: Record<keyof SpeechVoices, string> = { voice: NOT_PICKED, narrator:
 // shared ones, 서술 목소리 first reading as the 목소리 does.
 function VoiceRows({ route, speech, card, opens, onChange }: { route: SpeechRoute; speech: SpeechSetup; card: Card | null; opens: Opens; onChange: (change: Partial<SpeechVoices>) => void }) {
   const { picked, defaults } = speech.voices;
-  const heading = card ? appliesTo(card, true) : `${VOICE}를 따로 고르지 않은 캐릭터에 적용돼요.`;
+  const heading = card ? appliesTo(card) : `${VOICE}를 따로 고르지 않은 캐릭터에 적용돼요.`;
   const first = (role: keyof SpeechVoices) => (defaults ? { label: follows(SCOPE.default), description: defaults[role]?.name ?? UNSET[role] } : role === 'narrator' ? { label: SAME_AS_DIALOGUE } : null);
   return (
     <>

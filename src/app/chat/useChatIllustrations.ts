@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { standing, type Chat, type Message } from '../../model/chat';
 import type { Drawn, IllustrateSwitches, Scene } from '../../model/illustration';
 import type { Stored } from '../../model/kinds';
-import { setIllustrate, setOwnIllustrate } from '../../runtime/library/characters';
+import { followShared, setIllustrate } from '../../runtime/library/characters';
 import { chatIllustrate } from '../../runtime/tasks/features';
 import { pictureSizes } from '../../engine/illustrate';
 import { sceneWriterOf, type IllustrateFailure } from '../../runtime/tasks/illustrate';
@@ -66,8 +66,8 @@ export function useChatIllustrations(chatId: string, id: string | null, chat: Ch
     toast.settled(setIllustrate(store, character, change));
   }
 
-  function setOwnIllustrateSwitches(own: boolean) {
-    toast.settled(setOwnIllustrate(store, character!, own));
+  function resetIllustrateSwitches() {
+    toast.settled(followShared(store, character!, 'illustrate'));
   }
 
   // scene: one already written, drawn again with no scene call. spend: the user's 그래도 만들기 on a picture that may cost.
@@ -87,7 +87,7 @@ export function useChatIllustrations(chatId: string, id: string | null, chat: Ch
     illustrateHolder: holder?.module ?? null,
     actions: {
       setIllustrate: setIllustrateSwitches,
-      setOwnIllustrate: setOwnIllustrateSwitches,
+      resetIllustrate: resetIllustrateSwitches,
       draw,
       dismissIllustration: (message: string, scene: Scene | null) => illustrator.dismiss(message, scene),
       dropPicture,

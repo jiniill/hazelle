@@ -7,12 +7,12 @@ import { FEATURE_ICONS } from '../common/featureIcons';
 import { rateLabel, SPEECH_RATES } from '../common/reading';
 import { CastRow } from '../common/SpeechCast';
 import { SpeechRows } from '../common/SpeechRows';
-import { PerCharacter } from '../common/TaskPrompt';
+import { FollowShared } from '../common/TaskPrompt';
 import { minutes } from '../common/time';
 import { AUTO_SPEECH, CLOSE, FEATURE_NAMES, scopeTag, SPEECH_FAILED, SPEECH_MAKING, SPEECH_RATE, SPEECH_SETTINGS, STOP, TO_READING } from '../common/words';
 import { useDisplay } from '../display';
 import { useShortcut } from '../shortcuts';
-import { ChipButton, Divider, Menu, MenuItem, PlayerCapsule, Section, ToolButton, useMenuHandle, useMenuOpener } from '../ui';
+import { ChipButton, Divider, Menu, MenuItem, PlayerCapsule, Section, Stack, ToolButton, useMenuHandle, useMenuOpener } from '../ui';
 import { useNow } from './ChatCache';
 import type { RowTool } from './ChatToolRow';
 import type { SpeechActions } from './useChatSpeech';
@@ -35,7 +35,7 @@ type Props = {
   speech: SpeechSetup;
   card: { name: string } | null;
   onChange: SpeechActions['setSpeech'];
-  onOwnChange: SpeechActions['setOwnSpeech'];
+  onReset: SpeechActions['resetSpeech'];
   onVoicesChange: SpeechActions['setVoices'];
   // Opens the character's editor at its 기능, where its 배역 are edited.
   onCast: (() => void) | undefined;
@@ -104,13 +104,15 @@ function ChatSpeechPlayer({ player, ...props }: Props & { player: SpeechPlayer }
   return <PlayerCapsule {...shared} state={reading.paused ? 'paused' : 'playing'} time={minutes(Math.floor(player.heard()))} toggle={toggle} />;
 }
 
-function SpeechForm({ speech, card, onChange, onOwnChange, onVoicesChange, onCast }: Omit<Props, 'player'>) {
+function SpeechForm({ speech, card, onChange, onReset, onVoicesChange, onCast }: Omit<Props, 'player'>) {
   return (
-    <Section level={3} title={NAME} tag={scopeTag(card && speech.own ? 'character' : 'default')}>
-      <SpeechRows speech={speech} card={card} opens="up" onChange={onChange} onVoices={onVoicesChange}>
-        {onCast && speech.roles?.length ? <CastRow roles={speech.roles} onOpen={onCast} /> : null}
-        <PerCharacter card={card} own={speech.own} onChange={onOwnChange} />
-      </SpeechRows>
+    <Section level={3} title={NAME} tag={scopeTag(card ? 'character' : 'default')}>
+      <Stack gap="related">
+        <SpeechRows speech={speech} card={card} opens="up" onChange={onChange} onVoices={onVoicesChange}>
+          {onCast && speech.roles?.length ? <CastRow roles={speech.roles} onOpen={onCast} /> : null}
+        </SpeechRows>
+        <FollowShared own={speech.own} onReset={onReset} />
+      </Stack>
     </Section>
   );
 }

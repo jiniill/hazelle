@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { shown, type Chat, type TranslateSwitches } from '../../model/chat';
-import { setOwnTranslate, setTranslate, type TranslateSetup } from '../../runtime/library/characters';
+import { followShared, setTranslate, type TranslateSetup } from '../../runtime/library/characters';
 import { translationInput } from '../../runtime/chat/chat-context';
 import type { Shown } from '../../runtime/chat/talk';
 import { translatorOf, type TranslatorFailure } from '../../runtime/tasks/translate';
@@ -51,8 +51,8 @@ export function useChatTranslation(chatId: string, chat: Chat, messages: Shown[]
     toast.settled(setTranslate(store, chat.character, change));
   }
 
-  function setOwnSwitches(own: boolean) {
-    toast.settled(setOwnTranslate(store, chat.character!, own));
+  function resetSwitches() {
+    toast.settled(followShared(store, chat.character!, 'translate'));
   }
 
   return {
@@ -62,7 +62,7 @@ export function useChatTranslation(chatId: string, chat: Chat, messages: Shown[]
       flipTranslation,
       carryFlip,
       setTranslate: setSwitches,
-      setOwnTranslate: setOwnSwitches,
+      resetTranslate: resetSwitches,
     },
   };
 }

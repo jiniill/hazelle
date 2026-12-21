@@ -9,7 +9,7 @@ import { likenessId } from '../../model/likeness';
 import { randomBytes } from '../../vault/aead';
 import { sealFile } from '../../vault/files';
 import { api, holdAccount } from '../api';
-import { addAssets, addCharacter, setCharacterTask, addStarter, removeAssets, replaceAsset, restoreAssets, copyCharacter, createCharacter, illustrateSwitches, importCharacter, setIllustrate, setOwnIllustrate, pinToggle, setPinnedTogglesSpread, hideTool, setToolOrder, resetToggles, setAvatar, setDeleted, setBackdrop, setLook, setOwnTranslate, setPictures, setTextTranslation, setToggleValues, setTranslate, translateSwitches, setOwnSpeech, setRoles, setSpeech, setVoices, speechSwitches } from './characters';
+import { addAssets, addCharacter, followShared, addStarter, removeAssets, replaceAsset, restoreAssets, copyCharacter, createCharacter, illustrateSwitches, importCharacter, setIllustrate, pinToggle, setPinnedTogglesSpread, hideTool, setToolOrder, resetToggles, setAvatar, setDeleted, setBackdrop, setLook, setPictures, setTextTranslation, setToggleValues, setTranslate, translateSwitches, setRoles, setSpeech, setVoices, speechSwitches } from './characters';
 import { markDeleted, purgeExpired, purgeNow } from './removal';
 import { createFolder } from './folders';
 import { appendUserMessage, removeChat, restoreChat, startChat } from '../chat/chat-log';
@@ -534,30 +534,16 @@ describe('purgeNow', () => {
 });
 
 describe('translation switches', () => {
-  it('are shared by every chat, except a character’s own once 이 캐릭터만 따로 is on', async () => {
+  it('are shared by every chat until a character is changed, which keeps its own from then on and follows the shared ones again on reset', async () => {
     const { store } = await server.account();
-    const [luna, sol] = await Promise.all([store.create('character', bare('루나')), store.create('character', bare('솔'))]).then((made) => made.map((each) => (each.ok ? each.data.id : '')));
-
-    await setTranslate(store, luna!, { replies: true });
-    expect([translateSwitches(store, sol!), translateSwitches(store, null)]).toMatchObject([{ replies: true, own: false }, { replies: true, own: false }]);
-    await setOwnTranslate(store, luna!, true);
-    await setTranslate(store, luna!, { replies: false });
-    expect([translateSwitches(store, luna!), translateSwitches(store, sol!)]).toMatchObject([{ replies: false, own: true }, { replies: true, own: false }]);
-    await setOwnTranslate(store, luna!, false);
-    expect(translateSwitches(store, luna!)).toMatchObject({ replies: true, own: false });
-  });
-
-  it('applies the first scoped change without changing other characters, then follows future shared edits on reset', async () => {
-    const { store } = await server.account();
-    const made = await store.create('character', bare('루나'));
-    if (!made.ok) throw new Error(made.error);
-    const id = made.data.id;
+    const [id, sol] = await Promise.all([store.create('character', bare('루나')), store.create('character', bare('솔'))]).then((made) => made.map((each) => (each.ok ? each.data.id : ''))) as [string, string];
     await setTranslate(store, null, { replyLanguage: 'Japanese', input: true });
-    await setCharacterTask(store, id, 'translate', { replies: true });
-    await setCharacterTask(store, id, 'translate', { input: false });
+    expect(translateSwitches(store, id)).toMatchObject({ own: false, input: true, replyLanguage: 'Japanese' });
+    await setTranslate(store, id, { replies: true });
+    await setTranslate(store, id, { input: false });
     expect(translateSwitches(store, id)).toMatchObject({ own: true, replies: true, input: false, replyLanguage: 'Japanese' });
-    expect(translateSwitches(store, null)).toMatchObject({ own: false, replies: false, input: true });
-    await setCharacterTask(store, id, 'translate', null);
+    expect([translateSwitches(store, sol), translateSwitches(store, null)]).toMatchObject([{ own: false, replies: false, input: true }, { own: false, replies: false, input: true }]);
+    await followShared(store, id, 'translate');
     await setTranslate(store, null, { replyLanguage: 'English' });
     expect(translateSwitches(store, id)).toMatchObject({ own: false, replies: false, input: true, replyLanguage: 'English' });
     expect(store.get('character', id)!.value).not.toHaveProperty('ownTranslate');
@@ -568,7 +554,6 @@ describe('translation switches', () => {
     const made = await store.create('character', bare('루나'));
     const luna = made.ok ? made.data.id : '';
     expect(translateSwitches(store, null).ofSource).toBe(false);
-    await setOwnTranslate(store, luna, true);
     await setTranslate(store, luna, { ofSource: true });
     expect([translateSwitches(store, luna).ofSource, translateSwitches(store, null).ofSource]).toEqual([true, false]);
     expect(store.get('character', luna)!.value.ownTranslate).toMatchObject({ ofSource: true });
@@ -576,18 +561,17 @@ describe('translation switches', () => {
 });
 
 describe('삽화 switches', () => {
-  it('start with auto and spend off, are shared by every chat and 캐릭터 없이, and a character’s own replaces them while on', async () => {
+  it('start with auto and spend off, are shared by every chat and 캐릭터 없이, and a character’s own replaces them once it is changed', async () => {
     const { store } = await server.account();
     const [luna, sol] = await Promise.all([store.create('character', bare('루나')), store.create('character', bare('솔'))]).then((made) => made.map((each) => (each.ok ? each.data.id : '')));
     expect([illustrateSwitches(store, luna!), illustrateSwitches(store, null)]).toEqual([{ auto: false, spend: false, ladder: [], pov: false, comic: false, own: false }, { auto: false, spend: false, ladder: [], pov: false, comic: false, own: false }]);
 
     const model = { connection: 'c', model: 'nai-diffusion-5' };
-    await setIllustrate(store, luna!, { auto: true, spend: false, model });
+    await setIllustrate(store, null, { auto: true, spend: false, model });
     expect([illustrateSwitches(store, sol!), illustrateSwitches(store, null)]).toEqual([{ auto: true, spend: false, ladder: [], pov: false, comic: false, model, own: false }, { auto: true, spend: false, ladder: [], pov: false, comic: false, model, own: false }]);
-    await setOwnIllustrate(store, luna!, true);
     await setIllustrate(store, luna!, { prompt: 'p', model: undefined });
     expect([illustrateSwitches(store, luna!), illustrateSwitches(store, sol!)]).toEqual([{ auto: true, spend: false, ladder: [], pov: false, comic: false, prompt: 'p', own: true }, { auto: true, spend: false, ladder: [], pov: false, comic: false, model, own: false }]);
-    await setOwnIllustrate(store, luna!, false);
+    await followShared(store, luna!, 'illustrate');
     expect(illustrateSwitches(store, luna!)).toEqual({ auto: true, spend: false, ladder: [], pov: false, comic: false, model, own: false });
   });
 });
@@ -603,13 +587,12 @@ describe('음성 voices', () => {
     expect([speechSwitches(store, luna!), speechSwitches(store, null)]).toMatchObject([{ voice: shared, narrator: undefined }, { voice: shared, narrator: undefined }]);
 
     await setVoices(store, luna!, { voice: own });
-    await setOwnSpeech(store, luna!, true);
     await setSpeech(store, luna!, { auto: true });
     expect(store.get('character', luna!)!.value.ownSpeech).toEqual({ auto: true });
     expect([speechSwitches(store, luna!), speechSwitches(store, sol!)]).toMatchObject([{ voice: own, narrator: undefined, own: true }, { voice: shared, narrator: undefined, own: false }]);
 
     await setVoices(store, null, { narrator });
-    await setOwnSpeech(store, luna!, false);
+    await followShared(store, luna!, 'speech');
     expect(speechSwitches(store, luna!)).toMatchObject({ voice: own, narrator, own: false, voices: { picked: { voice: own }, defaults: { voice: shared, narrator } } });
     await setVoices(store, luna!, { voice: undefined, narrator: own });
     expect(speechSwitches(store, luna!)).toMatchObject({ voice: shared, narrator: own });

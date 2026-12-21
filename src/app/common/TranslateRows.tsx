@@ -20,15 +20,13 @@ type Props = {
   opens: 'up' | 'down';
   onChange: (change: Partial<TranslateSwitches>) => void;
   onEditPrompt: (door: PromptDoor) => void;
-  // Rows that belong with the switches, such as the chat's 캐릭터별 설정.
-  children?: ReactNode;
 };
 
 // The switches by their names. The chat's 번역 button lists the first three when on (chat/ChatTranslate).
 export const TRANSLATE_SWITCHES = { replies: '응답 번역', input: '내 메시지 번역', reverse: '반전 모드', ofSource: '화면 정규식 적용 전 번역' } satisfies Partial<Record<keyof TranslateSwitches, string>>;
 
 // Shared by chat dialog and global settings; fold uncommon settings and count explicit values.
-export function TranslateRows({ translate, quick = false, translation, card, note, opens, onChange, onEditPrompt, children }: Props) {
+export function TranslateRows({ translate, quick = false, translation, card, note, opens, onChange, onEditPrompt }: Props) {
   const set = [translate.original, translate.reverse, translate.ofSource, translate.prompt !== undefined].filter(Boolean).length;
   const group = (
     <SettingGroup label="번역" inline={quick}>
@@ -55,7 +53,6 @@ export function TranslateRows({ translate, quick = false, translation, card, not
         runs={taskRuns(translation.ok ? translation : translation.failure, describeTranslateFailure)}
         onPick={(ref) => onChange({ model: ref ?? undefined })}
       />}
-      {children}
     </SettingGroup>
   );
   if (quick) return group;
@@ -79,7 +76,7 @@ export function TranslateRows({ translate, quick = false, translation, card, not
       {note}
       <SettingRow
         label="번역 프롬프트"
-        control={<TaskPromptMenu task="translate" chosen={translate.prompt} heading={appliesTo(card, translate.own)} opens={opens} onPick={(prompt) => onChange({ prompt })} onEdit={onEditPrompt} />}
+        control={<TaskPromptMenu task="translate" chosen={translate.prompt} heading={appliesTo(card)} opens={opens} onPick={(prompt) => onChange({ prompt })} onEdit={onEditPrompt} />}
       />
     </DetailFold>
   );

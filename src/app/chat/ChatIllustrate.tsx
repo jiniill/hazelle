@@ -1,6 +1,6 @@
 import { FEATURE_ICONS } from '../common/featureIcons';
 import { IllustrateHolder, IllustrateRows } from '../common/IllustrateRows';
-import { PerCharacter } from '../common/TaskPrompt';
+import { FollowShared } from '../common/TaskPrompt';
 import { FEATURE_NAMES, ILLUSTRATE_NOTE, ILLUSTRATE_NOTE_UNSENT, TOOL, opens, scopeTag } from '../common/words';
 import { useCaptured } from '../session';
 import { Button, Divider, Menu, Section, Stack, Text, TextField, ToolButton, useMenuClose } from '../ui';
@@ -20,7 +20,7 @@ type Props = {
   sceneWriter: ReturnType<typeof sceneWriterOf>;
   card: { name: string } | null;
   onChange: IllustrationActions['setIllustrate'];
-  onOwnChange: IllustrationActions['setOwnIllustrate'];
+  onReset: IllustrationActions['resetIllustrate'];
   onSaveNote: ChatSettingsActions['setIllustrateNote'];
   onEditPrompt: (door: PromptDoor) => void;
   onTool: (module: string) => void;
@@ -47,7 +47,7 @@ export function illustrateTool(props: Props): RowTool {
   return { key: 'illustrate', label, icon, live, node, open };
 }
 
-function IllustrateForm({ id, illustrate, note, sceneWriter, card, onChange, onOwnChange, onSaveNote, onEditPrompt, onTool }: Props) {
+function IllustrateForm({ id, illustrate, note, sceneWriter, card, onChange, onReset, onSaveNote, onEditPrompt, onTool }: Props) {
   const holder = 'held' in sceneWriter ? sceneWriter.held : null;
   const hide = holder?.tool.manifest.illustrate?.hide;
   const close = useMenuClose();
@@ -55,11 +55,10 @@ function IllustrateForm({ id, illustrate, note, sceneWriter, card, onChange, onO
   return (
     <Stack gap="group">
       {holder && <IllustrateHolder holder={holder} action={page} />}
-      <Section level={3} title={FEATURE_NAMES.illustrate} tag={scopeTag(card && illustrate.own ? 'character' : 'default')}>
+      <Section level={3} title={FEATURE_NAMES.illustrate} tag={scopeTag(card ? 'character' : 'default')}>
         <Stack gap="related">
-          <IllustrateRows illustrate={illustrate} sceneWriter={sceneWriter} hide={hide} card={card} opens="up" onChange={onChange} onEditPrompt={onEditPrompt}>
-            <PerCharacter card={card} own={illustrate.own} onChange={onOwnChange} />
-          </IllustrateRows>
+          <IllustrateRows illustrate={illustrate} sceneWriter={sceneWriter} hide={hide} card={card} opens="up" onChange={onChange} onEditPrompt={onEditPrompt} />
+          <FollowShared own={illustrate.own} onReset={onReset} />
           {!hide?.includes('note') && (
             <>
               <Divider variant="menu" />

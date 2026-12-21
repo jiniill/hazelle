@@ -11,7 +11,7 @@ vi.mock('../toast', () => ({ useOwnUndo: () => () => {} }));
 vi.mock('../common/useAutosave', () => ({ useAutosave: () => ({ unsaved: {} }) }));
 vi.mock('../common/DetailFold', () => ({ DetailFold: ({ above, children }: { above: ReactElement; children: ReactElement }) => <>{above}{children}</> }));
 vi.mock('../session', () => ({ useSession: () => ({}), useCaptured: () => ({ kind: 'prompt', prompt: { value: { blocks: [] } } }), useStore: () => ({}), useConnections: () => [] }));
-vi.mock('../common/TaskPrompt', () => ({ TaskModelRow: ({ label }: { label: string }) => label, TaskPromptMenu: () => null, PerCharacter: () => null, appliesTo: () => '' }));
+vi.mock('../common/TaskPrompt', () => ({ TaskModelRow: ({ label }: { label: string }) => label, TaskPromptMenu: () => null, FollowShared: () => null, appliesTo: () => '' }));
 vi.mock('./useChatNote', () => ({ useChatNote: () => ({ text: '잠옷 차림', status: '', change: () => {} }) }));
 vi.mock('../ui/overlays/Hint', () => ({ Hint: () => null }));
 
@@ -21,7 +21,7 @@ const UNSENT = ILLUSTRATE_NOTE_UNSENT.replaceAll("'", '&#x27;');
 const menu = (holder: Partial<ToolManifest> | null) => illustrateTool({
   id: 'chat', illustrate, note: '잠옷 차림',
   sceneWriter: holder ? { held: { module: 'studio', tool: { manifest: { displayName: '화실', settings: [], ...holder }, settings: { style: '수채화' } } } as never } : ({} as never),
-  card: null, onChange: () => {}, onOwnChange: () => {}, onSaveNote: async () => ({ ok: true }), onEditPrompt: () => {}, onTool: () => {},
+  card: null, onChange: () => {}, onReset: () => {}, onSaveNote: async () => ({ ok: true }), onEditPrompt: () => {}, onTool: () => {},
 });
 const form = (holder: Partial<ToolManifest> | null) => renderToStaticMarkup(menu(holder).open as ReactElement);
 
