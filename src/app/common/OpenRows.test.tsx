@@ -1,13 +1,33 @@
 import { act } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
+import { List } from '../ui';
 import { probeRoot } from '../ui/probe';
-import { useRowEdits } from './OpenRows';
+import { OpenRow, useRowEdits } from './OpenRows';
 import { REMOVE_FAILED } from './words';
 
 const toast = { failed: vi.fn(), undoable: vi.fn() };
 vi.mock('../toast', () => ({ useToast: () => toast }));
 
 afterEach(() => vi.clearAllMocks());
+
+it('stays shut while its list is picked, pressed and marked after its tag once it is the pick', () => {
+  const row = (picked?: boolean) =>
+    renderToStaticMarkup(
+      <List label="항목">
+        <OpenRow title="등대" tag="항상" open onOpen={() => {}} opening={undefined} picked={picked} onPick={() => {}}>
+          내용
+        </OpenRow>
+      </List>,
+    );
+  expect(row()).toContain('내용');
+  expect(row()).toContain('aria-expanded="true"');
+  const [out, picked] = [row(false), row(true)];
+  expect(out + picked).not.toContain('내용');
+  expect(out + picked).not.toContain('aria-expanded');
+  expect([out, picked].map((html) => /aria-pressed="(\w+)"/.exec(html)![1])).toEqual(['false', 'true']);
+  expect([out, picked].map((html) => html.slice(html.indexOf('항상')).includes('<svg'))).toEqual([false, true]);
+});
 
 it('closes a deleted row only once it is gone, after its queue, offering the 되돌리기 with its name', async () => {
   let rows: ReturnType<typeof useRowEdits>;

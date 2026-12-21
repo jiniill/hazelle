@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowUpToLine, FolderInput, FolderPlus, SquareCheck, FolderTree as SubfolderIcon } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpToLine, FolderInput, FolderPlus, FolderTree as SubfolderIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { kindOf, pathName, pathOf, withInside, type Filed, type FolderContents, type FolderIndex, type FolderSet, type FolderTree } from '../../../model/folders';
 import { Button, Divider, FolderCard, IconButton, Menu, MenuItem, MoreMenu, PathBar, Row, useWide, type TableColumn } from '../../ui';
@@ -213,6 +213,6 @@ export function useMoving<T>(set: FolderSet, index: FolderIndex<T>, folderOf: (i
       )}
     </>,
   );
-  const button = !off && selection.button(remove ? SquareCheck : FolderInput, remove ? '선택' : '선택 이동', compact);
+  const button = !off && selection.button(remove ? ACTS.pick.icon : FolderInput, remove ? ACTS.pick.label : '선택 이동', compact);
   return { picked, toggle: selection.toggle, range: selection.range, dropInto, bar, button };
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_ORDER } from '../../engine/import/convert';
 import { without } from '../../model/fields';
 import type { Character } from '../../model/library';
-import { addLore, addLoreFolder, blankLore, editLore, putLore, undoLorePut, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, upsertChatLore } from './lore';
+import { addLore, addLoreFolder, blankLore, editLore, putLore, undoLorePut, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, switchLore, upsertChatLore } from './lore';
 import type { PackOwner } from '../../model/library';
 import type { ObjectStore } from '../store/store';
 import { testServer } from '../testing';
@@ -43,6 +43,24 @@ describe('editLore', () => {
     await editLore(store, entry.id, { keys: ['등대'] });
     await editLore(store, entry.id, { content: '등대가 있다.' });
     expect(store.get('lore', entry.id)?.value).toMatchObject({ keys: ['등대'], content: '등대가 있다.', enabled: true });
+  });
+});
+
+describe('switchLore', () => {
+  it('sets one switch of the entries named, leaves one already so alone, and its answer undoes just what it changed', async () => {
+    const { store } = await server.account();
+    const owner = await owned(store);
+    const [keyed, always, other] = [await added(store, owner.id, null), await added(store, owner.id, 'sea'), await added(store, owner.id, null)];
+    await editLore(store, always.id, { constant: true, keys: ['등대'] });
+    const constants = () => [keyed, always, other].map(({ id }) => store.get('lore', id)!.value.constant);
+
+    const switched = await switchLore(store, [keyed.id, always.id], 'constant', true);
+    expect(switched).toEqual({ ok: true, data: [keyed.id] });
+    expect(constants()).toEqual([true, true, false]);
+    expect(store.get('lore', always.id)?.value).toMatchObject({ keys: ['등대'], enabled: true });
+
+    await switchLore(store, [keyed.id], 'constant', false);
+    expect(constants()).toEqual([false, true, false]);
   });
 });
 

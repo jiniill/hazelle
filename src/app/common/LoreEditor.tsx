@@ -7,7 +7,7 @@ import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
 import { loreGroups } from '../../model/lore';
 import { lorebookOf } from '../../runtime/export/card-file';
 import { sharedLoreScan } from '../../runtime/chat/chat-context';
-import { addLore, addLoreFolder, editLore, loreFoldersOf, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, undoLoreImport } from '../../runtime/library/lore';
+import { addLore, addLoreFolder, editLore, loreFoldersOf, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, switchLore, undoLoreImport } from '../../runtime/library/lore';
 import type { ObjectStore } from '../../runtime/store/store';
 import { useChildren, useSaves, useSettings, useStore, useStored } from '../session';
 import { SHORTCUTS } from '../shortcuts';
@@ -27,6 +27,7 @@ import { typedText, useTypedNumber } from './typed';
 import { count, readCount, readOptional, reader } from './typedNumber';
 import { useAutosave } from './useAutosave';
 import { useSearch } from './useSearch';
+import { useSelection } from './useSelection';
 import { firstOf, follows, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
 
 type Position = Lore['position'];
@@ -38,6 +39,17 @@ const POSITIONS: { value: NonNullable<Position> | 'lorebook'; label: string }[] 
 const NO_FOLDER = '폴더 없음';
 const ENTRY = '항목';
 const KEYS_SHOWN = 3;
+const ENABLED = '켬';
+const CONSTANT = '항상 삽입';
+
+// What a pick of entries is switched to at once. done: what the notice says was done to them.
+type Switching = { label: string; field: 'enabled' | 'constant'; on: boolean; done: string };
+const SWITCHINGS: Switching[] = [
+  { label: CONSTANT, field: 'constant', on: true, done: '항상 삽입으로 바꿨어요' },
+  { label: '키워드로 삽입', field: 'constant', on: false, done: '키워드로 삽입하게 바꿨어요' },
+  { label: '켜기', field: 'enabled', on: true, done: '켰어요' },
+  { label: '끄기', field: 'enabled', on: false, done: '껐어요' },
+];
 
 const readNumber = (draft: string) => readOptional(draft, false);
 // undefined: empty, which follows the account's value.
@@ -158,6 +170,18 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
   const add = (folder: string | null) => openRows.add(ENTRY, (id) => addLore(store, owner.id, folder, id));
   const saves = useSaves();
   const toast = useToast();
+  const selection = useSelection();
+  const { picked } = selection;
+
+  // A row's edit still waiting is written first, so it never lands over the switch.
+  async function switchPicked({ field, on, done }: Switching) {
+    const ids = [...picked!];
+    selection.clear();
+    await Promise.all(ids.map((id) => saves.flush(entryKey(id))));
+    const switched = await switchLore(store, ids, field, on);
+    if (!switched.ok) return toast.failed(switched, '항목을 바꾸지 못했어요.');
+    toast.undoable(`항목 ${switched.data.length}개를 ${done}.`, () => switchLore(store, switched.data, field, !on));
+  }
 
   async function importFile(file: File) {
     const read = readLorebookText(await file.text());
@@ -176,7 +200,8 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
     download(fileNamed(`${name} 로어북`, '로어북', 'json'), new Blob([JSON.stringify(lorebookFile(name, lore, loreFolders), null, 2)], { type: 'application/json' }));
   }
 
-  const rows = (list: readonly Stored<'lore'>[]) => list.map((entry) => <EntryRow key={entry.id} stored={entry} folders={folders} language={language} trial={trial.cbs} rows={openRows} />);
+  const rows = (list: readonly Stored<'lore'>[]) =>
+    list.map((entry) => <EntryRow key={entry.id} stored={entry} folders={folders} language={language} trial={trial.cbs} rows={openRows} picked={picked?.has(entry.id)} onPick={() => selection.toggle(entry.id)} />);
   const [loose, ...grouped] = groups;
   const search = useSearch(entries, searchOf(LOREBOOK), ({ value }) => [loreName(value.name), ...value.keys]);
   const listed = entries.length === 0 && folders.length === 0 ? (
@@ -202,6 +227,7 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
         {owner.kind === 'character' && <LoreScanFold id={owner.id} />}
         <Row kind="toolbar">
           {search.field}
+          {entries.length > 0 && selection.button(ACTS.pick.icon, ACTS.pick.label)}
           <Button variant="secondary" size="sm" icon={ACTS.create.icon} onClick={() => void add(null)}>
             {addOf('항목')}
           </Button>
@@ -222,6 +248,15 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
             {rows(found)}
           </List>
         ))}
+        {picked &&
+          selection.bar(
+            { counted: (count) => `${count}개`, ask: '바꿀 항목을 선택해 주세요', every: search.found.map(({ id }) => id) },
+            <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
+              {SWITCHINGS.map((switching) => (
+                <MenuItem key={switching.label} label={switching.label} disabled={!entries.some(({ id, value }) => picked.has(id) && value[switching.field] !== switching.on)} onClick={() => void switchPicked(switching)} />
+              ))}
+            </Menu>,
+          )}
       </Stack>
       {naming.dialog}
     </Section>
@@ -255,17 +290,17 @@ export function LoreDraft({ owner, entry, onChange }: { owner: LoreOwner; entry:
 
 const entryKey = (id: string) => `lore:${id}`;
 
-type RowProps = { stored: Stored<'lore'>; folders: LoreFolder[]; language: CodeLanguage; trial: (text: string) => CodeAside; rows: OpenRows };
+type RowProps = { stored: Stored<'lore'>; folders: LoreFolder[]; language: CodeLanguage; trial: (text: string) => CodeAside; rows: OpenRows; picked: boolean | undefined; onPick: () => void };
 
 // Its edits wait in its own save queue, so the line shows them before they are stored.
-function EntryRow({ stored, folders, language, trial, rows }: RowProps) {
+function EntryRow({ stored, folders, language, trial, rows, picked, onPick }: RowProps) {
   const store = useStore();
   const save = useAutosave<Lore>(entryKey(stored.id), (patch) => editLore(store, stored.id, patch));
   const shown: Lore = { ...stored.value, ...save.unsaved };
   const name = loreName(shown.name);
   const remove = () => void rows.remove({ id: stored.id, noun: ENTRY, name, task: () => removeLore(store, stored.id), queue: save.remove, restore: (removed) => restoreLore(store, removed) });
   return (
-    <OpenRow title={name} tag={when(shown)} open={rows.isOpen(stored.id)} onOpen={(on) => rows.setOpen(stored.id, on)} opening={rows.opening(stored.id)}>
+    <OpenRow title={name} tag={when(shown)} open={rows.isOpen(stored.id)} onOpen={(on) => rows.setOpen(stored.id, on)} opening={rows.opening(stored.id)} picked={picked} onPick={onPick}>
       <EntryFields shown={shown} folders={folders} language={language} trial={trial} change={save.change} />
       <RowFoot noun={ENTRY} words={save.words} onRemove={remove} />
     </OpenRow>
@@ -318,8 +353,8 @@ function EntryFields({ shown, folders, language, trial, change }: FieldsProps) {
       </SettingGroup>
       <TranslatableField label="내용" lines={8} expand={SHORTCUTS.bigEdit.keys} language={language} aside={trial} value={shown.content} onChange={(content) => change({ content })} help="@@로 시작하는 줄은 삽입 방식을 정하는 명령이에요. 예: @@depth 0" />
       <SettingGroup label="삽입">
-        {toggle('enabled', '켬')}
-        {toggle('constant', '항상 삽입', '키워드와 상관없이 항상 넣어요.')}
+        {toggle('enabled', ENABLED)}
+        {toggle('constant', CONSTANT, '키워드와 상관없이 항상 넣어요.')}
         <SettingRow
           label="순서"
           help="숫자가 클수록 프롬프트 뒤쪽에 들어가요."
