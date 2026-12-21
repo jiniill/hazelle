@@ -31,9 +31,10 @@ type Extra = {
   illustrate: { draws: ReturnType<typeof imageRoute>; auto: boolean };
   status: { writers: ('with' | 'after')[] };
 };
-// own: the feature's own model, undefined while it follows 보조 모델. apart: a character's own switches decide it. held:
+// own: the feature's own model, undefined while it follows 보조 모델. apart: the layer whose own setting decides it, a
+// character's switches or, for 장기 기억, the chat's; false while it follows 공용. held:
 // the plugin that holds the feature in the chat, which then runs on no model of the chat's.
-export type TaskRun = { [T in Task]: { feature: T; on: boolean; own: ModelRef | undefined; apart: boolean; runs: { route: Route } | Failures[T] | { held: ToolUnit } } & (T extends keyof Extra ? Extra[T] : unknown) }[Task];
+export type TaskRun = { [T in Task]: { feature: T; on: boolean; own: ModelRef | undefined; apart: 'character' | 'chat' | false; runs: { route: Route } | Failures[T] | { held: ToolUnit } } & (T extends keyof Extra ? Extra[T] : unknown) }[Task];
 
 export type Overview = {
   roles: Record<Role, RolePick>;
@@ -69,9 +70,9 @@ export function overviewOf(store: ObjectStore, chat: Chat | null): Overview {
   const pins = prompts.flatMap((each) => (each.id !== mine && ofSort(each, 'conversation') && pinsModels(each.value) && each.value.models.main ? [{ prompt: each, ref: each.value.models.main }] : []));
   const roles = { main: chatRole(store, place, 'main'), aux: chatRole(store, place, 'aux'), embed: accountRole(store, 'embed'), decide: accountRole(store, 'decide') };
   const tasks: TaskRun[] = [
-    { feature: 'translate', on: on.translate, switches: translate, own: translate.model, apart: translate.own, runs: translator.ok ? { route: translator.route } : translator.failure },
-    { feature: 'illustrate', on: on.illustrate, auto: illustrate.auto, own: illustrate.sceneModel, apart: illustrate.own, runs: sceneWriterOf(store, place), draws: imageRoute(store, illustrate.model) },
-    { feature: 'memory', block, on: memory !== null, own: accountTaskModel(store, 'memory'), apart: place.memory !== undefined, runs: memory?.kind === 'tool' ? { held: memory.unit } : memoryWriter(store, place) },
+    { feature: 'translate', on: on.translate, switches: translate, own: translate.model, apart: translate.own && 'character', runs: translator.ok ? { route: translator.route } : translator.failure },
+    { feature: 'illustrate', on: on.illustrate, auto: illustrate.auto, own: illustrate.sceneModel, apart: illustrate.own && 'character', runs: sceneWriterOf(store, place), draws: imageRoute(store, illustrate.model) },
+    { feature: 'memory', block, on: memory !== null, own: accountTaskModel(store, 'memory'), apart: place.memory !== undefined && 'chat', runs: memory?.kind === 'tool' ? { held: memory.unit } : memoryWriter(store, place) },
     { feature: 'mascot', on: on.mascot, own: accountTaskModel(store, 'mascot'), apart: false, runs: mascotWriterOf(store, place) },
     { feature: 'preread', on: on.preread, own: accountTaskModel(store, 'preread'), apart: false, runs: briefWriterOf(store, place) },
     { feature: 'status', on: on.status, writers: on.status ? statusOf(store, place, prompt).map(({ writer }) => writer) : [], own: accountTaskModel(store, 'status'), apart: false, runs: statusWriterOf(store, place) },

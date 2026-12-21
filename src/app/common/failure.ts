@@ -160,7 +160,7 @@ type Unrouted = RouteFailure | Extract<ReturnType<typeof writerOf>, { kind: 'pro
 
 // model ends in 모델: 이 and 은 are its particles.
 // prompt: the task prompt that may name its own model; null when only 설정 › 모델 chooses it.
-// place: where the task's own model is picked, beside 설정 › 모델's roles it falls back to.
+// place: where the task's own model is picked, beside 설정 › 모델 관리's roles it falls back to.
 function describeRoute(failure: Unrouted, model: string, place: string | null): string {
   const where = place === null ? `${inSettings('models')}에서` : `${place} 또는 ${inSettings('models')}에서`;
   switch (failure.kind) {

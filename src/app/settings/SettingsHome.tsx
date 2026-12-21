@@ -1,7 +1,7 @@
 import { Menu, Search, SlidersHorizontal, X } from 'lucide-react';
 import { TaskItem } from './TaskItem';
 import { ReplySettings } from '../common/ReplySettings';
-import { CHAT_DETAIL, CHAT_DETAILS, CHAT_FEATURES, CHAT_HOME, SETTINGS, searchOf } from '../common/words';
+import { CHAT_DETAIL, CHAT_DETAILS, CHAT_FEATURES, CHAT_HOME, CLOSE_SETTINGS, SETTINGS, searchOf } from '../common/words';
 import { closeLayer, navigate } from '../shell/router';
 import { Button, IconButton, List, NavBar, Row, Screen, Section, useWide } from '../ui';
 import { ScopePicker, useSettingsScope } from './SettingsScope';
@@ -14,7 +14,7 @@ export function SettingsHome() {
     <Row kind="toolbar">
       <IconButton icon={Menu} label="설정 목록" onClick={() => navigate({ kind: 'settings', ...scope })} />
       <IconButton icon={Search} label={searchOf(SETTINGS)} onClick={() => navigate({ kind: 'settings', ...scope, search: true })} />
-      <IconButton icon={X} label="설정 닫기" onClick={closeLayer} />
+      <IconButton icon={X} label={CLOSE_SETTINGS} onClick={closeLayer} />
     </Row>
   );
   return (

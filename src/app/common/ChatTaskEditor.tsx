@@ -9,14 +9,14 @@ import { useToast } from '../toast';
 import { Button, Callout, Row, seekRow, Stack, Text } from '../ui';
 import { AgentSwitches } from './AgentSwitches';
 import { FeatureSwitches } from './FeatureSwitches';
-import { IllustrateRows } from './IllustrateRows';
+import { IllustrateHolder, IllustrateRows } from './IllustrateRows';
 import { useMemoryEditor } from './MemoryFields';
 import type { ChatTarget } from './ReplySettings';
 import { SpeechRows } from './SpeechRows';
 import type { PromptDoor } from './TaskPrompt';
 import { TranslateRows } from './TranslateRows';
 import { taskState } from './taskState';
-import { characterChats, FEATURE_NAMES, SCOPE, TALK_PROMPT, TOOL, heldBy, opens, resetTo } from './words';
+import { characterChats, FEATURE_NAMES, SCOPE, SETTINGS, TALK_PROMPT, TOOL, heldBy, opens, resetTo } from './words';
 
 type Props = { current: ChatTarget; overview: Overview; feature: Feature; quick?: boolean };
 type CharacterFeature = 'translate' | 'illustrate' | 'speech';
@@ -48,10 +48,13 @@ export function ChatTaskEditor({ current, overview, feature, quick = false }: Pr
       {(!quick || !active || chat.features?.[feature] !== undefined) && !(holder && feature === 'memory') && (
         <FeatureSwitches only={feature} owner={owner} own={chat.features} onChange={actions.setFeature} />
       )}
-      {holder && (feature === 'memory' || (active && feature === 'illustrate')) && (
+      {holder && feature === 'memory' && (
         <Callout tone="tip" action={{ label: opens(TOOL), onClick: () => navigate({ kind: 'plugin', id: holder.module }) }}>
           {`${heldBy(feature, holder.tool.manifest.displayName)}.`}
         </Callout>
+      )}
+      {holder && active && feature === 'illustrate' && (
+        <IllustrateHolder holder={holder} action={<Button variant="secondary" size="sm" onClick={() => navigate({ kind: 'plugin', id: holder.module })}>{opens(TOOL)}</Button>} />
       )}
       {active && !(holder && feature === 'memory') && (
         <>
@@ -64,7 +67,7 @@ export function ChatTaskEditor({ current, overview, feature, quick = false }: Pr
       )}
       {!quick && (
         <Row kind="actions">
-          <Button variant="link" size="sm" onClick={shared}>{opens(`공용 ${FEATURE_NAMES[feature]} 설정`)}</Button>
+          <Button variant="link" size="sm" onClick={shared}>{opens(`${SCOPE.default} ${FEATURE_NAMES[feature]} ${SETTINGS}`)}</Button>
         </Row>
       )}
     </Stack>

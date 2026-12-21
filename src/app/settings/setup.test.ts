@@ -43,15 +43,15 @@ it('marks automatic tasks that cannot run, whatever the cause, and none that is 
   expect(failingOf(idle, ['translate'])).toEqual({});
   expect(findingsOf(idle, ['translate'])).toMatchObject([{ edit: 'main' }]);
   idle.roles.main = { runs: { kind: 'model-gone' }, from: { layer: 'chat', role: 'main' } };
-  expect(Object.keys(failingOf(idle, ['translate']))).toEqual(['chat']);
+  expect(Object.keys(failingOf(idle, ['translate']))).toEqual(['features']);
 });
 
 it("says a place's own reason, and for a place that lists pages of its own, each failing one's by name", () => {
-  const failing = { illustrate: '이미지 모델이 없어요.', chat: '대화 모델이 없어요.' };
-  const chat = { page: 'chat', label: '대화' };
-  const features = { page: 'features', label: '기능', holds: [chat, { page: 'translate', label: '번역' }, { page: 'illustrate', label: '삽화' }] };
-  expect(failsAt(failing, chat)).toBe('대화 모델이 없어요.');
-  expect(failsAt(failing, features)).toBe('대화: 대화 모델이 없어요.\n삽화: 이미지 모델이 없어요.');
+  const failing = { illustrate: '이미지 모델이 없어요.', features: '대화 모델이 없어요.' };
+  const illustrate = { page: 'illustrate', label: '삽화' };
+  const features = { page: 'features', label: '채팅', holds: [{ page: 'chat', label: '채팅 세부 설정' }, { page: 'translate', label: '번역' }, illustrate] };
+  expect(failsAt(failing, illustrate)).toBe('이미지 모델이 없어요.');
+  expect(failsAt(failing, features)).toBe('대화 모델이 없어요.\n삽화: 이미지 모델이 없어요.');
   expect(failsAt({}, features)).toBeUndefined();
 });
 
@@ -69,7 +69,7 @@ it('reports what translation does, including manual operation with an unavailabl
   const task = setup.tasks.find((each) => each.feature === 'translate')!;
   const read = () => taskState(setup, 'translate');
   expect(read()).toMatchObject({ label: '응답 → 한국어', source: 'settings' });
-  task.apart = true;
+  task.apart = 'character';
   task.switches = { ...task.switches, input: true, inputLanguage: 'English' };
   expect(read()).toMatchObject({ label: '양방향 자동 번역', source: 'character' });
   task.switches.replies = false;
@@ -94,12 +94,16 @@ it('keeps memory permission, recording, prompt slot and plugin ownership separat
   const read = () => taskState(setup, 'memory');
   expect(read().label).toBe('자동 기록');
   memory.on = false;
-  memory.apart = true;
+  memory.apart = 'chat';
   memory.block = false;
   expect(read()).toMatchObject({ label: '기록 안 함', source: 'chat', issue: undefined });
   memory.on = true;
   expect(read().label).toBe('기억 블록 필요');
   expect(findingsOf(setup, ['memory'])).toMatchObject([{ edit: 'memory' }]);
+  const { prompt } = setup.talk;
+  setup.talk.prompt = { kind: 'missing', own: true };
+  expect(read()).toMatchObject({ label: '자동 기록', issue: undefined });
+  setup.talk.prompt = prompt;
   setup.allowed = { ...setup.allowed, memory: false };
   setup.sources.memory = 'prompt';
   expect(read()).toEqual({ label: '사용 안 함', source: 'prompt' });

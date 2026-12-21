@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { IconButton } from '../controls/IconButton';
 import { classNames } from '../foundation/classNames';
 import { useLeaves } from '../foundation/leave';
-import { usePanelCovers } from '../foundation/media';
+import { usePanelCovers, useWide } from '../foundation/media';
 import { useFocusTrap, useLayer } from '../overlays/layers';
 import { NavBar, type NavBarProps } from './NavBar';
 import styles from './SidePanel.module.css';
@@ -41,6 +41,8 @@ export function OverPanel({ children }: { children: ReactNode }) {
 // Overlay panels close on outside/Esc; beside panels leave Esc to page actions such as stop reply (user, 2026-10-02).
 export function SidePanel({ title, description, nav, page, actions, footer, sheet = false, expandable = false, onExpand, fill = false, onClose, children }: Props) {
   const covers = usePanelCovers();
+  // The sheet's shape is a narrow screen's (SidePanel.module.css); wider, a covering panel still comes from its edge.
+  const rises = !useWide() && sheet;
   const [expanded, setExpanded] = useState(false);
   const widens = expandable && !covers;
   const wide = widens && expanded;
@@ -85,7 +87,7 @@ export function SidePanel({ title, description, nav, page, actions, footer, shee
     body.current?.scrollTo({ top: 0 });
   }, [page]);
   return (
-    <aside ref={covers ? leaving : panel} className={classNames(styles.panel, wide && styles.expanded, covers ? (sheet ? styles.sheet : styles.covers) : styles.beside)} aria-label={title} data-side-panel tabIndex={covers ? -1 : undefined} data-autofocus={covers || undefined} onKeyDown={trap}>
+    <aside ref={covers ? leaving : panel} className={classNames(styles.panel, wide && styles.expanded, covers ? (rises ? styles.sheet : styles.covers) : styles.beside)} aria-label={title} data-side-panel tabIndex={covers ? -1 : undefined} data-autofocus={covers || undefined} onKeyDown={trap}>
       <div className={styles.head}>
         {nav ? (
           <NavBar {...nav} line />

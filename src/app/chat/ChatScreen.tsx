@@ -124,7 +124,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
               busy={busy}
               stuck={chat.stuck}
               onClose={actions.closePanel}
-              onTool={actions.tool}
+              onTool={actions.openTool}
               onEditPrompt={prompt.kind === 'prompt' ? () => actions.side({ kind: 'prompts', id: prompt.prompt.id, pane: null }) : undefined}
               onRecord={actions.memory}
               onCarry={() => actions.openDialog('carry')}

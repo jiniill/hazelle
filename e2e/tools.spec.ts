@@ -312,7 +312,7 @@ test('a memory tool holds the memory slot, recalls by embedding, badges, follows
       return page.getByRole('complementary', { name: '장기 기억', exact: true });
     };
     const panel = await memoryPanel();
-    await expect(panel).toContainText('회상 기억 플러그인이 장기 기억을 관리하고 있어요.');
+    await expect(panel).toContainText("장기 기억은 '회상 기억' 플러그인이 맡고 있어요.");
     await page.goto('/plugins');
     await page.getByRole('button', { name: /회상 기억/ }).click();
     const saved = saving(page);

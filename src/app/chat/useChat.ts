@@ -498,6 +498,8 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
       branch,
       follow,
       tool: (module: string) => void saved().then((ok) => ok && flipTool(module)),
+      // From a place that names the plugin, which only ever opens it: a second press must not shut the page it asked for.
+      openTool: (module: string) => void saved().then((ok) => ok && panelActions.side({ kind: 'tool', module })),
       toolMenu: (module: string, item: string) => runTool(module, (chat) => session.scriptCommands.menu(chat, module, item)),
       toolAction: (module: string, item: string, message: string) => runTool(module, (chat) => session.scriptCommands.action(chat, module, item, message)),
       toolInput: (module: string, item: string) => void toolInput.run(module, item),

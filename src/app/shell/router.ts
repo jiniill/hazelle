@@ -68,7 +68,9 @@ function goBack(to: Route) {
     previousIs(target({ kind: 'setup', ...(route.here && { here: true }) }, now)) ||
     (!route.here && previousIs(target({ ...route, here: true }, now)))
   );
-  if (fromTask || previousIs(target(to, now))) history.back();
+  // The list keeps the scope it was opened with, which a page with none of its own goes back to.
+  const toList = to.kind === 'settings' && previousIs(target({ kind: 'settings', here: true }, now));
+  if (fromTask || toList || previousIs(target(to, now))) history.back();
   else navigate(to);
 }
 

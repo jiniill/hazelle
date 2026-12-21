@@ -30,11 +30,12 @@ export type Target = { kind: 'connection'; connection: Stored<'connection'> } | 
 const promptWhy = ({ prompt, out }: Overview['talk']) => (!out && prompt.kind === 'missing' ? describeTurnFailure({ kind: 'prompt-missing', own: prompt.own }) : undefined);
 
 // Only failures that prevent the next requested operation belong in the navigation.
-export function failingOf(overview: Overview, available: readonly Feature[]): Partial<Record<Feature | 'chat', string>> {
+// features: the home's own, where the 대화 모델 and the prompt are picked.
+export function failingOf(overview: Overview, available: readonly Feature[]): Partial<Record<Feature | 'features', string>> {
   const { roles, talk } = overview;
-  const failing: Partial<Record<Feature | 'chat', string>> = {};
-  const chat = 'kind' in roles.main.runs && roles.main.runs.kind !== 'no-model' ? describeRoleFailure('main', roles.main.runs) : promptWhy(talk);
-  if (chat) failing.chat = chat;
+  const failing: Partial<Record<Feature | 'features', string>> = {};
+  const talks = 'kind' in roles.main.runs && roles.main.runs.kind !== 'no-model' ? describeRoleFailure('main', roles.main.runs) : promptWhy(talk);
+  if (talks) failing.features = talks;
   for (const feature of available) {
     const { issue } = taskState(overview, feature);
     if (issue) failing[feature] = issue.why;
@@ -42,10 +43,10 @@ export function failingOf(overview: Overview, available: readonly Feature[]): Pa
   return failing;
 }
 
-// Why a place of 설정 cannot run now: its own reason, or, where it lists pages of its own, each of theirs by name.
+// Why a place of 설정 cannot run now: its own reason and, where it lists pages of its own, each of theirs by name.
 type Marked = { page: string; label: string; holds?: readonly Marked[] };
 export const failsAt = (failing: Partial<Record<string, string>>, place: Marked): string | undefined =>
-  place.holds ? place.holds.flatMap(({ page, label }) => (failing[page] ? [`${label}: ${failing[page]}`] : [])).join('\n') || undefined : failing[place.page];
+  [failing[place.page], ...(place.holds ?? []).flatMap(({ page, label }) => (failing[page] ? [`${label}: ${failing[page]}`] : []))].filter(Boolean).join('\n') || undefined;
 
 // What fails now, truthfully: each said once, where it starts. A task that follows a 보조 모델 which fails is that
 // role's finding, not its own.

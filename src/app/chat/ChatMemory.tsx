@@ -17,7 +17,7 @@ import { count } from '../common/typedNumber';
 import { useAutosave } from '../common/useAutosave';
 import { useCopy } from '../common/useCopy';
 import { useLoad } from '../common/useLoaded';
-import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, SAVE_FAILED, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, MEMORY_NOW, MEMORY_SO_FAR, OPEN_THREADS, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
+import { CARRIED, CHAPTER, EVERY_CHAT, heldBy, inFeature, inSettings, MODEL_ROLES, opens, TOOL, REMOVE_FAILED, SAVE_FAILED, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, MEMORY_NOW, MEMORY_SO_FAR, OPEN_THREADS, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
 import { useCaptured, useChatMemory, usePrompts, useRemembering, useSession, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
@@ -121,8 +121,8 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
     <SidePanel title={FEATURE_NAMES.memory} actions={holder ? undefined : actions} onClose={onClose}>
       {holder && (
         <Row kind="spread">
-          <Text>{`${holder.tool.manifest.displayName} 플러그인이 장기 기억을 관리하고 있어요.`}</Text>
-          {holder.tool.manifest.page && <Button variant="secondary" size="sm" onClick={() => onTool(holder.module)}>플러그인 열기</Button>}
+          <Text>{`${heldBy('memory', holder.tool.manifest.displayName)}.`}</Text>
+          {holder.tool.manifest.page && <Button variant="secondary" size="sm" onClick={() => onTool(holder.module)}>{opens(TOOL)}</Button>}
         </Row>
       )}
       {writing ? (

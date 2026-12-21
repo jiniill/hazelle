@@ -3,7 +3,7 @@ import type { Overview, TaskRun } from '../../runtime/tasks/overview';
 import { describeIllustrateFailure, describeMascotFailure, describeMemoryFailure, describePrereadFailure, describeSpeechFailure, describeStatusFailure, describeTranslateFailure } from './failure';
 import { languageLabel } from './languages';
 import { taskRuns, type TaskRuns } from './taskRuns';
-import { AUTO_MEMORY, CONNECT_MAIN, FEATURE_NAMES, IMAGE_MODEL, SPEECH_MODEL, VOICE, TASK_MODELS } from './words';
+import { AUTO_MEMORY, AUTO_SPEECH, CONNECT_MAIN, FEATURE_NAMES, IMAGE_MODEL, NOT_USED, SPEECH_MODEL, VOICE, TASK_MODELS } from './words';
 
 // A plugin that holds a task does not use its built-in writer.
 export function saidOf(task: TaskRun): TaskRuns | null {
@@ -37,27 +37,26 @@ function whyNot(task: TaskRun) {
 export const QUICK_FEATURES = ['translate', 'memory'] as const;
 type Issue = { kind: 'model' | 'prompt' | 'image' | 'memory-block' | 'speech'; why: string; row?: string };
 export type TaskState = { label: string; source: Overview['sources'][Feature] | 'plugin'; issue?: Issue };
-const UNUSED = '사용 안 함';
 
 export function taskState(overview: Overview, feature: Feature): TaskState {
   const task = overview.tasks.find((run) => run.feature === feature);
   const layer = overview.sources[feature];
   const holder = task && 'held' in task.runs ? task.runs.held : null;
   // A memory plugin holds its slot independently of the built-in switch.
-  if (!overview.allowed[feature] && !(feature === 'memory' && holder)) return { label: UNUSED, source: layer };
+  if (!overview.allowed[feature] && !(feature === 'memory' && holder)) return { label: NOT_USED, source: layer };
   if (holder) return { label: holder.tool.manifest.displayName, source: 'plugin' };
-  const apart = task?.apart || (feature === 'speech' && overview.speech.apart);
-  const source: TaskState['source'] = apart ? (feature === 'memory' ? 'chat' : 'character') : layer;
+  const source: TaskState['source'] = task?.apart || (feature === 'speech' && overview.speech.apart ? 'character' : layer);
   const state = (label: string, issue?: Issue) => ({ label, source, issue });
   if (feature === 'speech') {
     const { auto, runs } = overview.speech;
     if (!auto) return state('직접 읽기');
     if ('kind' in runs) return state(runs.kind === 'no-voice' || runs.kind === 'voice-elsewhere' ? `${VOICE} 선택 필요` : `${SPEECH_MODEL} 연결 필요`, { kind: 'speech', why: describeSpeechFailure(runs), row: SPEECH_MODEL });
-    return state('자동 읽기');
+    return state(AUTO_SPEECH);
   }
-  if (feature === 'agents') return state(overview.agents ? `${overview.agents}개 사용` : UNUSED);
-  if (!task) return state(UNUSED);
-  if (task.feature === 'memory' && task.on && !task.block) return state('기억 블록 필요', { kind: 'memory-block', why: '대화 프롬프트에 장기 기억 블록이 없어서 기록을 보내지 않아요.' });
+  if (feature === 'agents') return state(overview.agents ? `${overview.agents}개 사용` : NOT_USED);
+  if (!task) return state(NOT_USED);
+  // A chat whose prompt is gone has no block to miss: the missing prompt is said where the prompt is picked.
+  if (task.feature === 'memory' && task.on && !task.block && overview.talk.prompt.kind === 'prompt') return state('기억 블록 필요', { kind: 'memory-block', why: '대화 프롬프트에 장기 기억 블록이 없어서 기록을 보내지 않아요.' });
   if (automatic(task)) {
     const { writes, draws } = whyNot(task);
     if (draws) return state(`${IMAGE_MODEL} 연결 필요`, { kind: 'image', why: draws, row: IMAGE_MODEL });
@@ -79,6 +78,6 @@ export function taskState(overview: Overview, feature: Feature): TaskState {
     case 'memory': return state(task.on ? AUTO_MEMORY : '기록 안 함');
     case 'mascot': return state('응답마다 감상');
     case 'preread': return state('자동 요약');
-    case 'status': return state(task.writers.length ? `${FEATURE_NAMES.status} ${task.writers.length}개` : UNUSED);
+    case 'status': return state(task.writers.length ? `${FEATURE_NAMES.status} ${task.writers.length}개` : NOT_USED);
   }
 }

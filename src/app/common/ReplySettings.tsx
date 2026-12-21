@@ -18,7 +18,7 @@ import { NUMBER } from './settingWords';
 import { count } from './typedNumber';
 import type { ChatSettingsActions } from './useChatSettings';
 import { useProfileEditor } from './useProfileEditor';
-import { CHAT_DETAIL, CLOSE, CONNECT_MAIN, DEFAULT_MODELS_FAILED, follows, MODEL_PINNED, MODEL_ROLES, MODEL_SETTINGS, SCOPE, TALK_PROMPT, UNSET } from './words';
+import { CHAT_DETAIL, CLOSE, CONNECT_MAIN, DEFAULT_MODELS_FAILED, follows, MODEL_PINNED, MODEL_ROLES, MODEL_SETTINGS, NOT_USED, SCOPE, TALK_PROMPT, UNSET } from './words';
 
 export type ChatTarget = { chat: Stored<'chat'>['value']; id: string | null; name: string; actions: Pick<ChatSettingsActions, 'pickModel' | 'setPrompt' | 'keepPromptOut' | 'setFeature' | 'setAgent'> };
 
@@ -76,7 +76,7 @@ export function ReplySettings({ overview, current, quick = false }: { overview: 
             icon={FileText}
             label={TALK_PROMPT}
             description={pinned && model ? `${MODEL_PINNED} · ${entryName(model)}` : current && !out ? (prompt.own ? SCOPE.chat : SCOPE.default) : undefined}
-            control={out && current?.chat.character ? <Text variant="note">사용 안 함</Text> : <ChipButton variant="value" title={TALK_PROMPT} label={conversationName(prompt, out)} popup="dialog" expanded={open === 'prompt'} ref={null} onClick={() => setOpen('prompt')} />}
+            control={out && current?.chat.character ? <Text variant="note">{NOT_USED}</Text> : <ChipButton variant="value" title={TALK_PROMPT} label={conversationName(prompt, out)} popup="dialog" expanded={open === 'prompt'} ref={null} onClick={() => setOpen('prompt')} />}
           />
         )}
       </SettingGroup>

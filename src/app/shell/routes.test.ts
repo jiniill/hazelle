@@ -209,7 +209,10 @@ it("opens a chat feature on its own page and takes its scope back to the chat se
     const scoped = { ...page, here: true } as const;
     expect(parseRoute(href(scoped))).toEqual(scoped);
   }
-  expect(up({ kind: 'features' })).toEqual({ kind: 'settings' });
+  for (const kind of ['features', 'setup'] as const) {
+    expect(up({ kind })).toEqual({ kind: 'settings' });
+    expect(up({ kind, here: true })).toEqual({ kind: 'settings', here: true });
+  }
   expect(settingsPage({ kind: 'features' })).toBe('features');
 });
 

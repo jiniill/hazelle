@@ -91,7 +91,7 @@ export function hitsOf<Place extends { page: SettingsPage; label: string; route:
   return [...unique.filter(({ seek }) => seek === undefined), ...unique.filter(({ seek }) => seek !== undefined)];
 }
 
-// A sidebar name is an alias for that destination alone. Other rows called 모델 stay distinct.
+// A row that holds two pages goes by its own name, by which the search finds it too.
 const GROUPS: Partial<Record<SettingsPage, string>> = SETTINGS_GROUP;
 export const titleOf = ({ page, label }: { page: SettingsPage; label: string }) => GROUPS[page] ?? label;
 export const hitTexts = ({ term, where, place }: Hit<{ page: SettingsPage }>) => {

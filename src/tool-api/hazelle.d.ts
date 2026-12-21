@@ -849,7 +849,7 @@ declare namespace Hazelle {
     // data and badge writes land with it. No deadline: the user may stop the reply, which aborts its calls. round: the
     // reply's model call the call came in, from 1.
     tool(chat: Chat, name: string, args: { [key: string]: Json }, turn: Turning & { round: number }): string | Promise<string>;
-    settings(settings: Settings): void | Promise<void>;                     // fields changed on the module page
+    settings(settings: Settings): void | Promise<void>;                     // fields changed, on the plugin's page or in the menu a field shows in
     open(): void | Promise<void>;                                           // the user opened a frame tool's page
     message(data: Json): void;                                              // from the other side (page <-> background)
   }

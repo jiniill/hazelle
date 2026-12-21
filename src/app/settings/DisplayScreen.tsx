@@ -12,7 +12,7 @@ import { choices, SIDE, lookOf, presetOf, type Preset } from '../common/reading'
 import { usePresetActs } from '../common/usePresetActs';
 import { useTypedNumber } from '../common/typed';
 import { reader } from '../common/typedNumber';
-import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, SCOPE, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
+import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
 import { useDisplay } from '../display';
 import { useSettings, useStore } from '../session';
 import { DeviceSettings } from './DeviceSettings';
@@ -141,7 +141,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />
         </SettingGroup>
       </Section>
-      <Section title={CHAT_LOOK} tag={{ label: SCOPE.default }}>
+      <Section title={CHAT_LOOK} tag={scopeTag('default')}>
         <SettingGroup label={CHAT_LOOK}>
           <InkRow />
           <UsageShownRow />

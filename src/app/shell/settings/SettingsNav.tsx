@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { litIn } from '../../common/search';
 import { useSearch } from '../../common/useSearch';
 import { FEATURE_ICONS } from '../../common/featureIcons';
-import { FEATURE_NAMES, CHAT_DETAILS, CHAT_HOME, PAGES, SETTINGS, TOOL_PAGES, TOOLS, SEARCH_RESULTS, searchOf } from '../../common/words';
+import { FEATURE_NAMES, CHAT_DETAILS, CHAT_HOME, CLOSE_SETTINGS, PAGES, SETTINGS, TOOL_PAGES, TOOLS, SEARCH_RESULTS, searchOf } from '../../common/words';
 import { presetOf } from '../../common/reading';
 import { useDisplay } from '../../display';
 import { FEATURES, type Feature } from '../../../model/features';
@@ -183,7 +183,7 @@ export function SettingsSidebar({ current, onClose }: { current: SettingsPage | 
 export function SettingsList({ onClose }: { onClose: () => void }) {
   const { groups, holds, fails, search } = useSettingsNav();
   return (
-    <Screen top={<NavBar title={SETTINGS} close backLabel={`${SETTINGS} 닫기`} onBack={onClose} />}>
+    <Screen top={<NavBar title={SETTINGS} close backLabel={CLOSE_SETTINGS} onBack={onClose} />}>
       {search.field}
       {search.words ? (
         search.none ? (

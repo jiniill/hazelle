@@ -47,7 +47,6 @@ describe('설정 검색', () => {
     }
     expect(search('대화 모델').map(({ to, seek }) => [to, seek])).toEqual([[home.route, '대화 모델']]);
     expect(search('모델 관리').map(({ term }) => term)).toEqual([PAGES.models]);
-    expect(search('계정과 사용량').map(({ term }) => term)).toEqual([PAGES.account]);
     expect(search('글씨 크기').map(({ term }) => term)).toEqual(['글자 크기']);
     expect(search('자동 번역').map(({ term }) => term)).toContain('응답 번역');
     expect(search('새 채팅에서 켜기').map(({ term }) => term)).toEqual(['자동 기록']);

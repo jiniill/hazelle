@@ -73,11 +73,11 @@ it("warns on the member whose voice is on another connection than the 음성 모
   expect(html.indexOf('음성 모델과 다른 연결의 목소리예요.')).toBeGreaterThan(html.indexOf('Sarah'));
 });
 
-it('says, above the members kept as they are, that no 판단 모델 reads them, with the way to 설정 › 모델', () => {
+it('says, above the members kept as they are, that no 판단 모델 reads them, with the way to 설정 › 모델 관리', () => {
   live.judge = { kind: 'no-model' };
   const html = shown([MINA]);
   expect(html).toContain('배역을 나눠 읽으려면 판단 모델이 필요해요. 판단 모델이 지정되지 않았어요.');
-  expect(html).toContain('설정 › 모델 열기');
+  expect(html).toContain('설정 › 모델 관리 열기');
   expect(html.indexOf('판단 모델이 필요해요')).toBeLessThan(html.indexOf('미나'));
   live.judge = {};
   expect(shown([MINA])).not.toContain('판단 모델이 필요해요');

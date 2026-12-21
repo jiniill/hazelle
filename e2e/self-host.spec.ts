@@ -26,7 +26,7 @@ test("a self-host opens 게시판 and 헤이젤 나우 on hazelle.app and lists 
   expect((await board).url()).toBe('https://hazelle.app/board');
 
   await page.getByRole('button', { name: '설정', exact: true }).click();
-  await settingsPage(page, '계정과 사용량');
+  await settingsPage(page, '계정');
   await expect(page.getByRole('link', { name: '밖으로 나가는 정보' })).toBeVisible();
   await expect(page.getByRole('link', { name: '이용약관' })).toHaveCount(0);
   await expect(page.getByText('공유한 링크')).toHaveCount(0);

@@ -1,10 +1,9 @@
 import { FEATURE_ICONS } from '../common/featureIcons';
-import { IllustrateRows } from '../common/IllustrateRows';
+import { IllustrateHolder, IllustrateRows } from '../common/IllustrateRows';
 import { PerCharacter } from '../common/TaskPrompt';
-import { ToolFields } from '../common/ToolSetting';
-import { EVERY_CHAT, FEATURE_NAMES, ILLUSTRATE_NOTE, ILLUSTRATE_NOTE_UNSENT, TOOL, heldBy, opens, scopeTag } from '../common/words';
+import { FEATURE_NAMES, ILLUSTRATE_NOTE, ILLUSTRATE_NOTE_UNSENT, TOOL, opens, scopeTag } from '../common/words';
 import { useCaptured } from '../session';
-import { Button, Divider, Menu, Row, Section, SettingGroup, Stack, Text, TextField, ToolButton, useMenuClose } from '../ui';
+import { Button, Divider, Menu, Section, Stack, Text, TextField, ToolButton, useMenuClose } from '../ui';
 import type { RowTool } from './ChatToolRow';
 import type { IllustrateSetup } from '../../runtime/library/characters';
 import type { PromptDoor } from '../common/TaskPrompt';
@@ -50,25 +49,12 @@ export function illustrateTool(props: Props): RowTool {
 
 function IllustrateForm({ id, illustrate, note, sceneWriter, card, onChange, onOwnChange, onSaveNote, onEditPrompt, onTool }: Props) {
   const holder = 'held' in sceneWriter ? sceneWriter.held : null;
-  const manifest = holder?.tool.manifest;
-  const hide = manifest?.illustrate?.hide;
-  const fields = manifest?.settings.filter((field) => field.illustrate) ?? [];
+  const hide = holder?.tool.manifest.illustrate?.hide;
   const close = useMenuClose();
-  const page = holder && manifest?.page && <Button variant="secondary" size="sm" onClick={() => { close(); onTool(holder.module); }}>{opens(TOOL)}</Button>;
+  const page = holder?.tool.manifest.page && <Button variant="secondary" size="sm" onClick={() => { close(); onTool(holder.module); }}>{opens(TOOL)}</Button>;
   return (
     <Stack gap="group">
-      {holder && manifest && (fields.length ? (
-        <Section level={3} title={manifest.displayName} help={EVERY_CHAT} tag={{ label: '삽화 담당' }} action={page}>
-          <SettingGroup label={manifest.displayName}>
-            <ToolFields module={holder.module} fields={fields} settings={holder.tool.settings} />
-          </SettingGroup>
-        </Section>
-      ) : (
-        <Row kind="spread">
-          <Text variant="note">{`${heldBy('illustrate', manifest.displayName)}.`}</Text>
-          {page}
-        </Row>
-      ))}
+      {holder && <IllustrateHolder holder={holder} action={page} />}
       <Section level={3} title={FEATURE_NAMES.illustrate} tag={scopeTag(card && illustrate.own ? 'character' : 'default')}>
         <Stack gap="related">
           <IllustrateRows illustrate={illustrate} sceneWriter={sceneWriter} hide={hide} card={card} opens="up" onChange={onChange} onEditPrompt={onEditPrompt}>

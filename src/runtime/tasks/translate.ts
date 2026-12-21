@@ -179,7 +179,7 @@ export function translatorOf(store: ObjectStore, chat: Chat, own: Route | RouteF
 }
 
 // 번역기 (user, 2026-10-20): a tool apart from every chat, for any text, so it takes neither the chat translation's
-// prompt nor its 전역 번역가의 노트: a plain prompt of its own, its own model (else 설정 › 모델's 보조 모델) and its own note.
+// prompt nor its 전역 번역가의 노트: a plain prompt of its own, its own model (else 설정 › 모델 관리's 보조 모델) and its own note.
 export function toolTranslatorOf(store: ObjectStore): { ok: true; with: TranslateWith } | { ok: false; failure: RouteFailure } {
   const settings = accountSettings(store);
   const route = sharedModel(store, 'aux', settings.toolModel ?? null);

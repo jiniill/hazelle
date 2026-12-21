@@ -88,7 +88,7 @@ function speechPlayer({ messages, texts, names: { character }, flipped, heard, a
 // fold: ChatScreen's, which the frame's footer measures by, so the two never disagree.
 export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFold }) {
   const { attachments, takenUp, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
-  // A model whose own 모델 설정 is gone picks another on its page; a missing default is set in 설정 › 모델.
+  // A model whose own 모델 설정 is gone picks another on its page; a missing default is set in 설정 › 모델 관리.
   const profilePage = problem?.kind === 'profile-missing' && problem.own && !('kind' in route) ? { kind: 'model' as const, ...refOf(route.connection.id, route.model) } : { kind: 'models' as const };
   const chips: Record<Chip, { onClick: () => void }> = {
     model: useMenuOpener(modelMenu),
@@ -118,7 +118,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
       onEditPrompt: editPrompt,
       onEditCharacter: shelf ? () => actions.side({ kind: 'character', id: shelf.id, part: 'instructions' }) : undefined,
     })] : []),
-    ...(chat.features.illustrate ? [illustrateTool({ id: chat.id, illustrate: chat.illustrate, note: chat.illustrateNote, card: chat.card, onChange: actions.setIllustrate, onOwnChange: actions.setOwnIllustrate, onSaveNote: actions.setIllustrateNote, sceneWriter: chat.sceneWriter, onEditPrompt: editPrompt, onTool: actions.tool })] : []),
+    ...(chat.features.illustrate ? [illustrateTool({ id: chat.id, illustrate: chat.illustrate, note: chat.illustrateNote, card: chat.card, onChange: actions.setIllustrate, onOwnChange: actions.setOwnIllustrate, onSaveNote: actions.setIllustrateNote, sceneWriter: chat.sceneWriter, onEditPrompt: editPrompt, onTool: actions.openTool })] : []),
     ...(chat.features.speech ? [speechTool({ speech: chat.speech, card: chat.card, onChange: actions.setSpeech, onOwnChange: actions.setOwnSpeech, onVoicesChange: actions.setVoices, onCast: shelf ? () => actions.side({ kind: 'character', id: shelf.id, part: 'features' }) : undefined, player: chat.speechReading && speechPlayer(chat, chat.speechReading) })] : []),
     ...chat.composerTools.map((tool) => composerTool({
       tool,

@@ -287,6 +287,18 @@ describe('a layer over a page', () => {
     expect(page.url()).toBe(href(CHAT));
   });
 
+  it("goes back to the settings list in the chat's scope from a page that carries none", () => {
+    const page = start();
+    const list = { kind: 'settings', here: true } as const;
+    navigate(CHAT);
+    navigate(list);
+    navigate(DISPLAY);
+    backBar({ to: { kind: 'settings' }, label: '뒤로' }).onBack!();
+    page.land();
+    expect(page.url()).toBe(over(list));
+    expect(page.at()).toBe(2);
+  });
+
   it('takes ‹ back in history to the entry it was opened from, and steps on to it from a link', () => {
     const page = start();
     const LIST: Route = { kind: 'settings' };

@@ -94,7 +94,8 @@ const PLUGIN_TRANSLATION = '번역 요청과 결과 바꾸기';
 const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
-export const DEVICE_SERVICES = '이 기기의 서비스';
+export const DEVICE = '이 기기';
+export const DEVICE_SERVICES = `${DEVICE}의 서비스`;
 export const SERVICE_EDIT = '수정·삭제 허용';
 export const COMPATIBILITY_CHECK = '호환성 점검';
 export const SEND_IMPORTED_IMAGES = '가져온 이미지도 보내기';
@@ -281,9 +282,9 @@ export const NOTE_UNSENT = `번역 프롬프트에 '${TRANSLATOR_NOTE}' 블록�
 export const ILLUSTRATE_NOTE = '삽화 노트';
 export const ILLUSTRATE_NOTE_UNSENT = `삽화 프롬프트에 '${ILLUSTRATE_NOTE}' 블록을 추가해야 노트가 적용돼요.`;
 
-export const DEVICE = '이 기기';
-export const SETTINGS_GROUP = { display: '화면과 글자', controls: '조작과 소리', models: '모델 관리', account: '계정과 사용량' };
-export const PAGES = { setup: '내 구성', models: '모델', connections: 'API 연결', chat: '대화', prompts: '프롬프트', personas: '페르소나', modules: '모듈', plugins: '플러그인', theme: '테마', display: '디스플레이', controls: '조작', sounds: '소리', labs: '실험실', account: '계정', usage: '사용 기록', admin: '운영' };
+// A row of 설정 that holds two pages, which stand under it as tabs.
+export const SETTINGS_GROUP = { display: '화면과 글자', controls: '조작과 소리' };
+export const PAGES = { setup: '내 구성', models: '모델 관리', connections: 'API 연결', chat: '대화', prompts: '프롬프트', personas: '페르소나', modules: '모듈', plugins: '플러그인', theme: '테마', display: '디스플레이', controls: '조작', sounds: '소리', labs: '실험실', account: '계정', usage: '사용 기록', admin: '운영' };
 // 요청 경로 (runtime/models/relay CallRoute): where provider calls leave from. ask: what a route other than the server's
 // costs, said before it is taken.
 export const CALL_ROUTE = {
@@ -365,10 +366,12 @@ export const CHAT_SEARCH = searchOf(THINGS.chat.noun);
 export const MESSAGE_FIELD = '메시지';
 export const TOOL_PAGES = { translator: '번역기', speaker: '음성 만들기', calculator: '비용 계산기' };
 
-export const CHAT_HOME = '채팅';
-export const CHAT_SETTINGS = '채팅 설정';
-export const CHAT_FEATURES = '채팅 기능';
-export const CHAT_DETAILS = '채팅 세부 설정';
+export const FEATURES_TITLE = '기능';
+export const DETAIL = '세부 설정';
+export const CHAT_HOME = THINGS.chat.noun;
+export const CHAT_SETTINGS = `${CHAT_HOME} ${SETTINGS}`;
+export const CHAT_FEATURES = `${CHAT_HOME} ${FEATURES_TITLE}`;
+export const CHAT_DETAILS = `${CHAT_HOME} ${DETAIL}`;
 export const TALK_PROMPT = '대화 프롬프트';
 export const CONNECT_MAIN = '대화 모델 연결';
 export const HERE = '이 채팅';
@@ -391,12 +394,11 @@ export const opens = (place: string) => `${place} 열기`;
 export const EVERY_CHAT = '모든 채팅에 적용돼요.';
 export const characterChats = (name: string) => `${name}의 모든 채팅`;
 export const ONLY_THIS_CHAT = '지금 이 채팅에만 적용돼요.';
-export const SCOPE = { default: '공용', chat: '이 채팅만', character: '이 캐릭터만' } as const;
+export const SCOPE = { default: '공용', chat: `${HERE}만`, character: '이 캐릭터만' } as const;
 export const scopeTag = (scope: keyof typeof SCOPE) => ({ label: SCOPE[scope], tone: scope === 'default' ? 'plain' : 'accent' }) as const;
 // The layers above a chat that its features and agents come down through, by the name a screen gives each.
 export const LAYERS = { settings: SCOPE.default, prompt: THINGS.prompt.noun, character: THINGS.character.noun } as const;
 
-export const FEATURES_TITLE = '기능';
 // A switch's state in a line of facts.
 export const onOff = (on: boolean) => (on ? '켬' : '끔');
 // 디스플레이's section for how a chat's own lines show, and its row for where pictures stand (the 삽화 page's door to it).
@@ -610,7 +612,6 @@ export const CHAT_LORE = '채팅 로어북';
 
 export const defaultMark = (isDefault: boolean, name: string) => (isDefault && name.trim() !== FIRST_PROFILE_NAME ? '기본' : undefined);
 
-export const DETAIL = '세부 설정';
 export const detailLabel = (set: number) => (set ? `${DETAIL} · ${set}개 정함` : DETAIL);
 
 export const UNKNOWN = '알 수 없음';
@@ -620,6 +621,7 @@ export const RESET = resetTo('기본값');
 export const UNDO = '되돌리기';
 export const STOP = '멈추기';
 export const CLOSE = '닫기';
+export const CLOSE_SETTINGS = `${SETTINGS} ${CLOSE}`;
 // What is written in a place taken out whole.
 export const CLEAR = '비우기';
 export const LOADING = '불러오는 중…';

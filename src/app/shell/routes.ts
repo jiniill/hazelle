@@ -527,18 +527,19 @@ export function up(route: Below, chatShelf?: string | null): Route {
     case 'connections':
     case 'models':
     case 'account':
-    case 'features':
     case 'theme':
     case 'display':
     case 'controls':
     case 'sounds':
     case 'labs':
     case 'admin':
-    case 'setup':
     case 'translator':
     case 'speaker':
     case 'calculator':
       return { kind: 'settings' };
+    case 'features':
+    case 'setup':
+      return route.here ? { kind: 'settings', here: true } : { kind: 'settings' };
     case 'chat-settings':
     case 'feature':
       return route.here ? { kind: 'features', here: true } : { kind: 'features' };

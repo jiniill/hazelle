@@ -102,7 +102,7 @@ export type Settings = {
   // Tool-only note; never inherits the chats' global translator note (user, 2026-10-20).
   toolNote?: string;
   toolLanguage?: string;
-  // 번역기's own model; absent, 설정 › 모델's 보조 모델.
+  // 번역기's own model; absent, 설정 › 모델 관리's 보조 모델.
   toolModel?: ModelRef;
   // 음성 만들기's own 음성 모델 and 목소리; its model absent, the first 음성 모델.
   toolSpeech?: SpeechPick;

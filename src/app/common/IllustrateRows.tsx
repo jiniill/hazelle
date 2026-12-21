@@ -1,12 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { entryName } from '../../connectors/types';
 import type { IllustrateSwitches, Rung } from '../../model/illustration';
+import type { ToolUnit } from '../../model/tool';
 import type { IllustrateSetup } from '../../runtime/library/characters';
 import type { IllustrateOption } from '../../tool-api/manifest';
 import { drawingModels, imageRoute, type ImageRoute, type sceneWriterOf } from '../../runtime/tasks/illustrate';
 import { useConnections, useStore } from '../session';
 import { navigate } from '../shell/router';
-import { Button, ChipButton, Menu, MenuHeading, MenuItem, NumberInput, SettingGroup, SettingRow, Switch } from '../ui';
+import { Button, ChipButton, Menu, MenuHeading, MenuItem, NumberInput, Row, Section, SettingGroup, SettingRow, Switch, Text } from '../ui';
 import { ACTS, addOf, newOf } from './acts';
 import { DetailFold } from './DetailFold';
 import { EntryList } from './EntryList';
@@ -15,7 +16,8 @@ import { describeIllustrateFailure } from './failure';
 import { readTyped } from './typedNumber';
 import { appliesTo, TaskModelRow, TaskPromptMenu, type PromptDoor } from './TaskPrompt';
 import { taskRuns } from './taskRuns';
-import { follows, NO_IMAGE_MODEL, NOT_STARRED, TASK_MODELS, IMAGE_MODEL } from './words';
+import { ToolFields } from './ToolSetting';
+import { EVERY_CHAT, follows, heldBy, NO_IMAGE_MODEL, NOT_STARRED, TASK_MODELS, IMAGE_MODEL } from './words';
 
 type Props = {
   illustrate: IllustrateSetup;
@@ -29,6 +31,25 @@ type Props = {
   // Rows that belong with the switch, such as the chat's 캐릭터별 설정.
   children?: ReactNode;
 };
+
+// The plugin that holds a chat's 삽화, over the rows it leaves shown: the fields it marked for 삽화 (illustrate: true),
+// which its own page writes too, or else the line that says it holds it. action: what opens the plugin from here.
+export function IllustrateHolder({ holder, action }: { holder: ToolUnit; action: ReactNode }) {
+  const { manifest, settings } = holder.tool;
+  const fields = manifest.settings.filter((field) => field.illustrate);
+  return fields.length ? (
+    <Section level={3} title={manifest.displayName} help={EVERY_CHAT} tag={{ label: '삽화 담당' }} action={action}>
+      <SettingGroup label={manifest.displayName}>
+        <ToolFields module={holder.module} fields={fields} settings={settings} />
+      </SettingGroup>
+    </Section>
+  ) : (
+    <Row kind="spread">
+      <Text variant="note">{`${heldBy('illustrate', manifest.displayName)}.`}</Text>
+      {action}
+    </Row>
+  );
+}
 
 // Share these rows between chat dialog and global settings; details count only explicitly set values.
 export function IllustrateRows({ illustrate, sceneWriter, hide = [], card, opens, onChange, onEditPrompt, children }: Props) {

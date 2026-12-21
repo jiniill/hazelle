@@ -6,7 +6,7 @@ import { accountSettings } from '../../runtime/account-settings';
 import { useLibrary, usePrompts, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { ChoiceGroup, Section, SettingGroup, SettingRow } from '../ui';
-import { FEATURE_NAMES, FEATURES_TITLE, follows, LAYERS, onOff, SAVE_FAILED, scopeTag, ONLY_THIS_CHAT } from './words';
+import { FEATURE_NAMES, FEATURES_TITLE, follows, HERE, LAYERS, onOff, SAVE_FAILED, scopeTag, ONLY_THIS_CHAT } from './words';
 
 type Choice = 'default' | 'on' | 'off';
 
@@ -23,6 +23,7 @@ const followsAbove = (owner: FeatureLayer) => follows(LAYERS[above(owner)]);
 export const featureHolds = (store: ObjectStore, owner: FeatureLayer, own: Switches | undefined) =>
   availableFeatures(accountSettings(store)).flatMap((feature) => (own?.[feature] === undefined ? [] : [`${FEATURE_NAMES[feature]} ${onOff(own[feature])}`])).join(' · ') || followsAbove(owner);
 
+const USE_HERE = `${HERE}에서 쓰기`;
 const choiceOf = (value: boolean | undefined): Choice => (value === undefined ? 'default' : value ? 'on' : 'off');
 
 // own: the owner's features as stored; onChange writes one, null following the layer above again. 공용's own switches
@@ -48,11 +49,11 @@ export function FeatureSwitches({ owner, own, onChange, only }: { only?: Feature
       {(only ? [only] : availableFeatures(settings)).map((feature) => (
         <SettingRow
           key={feature}
-          label={only ? '이 채팅에서 쓰기' : FEATURE_NAMES[feature]}
+          label={only ? USE_HERE : FEATURE_NAMES[feature]}
           control={
             <ChoiceGroup
               layout="fit"
-              label={only ? '이 채팅에서 쓰기' : FEATURE_NAMES[feature]}
+              label={only ? USE_HERE : FEATURE_NAMES[feature]}
               options={[
                 { value: 'default', label: `${fallback} (${from[feature] ? '켜짐' : '꺼짐'})` },
                 { value: 'on', label: '켜기' },
