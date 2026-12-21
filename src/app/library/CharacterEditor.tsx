@@ -87,6 +87,13 @@ const GROUPS: CharacterPart[][] = [
 ];
 const LIST = '캐릭터 항목';
 type Reading = 'source' | 'translated';
+// 캐릭터's texts read in 번역, each under its field's label.
+const READ = [
+  { label: '설명', field: 'description', lines: 20 },
+  { label: '성격', field: 'personality', lines: 4 },
+  { label: '상황', field: 'scenario', lines: 4 },
+  { label: '예시 대화', field: 'exampleDialogue', lines: 6 },
+] as const;
 const READINGS: { value: Reading; label: string }[] = [
   { value: 'source', label: '원문' },
   { value: 'translated', label: '번역' },
@@ -174,21 +181,24 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
     />
   );
 
-  const readingSwitch = (
-    <Row kind="toolbar">
-      {translated &&
-        (translation.running.size > 0 ? (
-          <Button variant="secondary" icon={Square} onClick={translation.stop}>
-            {STOP}
-          </Button>
-        ) : (
-          <Button variant="ghost" icon={Languages} disabled={!translation.translator.ok || translation.sources.length === 0} onClick={translation.start}>
-            {translation.missing.length > 0 ? '번역하기' : RETRANSLATE}
-          </Button>
-        ))}
-      <ChoiceGroup layout="fit" label="보기" options={READINGS} value={reading} onChange={setReading} />
-    </Row>
-  );
+  const readingSwitch = (texts: string[]) => {
+    const shown = translation.part(texts);
+    return (
+      <Row kind="toolbar">
+        {translated &&
+          (translation.running.size > 0 ? (
+            <Button variant="secondary" icon={Square} onClick={translation.stop}>
+              {STOP}
+            </Button>
+          ) : (
+            <Button variant="ghost" icon={Languages} disabled={!translation.translator.ok || shown.empty} onClick={shown.start}>
+              {shown.missing ? '번역하기' : RETRANSLATE}
+            </Button>
+          ))}
+        <ChoiceGroup layout="fit" label="보기" options={READINGS} value={reading} onChange={setReading} />
+      </Row>
+    );
+  };
   const untranslated = (source: string) => (translation.running.has(source) ? '번역하는 중…' : '번역하지 않았어요.');
   const translatorMissing = translated && !translation.translator.ok && <Callout tone="warn">{`번역할 수 없어요. ${describeTranslateFailure(translation.translator.failure)}`}</Callout>;
   // The stored card's text, as it was translated; a draft not saved yet is not.
@@ -237,7 +247,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
           />
         </Section>
         {card.creatorNotes.trim() && (
-          <Section title="소개" action={readingSwitch}>
+          <Section title="소개" action={readingSwitch([card.creatorNotes])}>
             {translatorMissing}
             {!translated ? (
               <Story html={storyHtml(card.creatorNotes, true)} />
@@ -251,15 +261,10 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
       </>
     ),
     character: (
-      <Section title={PARTS.character.label} action={readingSwitch}>
+      <Section title={PARTS.character.label} action={readingSwitch(READ.map(({ field }) => card[field]))}>
         {translatorMissing}
         {translated ? (
-          <>
-            {translatedField('설명', card.description, 20)}
-            {translatedField('성격', card.personality, 4)}
-            {translatedField('상황', card.scenario, 4)}
-            {translatedField('예시 대화', card.exampleDialogue, 6)}
-          </>
+          READ.map(({ label, field, lines }) => translatedField(label, card[field], lines))
         ) : (
           <>
             <TranslatableField label="설명" lines={20} expand={SHORTCUTS.bigEdit.keys} language={cbs} aside={trial.cbs} value={text.description} onChange={(value) => change({ description: value })} />
@@ -281,7 +286,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
       </Section>
     ),
     greetings: (
-      <Section title={PARTS.greetings.label} help="새 채팅을 시작할 때 이 중에서 선택할 수 있어요." action={readingSwitch}>
+      <Section title={PARTS.greetings.label} help="새 채팅을 시작할 때 이 중에서 선택할 수 있어요." action={readingSwitch(card.greetings)}>
         {translatorMissing}
         {!translated && text.greetings.length > 1 && numbered > 0 && <Callout tone="tip">{`첫인사 번호로 활성화되는 ${LOREBOOK} 항목 ${numbered}개는 순서를 바꾸면 새 채팅에서 연결되는 첫인사가 달라져요.`}</Callout>}
         {translated ? (

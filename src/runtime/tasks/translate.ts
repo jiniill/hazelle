@@ -14,7 +14,7 @@ import type { Stream } from '../../model/stream';
 import type { ApiFailure, ApiResult } from '../api';
 import type { ModelRef } from '../../connectors/assignment';
 import { sharedModel, taskModel, type Route, type RouteFailure } from '../models/assignment';
-import { setTextTranslation, translateSwitches, translatorNotes } from '../library/characters';
+import { setOpeningTranslation, translateSwitches, translatorNotes } from '../library/characters';
 import { chatTranslate, SHARED_CHAT } from './features';
 import { madeOf, scopeOf } from '../chat/chat-context';
 import { appendTranslation, savedElsewhere, type Written } from '../chat/chat-log';
@@ -59,10 +59,10 @@ export type TranslationTarget = Omit<CallTarget, 'for'> & { for: Extract<Stream[
 
 type Deps = { store: ObjectStore; credentials: Credentials; log: RequestLog; tokens: Tokens; scriptTurns?: Pick<ScriptTurns, 'translations'> };
 
-// A character's text, as a new chat of its would translate it (its card's texts), which then shows it as a greeting's
-// translation: of what its switches say.
+// A text of no message, such as a card's as written, with the chat's translator. No display shows it as a message's
+// translation, so it says nothing of one.
 export const translateText = (session: Deps, chat: Chat, text: string, language: string, signal: AbortSignal, onText: (text: string) => void) =>
-  translateLoose(session, chat, text, language, madeOf(translateSwitches(session.store, chat.character)), (input, target) => translate(session, input, target, signal, onText));
+  translateLoose(session, chat, text, language, undefined, (input, target) => translate(session, input, target, signal, onText));
 
 export function translateOnTool(session: Deps, text: string, language: string, signal: AbortSignal, onText: (text: string) => void) {
   const tool = toolTranslatorOf(session.store);
@@ -260,7 +260,7 @@ export class Translator {
     return this.run(chat, version, target, input.of, (signal, onText) => translate({ store: this.store, credentials: this.credentials, log: this.log, tokens: this.tokens, scriptTurns: this.scriptTurns }, input, target, signal, onText), (made) => {
       if (this.store.get('chat', chat)) return appendTranslation(this.store, chat, version, made.translation, target.result);
       const translation = loose(made.translation);
-      return setTextTranslation(this.store, input.chat.character!, original, made.language!, translation).then(async (saved) => {
+      return setOpeningTranslation(this.store, input.chat.character!, original, made.language!, translation).then(async (saved) => {
         if (saved.ok) await keepRow(this.store, 'translation', translation.receipt, translation.at, { chat: null, character: input.chat.character });
         return saved;
       });

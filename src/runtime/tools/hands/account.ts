@@ -164,7 +164,7 @@ export const characterLedger = {
   card: true, alias: true, persona: true, folder: true, translatorNote: true, origin: true, modules: true, loreFolders: true,
   decor: true, pictures: true, look: true, backdrop: true, keepThoughts: true, cardWrites: true, scriptWrites: true, botModels: true,
   ownTranslate: CHARACTER_SETUP, ownIllustrate: CHARACTER_SETUP, ownSpeech: CHARACTER_SETUP, voices: CHARACTER_SETUP, features: CHARACTER_SETUP,
-  toggles: 'the values its chats read, told as each toggle\'s value', changed: 'a stored stamp', translations: 'a cache of the card\'s texts translated',
+  toggles: 'the values its chats read, told as each toggle\'s value', changed: 'a stored stamp', cardTranslations: 'a cache of the card\'s texts translated', openingTranslations: 'a cache of its greetings translated',
   risu: 'the RisuAI id a move matches it by', agents: 'the 에이전트 its chats stack, which no read tells', stateShown: '상태창, an experiment', statusScripts: '상태창, an experiment',
   deleted: 'binned ones are left out', purging: 'binned ones are left out',
 } satisfies Ledger<Character>;

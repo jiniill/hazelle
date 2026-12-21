@@ -47,11 +47,23 @@ describe('upgradeValue', () => {
     expect(upgradeValue('folder', { name: 'secret' })).toBeNull();
   });
 
-  it('moves a character’s greeting translations into its text translations', () => {
+  it('keeps the greeting translations a character’s chats made for its new chats, and the list its editor wrote into for the editor alone', () => {
     const translation = { text: '안녕', receipt: null, at: 1 };
-    const character = { folder: null, greetingTranslations: [{ greeting: 'Hello', language: 'Korean', translation }] };
-    expect(upgradeValue('character', character)).toEqual({ folder: null, translations: [{ source: 'Hello', language: 'Korean', translation }] });
-    expect(upgradeValue('character', { folder: null, translations: [] })).toBeNull();
+    const card = { additionalText: '', regex: [], triggers: [], description: 'A girl', greetings: ['Hello', 'Hi'] };
+    const hello = { source: 'Hello', language: 'Korean', translation };
+    const described = { source: 'A girl', language: 'Korean', translation };
+    expect(upgradeValue('character', { card, greetingTranslations: [{ greeting: 'Hello', language: 'Korean', translation }] })).toEqual({ card, openingTranslations: [hello] });
+    expect(upgradeValue('character', { card, translations: [hello] })).toEqual({ card, openingTranslations: [hello] });
+    expect(upgradeValue('character', { card, translations: [described, hello] })).toEqual({ card, cardTranslations: [described, hello] });
+    expect(upgradeValue('character', { card, translations: [] })).toEqual({ card });
+    expect(upgradeValue('character', { card, cardTranslations: [described], openingTranslations: [hello] })).toBeNull();
+  });
+
+  it('takes what a tab on the old build wrote into translations as the later word', () => {
+    const made = (text: string) => ({ source: 'Hello', language: 'Korean', translation: { text, receipt: null, at: 1 } });
+    const other = { source: 'Hi', language: 'Korean', translation: { text: '안녕', receipt: null, at: 1 } };
+    const card = { additionalText: '', regex: [], triggers: [], greetings: ['Hello', 'Hi'] };
+    expect(upgradeValue('character', { card, openingTranslations: [made('옛'), other], translations: [made('새')] })).toEqual({ card, openingTranslations: [other, made('새')] });
   });
 
   it("gives a character's and a module's scripts ids by place, and turns 상태창 지정's places into those ids", () => {
@@ -61,7 +73,7 @@ describe('upgradeValue', () => {
       card: { ...card, regex: [{ ...script('a'), id: 'regex-0' }, { ...script('b'), id: 'regex-1' }], triggers: [{ kind: 'lua', ...PLAIN_LUA, name: 'main', code: 'x()', id: 'trigger-0' }] },
       statusScripts: ['regex-1'],
     });
-    expect(upgradeValue('character', { card, greetingTranslations: [] })).toMatchObject({ translations: [], card: { regex: [{ id: 'regex-0' }, { id: 'regex-1' }] } });
+    expect(upgradeValue('character', { card, greetingTranslations: [] })).toEqual({ card: { ...card, regex: [{ ...script('a'), id: 'regex-0' }, { ...script('b'), id: 'regex-1' }], triggers: [{ kind: 'lua', ...PLAIN_LUA, name: 'main', code: 'x()', id: 'trigger-0' }] } });
     expect(upgradeValue('module', { name: 'Bell', regex: [script('a')], triggers: [] })).toEqual({ name: 'Bell', regex: [{ ...script('a'), id: 'regex-0' }], triggers: [] });
   });
 

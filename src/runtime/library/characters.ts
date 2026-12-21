@@ -399,15 +399,20 @@ export function setTranslatorNote(store: ObjectStore, character: string | null, 
   return store.update('character', character, noted);
 }
 
-export function setTextTranslation(store: ObjectStore, character: string, source: string, language: string, translation: Translation) {
-  return store.update('character', character, (current) => {
-    const held = readableTexts(current.card);
-    return {
-      ...current,
-      translations: [...(current.translations ?? []).filter((each) => held.includes(each.source) && !(each.source === source && each.language === language)), { source, language, translation }],
-    };
-  });
-}
+// One per text and language; those of texts the card no longer holds go with the write.
+const keepTranslation = (field: 'cardTranslations' | 'openingTranslations', texts: (card: Card) => string[]) =>
+  (store: ObjectStore, character: string, source: string, language: string, translation: Translation) =>
+    store.update('character', character, (current) => {
+      const held = texts(current.card);
+      return {
+        ...current,
+        [field]: [...(current[field] ?? []).filter((each) => held.includes(each.source) && !(each.source === source && each.language === language)), { source, language, translation }],
+      };
+    });
+
+export const setCardTranslation = keepTranslation('cardTranslations', readableTexts);
+
+export const setOpeningTranslation = keepTranslation('openingTranslations', (card) => card.greetings);
 
 // One value let go, so the toggle follows its declared default from here on.
 export function dropToggleValue(store: ObjectStore, character: string | null, key: string): Promise<ApiResult<Stored<'character'> | Stored<'settings'>>> {

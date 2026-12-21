@@ -105,7 +105,7 @@ const onCard = (step: (pack: Record<string, unknown>) => Record<string, unknown>
 // gives.
 function upgradeCharacter(value: Record<string, unknown>) {
   let upgraded: Record<string, unknown> | null = null;
-  for (const step of [dropTranslate, translationsByText, onCard(scriptIds), statusIds, dropKeepStatus, onCard(luaSteps), onCard(effectsRead), onCard(togglesRead), dropPictureHeight, onCard(additionalText), speechParts('ownSpeech'), ownVoice]) upgraded = step(upgraded ?? value) ?? upgraded;
+  for (const step of [dropTranslate, translationsByText, translationsApart, onCard(scriptIds), statusIds, dropKeepStatus, onCard(luaSteps), onCard(effectsRead), onCard(togglesRead), dropPictureHeight, onCard(additionalText), speechParts('ownSpeech'), ownVoice]) upgraded = step(upgraded ?? value) ?? upgraded;
   return upgraded;
 }
 
@@ -134,6 +134,22 @@ function translationsByText(value: Record<string, unknown>) {
   if (!Array.isArray(value.greetingTranslations)) return null;
   const { greetingTranslations, ...rest } = value;
   return { ...rest, translations: greetingTranslations.map(({ greeting, ...each }: { greeting: string }) => ({ source: greeting, ...each })) };
+}
+
+// Until 2026-12-21 one list, translations, held both the card's texts as its editor translated them and its greetings
+// as a new chat did, and a new chat showed either as its greeting's translation: the editor's, made of the card's text
+// as written, as if it were of the greeting displayed. The editor translated every text of the card at once, so a list
+// of the card's greetings alone came from its chats and stays theirs; any other holds the editor's, and none of it is
+// shown by a chat again. An app from before still writes translations, and what it writes is the later word.
+function translationsApart(value: Record<string, unknown>) {
+  if (!Array.isArray(value.translations)) return null;
+  const { translations, ...rest } = value;
+  const made = translations as { source: string; language: string }[];
+  if (made.length === 0) return rest;
+  const greetings: unknown[] = isRecord(value.card) && Array.isArray(value.card.greetings) ? value.card.greetings : [];
+  const field = made.every(({ source }) => greetings.includes(source)) ? 'openingTranslations' : 'cardTranslations';
+  const held = (Array.isArray(rest[field]) ? rest[field] : []) as typeof made;
+  return { ...rest, [field]: [...held.filter((each) => !made.some((later) => later.source === each.source && later.language === each.language)), ...made] };
 }
 
 // Until 2026-10-08 a pack's scripts had no ids.

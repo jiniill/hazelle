@@ -100,7 +100,7 @@ export type Imported = {
 
 // What of a character, beyond its card, a Hazelle export carries. Translations go without their receipts, which are
 // the exporting account's usage, and so do 삽화 profiles.
-export type CharacterOwn = Pick<Character, 'translatorNote' | 'keepThoughts' | 'statusScripts' | 'translations'>;
+export type CharacterOwn = Pick<Character, 'translatorNote' | 'keepThoughts' | 'statusScripts' | 'cardTranslations' | 'openingTranslations'>;
 export type Profiles = Omit<Likeness, 'receipt'>;
 export type HazelleOwn = { character: CharacterOwn; likeness: Profiles | null };
 export type BundledModule = ImportedModule & { likeness: Profiles | null };

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fold, shown, type Chat, type Message } from '../../model/chat';
-import { textTranslation } from '../../model/library';
+import { openingTranslation } from '../../model/library';
 import { appendUserMessage, startChat } from '../chat/chat-log';
 import { RELAY_HEADER } from '../../contracts/http';
 import { answerable, inTurn, saying, stubPage, stubRelay, testConnection, testModel, testServer } from '../testing';
@@ -148,7 +148,7 @@ describe('Translator', () => {
       const leave = read.subscribe(() => {});
       await vi.waitFor(() => expect(read.snapshot().display.texts).toEqual(['Hello']));
       expect(session.translator.snapshot().live.size).toBe(0);
-      expect(textTranslation(session.store.get('character', character)!.value, 'Hello', 'Korean')).toBeUndefined();
+      expect(openingTranslation(session.store.get('character', character)!.value, 'Hello', 'Korean')).toBeUndefined();
       expect(log).toHaveLength(0);
       leave();
     }));
@@ -388,7 +388,7 @@ describe('Translator', () => {
       expect(sent.filter(({ content }) => content.includes(card.description))).toHaveLength(1);
     }));
 
-  it('says a character’s text is translated of what its switches say, as a new chat’s greeting will show it, and says nothing of 번역기’s', () =>
+  it('says nothing of a display for a character’s text or 번역기’s, which no chat shows, whatever 번역’s ofSource says', () =>
     server.withSession(async (session) => {
       await answerable(session);
       const character = crypto.randomUUID();
@@ -398,9 +398,10 @@ describe('Translator', () => {
         const text = await translateText(session, { title: null, character, models: {} }, 'Hello.', 'Korean', new AbortController().signal, () => {});
         return text.ok ? text.translation : null;
       };
-      expect(await made()).not.toHaveProperty('of');
       await setTranslate(session.store, null, { ofSource: true });
-      expect(await made()).toMatchObject({ text: '안녕.', of: 'source' });
+      const text = await made();
+      expect(text).toMatchObject({ text: '안녕.' });
+      expect(text).not.toHaveProperty('of');
       const tool = await translateOnTool(session, 'Hello.', 'Korean', new AbortController().signal, () => {});
       expect(tool.ok && tool.translation).not.toHaveProperty('of');
     }));
@@ -508,7 +509,7 @@ describe('a translation no chat keeps', () => {
       const chat = crypto.randomUUID();
       await session.translator.translate(chat, greeting, translationInput(session, chat, opened, [{ id: 'g', role: 'assistant', at: 0, selected: 0, versions: [greeting] }], { kind: 'message', index: 0 }));
       const language = translateSwitches(session.store, character).replyLanguage;
-      expect(textTranslation(session.store.get('character', character)!.value, 'Hello', language)?.receipt).toMatchObject({ replyId: 'gen_1', cost: null });
+      expect(openingTranslation(session.store.get('character', character)!.value, 'Hello', language)?.receipt).toMatchObject({ replyId: 'gen_1', cost: null });
       const ledger = await session.usage.read(signal);
       expect(ledger.ok && ledger.data.map(({ call }) => call.cost)).toEqual([null, null, null]);
     }));

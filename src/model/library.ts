@@ -66,9 +66,13 @@ export type Character = Mark & {
   // 추론을 본문에 표시: its replies keep the thinking blocks they write inside the text (connectors/thoughts) where they
   // are, for a bot that draws them itself. Absent: they move to the reply's reasoning.
   keepThoughts?: true;
-  // Translations of the card's readable texts (readableTexts), keyed by the text as the card holds it and the
-  // language, so an edited text or a changed language translates anew. A chat not begun shows its greetings' here.
-  translations?: TextTranslation[];
+  // 원문 | 번역 (design F6): translations of the card's readable texts (readableTexts) for reading it in its editor,
+  // keyed by the text as the card holds it and the language, so an edited text or a changed language translates anew.
+  // Each is of the card's text as written, which is not what a chat displays: no chat shows one.
+  cardTranslations?: TextTranslation[];
+  // Its greetings as a chat not begun translated them, keyed the same way: every new chat of it opens with them
+  // (design §6.3).
+  openingTranslations?: TextTranslation[];
   // The Risu chaId of a character brought from Risu: a move skips it, and 이미지만 넣기 finds it.
   risu?: string;
   // The modules on in its chats, in the order they were turned on (design §6.5). One that is gone reads as off.
@@ -120,7 +124,7 @@ export const PICTURE_PERCENT = { min: 10, max: 100 };
 // How its background picture is drawn (design §6.4). off keeps the picture but draws none; veil and blur name a step
 // (app/ui Shade), read by name, absent its default.
 export type Backdrop = { off?: true; veil?: string; blur?: string };
-type TextTranslation = { source: string; language: string; translation: Translation };
+export type TextTranslation = { source: string; language: string; translation: Translation };
 export type LoreFolder = { id: string; name: string };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -152,8 +156,12 @@ export const binsChat = (chat: { character: string | null } & Mark, characterLiv
 export const KEEP_DELETED = 7 * DAY;
 export const KEEP_DAYS = KEEP_DELETED / DAY;
 
-export const textTranslation = ({ translations }: Character, source: string, language: string) =>
-  translations?.find((each) => each.source === source && each.language === language)?.translation;
+const translationIn = (held: TextTranslation[] | undefined, source: string, language: string) =>
+  held?.find((each) => each.source === source && each.language === language)?.translation;
+
+export const cardTranslation = ({ cardTranslations }: Character, source: string, language: string) => translationIn(cardTranslations, source, language);
+
+export const openingTranslation = ({ openingTranslations }: Character, source: string, language: string) => translationIn(openingTranslations, source, language);
 
 export const readableTexts = (card: Card) =>
   [card.creatorNotes, card.description, card.personality, card.scenario, card.exampleDialogue, ...card.greetings].filter((text) => text.trim());

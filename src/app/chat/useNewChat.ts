@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Chat, ChatSummary } from '../../model/chat';
-import { textTranslation, type CharacterShelf } from '../../model/library';
+import { openingTranslation, type CharacterShelf } from '../../model/library';
 import { startChat } from '../../runtime/chat/chat-log';
 import { draftKey } from '../../runtime/device/drafts';
 import { followGreetings, greetingPreview, projectGreetings, startingGreetings } from '../../runtime/chat/greetings';
@@ -38,8 +38,8 @@ export function useNewChat(chatId: string, fresh: boolean, chat: Chat, shelf: Ch
   const at = picked === null ? -1 : ids.indexOf(picked);
   const selected = at === -1 ? null : at;
   const choices = useMemo(() => fresh && card
-    ? projectGreetings(greetings, ids, selected, (text) => textTranslation(shelf!.character, text, replyLanguage))
-    : null, [fresh, card, shelf?.character.translations, replyLanguage, ids, selected]);
+    ? projectGreetings(greetings, ids, selected, (text) => openingTranslation(shelf!.character, text, replyLanguage))
+    : null, [fresh, card, shelf?.character.openingTranslations, replyLanguage, ids, selected]);
   const unstarted: Shown | null = useMemo(() => {
     const preview = greetingPreview(choices, openedAt);
     return preview && { ...preview, live: null };

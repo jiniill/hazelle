@@ -2,14 +2,14 @@ import { unavailableCalibration } from '../../model/token-calibration';
 import { serverBackend } from '../store/backend';
 import { describe, expect, it, vi } from 'vitest';
 import type { Card, LoreEntry } from '../../engine/import/types';
-import { KEEP_DELETED, STARTER_AVATAR_ID, STARTER_CHARACTER_ID, textTranslation, type Character, type Lore } from '../../model/library';
+import { KEEP_DELETED, STARTER_AVATAR_ID, STARTER_CHARACTER_ID, cardTranslation, openingTranslation, type Character, type Lore } from '../../model/library';
 import { cachePrintId } from '../../model/cache';
 import { memoryId } from '../../model/memory';
 import { likenessId } from '../../model/likeness';
 import { randomBytes } from '../../vault/aead';
 import { sealFile } from '../../vault/files';
 import { api, holdAccount } from '../api';
-import { addAssets, addCharacter, followShared, addStarter, removeAssets, replaceAsset, restoreAssets, copyCharacter, createCharacter, illustrateSwitches, importCharacter, setIllustrate, pinToggle, setPinnedTogglesSpread, hideTool, setToolOrder, resetToggles, setAvatar, setDeleted, setBackdrop, setLook, setPictures, setTextTranslation, setToggleValues, setTranslate, translateSwitches, setRoles, setSpeech, setVoices, speechSwitches } from './characters';
+import { addAssets, addCharacter, followShared, addStarter, removeAssets, replaceAsset, restoreAssets, copyCharacter, createCharacter, illustrateSwitches, importCharacter, setIllustrate, pinToggle, setPinnedTogglesSpread, hideTool, setToolOrder, resetToggles, setAvatar, setDeleted, setBackdrop, setLook, setPictures, setCardTranslation, setOpeningTranslation, setToggleValues, setTranslate, translateSwitches, setRoles, setSpeech, setVoices, speechSwitches } from './characters';
 import { markDeleted, purgeExpired, purgeNow } from './removal';
 import { createFolder } from './folders';
 import { appendUserMessage, removeChat, restoreChat, startChat } from '../chat/chat-log';
@@ -420,22 +420,34 @@ describe('pinToggle', () => {
   });
 });
 
-describe('setTextTranslation', () => {
+describe('setCardTranslation', () => {
   it('keeps one per text and language, and drops those of texts the card no longer holds', async () => {
     const { store } = await server.account();
     const added = await addCharacter(store, { ...bare('루나'), card: { ...blankCard('루나'), description: 'Old', greetings: ['Hello'] } }, none, () => {});
     const id = added.ok ? added.data : '';
     const made = (text: string) => ({ text, receipt: null, at: 1 });
-    await setTextTranslation(store, id, 'Old', 'Korean', made('옛'));
-    await setTextTranslation(store, id, 'Hello', 'Korean', made('안녕'));
-    await setTextTranslation(store, id, 'Hello', 'Korean', made('안녕하세요'));
+    await setCardTranslation(store, id, 'Old', 'Korean', made('옛'));
+    await setCardTranslation(store, id, 'Hello', 'Korean', made('안녕'));
+    await setCardTranslation(store, id, 'Hello', 'Korean', made('안녕하세요'));
     await store.update('character', id, (current) => ({ ...current, card: { ...current.card, description: 'New' } }));
-    await setTextTranslation(store, id, 'New', 'Korean', made('새'));
-    expect(store.get('character', id)!.value.translations!.map(({ source, translation }) => [source, translation.text])).toEqual([
+    await setCardTranslation(store, id, 'New', 'Korean', made('새'));
+    expect(store.get('character', id)!.value.cardTranslations!.map(({ source, translation }) => [source, translation.text])).toEqual([
       ['Hello', '안녕하세요'],
       ['New', '새'],
     ]);
-    expect(textTranslation(store.get('character', id)!.value, 'Hello', 'Japanese')).toBeUndefined();
+    expect(cardTranslation(store.get('character', id)!.value, 'Hello', 'Japanese')).toBeUndefined();
+  });
+
+  it('keeps a greeting the editor translated from a new chat, and one a chat translated from the editor', async () => {
+    const { store } = await server.account();
+    const added = await addCharacter(store, { ...bare('루나'), card: { ...blankCard('루나'), greetings: ['<b>Hello</b>'] } }, none, () => {});
+    const id = added.ok ? added.data : '';
+    await setCardTranslation(store, id, '<b>Hello</b>', 'Korean', { text: '<b>안녕</b>', receipt: null, at: 1 });
+    expect(openingTranslation(store.get('character', id)!.value, '<b>Hello</b>', 'Korean')).toBeUndefined();
+    await setOpeningTranslation(store, id, '<b>Hello</b>', 'Korean', { text: '안녕', receipt: null, at: 2 });
+    const { value } = store.get('character', id)!;
+    expect(openingTranslation(value, '<b>Hello</b>', 'Korean')?.text).toBe('안녕');
+    expect(cardTranslation(value, '<b>Hello</b>', 'Korean')?.text).toBe('<b>안녕</b>');
   });
 });
 

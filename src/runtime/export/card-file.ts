@@ -76,14 +76,14 @@ export function charxContent(store: ObjectStore, id: string): ApiResult<CharxCon
     return [moduleOf(store, module, stored.value)];
   });
   const avatar = store.children('avatar', id)[0]?.value ?? null;
-  const { translatorNote, keepThoughts, statusScripts, translations } = character;
+  const { translatorNote, keepThoughts, statusScripts, cardTranslations, openingTranslations } = character;
   const bot: Bot = {
     card: filed(character.card, folderIds(character.loreFolders)),
     lore: own.lore,
     loreFolders: own.loreFolders,
     avatar: avatar?.type ?? null,
     assets: own.assets,
-    own: { character: { translatorNote, keepThoughts, statusScripts, translations }, likeness: own.likeness },
+    own: { character: { translatorNote, keepThoughts, statusScripts, cardTranslations, openingTranslations }, likeness: own.likeness },
     bundled: modules,
   };
   const refs: FileRef[] = [...(avatar ? [avatar.file] : []), ...own.files, ...modules.flatMap((module) => module.files)];

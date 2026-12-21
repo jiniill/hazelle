@@ -1,5 +1,6 @@
 import { count, list, text } from '../../connectors/values';
 import { isRecord } from '../../record';
+import type { TextTranslation } from '../../model/library';
 import type { Portrait, PortraitSource } from '../../model/likeness';
 import { fingerprint } from '../memory';
 import { add, convertModule, DEFAULT_ORDER, finite, lorebookSource, luaCodes, nativeHolds, readTriggers, record, regexScripts, stampIds, strings, triggerSource, type Converted, type ConvertedModule, type Json, type Tally, type Unstamped } from './convert';
@@ -82,7 +83,7 @@ export function hazelleSource(bot: Bot) {
     return pack.lore.map((entry) => (entry.folder === null ? entry : { ...entry, folder: entry.folder + from }));
   });
   const apart = setApart(packs.flatMap(({ pack }) => pack.regex), packs.flatMap(({ pack }) => pack.triggers), lore);
-  const { translatorNote, keepThoughts, statusScripts, translations } = bot.own.character;
+  const { translatorNote, keepThoughts, statusScripts, cardTranslations, openingTranslations } = bot.own.character;
   const status = statusScripts?.flatMap((id) => {
     const at = bot.card.regex.findIndex((script) => script.id === id);
     return at === -1 ? [] : [at];
@@ -100,7 +101,8 @@ export function hazelleSource(bot: Bot) {
         ...(translatorNote !== undefined && { translatorNote }),
         ...(keepThoughts && { keepThoughts }),
         ...(status && status.length > 0 && { statusScripts: status }),
-        ...(translations && translations.length > 0 && { translations: translations.map(({ source, language, translation }) => ({ source, language, text: translation.text, at: translation.at, ...(translation.of && { of: translation.of }) })) }),
+        ...(cardTranslations && cardTranslations.length > 0 && { translations: cardTranslations.map(filedTranslation) }),
+        ...(openingTranslations && openingTranslations.length > 0 && { openingTranslations: openingTranslations.map(filedTranslation) }),
       },
       likeness: bot.own.likeness,
       ...(bot.card.status && { status: bot.card.status }),
@@ -188,20 +190,29 @@ function profiles(raw: unknown): Profiles | null {
   return { portraits, at: raw.at };
 }
 
+const filedTranslation = ({ source, language, translation }: TextTranslation) => ({ source, language, text: translation.text, at: translation.at, ...(translation.of && { of: translation.of }) });
+
+const readTranslations = (raw: unknown): TextTranslation[] =>
+  list(raw)
+    .map(record)
+    .flatMap((each) => (typeof each.at === 'number' ? [{ source: text(each.source), language: text(each.language), translation: { text: text(each.text), receipt: null, at: each.at, ...(each.of === 'source' && { of: 'source' as const }) } }] : []));
+
 // statusScripts are places in the character's regex, named by the ids its scripts are stamped with here.
 function characterOwn(raw: Json, regex: RegexScript[]): CharacterOwn {
   const status = list(raw.statusScripts).flatMap((at) => {
     const script = typeof at === 'number' ? regex[at] : undefined;
     return script ? [script.id] : [];
   });
-  const translations = list(raw.translations)
-    .map(record)
-    .flatMap((each) => (typeof each.at === 'number' ? [{ source: text(each.source), language: text(each.language), translation: { text: text(each.text), receipt: null, at: each.at, ...(each.of === 'source' && { of: 'source' as const }) } }] : []));
+  // translations: the card's texts as its editor translated them. A file from before 2026-12-21 holds a new chat's
+  // greetings there too, which are then read in the editor alone.
+  const cardTranslations = readTranslations(raw.translations);
+  const openingTranslations = readTranslations(raw.openingTranslations);
   return {
     ...(typeof raw.translatorNote === 'string' && { translatorNote: raw.translatorNote }),
     ...(raw.keepThoughts === true && { keepThoughts: true as const }),
     ...(status.length > 0 && { statusScripts: status }),
-    ...(translations.length > 0 && { translations }),
+    ...(cardTranslations.length > 0 && { cardTranslations }),
+    ...(openingTranslations.length > 0 && { openingTranslations }),
   };
 }
 
