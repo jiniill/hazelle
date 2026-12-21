@@ -161,12 +161,13 @@ const services: Services = {
   pulse: openPulse(db),
 };
 
+const failureLogged = (work: Promise<unknown>) => work.catch((error: unknown) => log('background failed', { error: String(error) }));
 // Work a request leaves running after its answer; the shutdown waits for it.
 const background = new Set<Promise<unknown>>();
 const ctx: ExecutionContext = {
   waitUntil: (work) => {
     background.add(work);
-    work.catch((error: unknown) => log('background failed', { error: String(error) })).finally(() => background.delete(work));
+    void failureLogged(work).finally(() => background.delete(work));
   },
   passThroughOnException: () => {},
   props: {},
@@ -213,7 +214,9 @@ const hourly = () => {
   ctx.waitUntil(refreshModelsDev(db, outbound));
   ctx.waitUntil(forgetOldRecords(db));
   ctx.waitUntil(forgetPulse(db));
-  ctx.waitUntil(reconcile(dataDir, db, files).then(({ removed }) => removed.length && log('reconciled', { removed })));
+  // Not waited for at shutdown: a departed account's pictures go a request each, for most of an hour, and the shutdown
+  // would spend its whole deadline on them. A sweep cut at any point leaves the rest to the next (reconcile.ts).
+  void failureLogged(reconcile(dataDir, db, files).then(({ removed }) => removed.length && log('reconciled', { removed })));
   if (selfHost) ctx.waitUntil(release.refresh());
 };
 const eventLoop = monitorEventLoopDelay({ resolution: 20 });

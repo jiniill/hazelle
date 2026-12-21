@@ -11,8 +11,8 @@ import { authorization, type Signer } from './sigv4';
 export type R2Config = { endpoint: string; bucket: string; accessKeyId: string; secretAccessKey: string };
 
 const HEADERS_MS = 30_000;
-// Deletes at a time while a prefix is removed: R2 deletes one key per request.
-const DELETES = 8;
+// The keys one DeleteObjects request takes.
+const DELETES = 1000;
 const EMPTY = sha256Hex('');
 
 const unescape = (text: string) =>
@@ -66,10 +66,16 @@ export function r2Bucket(config: R2Config): R2Bucket {
     return { objects, prefixes };
   };
 
-  const remove = async (key: string) => {
-    const response = await send('DELETE', checkedKey(key));
-    if (!response.ok && response.status !== 404) await refused(response, `delete ${key}`);
-    await response.body?.cancel();
+  // A layout key holds nothing XML escapes. The answer is 200 even when keys were refused, each under an Error.
+  const removeAll = async (keys: string[]) => {
+    for (let start = 0; start < keys.length; start += DELETES) {
+      const batch = keys.slice(start, start + DELETES);
+      const body = new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?><Delete><Quiet>true</Quiet>${batch.map((key) => `<Object><Key>${checkedKey(key)}</Key></Object>`).join('')}</Delete>`);
+      const response = await send('POST', '', { delete: '' }, body);
+      if (!response.ok) await refused(response, `delete ${batch.length} keys`);
+      const failed = tags(await response.text(), /<Error>[\s\S]*?<Code>([^<]*)<\/Code>/g);
+      if (failed.length) throw new Error(`r2: delete refused ${failed.length} of ${batch.length} keys (${failed[0]})`);
+    }
   };
   const list = async (prefix: string) => (await listing({ prefix: checkedPrefix(prefix) })).objects.map(({ key }) => key).sort();
 
@@ -106,12 +112,10 @@ export function r2Bucket(config: R2Config): R2Bucket {
       return response.body;
     },
     sizes: async (prefix) => new Map((await listing({ prefix: checkedPrefix(prefix) })).objects.map(({ key, size }) => [key, size])),
-    delete: remove,
+    delete: (key) => removeAll([key]),
+    deleteAll: removeAll,
     list,
-    deletePrefix: async (prefix) => {
-      const keys = await list(prefix);
-      for (let start = 0; start < keys.length; start += DELETES) await Promise.all(keys.slice(start, start + DELETES).map(remove));
-    },
+    deletePrefix: async (prefix) => removeAll(await list(prefix)),
     prefixes: async () => (await listing({ prefix: 'files/', delimiter: '/' })).prefixes.filter(isPrefix).sort(),
     trim: async () => [],
   };

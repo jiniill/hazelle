@@ -8,7 +8,9 @@ type Common = {
   putFile(key: string, path: string): Promise<void>;
   archives(): Promise<{ key: string; modified: number }[]>;
   get(key: string): Promise<ReadableStream<Uint8Array> | null>;
+  // A key already gone is removed. A store that refuses any key throws: no caller takes a part for the whole.
   delete(key: string): Promise<void>;
+  deleteAll(keys: string[]): Promise<void>;
   list(prefix: string): Promise<string[]>;
   deletePrefix(prefix: string): Promise<void>;
   // Every incarnation's prefix that holds a picture, for the sweep of deleted accounts' pictures (reconcile.ts).

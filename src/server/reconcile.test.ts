@@ -51,11 +51,11 @@ describe('reconcile', () => {
     let finish!: () => void;
     const finishPromise = new Promise<void>((resolve) => { finish = resolve; });
     let deletes = 0;
-    const slow = { ...files, delete: async (key: string) => {
+    const slow = { ...files, deleteAll: async (keys: string[]) => {
       deletes++;
       reached();
       await finishPromise;
-      await files.delete(key);
+      await files.deleteAll(keys);
     } };
     const first = reconcile(dir, db, slow, NOW);
     await reachedPromise;
@@ -83,6 +83,27 @@ describe('reconcile', () => {
     expect(await reconcile(dir, db, files, NOW)).toEqual({ removed: [`files/${LIVE}/${ID}`] });
     expect([existsSync(join(dir, `files/${LIVE}/${ID}`)), existsSync(join(dir, `files/${LIVE}/${LATER}`))]).toEqual([false, true]);
     expect((await db.prepare('SELECT id FROM file_removals').all()).results).toEqual([{ id: LATER }]);
+  });
+
+  it('keeps every released picture marked when the store refuses one, and the next run removes them', async () => {
+    const db = setup();
+    const OTHER = 'e'.repeat(64);
+    await db.prepare('DELETE FROM snapshots').run();
+    await db.prepare('INSERT INTO file_removals (incarnation, id, size, created_at, released_at, due_at) VALUES (?1, ?2, 1, 0, 1, 2), (?1, ?3, 1, 0, 1, 2)').bind(LIVE, ID, OTHER).run();
+    const s3 = await fakeS3();
+    try {
+      const keys = [`files/${LIVE}/${ID}`, `files/${LIVE}/${OTHER}`];
+      for (const key of keys) s3.objects.set(key, new Uint8Array([1]));
+      s3.refused.add(keys[1]!);
+      await expect(reconcile(dir, db, r2Bucket(s3.config), NOW)).rejects.toThrow('r2: delete refused 1 of 2 keys (AccessDenied)');
+      expect((await db.prepare('SELECT removing FROM file_removals').all()).results).toEqual([{ removing: 1 }, { removing: 1 }]);
+      s3.refused.clear();
+      expect((await reconcile(dir, db, r2Bucket(s3.config), NOW)).removed).toEqual(keys);
+      expect(s3.objects.size).toBe(0);
+      expect(await db.prepare('SELECT COUNT(*) AS n FROM file_removals').first('n')).toBe(0);
+    } finally {
+      await s3.close();
+    }
   });
 
   it('lets other requests in between the lookups of a long sweep', async () => {

@@ -6,11 +6,12 @@ import { sha256Hex } from '../http';
 import { authorization } from './sigv4';
 
 // In-memory test R2 endpoint: verify signatures against received headers and paginate listings so paging executes.
-// requests captures method/path in arrival order.
+// requests captures method/path in arrival order. refused: keys a delete answers an Error for, as R2 does under its 200.
 export async function fakeS3(page = 2) {
   const config: R2Config = { endpoint: '', bucket: 'pictures', accessKeyId: 'test-key', secretAccessKey: 'test-secret' };
   const objects = new Map<string, Uint8Array>();
   const requests: string[] = [];
+  const refused = new Set<string>();
   const signer = { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey, region: 'auto', service: 's3' };
 
   const read = async (request: IncomingMessage) => {
@@ -49,6 +50,14 @@ export async function fakeS3(page = 2) {
         .writeHead(200, { 'content-type': 'application/xml' })
         .end(`<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><Name>${bucket}</Name><Prefix>${prefix}</Prefix><IsTruncated>${truncated}</IsTruncated>${entries.join('')}${truncated ? `<NextContinuationToken>${shown.at(-1)}</NextContinuationToken>` : ''}</ListBucketResult>`);
     }
+    if (key === '' && request.method === 'POST' && url.searchParams.has('delete')) {
+      const keys = [...new TextDecoder().decode(body).matchAll(/<Key>([^<]*)<\/Key>/g)].map((match) => match[1]!);
+      if (keys.length > 1000) return response.writeHead(400).end('<Error><Code>MalformedXML</Code></Error>');
+      for (const name of keys) if (!refused.has(name)) objects.delete(name);
+      return response
+        .writeHead(200, { 'content-type': 'application/xml' })
+        .end(`<?xml version="1.0" encoding="UTF-8"?><DeleteResult>${keys.filter((name) => refused.has(name)).map((name) => `<Error><Key>${name}</Key><Code>AccessDenied</Code></Error>`).join('')}</DeleteResult>`);
+    }
     const held = objects.get(key);
     switch (request.method) {
       case 'PUT':
@@ -58,14 +67,11 @@ export async function fakeS3(page = 2) {
       case 'HEAD':
         if (!held) return response.writeHead(404).end(request.method === 'GET' ? '<Error><Code>NoSuchKey</Code></Error>' : undefined);
         return response.writeHead(200, { 'content-length': held.byteLength }).end(request.method === 'GET' ? held : undefined);
-      case 'DELETE':
-        objects.delete(key);
-        return response.writeHead(204).end();
     }
     response.writeHead(405).end();
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   config.endpoint = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { config, objects, requests, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+  return { config, objects, requests, refused, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 }

@@ -45,6 +45,9 @@ export function diskBucket(dataDir: string): DiskBucket {
       await rm(temp, { force: true });
     }
   };
+  const remove = async (key: string) => {
+    await rm(path(key), { force: true });
+  };
   return {
     kind: 'disk',
     putFile: (key, source) => publish(key, (temp) => copyFile(source, temp)),
@@ -70,8 +73,9 @@ export function diskBucket(dataDir: string): DiskBucket {
         throw error;
       }
     },
-    delete: async (key) => {
-      await rm(path(key), { force: true });
+    delete: remove,
+    deleteAll: async (keys) => {
+      for (const key of keys) await remove(key);
     },
     list: async (prefix) => (await entries(directory(prefix))).filter((name) => ID.test(name)).sort().map((name) => `${prefix}${name}`),
     deletePrefix: async (prefix) => {

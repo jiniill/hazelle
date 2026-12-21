@@ -71,7 +71,7 @@ describe.each(Object.entries(kinds))('the %s bucket', (_, fresh) => {
     expect(await bucket.get(key('3'))).toBeNull();
   });
 
-  it('lists keys sorted across pages, names each prefix once, and deletes one key or the whole prefix', async () => {
+  it('lists keys sorted across pages, names each prefix once, and deletes one key, several or the whole prefix', async () => {
     const bucket = fresh();
     for (const char of ['c', 'a', 'b']) await bucket.put(key(char), new Uint8Array([1]));
     for (const char of ['d', 'e', 'f']) await bucket.put(key(char, `files/${OTHER}/`), new Uint8Array([1]));
@@ -80,6 +80,9 @@ describe.each(Object.entries(kinds))('the %s bucket', (_, fresh) => {
     await bucket.delete(key('b'));
     await bucket.delete(key('b'));
     expect(await bucket.list(PREFIX)).toEqual([key('a'), key('c')]);
+    await bucket.deleteAll([key('a'), key('b'), key('d', `files/${OTHER}/`)]);
+    expect(await bucket.list(PREFIX)).toEqual([key('c')]);
+    expect(await bucket.list(`files/${OTHER}/`)).toEqual([key('e', `files/${OTHER}/`), key('f', `files/${OTHER}/`)]);
     await bucket.deletePrefix(PREFIX);
     expect(await bucket.list(PREFIX)).toEqual([]);
     expect(await bucket.prefixes()).toEqual([`files/${OTHER}/`]);
@@ -113,6 +116,25 @@ it('the r2 bucket lists a prefix’s sizes across pages without a HEAD, and a re
   expect(s3.requests).toEqual(['GET /pictures/', 'GET /pictures/']);
   expect(await bucket.sizes(`files/${'c'.repeat(32)}/`)).toEqual(new Map());
   await expect(r2Bucket({ ...s3.config, secretAccessKey: 'wrong' }).get(key('a'))).rejects.toThrow(`r2: get ${key('a')} answered 403`);
+});
+
+it('the r2 bucket removes a prefix of more keys than one request takes, and throws when the store refuses a key', async () => {
+  const wide = await fakeS3(1000);
+  try {
+    const bucket = r2Bucket(wide.config);
+    const keys = Array.from({ length: 1001 }, (_, at) => `${PREFIX}${at.toString(16).padStart(64, '0')}`);
+    for (const name of keys) wide.objects.set(name, new Uint8Array([1]));
+    await bucket.deletePrefix(PREFIX);
+    expect(wide.objects.size).toBe(0);
+    expect(wide.requests.filter((request) => request.startsWith('POST '))).toHaveLength(2);
+
+    for (const name of keys.slice(0, 2)) wide.objects.set(name, new Uint8Array([1]));
+    wide.refused.add(keys[1]!);
+    await expect(bucket.deleteAll(keys.slice(0, 2))).rejects.toThrow('r2: delete refused 1 of 2 keys (AccessDenied)');
+    expect([...wide.objects.keys()]).toEqual([keys[1]]);
+  } finally {
+    await wide.close();
+  }
 });
 
 it('the r2 bucket and its cache sign a put with the SHA-256 they are handed, which the store checks the body against', async () => {

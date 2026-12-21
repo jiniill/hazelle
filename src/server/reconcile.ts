@@ -74,11 +74,11 @@ async function reconcileOnce(dataDir: string, db: Db, files: Bucket, now: number
     )
     .bind(now)
     .all<{ incarnation: string; id: string }>();
-  for (const { incarnation, id } of released) {
-    await files.delete(fileKey(incarnation, id));
-    await db.prepare('DELETE FROM file_removals WHERE incarnation = ? AND id = ?').bind(incarnation, id).run();
-    removed.push(fileKey(incarnation, id));
-  }
+  // Only this run marks, and it marked every row it was answered: the marked rows are the keys just removed.
+  const releasedKeys = released.map(({ incarnation, id }) => fileKey(incarnation, id));
+  await files.deleteAll(releasedKeys);
+  await db.prepare('DELETE FROM file_removals WHERE removing = 1').run();
+  removed.push(...releasedKeys);
 
   // A database and its -wal and -shm go together, and only when all three have settled.
   const databases = new Map<string, { names: string[]; newest: number }>();
