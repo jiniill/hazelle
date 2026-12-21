@@ -4,16 +4,16 @@ import { fit, SERVICE_TIERS, VERBOSITY, WHOLE, type Accepts, type Change, type M
 import { entryName, replyLimit, type Starred } from '../../connectors/types';
 import type { Stored } from '../../model/kinds';
 import { profileUsers, renameProfile, setProfileSettings, withSettings, type ProfileUser } from '../../runtime/models/profiles';
-import { choices } from '../common/reading';
-import { DetailFold } from '../common/DetailFold';
-import { RetriesRow } from '../common/RetriesRow';
-import { typedText } from '../common/typed';
-import { useAutosave } from '../common/useAutosave';
-import { DISCOUNT, PDF_SEND, UNSET } from '../common/words';
+import { choices } from './reading';
+import { DetailFold } from './DetailFold';
+import { RetriesRow } from './RetriesRow';
+import { typedText } from './typed';
+import { useAutosave } from './useAutosave';
+import { DISCOUNT, PDF_SEND, UNSET } from './words';
 import { useConnections, useSettings, useStore } from '../session';
 import { ChoiceGroup, NumberInput, PhraseField, Section, SettingGroup, SettingRow, Switch, TextField } from '../ui';
-import { CACHE, changeLine, EXTRA_LABEL, extraError, followsRetries, DETAIL, LEVELS, levelName, MAIN, NUMBER, PDF_KEEP_WORDS, PROFILE_ROWS, SERVICE_TIER_LABEL, SERVICE_TIER_WORDS, VERBOSITY_LABEL, VERBOSITY_WORDS, type Field } from '../common/settingWords';
-import { count, readCount, readOptional, readTyped } from '../common/typedNumber';
+import { CACHE, changeLine, EXTRA_LABEL, extraError, followsRetries, DETAIL, LEVELS, levelName, MAIN, NUMBER, PDF_KEEP_WORDS, PROFILE_ROWS, SERVICE_TIER_LABEL, SERVICE_TIER_WORDS, VERBOSITY_LABEL, VERBOSITY_WORDS, type Field } from './settingWords';
+import { count, readCount, readOptional, readTyped } from './typedNumber';
 
 const whole = (field: Field | 'budget') => field === 'budget' || field === 'context' || WHOLE.has(field);
 // undefined: left empty, which unsets it. null: not a number the field takes.
@@ -355,5 +355,5 @@ export function useProfileEditor(stored: Stored<'profile'>, { model, retries }: 
     setDrafts({});
     return (await save(cleared)) ? previous : null;
   }
-  return { status, name, rename, flush, clear, removing, shown, users, rows };
+  return { status, name, rename, flush, clear, removing, shown, users, rows, numberRow };
 }

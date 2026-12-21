@@ -406,7 +406,9 @@ const UTILITY: Block[] = [
   { id: 'utility:postEverything', name: null, kind: 'slot', slot: 'postEverything' },
 ];
 // A chat whose prompt is gone has no block for an @@inject_at entry to go into.
-export const conversationBlocks = (scope: ChatScope) => (scope.promptOut ? UTILITY : (scope.prompt?.blocks ?? []));
+type ConversationBlocks = Pick<ChatScope, 'promptOut' | 'prompt'>;
+export const conversationBlocks = (scope: ConversationBlocks) => (scope.promptOut ? UTILITY : (scope.prompt?.blocks ?? []));
+export const hasMemoryBlock = (scope: ConversationBlocks) => conversationBlocks(scope).some((block) => block.kind === 'slot' && block.slot === 'memory');
 
 function conversation({ scope, seed, countTokens, budget, fit, continuing, answerInstruction, direction = '', memory, tools, notes = '', additional = [], pictures }: PromptInput): Assembled | TooLong {
   const { prompt } = scope;

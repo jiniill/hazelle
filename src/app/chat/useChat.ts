@@ -55,7 +55,7 @@ import { useChatState } from './useChatState';
 import { useChatPolishing } from './useChatPolishing';
 import { useChatTranslation } from './useChatTranslation';
 import { useChatAttachments } from './useChatAttachments';
-import { useChatSettings } from './useChatSettings';
+import { useChatSettings } from '../common/useChatSettings';
 import { useChatPanels } from './useChatPanels';
 import { useChatToggles } from './useChatToggles';
 import { joinParts } from './joinParts';
@@ -111,7 +111,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const pre = stages.pre.length > 0;
   const post = stages.post.length > 0;
   const agents = useMemo(() => ({ pre, post }), [pre, post]);
-  const { unstarted, unsaved, pickGreeting, starting } = useNewChat(chatId, item === null, chat, shelf, translate.replyLanguage);
+  const { unstarted, unsaved, firstVisit, pickGreeting, starting } = useNewChat(chatId, item === null, chat, shelf, translate.replyLanguage);
   const openingMessages = useMemo(() => unstarted ? [unstarted] : [], [unstarted]);
   const [width, height] = useViewport().split('x').map(Number);
   const { messages, display: view, placed, pending: displayPending, error: displayError, retry: retryDisplay, retryRegex, stuck } = useChatDisplay(chatId, { chat, messages: openingMessages }, { width: width!, height: height! });
@@ -178,7 +178,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const onboarding = useMemo(() => (item === null ? activeOnboarding(card?.onboarding) : null), [item === null, card?.onboarding]);
   const modelMenu = useMenuHandle();
   const castMenu = useMenuHandle();
-  const { actions: panelActions, openInfo, flipTool, ...panels } = useChatPanels(chatId, id, tools, onboarding !== null, features.memory, messages, replyTarget);
+  const { actions: panelActions, openInfo, flipTool, ...panels } = useChatPanels(chatId, id, tools, firstVisit && onboarding !== null, features.memory, messages, replyTarget);
   const timePin = useTimePin();
   const [branching, setBranching] = useState(false);
   const { found, search, actions: searchActions } = useChatSearch(messages, view, translation.flipped, seekTo, seed);

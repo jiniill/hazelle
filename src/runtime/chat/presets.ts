@@ -74,7 +74,7 @@ function withLayer<T extends Held>(chat: T, { main, prompt, sendsPrompt, transla
   return { ...cleared, models: main ? { ...chat.models, main } : without(chat.models, 'main'), ...(prompt !== undefined && { prompt }), ...(sendsPrompt && { sendsPrompt }) };
 }
 
-// How a chat takes a change, stored or not yet (app/chat useChatSettings).
+// How a chat takes a change, stored or not yet (app/common useChatSettings).
 export type SetChat = (change: <T extends Held>(chat: T) => T) => Promise<Done>;
 
 // A pick: the chat's own parts as one change, then the preset's prompt's toggle values where toggle values live. If

@@ -21,7 +21,7 @@ import { randomBytes } from '../../vault/aead';
 import { SessionProvider, useTranslatingVersion } from '../session';
 import { probeRoot } from '../ui/probe';
 import { useChatIllustrations } from './useChatIllustrations';
-import { useChatSettings } from './useChatSettings';
+import { useChatSettings } from '../common/useChatSettings';
 import { useChatStatus } from './useChatStatus';
 import { useChatTranslation } from './useChatTranslation';
 import { useDraft } from './useDraft';

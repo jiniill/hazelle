@@ -26,7 +26,7 @@ export function MemoryDefaults() {
   const found = retrievalRoom(value.budget);
   const sum = value.budget + found + value.batch + value.window;
   return (
-    <MemoryFields value={value} onChange={save.change} label="새 채팅에서 켜기" rows={<AccountTaskModel task="memory" runs={taskRuns(writer, describeMemoryFailure)} />}>
+    <MemoryFields value={value} onChange={save.change} rows={<AccountTaskModel task="memory" runs={taskRuns(writer, describeMemoryFailure)} />}>
       {/* Off, a request fills no memory slot, so this split is not what it sends. */}
       {value.on && (
         <MemorySplit

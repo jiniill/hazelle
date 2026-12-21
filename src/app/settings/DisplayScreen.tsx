@@ -7,18 +7,18 @@ import { CacheNoteRow } from '../common/CacheNoteRow';
 import { ACTS } from '../common/acts';
 import { readPicturePercent } from '../common/picturePercent';
 import { HidePicturesRow, presetChoices, ReadingRows } from '../common/ReadingRows';
-import { LOOK_CHAT, LOOK_SAMPLE } from '../common/lookSample';
+import { LOOK_SAMPLE } from '../common/lookSample';
 import { choices, SIDE, lookOf, presetOf, type Preset } from '../common/reading';
 import { usePresetActs } from '../common/usePresetActs';
 import { useTypedNumber } from '../common/typed';
 import { reader } from '../common/typedNumber';
-import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, PAGES, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
+import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, SCOPE, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
 import { useDisplay } from '../display';
 import { useSettings, useStore } from '../session';
-import { backBar } from '../shell/router';
+import { DeviceSettings } from './DeviceSettings';
 import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
-import { ACCENT, BG, Button, DIALOGUE, QUOTE_SHAPE, ChoiceGroup, ColorDot, Disclosure, INK, MenuItem, NavBar, NumberInput, ReadingPreview, Screen, Section, SettingGroup, SettingRow, Swatches, Switch, MODE, type Mode } from '../ui';
+import { ACCENT, BG, Button, DIALOGUE, QUOTE_SHAPE, ChoiceGroup, ColorDot, Disclosure, INK, MenuItem, NumberInput, Section, SettingGroup, SettingRow, Swatches, Switch, MODE, type Mode } from '../ui';
 
 const SLOTS: Record<Mode, string> = { light: '밝은 모드일 때', dark: '어두운 모드일 때' };
 const SLOT_KEYS = Object.keys(SLOTS) as Mode[];
@@ -57,16 +57,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
       </>,
     );
   return (
-    <Screen
-      width="page"
-      top={<NavBar title={PAGES.display} {...backBar(back)} />}
-      aside={
-        <Section title="미리보기">
-          <ReadingPreview label="미리보기" reading={reading} rows={LOOK_CHAT.rows} />
-        </Section>
-      }
-      stickyAside
-    >
+    <DeviceSettings page="display" back={back}>
       <Section
         title={PRESET.noun}
         note={unread > 0 ? `읽지 못한 ${PRESET.noun} ${unread}개` : undefined}
@@ -88,6 +79,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           <SettingGroup label={DETAIL}>
             <SettingRow
               label="시스템 설정 연동"
+              description={DEVICE}
               help={{ text: '기기의 밝은·어두운 모드에 맞춰 프리셋을 자동으로 전환해요. 직접 변경한 값은 모드가 바뀔 때 프리셋 설정으로 돌아가요.', demo: { name: 'followSystem' } }}
               control={<Switch label="시스템 설정 연동" checked={display.follow !== null} disabled={display.follow === null && presets.length === 0} onChange={followSystem} />}
             />
@@ -104,7 +96,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
         </Disclosure>
       </Section>
       {acts.dialog}
-      <Section title="색">
+      <Section title="색" tag={{ label: DEVICE }}>
         <SettingGroup label="색">
           <SettingRow label="모드" control={<ChoiceGroup layout="fit" label="모드" options={choices(MODE)} value={display.mode} onChange={(mode) => changeDisplay({ mode })} />} />
           <SettingRow
@@ -117,7 +109,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           <SettingRow label="강조" control={<ChoiceGroup label="강조" options={colorChoices('accent', ACCENT)} value={display.accent} onChange={(accent) => changeDisplay({ accent })} />} />
         </SettingGroup>
       </Section>
-      <Section title="이미지">
+      <Section title="이미지" tag={{ label: DEVICE }}>
         <SettingGroup label="이미지">
           <HidePicturesRow />
           <PictureWidestRow />
@@ -143,20 +135,20 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           />
         </SettingGroup>
       </Section>
-      <Section title="텍스트">
+      <Section title="텍스트" tag={{ label: DEVICE }}>
         <SettingGroup label="텍스트">
           <ReadingRows />
           <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />
         </SettingGroup>
       </Section>
-      <Section title={CHAT_LOOK}>
+      <Section title={CHAT_LOOK} tag={{ label: SCOPE.default }}>
         <SettingGroup label={CHAT_LOOK}>
           <InkRow />
           <UsageShownRow />
           <CacheNoteRow />
         </SettingGroup>
       </Section>
-    </Screen>
+    </DeviceSettings>
   );
 }
 

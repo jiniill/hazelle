@@ -1,3 +1,4 @@
+import type { LucideIcon } from 'lucide-react';
 import type { ModelRef, Role } from '../../connectors/assignment';
 import { entryName, entryOf } from '../../connectors/types';
 import { takesRole } from '../../connectors/registry';
@@ -46,6 +47,8 @@ type Props = {
   label?: string;
   help?: string;
   description?: string;
+  resolved?: string;
+  icon?: LucideIcon;
   // Why what the row picks cannot run now.
   error?: string;
   own: ModelRef | undefined;
@@ -56,16 +59,17 @@ type Props = {
   onPick: (ref: ModelRef | null) => void;
 };
 
-export function RolePicker({ role, label = nameOf(role), help, description, error, own, follow, connections, onPick }: Props) {
-  const current = own ? modelName(own, connections) : (follow ?? NOT_PICKED);
+export function RolePicker({ role, label = nameOf(role), help, description, resolved, icon, error, own, follow, connections, onPick }: Props) {
+  const current = resolved ?? (own ? modelName(own, connections) : (follow ?? NOT_PICKED));
   return (
     <SettingRow
       label={label}
+      icon={icon}
       help={help}
       description={description}
       error={error}
       control={
-        <Menu place="below-end" label={label} trigger={(opener) => <ChipButton variant="field" label={current} title={label} {...opener} />}>
+        <Menu place="below-end" label={label} trigger={(opener) => <ChipButton variant={icon ? 'value' : 'field'} label={current} title={label} {...opener} />}>
           <RoleChoices role={role} own={own} follow={follow} connections={connections} onPick={onPick} />
         </Menu>
       }

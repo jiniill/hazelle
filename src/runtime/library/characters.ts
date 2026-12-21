@@ -325,11 +325,15 @@ function setScoped<S extends Scoped>(store: ObjectStore, character: string | nul
   return changeSettings(store, (current) => ({ ...current, [scope]: fill(current[scope] as SwitchesOf[S] | undefined, change) }));
 }
 
-// On starts from the shared switches as they are; off follows them again.
-function setOwnScoped<S extends Scoped>(store: ObjectStore, character: string, scope: S, own: boolean): Promise<ApiResult<Stored<'character'>>> {
-  const fill = FILL[scope] as (saved: SwitchesOf[S] | undefined) => SwitchesOf[S];
-  const copy = (OWN_FROM[scope] as (shared: SwitchesOf[S]) => SwitchesOf[S])(fill(accountSettings(store)[scope] as SwitchesOf[S] | undefined));
-  return store.update('character', character, (current) => (own ? { ...current, [OWN[scope]]: copy } : without(current, OWN[scope])));
+// A scoped editor's first change takes the shared values and applies the edit in a single character write.
+// null removes the override, so a later shared change reaches this character again.
+export function setCharacterTask<S extends Scoped>(store: ObjectStore, character: string, scope: S, change: Partial<SwitchesOf[S]> | null): Promise<ApiResult<Stored<'character'>>> {
+  const key = OWN[scope];
+  if (change === null) return store.update('character', character, (current) => without(current, key));
+  const fill = FILL[scope] as (saved: SwitchesOf[S] | undefined, change?: Partial<SwitchesOf[S]>) => SwitchesOf[S];
+  const shared = fill(accountSettings(store)[scope] as SwitchesOf[S] | undefined);
+  const copy = (OWN_FROM[scope] as (shared: SwitchesOf[S]) => SwitchesOf[S])(shared);
+  return store.update('character', character, (current) => ({ ...current, [key]: fill((current[key] as SwitchesOf[S] | undefined) ?? copy, change) }));
 }
 
 // Reverse disables input translation regardless of saved input. Absent prompt follows the account translation default,
@@ -344,7 +348,7 @@ export function translateSwitches(store: Pick<ObjectStore, 'get'>, character: st
 
 export const setTranslate = (store: ObjectStore, character: string | null, change: Partial<TranslateSwitches>) => setScoped(store, character, 'translate', change);
 
-export const setOwnTranslate = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'translate', own);
+export const setOwnTranslate = (store: ObjectStore, character: string, own: boolean) => setCharacterTask(store, character, 'translate', own ? {} : null);
 
 // Absent auto, spend, pov and comic are off; an absent ladder draws one picture. A chat reads them through 기능 (runtime/tasks/features chatIllustrate).
 export type IllustrateSetup = Omit<IllustrateSwitches, 'auto' | 'spend' | 'ladder' | 'pov' | 'comic'> & { auto: boolean; spend: boolean; ladder: Rung[]; pov: boolean; comic: boolean; own: boolean };
@@ -356,7 +360,7 @@ export function illustrateSwitches(store: Pick<ObjectStore, 'get'>, character: s
 
 export const setIllustrate = (store: ObjectStore, character: string | null, change: Partial<IllustrateSwitches>) => setScoped(store, character, 'illustrate', change);
 
-export const setOwnIllustrate = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'illustrate', own);
+export const setOwnIllustrate = (store: ObjectStore, character: string, own: boolean) => setCharacterTask(store, character, 'illustrate', own ? {} : null);
 
 // A chat reads them through 기능 (runtime/tasks/features chatSpeech). voice and narrator: what its readings take, the
 // character's own over the shared ones, where voices holds both as picked; roles: the character's 배역.
@@ -393,7 +397,7 @@ export async function setRoles(store: ObjectStore, character: string, roles: rea
   return store.update('character', character, (current) => ({ ...current, voices: named.length ? { ...current.voices, roles: named } : without(current.voices ?? {}, 'roles') }));
 }
 
-export const setOwnSpeech = (store: ObjectStore, character: string, own: boolean) => setOwnScoped(store, character, 'speech', own);
+export const setOwnSpeech = (store: ObjectStore, character: string, own: boolean) => setCharacterTask(store, character, 'speech', own ? {} : null);
 
 // Append global then character note. Trim only on read: autosave trimming would eat a newline still being typed.
 export function translatorNotes(store: ObjectStore, character: string | null): string {

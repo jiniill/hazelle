@@ -2,7 +2,7 @@ import { KeyRound, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { bareModel } from '../../connectors/chat-completions';
 import { modelSettings, resolveConnection, RETRIES } from '../../connectors/registry';
-import { refOf } from '../../connectors/assignment';
+import { fitsRole, refOf, sameModelRef } from '../../connectors/assignment';
 import { entriesOf, entryKey, entryName, entryTerms, type Model, type Starred } from '../../connectors/types';
 import type { Stored } from '../../model/kinds';
 import { catalogKey, type CatalogResult } from '../../runtime/models/catalog';
@@ -16,7 +16,7 @@ import { useSearch } from '../common/useSearch';
 import { RetriesRow } from '../common/RetriesRow';
 import { followsRetries, NO_PROFILE_VALUES, profileLine } from '../common/settingWords';
 import { useAutosave } from '../common/useAutosave';
-import { KEY_VIEW, MODEL_SETTINGS, searchOf, STARRED } from '../common/words';
+import { KEY_VIEW, MODEL_ROLES, MODEL_SETTINGS, searchOf, STARRED } from '../common/words';
 import { MARKS } from '../common/tutorial';
 import { useSession, useSettings } from '../session';
 import { backBar, navigate } from '../shell/router';
@@ -49,7 +49,7 @@ function tags(model: Model): string[] {
 
 export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'connection'>; back: Back }) {
   const { store, catalogs } = useSession();
-  const { retries: shared, profile: defaultProfile } = useSettings();
+  const { retries: shared, profile: defaultProfile, models } = useSettings();
   const toast = useToast();
   const removal = useRemoval();
   const { id, value: connection } = stored;
@@ -87,6 +87,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
   const shown = search.found.filter(({ model }) => filter === 'all' || !known || FILTERS[filter].test(model));
   const entriesShown = shown.flatMap(({ model, added }) => (added ? [model] : []));
   const modelsShown = shown.flatMap(({ model, added }) => (added ? [] : [model]));
+  const firstChatModel = modelsShown.find((model) => fitsRole(model, 'main'));
 
   // The first add stays on the list; a model already added asks the new entry's name.
   function add(model: Model) {
@@ -125,6 +126,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
       <ListItem
         key={entryKey(entry)}
         title={name}
+        badge={models.main && sameModelRef(models.main, refOf(id, entry)) ? MODEL_ROLES.main : undefined}
         code={entry.id}
         description={choice ? profileLine(choice, defaultProfile, NO_PROFILE_VALUES) : undefined}
         tags={!listed ? ['목록에 없음'] : entry.protocol === 'unsupported' ? ['지원 안 됨', ...tags(entry)] : tags(entry)}
@@ -215,7 +217,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
                   <List label={STARRED} keys={entriesShown.map(entryKey)} box>{(index) => entryRow(entriesShown[index]!)}</List>
                 </GuideMark>
               )}
-              {modelsShown.length > 0 && <List label="모델" keys={modelsShown.map((model) => model.id)} box>{(index) => modelRow(modelsShown[index]!, index === 0)}</List>}
+              {modelsShown.length > 0 && <List label="모델" keys={modelsShown.map((model) => model.id)} box>{(index) => modelRow(modelsShown[index]!, modelsShown[index] === firstChatModel)}</List>}
             </Stack>
           ) : (
             catalog?.ok && <Empty variant="section">{search.none ?? (filter !== 'all' ? '조건에 맞는 모델이 없어요.' : '모델이 없어요.')}</Empty>

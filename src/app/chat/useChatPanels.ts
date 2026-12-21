@@ -35,7 +35,7 @@ export function useChatPanels(chatId: string, id: string | null, tools: ToolMenu
   })?.module;
   useEffect(() => { if (askingTool) setPanels((current) => opened(current, { kind: 'tool', module: askingTool }, pairs)); }, [askingTool, pairs]);
   const flipPanel = (next: Panel, same: (current: Panel) => boolean) => setPanels((current) => (current.panel && same(current.panel) ? { ...current, panel: null } : opened(current, next, pairs)));
-  const flipKind = (kind: 'bookmarks' | 'lineage' | 'lore' | 'autopilot' | 'toggles' | 'state' | 'phone') => flipPanel({ kind }, (current) => current.kind === kind);
+  const flipKind = (kind: 'settings' | 'bookmarks' | 'lineage' | 'lore' | 'autopilot' | 'toggles' | 'state' | 'phone') => flipPanel({ kind }, (current) => current.kind === kind);
 
   useEffect(() => {
     if (replyTarget && panel?.kind === 'info') setInfoPick(pickStarted(messages, replyTarget));
@@ -49,6 +49,7 @@ export function useChatPanels(chatId: string, id: string | null, tools: ToolMenu
     openInfo,
     flipTool: (module: string) => flipPanel({ kind: 'tool', module }, (current) => current.kind === 'tool' && current.module === module),
     actions: {
+      flipSettings: () => flipKind('settings'),
       bookmarks: () => flipKind('bookmarks'),
       lineage: () => flipKind('lineage'),
       lore: () => flipKind('lore'),

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Chat, ChatSummary } from '../../model/chat';
 import { textTranslation, type CharacterShelf } from '../../model/library';
 import { startChat } from '../../runtime/chat/chat-log';
@@ -7,6 +7,7 @@ import { followGreetings, greetingPreview, projectGreetings, startingGreetings }
 import type { Shown } from '../../runtime/chat/talk';
 import type { Starting } from '../../runtime/chat/turn';
 import type { Unsaved } from '../../runtime/chat/turn-context';
+import { useFreshChat } from '../common/NewChat';
 import { useSession } from '../session';
 import { navigate } from '../shell/router';
 import { sameItems } from './rowPart';
@@ -17,17 +18,23 @@ const sameTexts = sameItems<string>(Object.is);
 export function useNewChat(chatId: string, fresh: boolean, chat: Chat, shelf: CharacterShelf<ChatSummary> | null, replyLanguage: string) {
   const { store, drafts } = useSession();
   const card = shelf?.character.card ?? null;
-  const [openedAt] = useState(() => Date.now());
+  const kept = useFreshChat()?.opening;
+  const [previous] = useState(() => kept?.current);
+  const [openedAt] = useState(() => previous?.openedAt ?? Date.now());
   const greetings = card?.greetings ?? [];
   // Preserve greeting ids through first save so seeds and story rows stay stable; each follows its greeting through the
   // card's edits beside the chat, and the pick follows its id. A picked greeting the card drops leaves the default.
-  const [opening, setOpening] = useState(() => ({ texts: greetings, ids: followGreetings([], [], greetings) }));
-  const [picked, setPicked] = useState<string | null>(null);
+  const [opening, setOpening] = useState(() => previous ?? { texts: greetings, ids: followGreetings([], [], greetings) });
+  const [picked, setPicked] = useState<string | null>(() => previous?.picked ?? null);
   let { ids } = opening;
   if (!sameTexts(opening.texts, greetings)) {
     ids = followGreetings(opening.texts, ids, greetings);
     setOpening({ texts: greetings, ids });
   }
+  // Settings can unmount the phone's chat. Keep the last committed greeting and its random-tag seeds.
+  useLayoutEffect(() => {
+    if (kept) kept.current = { openedAt, texts: opening.texts, ids: opening.ids, picked };
+  }, [kept, openedAt, opening, picked]);
   const at = picked === null ? -1 : ids.indexOf(picked);
   const selected = at === -1 ? null : at;
   const choices = useMemo(() => fresh && card
@@ -71,5 +78,5 @@ export function useNewChat(chatId: string, fresh: boolean, chat: Chat, shelf: Ch
     return (start.current = { greeting: greetings && greetings.choices[greetings.selected]!.id, saved });
   }
 
-  return { unstarted, unsaved, pickGreeting: (index: number) => setPicked(ids[index]!), starting };
+  return { unstarted, unsaved, firstVisit: !previous, pickGreeting: (index: number) => setPicked(ids[index]!), starting };
 }

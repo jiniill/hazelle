@@ -1,7 +1,8 @@
 import { Check, GraduationCap, PartyPopper } from 'lucide-react';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { markSeen } from '../../runtime/chat/chat-context';
-import { useConnections, useReplied, useSettings, useStore } from '../session';
+import { sharedModel } from '../../runtime/models/assignment';
+import { useCaptured, useConnections, useReplied, useSettings, useStore } from '../session';
 import { navigate, useRoute } from '../shell/router';
 import { Button, Cheer, Coach, Dialog, guideShown, Intro, List, ListItem, Row, Stack, Tag, Text, useGuideTarget } from '../ui';
 import { stepAt, TUTORIALS, type Facts, type Tutorial } from './tutorial';
@@ -23,7 +24,10 @@ export function useTutorials(): Tutorials {
 function useFacts(): Facts {
   const route = useRoute();
   const connections = useConnections();
-  return { route, connection: connections[0]?.id ?? null, added: connections.some(({ value }) => value.starred.length > 0) };
+  const main = useCaptured((store) => sharedModel(store, 'main', null), []);
+  return 'kind' in main
+    ? { route, connection: connections[0]?.id ?? null, added: false }
+    : { route, connection: main.connection.id, added: true };
 }
 
 // Persist running until stopped/end closed. Mark finished on reaching the end:

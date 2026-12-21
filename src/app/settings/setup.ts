@@ -1,21 +1,12 @@
 import { refOf, sameModelRef, type ModelRef, type Role } from '../../connectors/assignment';
 import { entryName } from '../../connectors/types';
-import { FEATURE_LABS, type Feature } from '../../model/features';
+import type { Feature } from '../../model/features';
 import type { Stored } from '../../model/kinds';
 import type { Route, RouteFailure, RolePick } from '../../runtime/models/assignment';
 import type { Overview, TaskRun } from '../../runtime/tasks/overview';
-import {
-  describeIllustrateFailure,
-  describeMascotFailure,
-  describeStatusFailure,
-  describeMemoryFailure,
-  describePrereadFailure,
-  describeRoleFailure,
-  describeTranslateFailure,
-  describeTurnFailure,
-} from '../common/failure';
-import { taskRuns, type TaskRuns } from '../common/taskRuns';
-import { EMPTY_VALUE, FEATURE_NAMES, FEATURES_TITLE, follows, IDLE_MODELS, LAB, MODEL_PINNED, MODEL_ROLES, NOT_PICKED, NOT_STARRED, onOff, PAGES, promptName, SCOPE, STARRED, TOOL } from '../common/words';
+import { describeRoleFailure, describeTurnFailure } from '../common/failure';
+import { automatic, taskState } from '../common/taskState';
+import { EMPTY_VALUE, FEATURE_NAMES, FEATURES_TITLE, follows, IDLE_MODELS, MODEL_PINNED, MODEL_ROLES, NOT_PICKED, NOT_STARRED, PAGES, promptName, SCOPE, STARRED } from '../common/words';
 import type { FlowColumn, FlowEdge, FlowKind, FlowNode } from '../ui';
 
 // 내 구성: the map and what needs fixing, both read off one Overview (runtime/tasks/overview).
@@ -32,46 +23,21 @@ const nodeOf = {
 };
 const routeNode = (route: Route) => nodeOf.model(refOf(route.connection.id, route.model));
 
-export type Finding = { node: string; title: string; why: string };
+export type Finding = { node: string; title: string; why: string; edit: 'main' | 'aux' | 'talk' | Feature; seek?: string };
 // What a node stands for, which its detail opens.
 export type Target = { kind: 'connection'; connection: Stored<'connection'> } | { kind: 'model'; ref: ModelRef; name: string } | { kind: 'role'; role: Role } | { kind: 'talk'; pins: Overview['talk']['pins'] } | { kind: 'task'; task: TaskRun };
 
-// null while a plugin holds the task.
-export function saidOf(task: TaskRun): TaskRuns | null {
-  if ('held' in task.runs) return null;
-  switch (task.feature) {
-    case 'translate':
-      return taskRuns(task.runs, describeTranslateFailure);
-    case 'illustrate':
-      return taskRuns(task.runs, describeIllustrateFailure);
-    case 'memory':
-      return taskRuns(task.runs, describeMemoryFailure);
-    case 'mascot':
-      return taskRuns(task.runs, describeMascotFailure);
-    case 'preread':
-      return taskRuns(task.runs, describePrereadFailure);
-    case 'status':
-      return taskRuns(task.runs, describeStatusFailure);
-  }
-}
+const promptWhy = ({ prompt, out }: Overview['talk']) => (!out && prompt.kind === 'missing' ? describeTurnFailure({ kind: 'prompt-missing', own: prompt.own }) : undefined);
 
-// Why a task cannot run now: on the model that writes for it, and 삽화 on the one that draws.
-function whyNot(task: TaskRun) {
-  const runs = saidOf(task);
-  return { writes: runs && 'why' in runs ? runs.why : undefined, draws: task.feature === 'illustrate' && 'kind' in task.draws ? describeIllustrateFailure(task.draws) : undefined };
-}
-const running = (task: TaskRun, available: readonly Feature[]) => available.includes(task.feature) && task.on && !('held' in task.runs);
-const promptWhy = ({ prompt }: Overview['talk']) => (prompt.kind === 'missing' ? describeTurnFailure({ kind: 'prompt-missing', own: prompt.own }) : undefined);
-
-// 대화 and each feature that is on and cannot run now, with why, whatever the cause: what a list of them marks beside 켬.
-export function failingOf({ roles, talk, tasks }: Overview, available: readonly Feature[]): Partial<Record<Feature | 'chat', string>> {
+// Only failures that prevent the next requested operation belong in the navigation.
+export function failingOf(overview: Overview, available: readonly Feature[]): Partial<Record<Feature | 'chat', string>> {
+  const { roles, talk } = overview;
   const failing: Partial<Record<Feature | 'chat', string>> = {};
-  const chat = 'kind' in roles.main.runs ? describeRoleFailure('main', roles.main.runs) : promptWhy(talk);
+  const chat = 'kind' in roles.main.runs && roles.main.runs.kind !== 'no-model' ? describeRoleFailure('main', roles.main.runs) : promptWhy(talk);
   if (chat) failing.chat = chat;
-  for (const task of tasks) {
-    const { writes, draws } = whyNot(task);
-    const why = writes ?? draws;
-    if (running(task, available) && why) failing[task.feature] = why;
+  for (const feature of available) {
+    const { issue } = taskState(overview, feature);
+    if (issue) failing[feature] = issue.why;
   }
   return failing;
 }
@@ -81,34 +47,32 @@ type Marked = { page: string; label: string; holds?: readonly Marked[] };
 export const failsAt = (failing: Partial<Record<string, string>>, place: Marked): string | undefined =>
   place.holds ? place.holds.flatMap(({ page, label }) => (failing[page] ? [`${label}: ${failing[page]}`] : [])).join('\n') || undefined : failing[place.page];
 
-const NO_EMBED = `${MODEL_ROLES.embed}이 지정되지 않아서 ${FEATURE_NAMES.memory}이 비슷한 기록을 찾아 넣지 않아요.`;
-
 // What fails now, truthfully: each said once, where it starts. A task that follows a 보조 모델 which fails is that
 // role's finding, not its own.
-export function findingsOf({ roles, talk, tasks }: Overview, available: readonly Feature[]): Finding[] {
+export function findingsOf(overview: Overview, available: readonly Feature[]): Finding[] {
+  const { roles, talk, tasks } = overview;
   const found: Finding[] = [];
-  const role = (each: Role, runs: RouteFailure) => found.push({ node: nodeOf.role(each), title: MODEL_ROLES[each], why: describeRoleFailure(each, runs) });
+  const role = (edit: 'main' | 'aux', runs: RouteFailure) =>
+    found.push({ node: nodeOf.role(edit), title: MODEL_ROLES[edit], why: describeRoleFailure(edit, runs), edit, seek: MODEL_ROLES[edit] });
   if ('kind' in roles.main.runs) role('main', roles.main.runs);
-  if ('kind' in roles.aux.runs && roles.aux.from?.role === 'aux') role('aux', roles.aux.runs);
   const prompt = promptWhy(talk);
-  if (prompt) found.push({ node: nodeOf.feature('talk'), title: PAGES.chat, why: prompt });
-  for (const task of tasks) {
-    if (!running(task, available)) continue;
-    const at = { node: nodeOf.feature(task.feature), title: FEATURE_NAMES[task.feature] };
-    const { writes, draws } = whyNot(task);
-    if (writes && (task.own !== undefined || !('kind' in roles.aux.runs))) found.push({ ...at, why: writes });
-    if (draws) found.push({ ...at, why: draws });
-    if (task.feature === 'memory' && 'kind' in roles.embed.runs) {
-      const runs = roles.embed.runs;
-      found.push({ node: nodeOf.role('embed'), title: MODEL_ROLES.embed, why: runs.kind === 'no-model' ? NO_EMBED : describeRoleFailure('embed', runs) });
+  if (prompt) found.push({ node: nodeOf.feature('talk'), title: PAGES.chat, why: prompt, edit: 'talk' });
+  for (const feature of available) {
+    const { issue } = taskState(overview, feature);
+    if (!issue) continue;
+    const task = tasks.find((run) => run.feature === feature);
+    const aux = roles.aux;
+    if (issue.kind === 'model' && task && !task.own && 'kind' in aux.runs) {
+      if (aux.from?.role === 'aux' && !found.some((each) => each.edit === 'aux')) role('aux', aux.runs);
+      continue;
     }
+    found.push({ node: nodeOf.feature(feature), title: FEATURE_NAMES[feature], why: issue.why, edit: feature, seek: issue.row });
   }
   return found;
 }
 
 const SHORT: Record<RouteFailure['kind'], string> = { 'no-model': NOT_PICKED, 'model-gone': NOT_STARRED, 'image-only': '이미지만 만드는 모델' };
 const NEEDS_LOOK = '확인 필요';
-const APART = SCOPE.character;
 const LAYERS = { chat: SCOPE.chat, prompt: MODEL_PINNED, settings: undefined };
 
 function roleNode(role: Role, { runs, from }: RolePick): Omit<FlowNode, 'id'> {
@@ -116,10 +80,37 @@ function roleNode(role: Role, { runs, from }: RolePick): Omit<FlowNode, 'id'> {
   return { lead: MODEL_ROLES[role], title: entryName(runs.model), note: from && from.role !== role ? follows(MODEL_ROLES[from.role]) : from ? LAYERS[from.layer] : undefined };
 }
 
-function taskNode(task: TaskRun): Omit<FlowNode, 'id' | 'tone'> {
-  const badge = !task.on ? onOff(false) : task.apart ? APART : FEATURE_LABS[task.feature] ? LAB : undefined;
-  const note = 'held' in task.runs ? `${TOOL} · ${task.runs.held.tool.manifest.displayName}` : 'route' in task.runs ? (task.own ? entryName(task.runs.route.model) : follows(MODEL_ROLES.aux)) : NEEDS_LOOK;
-  return { title: FEATURE_NAMES[task.feature], badge, note };
+type UseGroup = { key: string; title: string; note?: string; entries: ('talk' | Feature)[] };
+
+// Group by connection and model entry, even when two models have the same display name.
+export function usesByModel(overview: Overview, features: readonly Feature[]): UseGroup[] {
+  const groups = new Map<string, UseGroup>();
+  const add = (key: string, title: string, entry: Feature | 'talk', note?: string) => {
+    const group = groups.get(key);
+    if (group) group.entries.push(entry);
+    else groups.set(key, { key, title, note, entries: [entry] });
+  };
+  const model = (route: Route, entry: Feature | 'talk') => add(routeNode(route), entryName(route.model), entry, route.connection.value.label);
+  const talk = overview.roles.main.runs;
+  if ('kind' in talk) add('missing', NEEDS_LOOK, 'talk');
+  else model(talk, 'talk');
+  for (const feature of features) {
+    const task = overview.tasks.find((each) => each.feature === feature);
+    const { speech } = overview;
+    if (task && 'held' in task.runs && (feature === 'memory' || task.on)) add('tools', '플러그인', feature);
+    else if (!overview.allowed[feature] || (task && !task.on) || (feature === 'agents' && !overview.agents) || (task?.feature === 'status' && !task.writers.length)) add('off', '지금 쓰지 않는 기능', feature);
+    else if (feature === 'speech' && 'route' in speech.runs) model(speech.runs.route, feature);
+    else if (task?.feature === 'status' && !automatic(task) && !('kind' in talk)) model(talk, feature);
+    else if (task && 'route' in task.runs) model(task.runs.route, feature);
+    else add('other', FEATURES_TITLE, feature);
+  }
+  return [...groups.values()].sort((a, b) => Number(a.key === 'off') - Number(b.key === 'off'));
+}
+
+function taskNode(overview: Overview, task: TaskRun): Omit<FlowNode, 'id' | 'tone'> {
+  const state = taskState(overview, task.feature);
+  const model = 'route' in task.runs ? (task.own ? entryName(task.runs.route.model) : follows(MODEL_ROLES.aux)) : undefined;
+  return { title: FEATURE_NAMES[task.feature], badge: state.label, note: model };
 }
 
 // Lines run from a connection to its models, from a model to the role or feature that picked it, and from a role to
@@ -138,7 +129,7 @@ export function mapOf(overview: Overview, connections: readonly Stored<'connecti
       title: FEATURES_TITLE,
       nodes: [
         { id: nodeOf.feature('talk'), title: PAGES.chat, note: talk.prompt.kind === 'prompt' ? promptName(talk.prompt.prompt.value.name) : NEEDS_LOOK, badge: talk.pins.length ? `${MODEL_PINNED} ${talk.pins.length}` : undefined, tone: tone(nodeOf.feature('talk')) },
-        ...tasks.map((task) => ({ id: nodeOf.feature(task.feature), ...taskNode(task), tone: tone(nodeOf.feature(task.feature), task.on) })),
+        ...tasks.map((task) => ({ id: nodeOf.feature(task.feature), ...taskNode(overview, task), tone: tone(nodeOf.feature(task.feature), task.on) })),
       ],
     },
   ];

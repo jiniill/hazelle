@@ -1,7 +1,7 @@
 import { ACTS, importOf, newOf } from '../../common/acts';
 import { LABS } from '../../common/labs';
 import { NUMBER, PROFILE_LABELS, PROFILE_ROWS } from '../../common/settingWords';
-import { AUTO_DIAGNOSIS, ANSWER_INSTRUCTION_LABEL, CALL_ROUTE, BIN, BOARD, CHAT_DETAIL, DEFAULT_MODELS, DIRECT_CONNECTION, CHAT_LOOK, FEATURE_NAMES, FEATURES_TITLE, FINDINGS, IDLE_MODELS, PICTURE_PLACE, LORE_SCAN_WORDS, MODEL_ROLES, MODEL_SETTINGS, NETWORK, NOTICES, PAGES, PICTURE_INPUT, HOST, IMAGE_MODEL, SPEECH_MODEL, VOICE, VOICE_NAMES, AUTO_SPEECH, SPEECH_AS, SPEECH_PARTS, SPEECH_PART_NAMES, READ_TEXT, KEY_VIEW, TOKEN_VIEW, COST_ESTIMATE, PRE_READ, PULSE, RETRY_COUNT, SCOPE, SCRIPTS, SET_DEFAULT, SHARE, STAGE_NAMES, STARRED, TASK_MODELS, TOOL, TOOL_PAGES, TRANSLATION_RESULT, TRANSLATOR_NOTE, PROMPT_MODELS } from '../../common/words';
+import { AUTO_DIAGNOSIS, AUTO_MEMORY, SETTINGS_GROUP, ANSWER_INSTRUCTION_LABEL, CALL_ROUTE, BIN, BOARD, CHAT_DETAIL, CHAT_FEATURES, TALK_PROMPT, DEFAULT_MODELS, DIRECT_CONNECTION, CHAT_LOOK, FEATURE_NAMES, FEATURES_TITLE, FINDINGS, IDLE_MODELS, PICTURE_PLACE, LORE_SCAN_WORDS, MODEL_ROLES, MODEL_SETTINGS, NETWORK, NOTICES, PAGES, PICTURE_INPUT, HOST, IMAGE_MODEL, SPEECH_MODEL, VOICE, VOICE_NAMES, AUTO_SPEECH, SPEECH_AS, SPEECH_PARTS, SPEECH_PART_NAMES, READ_TEXT, KEY_VIEW, TOKEN_VIEW, COST_ESTIMATE, PRE_READ, PULSE, RETRY_COUNT, SCOPE, SCRIPTS, SET_DEFAULT, SHARE, STAGE_NAMES, STARRED, TASK_MODELS, TOOL, TOOL_PAGES, TRANSLATION_RESULT, TRANSLATOR_NOTE, PROMPT_MODELS } from '../../common/words';
 import type { Settings } from '../../../model/settings';
 import { BIN_PLACE, type Route, type SettingsPage } from '../routes';
 import { ROLES_TITLE } from '../../settings/setup';
@@ -15,14 +15,13 @@ import { GLIDE } from '../../common/reading';
 const TERMS: Record<SettingsPage, string[]> = {
   setup: [FINDINGS, ROLES_TITLE, STARRED, FEATURES_TITLE],
   models: [DEFAULT_MODELS, SCOPE.default, ...Object.values(MODEL_ROLES), STARRED, IDLE_MODELS, MODEL_SETTINGS, '기능별 모델', PROMPT_MODELS, '모델 이름', '모델 ID', '이미지 설정', PICTURE_INPUT, HOST],
-  // Its rows are 대화's and the features' own labels, each a page here.
-  features: [],
+  features: [MODEL_ROLES.main, NUMBER.maxOutput.label, TALK_PROMPT, CHAT_FEATURES],
   connections: ['모델', '계정', '계정 추가', '그룹', '전환일', '사용량과 한도', RETRY_COUNT, '사용 내역', '연결 이름', KEY_VIEW, TOKEN_VIEW, '모델 ID로 추가'],
-  chat: [...Object.values(CHAT_DETAIL), MODEL_ROLES.main, RETRY_COUNT, '모델 도구 호출 횟수', ANSWER_INSTRUCTION_LABEL, ...Object.values(LORE_SCAN_WORDS).map(({ label }) => label)],
+  chat: [...Object.values(CHAT_DETAIL), RETRY_COUNT, '모델 도구 호출 횟수', ANSWER_INSTRUCTION_LABEL, ...Object.values(LORE_SCAN_WORDS).map(({ label }) => label)],
   translate: [TRANSLATE_SWITCHES.replies, '응답 번역 언어', TRANSLATE_SWITCHES.input, '내 메시지 번역 언어', '원문 함께 보기', TRANSLATE_SWITCHES.reverse, TRANSLATE_SWITCHES.ofSource, TRANSLATOR_NOTE, '번역 프롬프트', TASK_MODELS.translate],
   illustrate: ['자동 삽화', IMAGE_MODEL, '페르소나 시점', '만화 형식', '유료 생성 시 확인 생략', '삽화 프롬프트', TASK_MODELS.illustrate, '삽화 수', PICTURE_PLACE],
   speech: [AUTO_SPEECH, SPEECH_MODEL, ...Object.values(VOICE_NAMES), SPEECH_PARTS, ...Object.values(SPEECH_PART_NAMES), SPEECH_AS],
-  memory: ['새 채팅에서 켜기', TASK_MODELS.memory, '기록', '임베딩 모델로 찾는 기록', '정리 대기 중인 대화', '원문으로 보낼 최근 대화'],
+  memory: [AUTO_MEMORY, TASK_MODELS.memory, '기록', '임베딩 모델로 찾는 기록', '정리 대기 중인 대화', '원문으로 보낼 최근 대화'],
   mascot: [TASK_MODELS.mascot, '마스코트 프롬프트'],
   preread: [TASK_MODELS.preread, '요약할 대상', '원문으로 유지할 최근 대화', '한 번에 요약할 분량', '추론 최소화', `${PRE_READ} 프롬프트`],
   agents: Object.values(STAGE_NAMES),
@@ -47,10 +46,14 @@ const TERMS: Record<SettingsPage, string[]> = {
 const HIDDEN: Record<string, string[]> = {
   [PROFILE_ROWS.cache]: ['캐싱'],
   글꼴: ['폰트'],
+  '글자 크기': ['글씨 크기'],
+  [TRANSLATE_SWITCHES.replies]: ['자동 번역', '응답 자동 번역'],
+  [TRANSLATE_SWITCHES.input]: ['내 메시지 자동 번역'],
   모드: ['다크 모드', '라이트 모드', '테마'],
+  [AUTO_MEMORY]: ['새 채팅에서 켜기'],
   [FEATURE_NAMES.memory]: ['메모리', '요약'],
   [NUMBER.temperature.label]: ['temperature'],
-  [NUMBER.maxOutput.label]: ['최대 토큰'],
+  [NUMBER.maxOutput.label]: ['최대 토큰', '응답 길이', '답변 길이'],
   [PAGES.connections]: ['API 키'],
   [PICTURE_PLACE]: ['삽화 위치'],
   [TOOL_PAGES.speaker]: ['음성 생성', 'TTS'],
@@ -83,7 +86,15 @@ export function hitsOf<Place extends { page: SettingsPage; label: string; route:
       [sub.label, ...sub.terms].map((term) => ({ term, place, where: term === sub.label ? [sub.where ?? place.label] : [place.label, sub.label], to: sub.route, seek: term === sub.label ? undefined : term })),
     ),
   ]);
-  return [...hits.filter(({ seek }) => seek === undefined), ...hits.filter(({ seek }) => seek !== undefined)];
+  const home = new Set(hits.filter(({ place }) => place.page === 'features').map(({ term }) => term));
+  const unique = hits.filter(({ term, place }) => place.page === 'features' || !home.has(term));
+  return [...unique.filter(({ seek }) => seek === undefined), ...unique.filter(({ seek }) => seek !== undefined)];
 }
 
-export const hitTexts = ({ term }: { term: string }) => [term, ...(HIDDEN[term] ?? [])];
+// A sidebar name is an alias for that destination alone. Other rows called 모델 stay distinct.
+const GROUPS: Partial<Record<SettingsPage, string>> = SETTINGS_GROUP;
+export const titleOf = ({ page, label }: { page: SettingsPage; label: string }) => GROUPS[page] ?? label;
+export const hitTexts = ({ term, where, place }: Hit<{ page: SettingsPage }>) => {
+  const group = GROUPS[place.page];
+  return [term, ...(HIDDEN[term] ?? []), ...(group && !where.length ? [group] : [])];
+};

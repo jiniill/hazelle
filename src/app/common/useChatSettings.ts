@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useFreshChat, type Draft } from './NewChat';
 import type { ModelRef } from '../../connectors/assignment';
 import type { Chat, RoomShown, Writes } from '../../model/chat';
 import type { Feature } from '../../model/features';
@@ -14,25 +15,26 @@ import { chatPrompt } from '../../runtime/library/prompts';
 import { useCaptured, useSession } from '../session';
 import { useToast } from '../toast';
 
-type Draft = Omit<Chat, 'title' | 'character'>;
 export type ChatSettingsActions = ReturnType<typeof useChatSettings>['actions'];
 
 export function useChatSettings(id: string | null, saved: Chat | null, character: string | null) {
   const { store } = useSession();
   const toast = useToast();
-  const [unsaved, setUnsaved] = useState<Draft>({ models: {} });
-  const chat: Chat = useMemo(() => saved ?? { title: null, character, ...unsaved }, [saved, character, unsaved]);
+  const fresh = useFreshChat();
+  const unsaved = fresh?.draft;
+  const chat: Chat = useMemo(() => saved ?? { title: null, character, ...(unsaved ?? { models: {} }) }, [saved, character, unsaved]);
   const { route, prompt, persona } = useCaptured((store) => ({ route: chatModel(store, chat, 'main'), prompt: chatPrompt(store, chat), persona: chatPersona(store, chat) }), [chat]);
 
   // Unsaved chats carry settings into first save. Afterward patch the latest stored copy, never render snapshots,
   // so other devices' settings survive.
   async function change(local: (current: Draft) => Draft, persist: (id: string) => Promise<ApiResult<unknown>>): Promise<{ ok: true } | ApiFailure> {
     if (id) return persist(id);
-    setUnsaved(local);
+    if (!fresh) return { ok: false, error: 'gone' };
+    fresh.change(local);
     return { ok: true };
   }
 
-  function pickModel(ref: ModelRef) {
+  function pickModel(ref: ModelRef | null) {
     toast.settled(change((current) => withMainModel(current, ref), (id) => setChatModel(store, id, ref)));
   }
 
@@ -52,7 +54,7 @@ export function useChatSettings(id: string | null, saved: Chat | null, character
   }
 
   // A new chat's 시작 전 설문 answers, which its first save starts it from.
-  const startWith = (variables: Writes) => setUnsaved((current) => ({ ...current, variables }));
+  const startWith = (variables: Writes) => fresh?.change((current) => ({ ...current, variables }));
 
   function changeCast(ids: string[]) {
     toast.settled(change((current) => withCast(current, chat.character, ids), (id) => setCast(store, id, ids)));

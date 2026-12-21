@@ -14,7 +14,7 @@ import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
 import { Button, Empty, List, ListItem, Menu, MenuItem, NavBar, Screen, Section, Tag } from '../ui';
 import { changeWords, NOT_CALLABLE } from '../common/settingWords';
-import { useProfileEditor, type User } from './useProfileEditor';
+import { useProfileEditor, type User } from '../common/useProfileEditor';
 
 // Under the page's own 모델 설정, so it needs no 이 설정.
 const USERS = '사용 중인 모델';

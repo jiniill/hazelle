@@ -61,7 +61,14 @@ export function closeLayer() {
 // To the entry just under this one it is the browser's back, so the back after it leaves as it would have and the page
 // under keeps its scroll; elsewhere, a link from outside or a reload's, a step of its own.
 function goBack(to: Route) {
-  if (previousIs(target(to, parseAddress(address())))) history.back();
+  const now = parseAddress(address());
+  const { route } = now;
+  // A feature also opens from 내 구성, and a chat editor leads to its shared counterpart.
+  const fromTask = route.kind === 'feature' && to.kind === 'features' && (
+    previousIs(target({ kind: 'setup', ...(route.here && { here: true }) }, now)) ||
+    (!route.here && previousIs(target({ ...route, here: true }, now)))
+  );
+  if (fromTask || previousIs(target(to, now))) history.back();
   else navigate(to);
 }
 

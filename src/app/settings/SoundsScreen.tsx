@@ -2,12 +2,11 @@ import type { Cue } from '../../runtime/chat/cues';
 import { DetailFold } from '../common/DetailFold';
 import { choices } from '../common/reading';
 import { CHIMES, playSound } from '../common/sounds';
-import { PAGES } from '../common/words';
 import { useDisplay } from '../display';
 import { useToast } from '../toast';
-import { backBar } from '../shell/router';
+import { DeviceSettings } from './DeviceSettings';
 import type { Back } from '../shell/routes';
-import { ChoiceGroup, NavBar, Screen, Section, SettingGroup, SettingRow, Switch } from '../ui';
+import { ChoiceGroup, Section, SettingGroup, SettingRow, Switch } from '../ui';
 
 const ALERTS = '알림음';
 
@@ -21,7 +20,7 @@ export function SoundsScreen({ back }: { back: Back | null }) {
   const { display, changeDisplay } = useDisplay();
   const toast = useToast();
   return (
-    <Screen width="form" top={<NavBar title={PAGES.sounds} {...backBar(back)} />}>
+    <DeviceSettings page="sounds" back={back}>
       <Section title={ALERTS}>
         <SettingGroup label={ALERTS}>
           <SettingRow
@@ -55,6 +54,6 @@ export function SoundsScreen({ back }: { back: Back | null }) {
           </DetailFold>
         )}
       </Section>
-    </Screen>
+    </DeviceSettings>
   );
 }

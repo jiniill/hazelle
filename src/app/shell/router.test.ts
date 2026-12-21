@@ -269,6 +269,24 @@ describe('a layer over a page', () => {
     expect(page.url()).toBe(href(CHAT));
   });
 
+  it('walks back through the chat feature to the same setup that opened it', () => {
+    const page = start();
+    const setup = { kind: 'setup', here: true } as const;
+    const feature = { kind: 'feature', feature: 'memory', here: true } as const;
+    navigate(CHAT);
+    navigate(setup);
+    navigate(feature);
+    navigate({ kind: 'feature', feature: 'memory' });
+    backBar({ to: { kind: 'features' }, label: '뒤로' }).onBack!();
+    page.land();
+    expect(page.url()).toBe(over(feature));
+    backBar({ to: { kind: 'features', here: true }, label: '뒤로' }).onBack!();
+    page.land();
+    expect(page.url()).toBe(over(setup));
+    page.back();
+    expect(page.url()).toBe(href(CHAT));
+  });
+
   it('takes ‹ back in history to the entry it was opened from, and steps on to it from a link', () => {
     const page = start();
     const LIST: Route = { kind: 'settings' };

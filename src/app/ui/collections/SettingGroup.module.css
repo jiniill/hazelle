@@ -63,7 +63,7 @@
   align-items: center;
 }
 
-.folder {
+.leading {
   display: flex;
   margin-right: var(--space-8);
 }
@@ -147,16 +147,16 @@
 
 /* Use box width, not screen width, to stack field chips; lone switches/› still fit beside labels. Keep 440px synced with --screen-narrow/--dialog-width: container queries cannot read var(). */
 @container (max-width: 440px) {
-  .row:not(:has(> .control > [role='switch']:only-child), .opens) {
+  .row:not(:has(> .control > [role='switch']:only-child), .opens, .inline) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
 
-  .row:has(> .menu):not(:has(> .control > [role='switch']:only-child), .opens) {
+  .row:has(> .menu):not(:has(> .control > [role='switch']:only-child), .opens, .inline) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .row:has(> .menu):not(:has(> .control > [role='switch']:only-child), .opens) > .control {
+  .row:has(> .menu):not(:has(> .control > [role='switch']:only-child), .opens, .inline) > .control {
     grid-row: 2;
     grid-column: 1 / -1;
   }
@@ -181,16 +181,16 @@
 }
 
 @media (max-width: 959px) {
-  .row:not(.panel, :has(> .control > [role='switch']:only-child), .opens) {
+  .row:not(.panel, :has(> .control > [role='switch']:only-child), .opens, .inline) {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-8);
   }
 
-  .row:has(> .menu):not(.panel, :has(> .control > [role='switch']:only-child), .opens) {
+  .row:has(> .menu):not(.panel, :has(> .control > [role='switch']:only-child), .opens, .inline) {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .row:has(> .menu):not(.panel, :has(> .control > [role='switch']:only-child), .opens) > .control {
+  .row:has(> .menu):not(.panel, :has(> .control > [role='switch']:only-child), .opens, .inline) > .control {
     grid-row: 2;
     grid-column: 1 / -1;
   }
@@ -203,4 +203,19 @@
   .note {
     justify-self: start;
   }
+}
+
+/* Short labels and a switch or an ellipsized value can stay side by side in a sheet. */
+.inline {
+  grid-template-columns: fit-content(50%) minmax(0, 1fr);
+  column-gap: var(--space-8);
+}
+
+.inline .control {
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.inline .control > * {
+  min-width: 0;
 }

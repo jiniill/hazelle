@@ -40,7 +40,7 @@ export function SidebarRail({ shelves, current, home, search, board, typing, lin
         <>
           <NoticesButton rail />
           <IconButton {...PLACES.board} rail current={board} count={unreadBoard} onClick={() => navigate({ kind: 'board', operator: false })} />
-          <IconButton {...PLACES.settings} rail onClick={() => navigate(settingsEntry(true))} />
+          <IconButton {...PLACES.settings} rail onClick={() => navigate(settingsEntry())} />
         </>
       }
     >

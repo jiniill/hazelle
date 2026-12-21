@@ -1,10 +1,17 @@
 import { useState, type ReactNode } from 'react';
+import type { Chat } from '../../model/chat';
+import { defaultMemory, memorySetup } from '../../runtime/tasks/memory-read';
+import { setChatMemory, withChatMemory } from '../../runtime/tasks/memory';
+import { useCaptured, useStore } from '../session';
+import { useToast } from '../toast';
+import { useFreshChat } from './NewChat';
+import { useAutosave } from './useAutosave';
 import type { MemorySettings } from '../../model/memory';
 import { DetailFold } from './DetailFold';
 import { typedText } from './typed';
 import { readCount } from './typedNumber';
-import { MODEL_ROLES, FEATURE_NAMES, MEMORY_BUDGET } from './words';
-import { Breakdown, NumberInput, SettingGroup, SettingRow, Switch } from '../ui';
+import { AUTO_MEMORY, MODEL_ROLES, FEATURE_NAMES, MEMORY_BUDGET, SCOPE, resetTo, UNDO_FAILED } from './words';
+import { Breakdown, Button, NumberInput, SettingGroup, SettingRow, Switch } from '../ui';
 
 type Count = 'budget' | 'window' | 'batch';
 
@@ -15,7 +22,33 @@ const COUNTS: Record<Count, { label: string; unit: string; help?: string }> = {
   window: { label: '원문으로 보낼 최근 대화', unit: '토큰' },
 };
 
-export const settingsOf = ({ on, budget, window, batch }: MemorySettings): MemorySettings => ({ on, budget, window, batch });
+const settingsOf = ({ on, budget, window, batch }: MemorySettings): MemorySettings => ({ on, budget, window, batch });
+
+// Both the memory panel and the settings editors share the pending write and the reset.
+export function useMemoryEditor(id: string | null, chat: Chat) {
+  const store = useStore();
+  const toast = useToast();
+  const fresh = useFreshChat();
+  const setup = useCaptured((store) => memorySetup(store, chat), [chat]);
+  const [resets, setResets] = useState(0);
+  const save = useAutosave<MemorySettings>(`chat-memory:${id ?? fresh?.id}`, (patch) => setChatMemory(store, id!, patch));
+  function apply(change: Partial<MemorySettings> | null) {
+    if (id === null) {
+      const shared = defaultMemory(store);
+      fresh?.change((current) => withChatMemory(current, shared, change));
+    } else if (change === null) toast.settled(setChatMemory(store, id, null), UNDO_FAILED);
+    else if (change.on !== undefined) void save.save(change);
+    else save.change(change);
+  }
+  async function revert() {
+    if (!(await save.flush())) return;
+    apply(null);
+    setResets((count) => count + 1);
+  }
+  const reset = setup.own && <Button variant="link" onClick={() => void revert()}>{resetTo(SCOPE.default)}</Button>;
+  const fields = <MemoryFields key={resets} value={{ ...settingsOf(setup), ...save.unsaved }} onChange={apply} />;
+  return { own: setup.own, reset, fields, words: save.words };
+}
 
 type Part = { tokens: number; value: string };
 
@@ -37,8 +70,6 @@ const MEMORY_HELP = { text: '오래된 대화를 기록으로 정리해서 모�
 type Props = {
   value: MemorySettings;
   onChange: (change: Partial<MemorySettings>) => void;
-  // The on row's name: 사용 in a chat; 설정's page sets what new chats start with.
-  label?: string;
   // Rows after the on row in its group, such as 설정's 기억 모델.
   rows?: ReactNode;
   // Between the on row and 세부 설정.
@@ -47,7 +78,7 @@ type Props = {
 
 // A number is passed on only once it is valid. A caller that resets the values from outside remounts this, so a number
 // typed and not valid does not stand over the reset.
-export function MemoryFields({ value, onChange, label = '사용', rows: more, children }: Props) {
+export function MemoryFields({ value, onChange, rows: more, children }: Props) {
   const [drafts, setDrafts] = useState<Partial<Record<Count, string>>>({});
   const row = (field: Count) => {
     const { label, unit, help } = COUNTS[field];
@@ -75,7 +106,7 @@ export function MemoryFields({ value, onChange, label = '사용', rows: more, ch
       above={
         <>
           <SettingGroup label={FEATURE_NAMES.memory}>
-            <SettingRow label={label} help={MEMORY_HELP} control={<Switch label={FEATURE_NAMES.memory} checked={value.on} onChange={(on) => onChange({ on })} />} />
+            <SettingRow label={AUTO_MEMORY} help={MEMORY_HELP} control={<Switch label={AUTO_MEMORY} checked={value.on} onChange={(on) => onChange({ on })} />} />
             {more}
           </SettingGroup>
           {children}

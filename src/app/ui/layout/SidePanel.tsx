@@ -11,7 +11,7 @@ import styles from './SidePanel.module.css';
 
 // page resets scroll; expandable preserves the underlying page, and onExpand says whether the panel stands expanded
 // over it (never where it covers the page); fill delegates scrolling to its child.
-type Props = { title: string; description?: string; nav?: NavBarProps; page?: string; actions?: ReactNode; expandable?: boolean; onExpand?: (expanded: boolean) => void; fill?: boolean; onClose: () => void; children: ReactNode };
+type Props = { title: string; description?: string; nav?: NavBarProps; page?: string; actions?: ReactNode; footer?: ReactNode; sheet?: boolean; expandable?: boolean; onExpand?: (expanded: boolean) => void; fill?: boolean; onClose: () => void; children: ReactNode };
 
 // A key aimed at a side panel or a dialog rather than the page under it: focus in one or, with focus nowhere, the pointer
 // over a panel.
@@ -39,7 +39,7 @@ export function OverPanel({ children }: { children: ReactNode }) {
 }
 
 // Overlay panels close on outside/Esc; beside panels leave Esc to page actions such as stop reply (user, 2026-10-02).
-export function SidePanel({ title, description, nav, page, actions, expandable = false, onExpand, fill = false, onClose, children }: Props) {
+export function SidePanel({ title, description, nav, page, actions, footer, sheet = false, expandable = false, onExpand, fill = false, onClose, children }: Props) {
   const covers = usePanelCovers();
   const [expanded, setExpanded] = useState(false);
   const widens = expandable && !covers;
@@ -85,7 +85,7 @@ export function SidePanel({ title, description, nav, page, actions, expandable =
     body.current?.scrollTo({ top: 0 });
   }, [page]);
   return (
-    <aside ref={covers ? leaving : panel} className={classNames(styles.panel, wide && styles.expanded, covers ? styles.covers : styles.beside)} aria-label={title} data-side-panel tabIndex={covers ? -1 : undefined} data-autofocus={covers || undefined} onKeyDown={trap}>
+    <aside ref={covers ? leaving : panel} className={classNames(styles.panel, wide && styles.expanded, covers ? (sheet ? styles.sheet : styles.covers) : styles.beside)} aria-label={title} data-side-panel tabIndex={covers ? -1 : undefined} data-autofocus={covers || undefined} onKeyDown={trap}>
       <div className={styles.head}>
         {nav ? (
           <NavBar {...nav} line />
@@ -102,6 +102,7 @@ export function SidePanel({ title, description, nav, page, actions, expandable =
       <div ref={body} className={fill ? `${styles.body} ${styles.fill}` : styles.body}>
         {children}
       </div>
+      {footer && <div className={styles.footer}>{footer}</div>}
       {over && <div ref={footRef} className={styles.foot} />}
     </aside>
   );

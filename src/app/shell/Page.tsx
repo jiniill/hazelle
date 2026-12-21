@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { Stored } from '../../model/kinds';
 import { OPENING_MESSAGES } from '../../model/chat';
 import { entryOf } from '../../connectors/types';
 import { binsChat, isBinned, isUntouchedStarter, live } from '../../model/library';
 import { transportProblem } from '../../runtime/models/relay';
 import type { SideAt } from '../chat/ChatScreen';
+import { useFreshChat } from '../common/NewChat';
 import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
 import { GuestLine } from '../common/GuestNotice';
@@ -16,10 +17,11 @@ import { useWorn } from '../display';
 import { HomeScreen } from '../library/HomeScreen';
 import { ShelfFace, shelfName } from '../library/shelf';
 import { useAccount, useCharacter, useChatModel, useChatPreview, useChatSummary, useConnections, useSession, useSettings, useStored, useTool } from '../session';
+import { useSettingsScope } from '../settings/SettingsScope';
 import { Button, Callout, Empty, Intro, ListDetail, NavBar, prepareReading, Progress, Screen, Section, Stack, Text, useWide } from '../ui';
 import { backBar, closeLayer, navigate, useRoute } from './router';
 import { backTo, HOME, href, listOf, up, type Back, type Below, type Route } from './routes';
-import { FeaturesList, SettingsList, settingsEntry } from './settings/SettingsNav';
+import { SettingsList, settingsEntry } from './settings/SettingsNav';
 
 const ToolPageScreen = screenChunk(() => import('../modules/ToolPageScreen'), (module) => module.ToolPageScreen);
 const AdminScreen = screenChunk(() => import('../admin/AdminScreen'), (module) => module.AdminScreen);
@@ -55,6 +57,7 @@ const PromptsScreen = screenChunk(() => import('../prompts/PromptsScreen'), (mod
 const AccountScreen = screenChunk(() => import('../settings/AccountScreen'), (module) => module.AccountScreen);
 const FeatureScreen = screenChunk(() => import('../settings/FeatureScreen'), (module) => module.FeatureScreen);
 const SetupScreen = screenChunk(() => import('../settings/SetupScreen'), (module) => module.SetupScreen);
+const SettingsHome = screenChunk(() => import('../settings/SettingsHome'), (module) => module.SettingsHome);
 const ChatSettingsScreen = screenChunk(() => import('../settings/ChatSettingsScreen'), (module) => module.ChatSettingsScreen);
 const ThemeScreen = screenChunk(() => import('../settings/ThemeScreen'), (module) => module.ThemeScreen);
 const DisplayScreen = screenChunk(() => import('../settings/DisplayScreen'), (module) => module.DisplayScreen);
@@ -120,7 +123,7 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
       case 'search':
         return <SearchScreen query={at.query} back={sideBack(at)} face={(shelf) => <ShelfFace shelf={shelf} />} name={shelfName} />;
       case 'settings':
-        return wide ? <Replace to={settingsEntry(true)} /> : <SettingsList onClose={closeLayer} />;
+        return wide ? <Replace to={settingsEntry(at.here)} /> : <SettingsList onClose={closeLayer} />;
       case 'connections':
         return <ConnectionsScreen back={sideBack(at)} />;
       case 'add-connection':
@@ -184,11 +187,11 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
       case 'setup':
         return <SetupScreen back={sideBack(at)} />;
       case 'features':
-        return <FeaturesList back={sideBack(at)} />;
+        return <SettingsHome />;
       case 'chat-settings':
-        return <ChatSettingsScreen back={sideBack(at)} />;
+        return <ChatSettingsScreen back={back(at)} />;
       case 'feature':
-        return <FeatureScreen key={at.feature} feature={at.feature} back={sideBack(at)} />;
+        return <FeatureScreen key={at.feature} feature={at.feature} back={back(at)} />;
       case 'theme':
         return <ThemeScreen back={sideBack(at)} />;
       case 'display':
@@ -230,6 +233,7 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
 
   const at = href(route);
   const list = listOf(route);
+  if ('here' in route && route.here) return <ForChat><ScreenLoad at={at}>{screen(route)}</ScreenLoad></ForChat>;
   if (!list) return <ScreenLoad at={at}>{screen(route)}</ScreenLoad>;
   const detail = route.kind === list.kind ? null : screen(route);
   const pane = detail ?? LANDS[list.kind];
@@ -239,11 +243,16 @@ export function Page({ route, onPaired }: { route: Route; onPaired: (paired: boo
   return <ScreenLoad at={at}>{detail ?? screen(list)}</ScreenLoad>;
 }
 
-// What stands beside a list while nothing is picked from it. 기능 opens on 대화, its first.
+// A stale link, or a chat removed on another device, must never turn a chat edit into a shared one.
+function ForChat({ children }: { children: ReactNode }) {
+  const { present } = useSettingsScope();
+  return present ? children : <Missing what="chat" back={{ to: settingsEntry(), label: '공용 설정으로' }} />;
+}
+
+// What stands beside a list while nothing is picked from it.
 const LANDS: Record<NonNullable<ReturnType<typeof listOf>>['kind'], ReactNode> = {
   connections: <Landing />,
   'add-connection': <Empty variant="pane">연결할 제공자를 선택해 주세요.</Empty>,
-  features: <Replace to={{ kind: 'chat-settings' }} />,
 };
 
 // API 연결 opens on its connection: the 대화 모델's, else the first, replaced before paint so 뒤로 does not land here again.
@@ -318,14 +327,7 @@ function ChatPage({ at, wide, onPaired }: { at: At<'new-chat' | 'chat'>; wide: b
   const character = at.kind === 'new-chat' ? at.character : stored?.value.character;
   const shelf = useCharacter(character ?? null);
   const characterStored = useStored('character', character ?? null);
-  // Keep new/saved chat routes under one component/key to avoid remounting on first save.
-  // Preserve id for greeting/rollp seeds; discard it on other routes so later new chats never reuse a spent id.
-  const [fresh, setFresh] = useState<{ character: string | null; id: string } | null>(null);
-  let newChat = fresh;
-  if (at.kind === 'new-chat' ? fresh?.character !== at.character : fresh !== null) {
-    newChat = at.kind === 'new-chat' ? { character: at.character, id: crypto.randomUUID() } : null;
-    setFresh(newChat);
-  }
+  const newChat = useFreshChat();
   const back = backTo(up(at, summary?.chat.character), wide);
   if (at.kind === 'new-chat') {
     if (at.character !== null && !shelf) return missing(absentItem('character', characterStored), wide);

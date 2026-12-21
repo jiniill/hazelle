@@ -31,6 +31,19 @@ describe('tool header', () => {
     expect(read(header)).toMatchObject({ ok: true, tool: { manifest: { actions: [], composer: null, functions: [] } } });
   });
 
+  it('lets an illustration holder offer settings without an extra composer button, in either header order', () => {
+    const lines = '//@illustrate {"hide":["ladder","pov","comic","note"]}\n//@setting {"key":"tone","type":"switch","label":"색감","illustrate":true}';
+    for (const file of [`${lines}\n//@uses illustrate`, `//@uses illustrate\n${lines}`]) {
+      expect(read(header + file)).toMatchObject({ ok: true, tool: { manifest: { composer: null, illustrate: { hide: ['ladder', 'pov', 'comic', 'note'] }, settings: [{ key: 'tone', illustrate: true }] } } });
+    }
+  });
+
+  it('identifies the first line requiring the illustration use', () => {
+    for (const line of ['//@illustrate {"hide":["note"]}', '//@setting {"key":"x","type":"text","label":"X","illustrate":true}']) {
+      expect(read(header + line)).toMatchObject({ ok: false, failure: { detail: 'tool-illustrate-needed', line } });
+    }
+  });
+
   it('reads the plugin’s own models, which declare the model use too', () => {
     const result = read(`${header}//@model sorter 인물 선별\n//@model writer 기록 작성`);
     expect(result).toMatchObject({ ok: true, tool: { manifest: { uses: ['model'], models: [{ id: 'sorter', label: '인물 선별' }, { id: 'writer', label: '기록 작성' }] } } });
@@ -50,6 +63,12 @@ describe('tool header', () => {
     ['a long composer label', '//@composer 아홉글자아홉글자아홉', 'tool-composer'],
     ['a second composer', '//@composer 기억\n//@composer 메모', 'tool-composer'],
     ['a composer field without the item', '//@setting {"key":"x","type":"switch","label":"X","composer":true}', 'tool-composer-needed'],
+    ['an invalid illustration field', '//@uses illustrate\n//@setting {"key":"x","type":"text","label":"X","illustrate":"yes"}', 'tool-setting'],
+    ['a malformed illustration header', '//@illustrate oops', 'tool-illustrate'],
+    ['an invalid hide list', '//@illustrate {"hide":"pov"}', 'tool-illustrate'],
+    ['a hidden payment confirmation', '//@illustrate {"hide":["spend"]}', 'tool-illustrate'],
+    ['a repeated hidden control', '//@illustrate {"hide":["pov","pov"]}', 'tool-illustrate'],
+    ['a second illustration header', '//@illustrate {"hide":["pov"]}\n//@illustrate {"hide":["comic"]}', 'tool-illustrate'],
     ['an input item without the button', '//@input tidy 다듬기', 'tool-composer-needed'],
     ['a fourth input item', '//@composer 글\n//@input a A\n//@input b B\n//@input c C\n//@input d D', 'tool-input'],
     ['a model named as a role', '//@model aux 보조', 'tool-model'],

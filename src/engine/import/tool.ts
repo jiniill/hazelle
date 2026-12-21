@@ -1,5 +1,5 @@
 import { isRecord } from '../../record';
-import { HEADER_USES, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest, type ToolUse } from '../../tool-api/manifest';
+import { HEADER_USES, ILLUSTRATE_OPTIONS, type Json, type Settings, type ToolField, type ToolFunction, type ToolManifest, type ToolUse } from '../../tool-api/manifest';
 import type { ToolIdentity } from '../../model/tool';
 import type { ImportFailure } from './types';
 import { LIMITS } from '../../tool-api/limits';
@@ -39,8 +39,15 @@ function fieldOf(value: unknown): ToolField | null {
   if (value.type !== 'text' && value.type !== 'number' && value.type !== 'switch' && value.type !== 'choice') return null;
   if (value.type === 'choice' && (!Array.isArray(value.options) || value.options.length === 0 || !value.options.every((option) => typeof option === 'string'))) return null;
   if (value.composer !== undefined && value.composer !== true) return null;
+  if (value.illustrate !== undefined && value.illustrate !== true) return null;
   if (value.lines !== undefined && !(value.type === 'text' && typeof value.lines === 'number' && Number.isInteger(value.lines) && value.lines >= 2 && value.lines <= LIMITS.settingLines.value)) return null;
-  const field: ToolField = { key: value.key, label: value.label, type: value.type, ...(value.type === 'choice' && { options: value.options as string[] }), ...(value.composer === true && { composer: true }), ...(typeof value.lines === 'number' && { lines: value.lines }) };
+  const field: ToolField = {
+    key: value.key, label: value.label, type: value.type,
+    ...(value.type === 'choice' && { options: value.options as string[] }),
+    ...(value.composer === true && { composer: true }),
+    ...(value.illustrate === true && { illustrate: true }),
+    ...(typeof value.lines === 'number' && { lines: value.lines }),
+  };
   if (value.default !== undefined) {
     if (!fieldValue(field, value.default)) return null;
     field.default = value.default;
@@ -111,6 +118,7 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
   let unknown: string | null = null;
   // The first line that shows in the composer button, which //@composer must name.
   let shown: string | null = null;
+  let illustrate: string | null = null;
   for (const { key, value, written } of text.header) {
     if (key === 'setting') {
       let json: unknown;
@@ -119,6 +127,15 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
       if (!field || manifest.settings.some((each) => each.key === field.key)) return failed('tool-setting', written);
       manifest.settings.push(field);
       if (field.composer) shown ??= written;
+      if (field.illustrate) illustrate ??= written;
+    } else if (key === 'illustrate') {
+      let json: unknown;
+      try { json = JSON.parse(value); } catch { return failed('tool-illustrate', written); }
+      if (manifest.illustrate || !isRecord(json) || Object.keys(json).length !== 1 || !Array.isArray(json.hide)) return failed('tool-illustrate', written);
+      const hide = json.hide;
+      if (!hide.every((option) => ILLUSTRATE_OPTIONS.includes(option)) || new Set(hide).size !== hide.length) return failed('tool-illustrate', written);
+      manifest.illustrate = { hide };
+      illustrate ??= written;
     } else if (key === 'menu') {
       const item = /^(\S+)\s+(.+)$/.exec(value);
       if (!item || !identity(item[1]!) || manifest.menu.some((each) => each.id === item[1])) return failed('tool-menu', written);
@@ -156,6 +173,7 @@ export function readTool(bytes: Uint8Array<ArrayBuffer>): ToolRead {
   }
   for (const use of owned) if (!manifest.uses.includes(use)) manifest.uses.push(use);
   if (!manifest.composer && shown) return failed('tool-composer-needed', shown);
+  if (illustrate && !manifest.uses.includes('illustrate')) return failed('tool-illustrate-needed', illustrate);
   if (header.get('api') !== '1') return failed('tool-api');
   // After the api check, so a file for another app is told it is not a tool at all.
   if (unknown) return failed('tool-unknown', unknown);

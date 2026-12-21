@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { matches } from '../../common/search';
-import { FEATURE_NAMES, PAGES, PICTURE_PLACE, READ_TEXT, TOOL_PAGES, VOICE } from '../../common/words';
+import { CHAT_HOME, FEATURE_NAMES, PAGES, PICTURE_PLACE, READ_TEXT, TOOL_PAGES, VOICE } from '../../common/words';
 import { FEATURES } from '../../../model/features';
 import { EMPTY_SETTINGS } from '../../../model/settings';
 import type { Route, SettingsPage } from '../routes';
@@ -11,7 +11,8 @@ const PLACES = [
   ...FEATURES.map((page) => ({ page, label: FEATURE_NAMES[page] })),
 ].map((place) => ({ ...place, route: { kind: 'settings' } as const }));
 const TOOL_PLACES = (['translator', 'speaker', 'calculator'] as const).map((page) => ({ page, label: TOOL_PAGES[page], route: { kind: page } }));
-const hits = hitsOf([...PLACES, ...TOOL_PLACES], subpages({ ...EMPTY_SETTINGS, profile: 'main' }, [{ id: 'main' }]));
+const home = { page: 'features', label: CHAT_HOME, route: { kind: 'features', here: true } } as const;
+const hits = hitsOf([home, ...PLACES, ...TOOL_PLACES], subpages({ ...EMPTY_SETTINGS, profile: 'main' }, [{ id: 'main' }]));
 const search = (words: string) => hits.filter((hit) => matches(words, ...hitTexts(hit)));
 
 const SHOWN = Object.values(
@@ -38,6 +39,20 @@ describe('설정 검색', () => {
 
   it('shows the real label for a hidden word', () => {
     for (const [word, label] of [['캐싱', '캐시'], ['폰트', '글꼴'], ['다크', '모드'], ['메모리', '장기 기억'], ['temperature', '온도'], ['최대 토큰', '응답 최대 길이'], ['API 키', 'API 연결']] as const) expect(search(word).map(({ term }) => term), word).toEqual([label]);
+  });
+
+  it('links everyday words to one editable row and keeps the chat scope', () => {
+    for (const words of ['응답 길이', '답변 길이', '최대 토큰']) {
+      expect(search(words).map(({ to, seek }) => [to, seek])).toEqual([[home.route, '응답 최대 길이']]);
+    }
+    expect(search('대화 모델').map(({ to, seek }) => [to, seek])).toEqual([[home.route, '대화 모델']]);
+    expect(search('모델 관리').map(({ term }) => term)).toEqual([PAGES.models]);
+    expect(search('계정과 사용량').map(({ term }) => term)).toEqual([PAGES.account]);
+    expect(search('글씨 크기').map(({ term }) => term)).toEqual(['글자 크기']);
+    expect(search('자동 번역').map(({ term }) => term)).toContain('응답 번역');
+    expect(search('새 채팅에서 켜기').map(({ term }) => term)).toEqual(['자동 기록']);
+    expect(search('번역').map(({ term }) => term)).toContain(TOOL_PAGES.translator);
+    expect(search('번역').map(({ term }) => term)).toContain(FEATURE_NAMES.translate);
   });
 
   it('opens the tools, pages of 설정 like any other', () => {

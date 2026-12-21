@@ -6,7 +6,7 @@ import { ChatNameDialog } from './ChatEdits';
 import { ChatExport } from './ChatExport';
 import { ChatPresetsDialog } from './ChatPresets';
 import { PersonaDialog } from './ChatPersonaPicker';
-import { PromptDialog } from './ChatPromptPicker';
+import { PromptDialog } from '../common/ChatPromptPicker';
 import { ReadingDialog } from './ChatReading';
 import { SceneDialog } from './ChatPicture';
 import type { OpenChat } from './useChat';

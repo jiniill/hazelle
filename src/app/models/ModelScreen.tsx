@@ -21,7 +21,7 @@ import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
 import { Button, Callout, ChipButton, Divider, Empty, Facts, Menu, MenuItem, NavBar, Row, Screen, Section, SettingGroup, SettingRow, Switch, Tag } from '../ui';
 import { changeWords, defaultFirst, inputs, MODALITY, NOT_CALLABLE } from '../common/settingWords';
-import { useProfileEditor } from './useProfileEditor';
+import { useProfileEditor } from '../common/useProfileEditor';
 import { ModelHosts } from './ModelHosts';
 import { count } from '../common/typedNumber';
 

@@ -1,24 +1,21 @@
 import { useState } from 'react';
 import { RETRIES } from '../../connectors/registry';
 import { RETRY_MOST } from '../../contracts/streams';
-import { setDefaultModel } from '../../runtime/models/assignment';
 import { ANSWER_INSTRUCTION, answerInstructionOf, LORE_SCAN, setAnswerInstruction, setSharedLoreScan, setToolRounds, sharedLoreScan } from '../../runtime/chat/chat-context';
 import { TOOL_ROUNDS } from '../../runtime/models/tool-loop';
 import { setSharedRetries } from '../../runtime/models/connections';
-import { ROLE_ROWS, RolePicker } from '../common/RolePicker';
 import { filled, typedText, useTypedNumber } from '../common/typed';
 import { count, readCount } from '../common/typedNumber';
 import { useAutosave } from '../common/useAutosave';
-import { ANSWER_INSTRUCTION_LABEL, CHAT_DETAIL, DEFAULT_MODELS_FAILED, LORE_SCAN_WORDS, MODEL_SETTINGS, RETRY_COUNT, RETRY_HELP } from '../common/words';
-import { useConnections, useSettings, useStore } from '../session';
+import { ANSWER_INSTRUCTION_LABEL, CHAT_DETAIL, LORE_SCAN_WORDS, MODEL_SETTINGS, RETRY_COUNT, RETRY_HELP } from '../common/words';
+import { useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { NumberInput, Section, SettingGroup, SettingRow, Stepper, Switch, TextField } from '../ui';
 
 export function ChatDetailDefaults() {
   const store = useStore();
   const toast = useToast();
-  const { retries, toolRounds, loreBudget, loreDepth, loreRecursive, loreFullWord, answerInstruction, models } = useSettings();
-  const connections = useConnections();
+  const { retries, toolRounds, loreBudget, loreDepth, loreRecursive, loreFullWord, answerInstruction } = useSettings();
   const shared = sharedLoreScan(store);
   const flag = (key: 'recursive' | 'fullWordMatching', set: boolean | undefined) => (
     <SettingRow
@@ -32,7 +29,6 @@ export function ChatDetailDefaults() {
     <>
       <Section title={CHAT_DETAIL.reply}>
         <SettingGroup label={CHAT_DETAIL.reply}>
-          <RolePicker role="main" {...ROLE_ROWS.main} own={models.main} connections={connections} onPick={(ref) => ref && toast.settled(setDefaultModel(store, 'main', ref), DEFAULT_MODELS_FAILED)} />
           <SettingRow
             label={RETRY_COUNT}
             help={`${RETRY_HELP} API 연결이나 ${MODEL_SETTINGS}마다 따로 정할 수도 있어요.`}

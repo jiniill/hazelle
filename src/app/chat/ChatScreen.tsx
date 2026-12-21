@@ -37,6 +37,7 @@ const ChatMemory = screenChunk(() => import('./ChatMemory'), (module) => module.
 const ChatMemoryRecord = screenChunk(() => import('./ChatMemoryRecord'), (module) => module.ChatMemoryRecord, null);
 const ChatPhone = screenChunk(() => import('./ChatPhone'), (module) => module.ChatPhone, null);
 const ChatStateDetail = screenChunk(() => import('./ChatStateDetail'), (module) => module.ChatStateDetail, null);
+const ChatQuickSettings = screenChunk(() => import('./ChatQuickSettings'), (module) => module.ChatQuickSettings, null);
 const ChatToolPanel = screenChunk(() => import('./ChatToolPanel'), (module) => module.ChatToolPanel, null);
 const ChatDialogs = screenChunk(() => import('./ChatDialogs'), (module) => module.ChatDialogs, null);
 
@@ -109,7 +110,9 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
         footer={<ChatComposer chat={chat} fold={fold} />}
         dockRef={useToastFloor()}
         panel={
-          panel?.kind === 'toggles' ? (
+          panel?.kind === 'settings' ? (
+            <ChatQuickSettings chat={chat} />
+          ) : panel?.kind === 'toggles' ? (
             <ChatToggles card={chat.card} toggles={chat.toggles} toggleOwner={chat.toggleOwner} onFlip={actions.flip} onWrite={actions.writeToggle} onReset={actions.resetToggles} onKeep={actions.keepDefault} onPreset={actions.pickPreset} sectionNow={actions.sectionNow} onEdit={(section) => actions.side(toggleEditor(section))} onClose={actions.closePanel} />
           ) : panel?.kind === 'info' ? (
             <ChatInfo id={id} shelf={shelf} messages={chat.messages} infoPick={chat.infoPick} tab={panel.tab} onTab={actions.switchInfoTab} onPick={actions.pickInfo} onRecord={chat.features.memory ? actions.memory : undefined} onEdit={actions.side} onCache={() => actions.openInspect('cache')} onClose={actions.closePanel} />

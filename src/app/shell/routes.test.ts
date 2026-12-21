@@ -193,17 +193,22 @@ it("goes back from a module's 토글 page to the module", () => {
   expect(up({ kind: 'module', id: CHAT, pane: 'toggles' })).toEqual({ kind: 'module', id: CHAT, pane: null });
 });
 
-it("opens a feature beside 기능's list, lit by its feature, its way back 기능 and 기능's 설정", () => {
+it("opens a chat feature on its own page and takes its scope back to the chat settings", () => {
   const route = { kind: 'feature', feature: 'memory' } as const;
   expect(href(route)).toBe('/settings/memory');
   expect(parseRoute('/settings/chat/memory')).toEqual(route);
   expect(settingsPage(route)).toBe('memory');
   for (const page of [route, { kind: 'chat-settings' }] as const) {
-    expect(listOf(page)).toEqual({ kind: 'features' });
+    expect(listOf(page)).toBeNull();
+    expect(up({ ...page, here: true })).toEqual({ kind: 'features', here: true });
     expect(up(page)).toEqual({ kind: 'features' });
   }
   expect(parseRoute('/settings/features')).toEqual({ kind: 'features' });
-  expect(listOf({ kind: 'features' })).toEqual({ kind: 'features' });
+  expect(listOf({ kind: 'features' })).toBeNull();
+  for (const page of [route, { kind: 'features' }, { kind: 'setup' }, { kind: 'chat-settings' }, { kind: 'settings' }] as const) {
+    const scoped = { ...page, here: true } as const;
+    expect(parseRoute(href(scoped))).toEqual(scoped);
+  }
   expect(up({ kind: 'features' })).toEqual({ kind: 'settings' });
   expect(settingsPage({ kind: 'features' })).toBe('features');
 });

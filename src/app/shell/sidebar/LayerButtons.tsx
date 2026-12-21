@@ -12,7 +12,7 @@ export function LayerButtons() {
     <Row kind="toolbar">
       <NoticesButton rail={false} />
       <IconButton {...PLACES.board} size="sm" count={unreadBoard} onClick={() => navigate({ kind: 'board', operator: false })} />
-      <IconButton {...PLACES.settings} size="sm" onClick={() => navigate(settingsEntry(false))} />
+      <IconButton {...PLACES.settings} size="sm" onClick={() => navigate(settingsEntry())} />
     </Row>
   );
 }

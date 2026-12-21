@@ -25,10 +25,14 @@ export const availableFeatures = (settings: Pick<Settings, 'labs'>): Feature[] =
     return lab === undefined || labOn(settings, lab);
   });
 
-// Nearest explicit layer wins; unset uses FEATURE_STARTS. Disabled experiments stay off despite stored overrides.
-function decided(store: Reader, layers: (FeatureSwitches | undefined)[]): Features {
+// An explicit off also decides the feature. The list and the runtime use this same lookup.
+const PRIORITY = ['chat', 'character', 'prompt', 'settings'] as const;
+type Source = (typeof PRIORITY)[number];
+type Layers = Partial<Record<Source, FeatureSwitches | undefined>>;
+const sourceOf = (layers: Layers, feature: Feature) => PRIORITY.find((key) => layers[key]?.[feature] !== undefined) ?? 'settings';
+function decided(store: Reader, layers: Layers): Features {
   const available = availableFeatures(accountSettings(store));
-  return Object.fromEntries(FEATURES.map((feature) => [feature, available.includes(feature) && (layers.find((layer) => layer?.[feature] !== undefined)?.[feature] ?? FEATURE_STARTS[feature])])) as Features;
+  return Object.fromEntries(FEATURES.map((feature) => [feature, available.includes(feature) && (layers[sourceOf(layers, feature)]?.[feature] ?? FEATURE_STARTS[feature])])) as Features;
 }
 
 const settingsLayer = (store: Reader) => accountSettings(store).features;
@@ -38,16 +42,27 @@ function promptLayer(store: Reader, chat: Pick<Chat, 'prompt'>) {
   return prompt.kind === 'prompt' ? prompt.prompt.value.features : undefined;
 }
 
-export const featuresOf = (store: Reader, chat: Place): Features => decided(store, [chat.features, characterLayer(store, chat.character), promptLayer(store, chat), settingsLayer(store)]);
+const layersOf = (store: Reader, chat: Place): Layers => ({
+  chat: chat.features,
+  character: characterLayer(store, chat.character),
+  prompt: promptLayer(store, chat),
+  settings: settingsLayer(store),
+});
+export const featuresOf = (store: Reader, chat: Place): Features => decided(store, layersOf(store, chat));
+
+export function featureSources(store: Reader, chat: Place): Record<Feature, Source> {
+  const layers = layersOf(store, chat);
+  return Object.fromEntries(FEATURES.map((feature) => [feature, sourceOf(layers, feature)])) as Record<Feature, Source>;
+}
 
 // 공용's, the farthest layer, which follows nothing.
-export const sharedFeatures = (store: Reader): Features => decided(store, [settingsLayer(store)]);
+export const sharedFeatures = (store: Reader): Features => decided(store, { settings: settingsLayer(store) });
 
 // What a layer that sets nothing reads: the layers past it. A character's is what a new chat of it reads, through the
 // default prompt.
 export function inherited(store: Reader, layer: FeatureLayer): Features {
   if (layer.kind === 'prompt') return sharedFeatures(store);
-  if (layer.kind === 'character') return decided(store, [promptLayer(store, {}), settingsLayer(store)]);
+  if (layer.kind === 'character') return decided(store, { prompt: promptLayer(store, {}), settings: settingsLayer(store) });
   return featuresOf(store, { ...layer.chat, features: undefined });
 }
 

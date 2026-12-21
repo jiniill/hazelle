@@ -1,5 +1,5 @@
 import { ExternalLink, Package } from 'lucide-react';
-import { ToolSetting } from '../common/ToolSetting';
+import { ToolFields } from '../common/ToolSetting';
 import { useTool } from '../session';
 import { Button, Menu, Stack, ToolButton, useMenuClose } from '../ui';
 import type { RowTool } from './ChatToolRow';
@@ -52,7 +52,7 @@ function ToolForm({ tool, onRun, onOpen }: Props) {
   return (
     <Stack gap="related">
       {tool.inputs.map((item) => <InputItem key={item.id} label={item.label} onRun={() => onRun(tool.module, item.id)} />)}
-      {tool.fields.map((field) => <ToolSetting key={field.key} module={tool.module} field={field} value={settings[field.key]} />)}
+      <ToolFields module={tool.module} fields={tool.fields} settings={settings} />
       {tool.page && <Button variant="secondary" size="sm" icon={ExternalLink} onClick={() => onOpen(tool.module)}>열기</Button>}
     </Stack>
   );

@@ -71,7 +71,7 @@ export const manifestLedger = {
   name: true, author: true, version: true, description: true, risu: true, talks: true,
   displayName: 'the library\'s name for it stands in its place', api: 'one version yet', uses: 'its grants are its own',
   page: 'its screens are its own', menu: 'its screens are its own', actions: 'its screens are its own', inputs: 'its screens are its own', composer: 'its screens are its own',
-  settings: 'its settings are its own', functions: 'its tools are its own', models: 'its models are its own',
+  illustrate: 'its controls are its own', settings: 'its settings are its own', functions: 'its tools are its own', models: 'its models are its own',
 } satisfies Ledger<ToolManifest>;
 
 // The user's modules, plugins left out (Hazelle.Api libraryModules).

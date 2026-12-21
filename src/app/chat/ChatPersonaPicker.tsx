@@ -6,7 +6,7 @@ import { useToast } from '../toast';
 import { Avatar, Button, Checkbox, ChipButton, Hint, Row } from '../ui';
 import type { PersonaChoice } from '../../runtime/library/personas';
 import type { RowTool } from './ChatToolRow';
-import type { ChatSettingsActions } from './useChatSettings';
+import type { ChatSettingsActions } from '../common/useChatSettings';
 
 const MISSING = { chat: '페르소나 삭제됨', character: '고정한 페르소나 삭제됨', current: '현재 페르소나 삭제됨' };
 

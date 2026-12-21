@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { SettingsScope } from '../settings/SettingsScope';
+import { NewChatProvider } from '../common/NewChat';
 import { usePersisted } from '../common/usePersisted';
 import { useDisplay } from '../display';
 import { keysOf, Quiet, SHORTCUT_GROUPS, SHORTCUTS, useShortcut } from '../shortcuts';
@@ -19,7 +21,12 @@ export function Layout() {
   // What is on screen stays while the chat asked for opens: one that opens soon follows it with no loading screen
   // between. The sidebar beside it reads the route asked for, and marks that chat at once.
   const { route, under } = useLingering(asked, useChatOpening(asked.route.kind === 'chat' ? asked.route.id : null));
+  const page = under ?? route;
   usePreparePage(asked.route.kind);
+  return <NewChatProvider character={page.kind === 'new-chat' ? page.character : undefined}><WorkspaceLayout route={route} under={under} /></NewChatProvider>;
+}
+
+function WorkspaceLayout({ route, under }: { route: Route; under: Route | null }) {
   const wide = useWide();
   useEffect(() => holdBack(backLayers), []);
   const [collapsed, setCollapsed] = usePersisted(COLLAPSED, (stored) => stored === '1', false, (folded) => (folded ? '1' : '0'));
@@ -38,7 +45,7 @@ export function Layout() {
   const { display, changeDisplay } = useDisplay();
 
   const fallback = { fallback: true };
-  useShortcut('settings', () => (settings === null ? navigate(settingsEntry(wide)) : closeLayer()), fallback);
+  useShortcut('settings', () => (settings === null ? navigate(settingsEntry()) : closeLayer()), fallback);
   useShortcut('personas', () => navigate({ kind: 'personas', place: null }), fallback);
   useShortcut('prompts', () => navigate({ kind: 'prompts', place: null, sort: null }), fallback);
   useShortcut('search', () => navigate({ kind: 'search', query: '' }), fallback);
@@ -57,7 +64,8 @@ export function Layout() {
   );
 
   const sidebar = (asPage: boolean) => <LibrarySidebar page={asPage} collapsed={folded} onCollapse={fold} />;
-  if (!wide) return settings !== null || !sidebarPage(route) ? page : <ShownRoute.Provider value={route}>{sidebar(true)}</ShownRoute.Provider>;
+  if (!wide && settings !== null) return <SettingsScope>{page}</SettingsScope>;
+  if (!wide) return sidebarPage(route) ? <ShownRoute.Provider value={route}>{sidebar(true)}</ShownRoute.Provider> : page;
   const layer = settings !== null ? { label: SETTINGS, side: <SettingsSidebar current={settings} onClose={closeLayer} /> } : null;
   const held = layer !== null;
   const outside = under ?? HOME;
@@ -73,9 +81,11 @@ export function Layout() {
         </Quiet.Provider>
       </ShownRoute.Provider>
       {layer && (
-        <LayerWindow label={layer.label} side={layer.side} onClose={closeLayer}>
-          {page}
-        </LayerWindow>
+        <SettingsScope>
+          <LayerWindow label={layer.label} side={layer.side} onClose={closeLayer}>
+            {page}
+          </LayerWindow>
+        </SettingsScope>
       )}
     </>
   );

@@ -240,7 +240,8 @@ export async function setUp(page: Page, password: string) {
 export async function enter(page: Page, password = E2E_PASSWORD): Promise<boolean> {
   await page.goto('/');
   const signin = page.getByRole('button', { name: '로그인', exact: true });
-  await expect(settingUp(page).or(signin)).toBeVisible();
+  // The first page can briefly offer 로그인 before the server answers which door to open.
+  await expect(settingUp(page).or(page.getByRole('heading', { name: '로그인', exact: true }))).toBeVisible();
   // flow.spec.ts sets the suite's server up; a spec run alone sets up its own fresh server.
   if (await signin.isVisible()) {
     await page.getByLabel('비밀번호', { exact: true }).fill(password);

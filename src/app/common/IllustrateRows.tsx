@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { entryName } from '../../connectors/types';
 import type { IllustrateSwitches, Rung } from '../../model/illustration';
 import type { IllustrateSetup } from '../../runtime/library/characters';
+import type { IllustrateOption } from '../../tool-api/manifest';
 import { drawingModels, imageRoute, type ImageRoute, type sceneWriterOf } from '../../runtime/tasks/illustrate';
 import { useConnections, useStore } from '../session';
 import { navigate } from '../shell/router';
@@ -20,6 +21,7 @@ type Props = {
   illustrate: IllustrateSetup;
   // held: 장면 작성 모델 is not shown.
   sceneWriter: ReturnType<typeof sceneWriterOf>;
+  hide?: readonly IllustrateOption[];
   card: { name: string } | null;
   opens: 'up' | 'down';
   onChange: (change: Partial<IllustrateSwitches>) => void;
@@ -29,9 +31,12 @@ type Props = {
 };
 
 // Share these rows between chat dialog and global settings; details count only explicitly set values.
-export function IllustrateRows({ illustrate, sceneWriter, card, opens, onChange, onEditPrompt, children }: Props) {
+export function IllustrateRows({ illustrate, sceneWriter, hide = [], card, opens, onChange, onEditPrompt, children }: Props) {
   const routes = drawingModels(useConnections());
-  const set = [illustrate.ladder.length > 0, illustrate.pov, illustrate.comic, illustrate.spend, illustrate.model !== undefined, illustrate.prompt !== undefined].filter(Boolean).length;
+  const ladder = !hide.includes('ladder');
+  const pov = !hide.includes('pov');
+  const comic = !hide.includes('comic');
+  const set = [ladder && illustrate.ladder.length > 0, pov && illustrate.pov, comic && illustrate.comic, illustrate.spend, illustrate.model !== undefined, illustrate.prompt !== undefined].filter(Boolean).length;
   const group = (
     <SettingGroup label="삽화">
       <SettingRow
@@ -65,17 +70,17 @@ export function IllustrateRows({ illustrate, sceneWriter, card, opens, onChange,
   );
   return (
     <DetailFold set={set} above={group}>
-      <PictureLadder ladder={illustrate.ladder} onChange={(ladder) => onChange({ ladder: ladder.length ? ladder : undefined })} />
-      <SettingRow
+      {ladder && <PictureLadder ladder={illustrate.ladder} onChange={(ladder) => onChange({ ladder: ladder.length ? ladder : undefined })} />}
+      {pov && <SettingRow
         label="페르소나 시점"
         help={{ text: '페르소나의 눈으로 보는 장면을 그려요. 페르소나는 삽화에 나오지 않아요.', demo: { name: 'pov', ways: { on: illustrate.pov } } }}
         control={<Switch label="페르소나 시점" checked={illustrate.pov} onChange={(pov) => onChange({ pov })} />}
-      />
-      <SettingRow
+      />}
+      {comic && <SettingRow
         label="만화 형식"
         help={{ text: '한 장을 여러 컷으로 나뉜 만화 페이지로 그려요. 말풍선 속 글자는 이미지 모델이 임의로 그려서 읽을 수 없어요.', demo: { name: 'comic', ways: { on: illustrate.comic } } }}
         control={<Switch label="만화 형식" checked={illustrate.comic} onChange={(comic) => onChange({ comic })} />}
-      />
+      />}
       <SettingRow
         label="유료 생성 시 확인 생략"
         help="요금이 나갈 때도 물어보지 않고 만들어요."

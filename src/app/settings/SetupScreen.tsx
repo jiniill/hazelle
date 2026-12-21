@@ -1,85 +1,99 @@
+import { MessageSquare } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Role } from '../../connectors/assignment';
 import { setDefaultModel } from '../../runtime/models/assignment';
 import { setIllustrate, setTranslate } from '../../runtime/library/characters';
-import { availableFeatures } from '../../runtime/tasks/features';
-import { overviewOf, type TaskRun } from '../../runtime/tasks/overview';
+import { conversationName } from '../common/ChatPromptPicker';
+import { TaskItem } from './TaskItem';
+import { ScopePicker, useSettingsScope } from './SettingsScope';
+import type { TaskRun } from '../../runtime/tasks/overview';
 import { findStarred, ROLE_ROWS, RolePicker } from '../common/RolePicker';
 import { AccountTaskModel, TaskModelRow } from '../common/TaskPrompt';
-import { DEFAULT_MODELS_FAILED, FINDINGS, inFeature, inSettings, MODEL_ROLES, NOT_STARRED, opens, PAGES, SCOPE, TASK_MODELS, PROMPT_MODELS } from '../common/words';
-import { useCaptured, useConnections, useSettings, useStore, useStored } from '../session';
-import { backBar, navigate, useAddress } from '../shell/router';
+import { CHAT_HOME, TALK_PROMPT, DEFAULT_MODELS_FAILED, FINDINGS, inFeature, inSettings, MODEL_ROLES, NOT_STARRED, opens, PAGES, TASK_MODELS, PROMPT_MODELS } from '../common/words';
+import { useConnections, useSettings, useStore } from '../session';
+import { backBar, navigate } from '../shell/router';
 import type { Back, Route } from '../shell/routes';
 import { useToast } from '../toast';
-import { Button, Callout, ChoiceGroup, FlowMap, List, ListItem, NavBar, Row, Screen, Section, SettingGroup } from '../ui';
-import { findingsOf, LEGEND, mapOf, saidOf, type Target } from './setup';
-
-const HERE = '이 채팅';
-
-// 공용, or the chat the settings stand over: what it runs on as its own layers resolve it.
-function useScope() {
-  const { under } = useAddress();
-  const chat = under?.kind === 'chat' ? under.id : null;
-  const [scope, setScope] = useState<'shared' | 'chat'>('shared');
-  const stored = useStored('chat', scope === 'chat' ? chat : null);
-  const pick = chat && <ChoiceGroup label="범위" layout="segmented" options={[{ value: 'shared', label: SCOPE.default }, { value: 'chat', label: HERE }]} value={scope} onChange={setScope} />;
-  return { chat: scope === 'chat' ? (stored?.value ?? null) : null, shared: scope === 'shared' || !stored, pick };
-}
+import { Button, Callout, Disclosure, FlowMap, Icon, List, ListItem, NavBar, Row, Screen, Section, seekRow, SettingGroup } from '../ui';
+import { saidOf } from '../common/taskState';
+import { findingsOf, LEGEND, mapOf, usesByModel, type Finding, type Target } from './setup';
 
 export function SetupScreen({ back }: { back: Back | null }) {
-  const settings = useSettings();
   const connections = useConnections();
-  const scope = useScope();
-  const overview = useCaptured((store) => overviewOf(store, scope.chat), [scope.chat]);
+  const { current, available, overview, label, scope } = useSettingsScope();
   const [picked, setPicked] = useState<string | null>(null);
-  const { findings, map } = useMemo(() => {
-    const available = availableFeatures(settings);
+  const { findings, groups, map } = useMemo(() => {
     const findings = findingsOf(overview, available);
-    return { findings, map: mapOf(overview, connections, available, findings) };
-  }, [overview, connections, settings]);
+    return { findings, groups: usesByModel(overview, available), map: mapOf(overview, connections, available, findings) };
+  }, [overview, connections, available]);
+  function fix({ edit, seek }: Finding) {
+    if (edit === 'aux') navigate({ kind: 'models' });
+    else if (edit === 'talk' || edit === 'main') navigate({ kind: 'features', ...scope });
+    else navigate({ kind: 'feature', feature: edit, ...scope });
+    if (edit === 'talk') seekRow(TALK_PROMPT);
+    else if (seek) seekRow(seek);
+  }
   const target = picked === null ? undefined : map.targets.get(picked);
   const title = map.columns.flatMap(({ nodes }) => nodes).find(({ id }) => id === picked);
 
   return (
-    <Screen width="page" top={<NavBar title={PAGES.setup} {...backBar(back)} actions={scope.pick} />}>
+    <Screen width="page" top={<NavBar title={PAGES.setup} {...backBar(back)} description={label} actions={<ScopePicker route={{ kind: 'setup' }} />} />}>
       {findings.length > 0 && (
         <Section title={FINDINGS} note={`${findings.length}개`}>
           <List label={FINDINGS} box>
-            {findings.map(({ node, title, why }) => (
-              <ListItem key={`${node}/${why}`} title={title} description={why} onClick={() => setPicked(node)} />
+            {findings.map((finding) => (
+              <ListItem key={finding.node} title={finding.title} description={finding.why} onClick={() => fix(finding)} />
             ))}
           </List>
         </Section>
       )}
-      <FlowMap
-        label={PAGES.setup}
-        columns={map.columns}
-        edges={map.edges}
-        picked={target ? picked : null}
-        onPick={setPicked}
-        legend={LEGEND}
-        detail={
-          target &&
-          title && (
-            <Section title={title.lead ?? title.title} level={3}>
-              {findings
-                .filter(({ node }) => node === picked)
-                .map(({ why }) => (
-                  <Callout key={why} tone="warn">
-                    {why}
-                  </Callout>
-                ))}
-              <Detail target={target} shared={scope.shared} />
-            </Section>
-          )
-        }
-      />
+      {groups.map(({ key, title, note, entries }) => (
+        <Section key={key} title={title} note={note}>
+          <List label={title} box places>
+            {entries.map((feature) => feature === 'talk' ? (
+              <ListItem
+                key={feature}
+                leading={<Icon icon={MessageSquare} size="sm" />}
+                title={PAGES.chat}
+                note={conversationName(overview.talk.prompt, overview.talk.out)}
+                onClick={() => navigate({ kind: 'features', ...scope })}
+              />
+            ) : <TaskItem key={feature} feature={feature} />)}
+          </List>
+        </Section>
+      ))}
+      <Disclosure label="모델 연결 관계">
+        <FlowMap
+          label={PAGES.setup}
+          columns={map.columns}
+          edges={map.edges}
+          picked={target ? picked : null}
+          onPick={setPicked}
+          legend={LEGEND}
+          detail={
+            target &&
+            title && (
+              <Section title={title.lead ?? title.title} level={3}>
+                {findings
+                  .filter(({ node }) => node === picked)
+                  .map(({ why }) => (
+                    <Callout key={why} tone="warn">
+                      {why}
+                    </Callout>
+                  ))}
+                <Detail target={target} shared={!current} />
+              </Section>
+            )
+          }
+        />
+      </Disclosure>
     </Screen>
   );
 }
 
 // 공용's pickers where the page shows 공용; a chat's own choices are made in the chat, so its detail only leads on.
 function Detail({ target, shared }: { target: Target; shared: boolean }) {
+  const { scope } = useSettingsScope();
   switch (target.kind) {
     case 'connection':
       return <Door label={opens(PAGES.connections)} to={{ kind: 'connection', id: target.connection.id }} />;
@@ -105,7 +119,7 @@ function Detail({ target, shared }: { target: Target; shared: boolean }) {
             </SettingGroup>
           )}
           {shared && <Pins pins={target.pins} />}
-          <Door label={opens(inSettings('chat'))} to={{ kind: 'chat-settings' }} />
+          <Door label={opens(CHAT_HOME)} to={{ kind: 'features', ...scope }} />
         </>
       );
     case 'task':
@@ -116,7 +130,7 @@ function Detail({ target, shared }: { target: Target; shared: boolean }) {
               <TaskModel task={target.task} />
             </SettingGroup>
           )}
-          <Door label={opens(inFeature(target.task.feature))} to={{ kind: 'feature', feature: target.task.feature }} />
+          <Door label={opens(inFeature(target.task.feature))} to={{ kind: 'feature', feature: target.task.feature, ...scope }} />
         </>
       );
   }

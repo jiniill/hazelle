@@ -14,7 +14,7 @@ export type InspectTab = 'request' | 'cache' | 'variables' | 'modules' | 'script
 export type LogCall = { id: string; press: number };
 type InspectPanel = { kind: 'inspect'; tab: InspectTab; call?: LogCall };
 export type InfoTab = 'reply' | 'lore' | 'memory' | 'request' | 'response';
-export type Panel = InspectPanel | { kind: 'toggles' } | { kind: 'memory'; record: string | null } | { kind: 'info'; tab: InfoTab } | { kind: 'tool'; module: string } | { kind: 'bookmarks' } | { kind: 'lineage' } | { kind: 'lore' } | { kind: 'autopilot' } | { kind: 'state' } | { kind: 'phone' } | Side;
+export type Panel = InspectPanel | { kind: 'settings' } | { kind: 'toggles' } | { kind: 'memory'; record: string | null } | { kind: 'info'; tab: InfoTab } | { kind: 'tool'; module: string } | { kind: 'bookmarks' } | { kind: 'lineage' } | { kind: 'lore' } | { kind: 'autopilot' } | { kind: 'state' } | { kind: 'phone' } | Side;
 
 const isSide = (panel: Panel): panel is Side => panel.kind === 'prompts' || panel.kind === 'character' || panel.kind === 'module';
 

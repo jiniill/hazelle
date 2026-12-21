@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { saveWords, useAutosave } from '../common/useAutosave';
-import type { ChatSettingsActions } from './useChatSettings';
+import type { ChatSettingsActions } from '../common/useChatSettings';
 
 const UNSAVED_CHAT = '첫 메시지를 보내면 저장돼요';
 

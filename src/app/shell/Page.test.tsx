@@ -12,6 +12,7 @@ import type { ChatModel } from '../../runtime/store/summary';
 import type { ObjectStore } from '../../runtime/store/store';
 import type { StoreChange } from '../../runtime/store/object-index';
 import { SessionProvider, type Account } from '../session';
+import { NewChatProvider } from '../common/NewChat';
 import { Page } from './Page';
 import type { Route } from './routes';
 import { navigate } from './router';
@@ -72,7 +73,7 @@ function page(initial: Stored<Kind>[], guest = false) {
   return {
     items, models, read, list, retain, release, commits,
     announce: (kind: Kind, id: string) => { for (const listener of listeners) listener([{ kind, id, parent: null }]); },
-    render: (route: Route) => act(async () => root.render(<SessionProvider session={session} account={account}><Profiler id="page" onRender={commits}><Page route={route} onPaired={() => {}} /></Profiler></SessionProvider>)),
+    render: (route: Route) => act(async () => root.render(<SessionProvider session={session} account={account}><NewChatProvider character={route.kind === 'new-chat' ? route.character : undefined}><Profiler id="page" onRender={commits}><Page route={route} onPaired={() => {}} /></Profiler></NewChatProvider></SessionProvider>)),
     close: async () => { await act(() => root.unmount()); read.close(); },
   };
 }

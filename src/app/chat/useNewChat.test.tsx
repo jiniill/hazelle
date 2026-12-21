@@ -3,6 +3,7 @@ import { shown, type ChatSummary } from '../../model/chat';
 import type { CharacterShelf } from '../../model/library';
 import { afterEach, expect, it, vi } from 'vitest';
 import { navigate } from '../shell/router';
+import { NewChatProvider } from '../common/NewChat';
 import { probeRoot } from '../ui/probe';
 import { useNewChat } from './useNewChat';
 
@@ -43,6 +44,38 @@ it('keeps a screen left before then, and still moves the draft to the chat', asy
   await act(async () => projected());
   expect(navigate).not.toHaveBeenCalled();
   expect(session.drafts.move).toHaveBeenCalledWith(expect.anything(), 'chat');
+});
+
+it('keeps the greeting choice and its seeds across phone settings, until the chat is left', async () => {
+  let opened: ReturnType<typeof useNewChat>;
+  function Chat({ greetings }: { greetings: string[] }) {
+    const shelf = { character: { card: { greetings } } } as unknown as CharacterShelf<ChatSummary>;
+    opened = useNewChat('chat', true, { title: null, character: 'owner', models: {} }, shelf, 'Korean');
+    return null;
+  }
+  const root = probeRoot();
+  const render = (character: string | undefined, greetings?: string[]) =>
+    act(async () => root.render(<NewChatProvider character={character}>{greetings && <Chat greetings={greetings} />}</NewChatProvider>));
+  try {
+    await render('owner', ['one', 'two']);
+    expect(opened!.firstVisit).toBe(true);
+    act(() => opened.pickGreeting(1));
+    const choice = shown(opened!.unstarted!);
+    await render('owner');
+    await render('owner', ['one', 'two']);
+    expect(opened!.firstVisit).toBe(false);
+    expect(shown(opened!.unstarted!)).toEqual(choice);
+    await render('owner');
+    await render('owner', ['two', 'one']);
+    expect(shown(opened!.unstarted!)).toMatchObject({ id: choice.id, seed: choice.seed, text: 'two' });
+    await render(undefined);
+    await render('owner', ['one', 'two']);
+    expect(opened!.firstVisit).toBe(true);
+    expect(shown(opened!.unstarted!).text).toBe('one');
+    expect(shown(opened!.unstarted!).id).not.toBe(choice.id);
+  } finally {
+    act(() => root.unmount());
+  }
 });
 
 it('keeps the picked greeting through a change of the card beside it, and the default once the card drops it', async () => {

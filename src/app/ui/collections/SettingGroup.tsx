@@ -1,4 +1,6 @@
+import type { LucideIcon } from 'lucide-react';
 import { createContext, useContext, useId, type ReactNode } from 'react';
+import { Icon } from '../foundation/Icon';
 import { RowSwitch } from '../controls/Switch';
 import { useSeekRow } from '../foundation/seek';
 import { Hint, type Help } from '../overlays/Hint';
@@ -7,12 +9,12 @@ import styles from './SettingGroup.module.css';
 import { classNames } from '../foundation/classNames';
 
 // A row in a group is one of its ruled rows; a row outside one stands bare among fields with no inset of its own.
-const Grouped = createContext(false);
+const Grouped = createContext<'inline' | 'auto' | null>(null);
 
-export function SettingGroup({ label, children }: { label: string; children: ReactNode }) {
+export function SettingGroup({ label, inline = false, children }: { label: string; inline?: boolean; children: ReactNode }) {
   return (
     <div className={styles.group} role="group" aria-label={label}>
-      <Grouped value>{children}</Grouped>
+      <Grouped value={inline ? 'inline' : 'auto'}>{children}</Grouped>
     </div>
   );
 }
@@ -21,6 +23,7 @@ type RowProps = {
   label: string;
   // A folder's row, its mark before the label.
   folder?: boolean;
+  icon?: LucideIcon;
   // Shown in the label's place; label stays the row's name.
   sentence?: ReactNode;
   changed?: boolean;
@@ -40,18 +43,19 @@ type RowProps = {
   note?: string;
 };
 
-export function SettingRow({ label, folder = false, sentence, changed = false, help, description, preview, control, action, wide = false, menu, error, note }: RowProps) {
+export function SettingRow({ label, icon, folder = false, sentence, changed = false, help, description, preview, control, action, wide = false, menu, error, note }: RowProps) {
   const id = useId();
   const switchId = useId();
   const self = useSeekRow<HTMLDivElement>(label);
   const grouped = useContext(Grouped);
-  const className = classNames(styles.row, grouped ? styles.ruled : styles.panel, wide && styles.wide, folder && styles.opens);
+  const className = classNames(styles.row, grouped ? styles.ruled : styles.panel, wide && styles.wide, folder && styles.opens, grouped === 'inline' && styles.inline);
   return (
     <div ref={self} className={className} role="group" aria-labelledby={sentence ? undefined : id} aria-label={sentence ? label : undefined}>
       <div className={styles.words}>
         <span className={styles.name}>
+          {icon && <span className={styles.leading}><Icon icon={icon} size="sm" /></span>}
           {folder && (
-            <span className={styles.folder}>
+            <span className={styles.leading}>
               <FolderMark />
             </span>
           )}

@@ -1,12 +1,12 @@
 import { autoDiagnose } from '../diagnostics/auto-diagnosis';
 import { autoChat } from '../diagnostics/diagnostic-state';
 import { entryName } from '../../connectors/types';
-import { chatMemory, memoryOwner, memorySetup, sourcesOf, memoryWriter, type Tools } from './memory-read';
+import { chatMemory, defaultMemory, memoryOwner, memorySetup, sourcesOf, memoryWriter, type Tools } from './memory-read';
 import { chatSent, type ChatSent } from './memory-view';
 import { MemorySchedule, type MemoryCheck } from './memory-schedule';
 import { factKey, chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBrought, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, recordText, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
 import type { RanAway } from '../../engine/pipeline';
-import { shown, type Message, type Receipt } from '../../model/chat';
+import { shown, type Chat, type Message, type Receipt } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import { live } from '../../model/library';
 import { emptyMemory, memoryId, type Chapter, type Fact, type Memory, type MemoryRecord, type MemorySettings, type Source, type Thread, type Written } from '../../model/memory';
@@ -30,8 +30,13 @@ import { changeSettings } from '../account-settings';
 // The only writer of `memory` objects and of the memory settings (design §6.2).
 
 // null: 공용으로 되돌리기.
-export const setChatMemory = (store: ObjectStore, chat: string, settings: MemorySettings | null) =>
-  store.update('chat', chat, (current) => (settings === null ? without(current, 'memory') : { ...current, memory: settings }));
+export const withChatMemory = <T extends Pick<Chat, 'memory'>>(current: T, shared: MemorySettings, change: Partial<MemorySettings> | null): T =>
+  change === null ? without(current, 'memory') : { ...current, memory: { ...(current.memory ?? shared), ...change } };
+
+export const setChatMemory = (store: ObjectStore, chat: string, change: Partial<MemorySettings> | null) => {
+  const shared = defaultMemory(store);
+  return store.update('chat', chat, (current) => withChatMemory(current, shared, change));
+};
 
 export const setDefaultMemory = (store: ObjectStore, change: Partial<MemorySettings>) =>
   changeSettings(store, (current) => ({ ...current, memory: { ...current.memory, ...change } }));

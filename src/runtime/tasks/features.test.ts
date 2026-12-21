@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankCard } from '../../engine/import/card';
-import { above, chatIllustrate, chatTranslate, featuresOf, inherited, setFeatureAt } from './features';
+import { above, chatIllustrate, chatTranslate, featuresOf, featureSources, inherited, setFeatureAt } from './features';
 import { addPrompt } from '../library/prompts';
 import { setIllustrate, setTranslate } from '../library/characters';
 import { testServer } from '../testing';
@@ -28,6 +28,7 @@ describe('features', () => {
       for (const layer of ['settings', 'prompt', 'character', 'chat'] as const) {
         await setFeatureAt(store, at[layer], 'memory', false);
         expect(featuresOf(store, chat()).memory).toBe(false);
+        expect(featureSources(store, chat()).memory).toBe(layer);
         await setFeatureAt(store, at[layer], 'memory', null);
         expect(featuresOf(store, chat()).memory).toBe(true);
       }
@@ -44,6 +45,9 @@ describe('features', () => {
 
       await setFeatureAt(store, at.chat, 'translate', null);
       expect(chat().features).toBeUndefined();
+      expect(featureSources(store, chat())).toMatchObject({ translate: 'character', memory: 'settings' });
+      await setFeatureAt(store, at.character, 'translate', null);
+      expect(featureSources(store, chat()).translate).toBe('prompt');
     }));
 
   it('reads a new chat not stored yet by its value: it follows its character', () =>

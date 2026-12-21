@@ -3,7 +3,7 @@ import type { Feature } from '../../model/features';
 import type { PromptSort } from '../../model/prompt';
 import type { PrereadParts } from '../../model/settings';
 import { illustrateSwitches, setIllustrate, setSpeech, setTranslate, setTranslatorNote, setVoices, speechSwitches, translateSwitches } from '../../runtime/library/characters';
-import { SHARED_CHAT, availableFeatures, setFeatureAt, sharedFeatures } from '../../runtime/tasks/features';
+import { SHARED_CHAT, setFeatureAt, sharedFeatures } from '../../runtime/tasks/features';
 import { setAgentAt } from '../../runtime/tasks/agents';
 import { briefsWithChatModel, briefWriterOf, PREREAD_STARTS, prereadSetup, setPreread } from '../../runtime/tasks/preread';
 import { describeMascotFailure, describePrereadFailure, describeStatusFailure } from '../common/failure';
@@ -12,6 +12,7 @@ import { mascotWriterOf } from '../../runtime/tasks/mascot';
 import { statusWriterOf } from '../../runtime/tasks/status';
 import { setDefaultPrompt } from '../../runtime/library/prompts';
 import { sendsNotes, translatorOf } from '../../runtime/tasks/translate';
+import { ChatTaskEditor, MemoryPromptNotice } from '../common/ChatTaskEditor';
 import { AgentSwitches } from '../common/AgentSwitches';
 import { aliased } from '../common/alias';
 import { DetailFold } from '../common/DetailFold';
@@ -24,23 +25,15 @@ import { TranslateRows } from '../common/TranslateRows';
 import { TranslatorNoteField } from '../common/TranslatorNoteField';
 import { useTypedNumber } from '../common/typed';
 import { readWhole } from '../common/typedNumber';
-import { AGENTS_HELP, STATUS_HELP, EVERY_CHAT, FEATURE_NAMES, MODEL_ROLES, MODEL_SETTINGS, NOTE_UNSENT, noteLines, PICTURE_PLACE, PRE_READ, PRE_READ_HELP, PRE_READ_PARTS, SAVE_FAILED, TASK_MODELS } from '../common/words';
+import { AGENTS_HELP, SCOPE, STATUS_HELP, EVERY_CHAT, FEATURE_NAMES, MODEL_ROLES, MODEL_SETTINGS, NOTE_UNSENT, noteLines, PICTURE_PLACE, PRE_READ, PRE_READ_HELP, PRE_READ_PARTS, SAVE_FAILED, TASK_MODELS } from '../common/words';
 import { useCaptured, useConnections, useProfiles, usePrompts, useSettings, useStore, useStored } from '../session';
 import { backBar, navigate, useAddress } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
-import { Button, Callout, NavBar, NumberInput, Screen, seekRow, SettingGroup, SettingRow, Switch } from '../ui';
+import { Button, Callout, Disclosure, NavBar, NumberInput, Screen, seekRow, SettingGroup, SettingRow, Stack, Switch, Text } from '../ui';
 
+import { useSettingsScope } from './SettingsScope';
 import { MemoryDefaults } from './MemoryDefaults';
-
-// 공용's availability, the bottom rung of the 기능 ladder: a switch with no layer above it to follow.
-function FeatureSwitch({ feature }: { feature: Feature }) {
-  const store = useStore();
-  const toast = useToast();
-  // Subscribed for sharedFeatures, which reads the settings from the store.
-  useSettings();
-  return <Switch variant="labeled" label="채팅에서 쓰기" checked={sharedFeatures(store)[feature]} onChange={(on) => toast.settled(setFeatureAt(store, { kind: 'settings' }, feature, on), SAVE_FAILED)} />;
-}
 
 // Over a chat whose character keeps 번역, 삽화 or 음성 of its own (캐릭터별 설정), this page's values do not reach that chat:
 // said here, since a change made for it would seem to do nothing.
@@ -62,14 +55,45 @@ const HEAD_HELP: Partial<Record<Feature, string>> = { preread: PRE_READ_HELP, ag
 const editPrompt = (sort: PromptSort) => (door: PromptDoor) => navigate(door ? { kind: 'prompt', ...door } : { kind: 'prompts', place: null, sort });
 
 export function FeatureScreen({ feature, back }: { feature: Feature; back: Back | null }) {
-  const available = availableFeatures(useSettings()).includes(feature);
+  const { current, available, overview, label } = useSettingsScope();
   const name = FEATURE_NAMES[feature];
+  if (!available.includes(feature)) return <Missing what="feature" back={back} />;
+  if (current) return (
+    <Screen width="form" top={<NavBar title={name} description={label} help={HEAD_HELP[feature]} {...backBar(back)} />}>
+      <ChatTaskEditor current={current} overview={overview} feature={feature} />
+    </Screen>
+  );
+  return <SharedFeature feature={feature} back={back} />;
+}
+
+// The account has no higher layer to follow. A disabled feature keeps its automatic choices for later.
+function SharedFeature({ feature, back }: { feature: Feature; back: Back | null }) {
+  const store = useStore();
+  const toast = useToast();
+  const { overview } = useSettingsScope();
+  const { prompt } = overview.talk;
+  const allowed = useCaptured((store) => sharedFeatures(store)[feature], [feature]);
   const Defaults = DEFAULTS[feature];
-  if (!available) return <Missing what="feature" back={back} />;
+  const toggle = (
+    <Switch variant="labeled" label="채팅에서 쓰기" checked={allowed} onChange={(on) => toast.settled(setFeatureAt(store, { kind: 'settings' }, feature, on), SAVE_FAILED)} />
+  );
   return (
-    <Screen width="form" top={<NavBar title={name} help={HEAD_HELP[feature]} {...backBar(back)} actions={<FeatureSwitch feature={feature} />} />}>
+    <Screen width="form" top={<NavBar title={FEATURE_NAMES[feature]} description={SCOPE.default} help={HEAD_HELP[feature]} {...backBar(back)} actions={toggle} />}>
+      {overview.sources[feature] === 'prompt' && prompt.kind === 'prompt' && (
+        <Callout tone="tip" action={{ label: '프롬프트 설정 열기', onClick: () => navigate({ kind: 'prompt', id: prompt.prompt.id, pane: 'features' }) }}>
+          {`기본 프롬프트 '${prompt.prompt.value.name}'에서 이 기능을 ${overview.allowed[feature] ? '켜' : '꺼'} 두었어요. 그 프롬프트의 선택이 공용보다 우선해요.`}
+        </Callout>
+      )}
       {feature in APART && <Apart feature={feature as keyof typeof APART} />}
-      <Defaults />
+      {feature === 'memory' && <MemoryPromptNotice overview={overview} />}
+      {allowed ? <Defaults /> : (
+        <Stack gap="related">
+          <Text variant="note">공용 설정을 따르는 채팅에서는 이 기능을 사용하지 않아요.</Text>
+          <Disclosure label="다시 켤 때 쓸 설정">
+            <Stack gap="section"><Defaults /></Stack>
+          </Disclosure>
+        </Stack>
+      )}
     </Screen>
   );
 }

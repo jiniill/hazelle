@@ -229,6 +229,7 @@ export const SPANS = { hour: '지난 1시간', today: '오늘', week: '이번 �
 export const COST_ESTIMATE = '예상 비용';
 // 장기 기억's setting for how much of its records a request takes, as its row and the notes pointing at it name it.
 export const MEMORY_BUDGET = '기록';
+export const AUTO_MEMORY = '자동 기록';
 // Marks a chat shows on trouble, which 운영's 자동 진단 names the same.
 export const TURN_FAILED = '응답 실패';
 export const MEMORY_GAP = '기억에 없음';
@@ -280,6 +281,8 @@ export const NOTE_UNSENT = `번역 프롬프트에 '${TRANSLATOR_NOTE}' 블록�
 export const ILLUSTRATE_NOTE = '삽화 노트';
 export const ILLUSTRATE_NOTE_UNSENT = `삽화 프롬프트에 '${ILLUSTRATE_NOTE}' 블록을 추가해야 노트가 적용돼요.`;
 
+export const DEVICE = '이 기기';
+export const SETTINGS_GROUP = { display: '화면과 글자', controls: '조작과 소리', models: '모델 관리', account: '계정과 사용량' };
 export const PAGES = { setup: '내 구성', models: '모델', connections: 'API 연결', chat: '대화', prompts: '프롬프트', personas: '페르소나', modules: '모듈', plugins: '플러그인', theme: '테마', display: '디스플레이', controls: '조작', sounds: '소리', labs: '실험실', account: '계정', usage: '사용 기록', admin: '운영' };
 // 요청 경로 (runtime/models/relay CallRoute): where provider calls leave from. ask: what a route other than the server's
 // costs, said before it is taken.
@@ -362,9 +365,22 @@ export const CHAT_SEARCH = searchOf(THINGS.chat.noun);
 export const MESSAGE_FIELD = '메시지';
 export const TOOL_PAGES = { translator: '번역기', speaker: '음성 만들기', calculator: '비용 계산기' };
 
-// 대화 and each feature stand under 기능.
-const inFeatures = (label: string) => `${SETTINGS} › ${FEATURES_TITLE} › ${label}`;
-export const inSettings = (page: keyof typeof PAGES) => (page === 'chat' ? inFeatures(PAGES.chat) : `${SETTINGS} › ${PAGES[page]}`);
+export const CHAT_HOME = '채팅';
+export const CHAT_SETTINGS = '채팅 설정';
+export const CHAT_FEATURES = '채팅 기능';
+export const CHAT_DETAILS = '채팅 세부 설정';
+export const TALK_PROMPT = '대화 프롬프트';
+export const CONNECT_MAIN = '대화 모델 연결';
+export const HERE = '이 채팅';
+export const NO_PROMPT = '유틸리티 봇처럼';
+export const FULL_SETTINGS = '전체 설정 열기';
+const inFeatures = (label: string) => `${SETTINGS} › ${CHAT_HOME} › ${label}`;
+export const inSettings = (page: keyof typeof PAGES) => {
+  if (page === 'chat') return inFeatures(CHAT_DETAILS);
+  if (page === 'display' || page === 'theme') return `${SETTINGS} › ${SETTINGS_GROUP.display} › ${PAGES[page]}`;
+  if (page === 'controls' || page === 'sounds') return `${SETTINGS} › ${SETTINGS_GROUP.controls} › ${PAGES[page]}`;
+  return `${SETTINGS} › ${PAGES[page]}`;
+};
 export const inFeature = (feature: Feature) => inFeatures(FEATURE_NAMES[feature]);
 
 export const opens = (place: string) => `${place} 열기`;
@@ -373,6 +389,7 @@ export const opens = (place: string) => `${place} 열기`;
 // screens; user 2026-10-15). default: the shared layer's word, re-ruled 2026-10-16 to 공용, leaving 기본값 a field's
 // starting value only.
 export const EVERY_CHAT = '모든 채팅에 적용돼요.';
+export const characterChats = (name: string) => `${name}의 모든 채팅`;
 export const ONLY_THIS_CHAT = '지금 이 채팅에만 적용돼요.';
 export const SCOPE = { default: '공용', chat: '이 채팅만', character: '이 캐릭터만' } as const;
 export const scopeTag = (scope: keyof typeof SCOPE) => ({ label: SCOPE[scope], tone: scope === 'default' ? 'plain' : 'accent' }) as const;

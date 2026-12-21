@@ -1,16 +1,15 @@
 import { DetailFold } from '../common/DetailFold';
 import { GlideRows, ReplyRow } from '../common/ReadingRows';
-import { PAGES } from '../common/words';
 import { useDisplay } from '../display';
-import { backBar } from '../shell/router';
+import { DeviceSettings } from './DeviceSettings';
 import type { Back } from '../shell/routes';
 import { runShortcut } from '../shortcuts';
-import { Button, NavBar, Screen, Section, SettingGroup, SettingRow, Switch } from '../ui';
+import { Button, Section, SettingGroup, SettingRow, Switch } from '../ui';
 
 export function ControlsScreen({ back }: { back: Back | null }) {
   const { display, changeDisplay } = useDisplay();
   return (
-    <Screen width="form" top={<NavBar title={PAGES.controls} {...backBar(back)} />}>
+    <DeviceSettings page="controls" back={back}>
       <Section title="스크롤할 때">
         <SettingGroup label="스크롤할 때">
           <ReplyRow />
@@ -72,6 +71,6 @@ export function ControlsScreen({ back }: { back: Back | null }) {
           />
         </SettingGroup>
       </Section>
-    </Screen>
+    </DeviceSettings>
   );
 }

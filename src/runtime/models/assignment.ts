@@ -98,9 +98,9 @@ export function routeOf(store: Pick<ObjectStore, 'get'>, ref: ModelRef): Route |
   return connection && model ? { connection, model } : { kind: 'model-gone' };
 }
 
-export const withMainModel = <T extends Pick<Chat, 'models'>>(chat: T, ref: ModelRef): T => ({ ...chat, models: { ...chat.models, main: ref } });
+export const withMainModel = <T extends Pick<Chat, 'models'>>(chat: T, ref: ModelRef | null): T => ({ ...chat, models: assign(chat.models, 'main', ref) });
 
-export function setChatModel(store: ObjectStore, chat: string, ref: ModelRef): Promise<ApiResult<Stored<'chat'>>> {
+export function setChatModel(store: ObjectStore, chat: string, ref: ModelRef | null): Promise<ApiResult<Stored<'chat'>>> {
   return store.update('chat', chat, (current) => withMainModel(current, ref));
 }
 

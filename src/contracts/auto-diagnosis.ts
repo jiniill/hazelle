@@ -39,7 +39,7 @@ export const AUTO_PLUGIN_GAPS = [
   'getDatabase', 'setDatabase', 'setDatabaseLite', 'setChatToIndex', 'setCharacter', 'setChar', 'setCharacterToIndex', 'addRisuReplacer', 'addRisuScriptHandler', 'parseRisuChat',
 ] as const;
 // Why a plugin's file was not read (engine/import/tool, engine/import/risu-plugin); any other is 'other'.
-export const AUTO_TOOL_FAILURES = ['risu-old', 'risu-name', 'tool-too-large', 'tool-encoding', 'tool-api', 'tool-unknown', 'tool-identity', 'tool-setting', 'tool-menu', 'tool-action', 'tool-input', 'tool-function', 'tool-model', 'tool-composer', 'tool-composer-needed', 'tool-uses'] as const;
+export const AUTO_TOOL_FAILURES = ['risu-old', 'risu-name', 'tool-too-large', 'tool-encoding', 'tool-api', 'tool-unknown', 'tool-identity', 'tool-setting', 'tool-menu', 'tool-action', 'tool-input', 'tool-function', 'tool-model', 'tool-composer', 'tool-composer-needed', 'tool-illustrate', 'tool-illustrate-needed', 'tool-uses'] as const;
 const FAILURES = ['unsent', 'unsaved', 'too-long', 'runaway', 'tokenizer', 'unstarted', 'unpulled', 'gone', 'untranslated', 'additional', 'preread', 'agent', 'no-model', 'model-gone', 'image-only', 'prompt-missing', 'profile-missing', 'failed', 'invalid', 'embed'] as const;
 // Why messages leave a request and are in no memory sent: the first that holds names the warning (runtime/tasks/memory-view).
 const GAP_CAUSES = ['working', 'failed', 'tool', 'off', 'no-slot', 'stale', 'over', 'forgotten', 'unrecorded', 'no-room', 'unknown'] as const;

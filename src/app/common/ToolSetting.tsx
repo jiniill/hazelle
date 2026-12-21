@@ -9,6 +9,10 @@ import { readTyped } from './typedNumber';
 import { useAutosave } from './useAutosave';
 import { TOOL_FIELD_CHANGED } from './words';
 
+export function ToolFields({ module, fields, settings, whole }: { module: string; fields: ToolField[]; settings: Settings; whole?: boolean }) {
+  return fields.map((field) => <ToolSetting key={`${module}:${field.key}`} module={module} field={field} value={settings[field.key]} whole={whole} />);
+}
+
 // whole: a number field takes integers only, as a Risu plugin's do (runtime/tools/store settingValue).
 type SettingProps = { module: string; field: ToolField; value: Settings[string] | undefined; whole?: boolean };
 

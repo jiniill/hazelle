@@ -12,6 +12,8 @@ const NO_ROOMS: ToolRoom[] = [];
 
 export type MessageRow = ReturnType<typeof messageRow>;
 
+export const canTranslateText = (chat: OpenChat, index: number) => translatable(madeOf(chat.translate), shown(chat.messages[index]!), chat.texts[index]!);
+
 export function messageRow(chat: OpenChat, index: number) {
   const { names } = chat;
   const message = chat.messages[index]!;
@@ -40,7 +42,7 @@ export function messageRow(chat: OpenChat, index: number) {
       // 번역's and 삽화's 기능: off, the message offers neither.
       canTranslate: chat.features.translate,
       // Whether 번역 has a source to send of it.
-      translatable: translatable(madeOf(chat.translate), shown(message), chat.texts[index]!),
+      translatable: canTranslateText(chat, index),
       awaited: chat.awaited(version),
       flipped: chat.flipped.has(version),
       showOriginal: chat.translate.original,

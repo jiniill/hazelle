@@ -70,11 +70,11 @@ export type Route =
   | { kind: 'cache-report' }
   | { kind: 'notices' }
   // 내 구성: what runs on what, and what needs fixing.
-  | { kind: 'setup' }
-  // 기능: the list of what the app does, 대화 and each feature, whose pages open beside it.
-  | { kind: 'features' }
-  | { kind: 'chat-settings' }
-  | { kind: 'feature'; feature: Feature }
+  | { kind: 'setup'; here?: true }
+  // here follows the chat under the settings layer, never a stored copy of its choices.
+  | { kind: 'features'; here?: true }
+  | { kind: 'chat-settings'; here?: true }
+  | { kind: 'feature'; feature: Feature; here?: true }
   | { kind: 'theme' }
   | { kind: 'display' }
   | { kind: 'controls' }
@@ -95,7 +95,7 @@ export type Route =
   | { kind: 'admin-list'; list: AdminList }
   // 헤이젤로 가져오기 from a share link (library/ShareArrival); its key waits in common/sharePending, never in the path.
   | { kind: 'share'; id: string }
-  | { kind: 'settings' };
+  | { kind: 'settings'; here?: true; search?: true };
 
 export const HOME: Route = { kind: 'home' };
 const ADMIN_LISTS = ['accounts', 'reports', 'diagnoses', 'log'] as const;
@@ -200,8 +200,9 @@ export function parseRoute(at: string): Route {
     if (id === undefined) return { kind: 'models' };
     return ID.test(id) ? { kind: 'profile', id } : HOME;
   }
+  const scope = params.get('scope') === 'chat' ? { here: true as const } : {};
   if (id === undefined) {
-    if (top === 'settings') return { kind: 'settings' };
+    if (top === 'settings') return { kind: 'settings', ...scope, ...(params.get('search') === '1' && { search: true }) };
     // 새 소식 was a section of 계정 before it became the board's 소식.
     if (top === 'account' && params.get('section') === 'news') return { kind: 'board', operator: false, category: 'news' };
     if (top === 'account') return { kind: 'account', section: ACCOUNT_SECTIONS.find((section) => section === params.get('section')) ?? null };
@@ -210,15 +211,15 @@ export function parseRoute(at: string): Route {
   if (top === 'account' && id === 'usage' && sub === 'cache') return { kind: 'cache-report' };
   if (top === 'account' && id === 'notices' && sub === undefined) return { kind: 'notices' };
   if (top === 'settings' && id === 'chat') {
-    if (sub === undefined) return { kind: 'chat-settings' };
+    if (sub === undefined) return { kind: 'chat-settings', ...scope };
     // A feature's page stood under 채팅 until 2026-11-08.
     const feature = FEATURES.find((candidate) => candidate === sub);
-    return feature ? { kind: 'feature', feature } : HOME;
+    return feature ? { kind: 'feature', feature, ...scope } : HOME;
   }
   const feature = FEATURES.find((candidate) => candidate === id);
-  if (top === 'settings' && feature && sub === undefined) return { kind: 'feature', feature };
-  if (top === 'settings' && id === 'setup' && sub === undefined) return { kind: 'setup' };
-  if (top === 'settings' && id === 'features' && sub === undefined) return { kind: 'features' };
+  if (top === 'settings' && feature && sub === undefined) return { kind: 'feature', feature, ...scope };
+  if (top === 'settings' && id === 'setup' && sub === undefined) return { kind: 'setup', ...scope };
+  if (top === 'settings' && id === 'features' && sub === undefined) return { kind: 'features', ...scope };
   if (top === 'settings' && id === 'theme' && sub === undefined) return { kind: 'theme' };
   if (top === 'settings' && id === 'display' && sub === undefined) return { kind: 'display' };
   if (top === 'settings' && id === 'controls' && sub === undefined) return { kind: 'controls' };
@@ -265,6 +266,7 @@ function decoded(segments: string[]): string | null {
 }
 
 export function href(route: Route): string {
+  const scope = 'here' in route && route.here ? '?scope=chat' : '';
   switch (route.kind) {
     case 'home':
       return '/';
@@ -335,13 +337,13 @@ export function href(route: Route): string {
     case 'notices':
       return '/account/notices';
     case 'setup':
-      return '/settings/setup';
+      return `/settings/setup${scope}`;
     case 'features':
-      return '/settings/features';
+      return `/settings/features${scope}`;
     case 'chat-settings':
-      return '/settings/chat';
+      return `/settings/chat${scope}`;
     case 'feature':
-      return `/settings/${route.feature}`;
+      return `/settings/${route.feature}${scope}`;
     case 'theme':
       return '/settings/theme';
     case 'display':
@@ -377,20 +379,15 @@ export function href(route: Route): string {
     case 'share':
       return `${SHARE_PAGE.path}/${route.id}`;
     case 'settings':
-      return '/settings';
+      return `/settings${scope}${route.search ? (scope ? '&search=1' : '?search=1') : ''}`;
   }
 }
 
 export const sidebarPage = (route: Route) => route.kind === 'home' || route.kind === 'shelf';
 
-// The list a route's page stands beside: API 연결's and 기능's. Every other item 설정 lists is a page of its own, never
-// beside its list.
-export function listOf(route: Route): Kind<'connections' | 'add-connection' | 'features'> | null {
+// Only the connection and provider pickers keep their list beside their detail.
+export function listOf(route: Route): Kind<'connections' | 'add-connection'> | null {
   switch (route.kind) {
-    case 'features':
-    case 'chat-settings':
-    case 'feature':
-      return { kind: 'features' };
     case 'connections':
     case 'connection':
       return { kind: 'connections' };
@@ -544,7 +541,7 @@ export function up(route: Below, chatShelf?: string | null): Route {
       return { kind: 'settings' };
     case 'chat-settings':
     case 'feature':
-      return { kind: 'features' };
+      return route.here ? { kind: 'features', here: true } : { kind: 'features' };
     case 'usage':
     case 'notices':
       return { kind: 'account', section: null };

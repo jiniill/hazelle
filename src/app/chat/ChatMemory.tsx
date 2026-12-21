@@ -1,14 +1,14 @@
 import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { factKey, isChapter, memoryWhole, untilSpan } from '../../engine/memory';
 import type { Chat, ChatItem } from '../../model/chat';
-import { emptyMemory, type Chapter, type Fact, type MemoryRecord, type MemorySettings, type Thread } from '../../model/memory';
+import { emptyMemory, type Chapter, type Fact, type MemoryRecord, type Thread } from '../../model/memory';
 import { embedModel } from '../../runtime/models/assignment';
-import { memoryOwner, memorySetup, memoryWriter } from '../../runtime/tasks/memory-read';
+import { memoryOwner, memoryWriter } from '../../runtime/tasks/memory-read';
 import { memoryView, type MemoryView } from '../../runtime/tasks/memory-view';
-import { editRecord, removeFact, removeThread, setChatMemory, setFact, setThread, type MemoryFailure, type RecordPatch } from '../../runtime/tasks/memory';
+import { editRecord, removeFact, removeThread, setFact, setThread, type MemoryFailure, type RecordPatch } from '../../runtime/tasks/memory';
 import { ACTS, addOf } from '../common/acts';
 import { describeMemoryFailure } from '../common/failure';
-import { MemoryFields, MemorySplit, settingsOf } from '../common/MemoryFields';
+import { MemorySplit, useMemoryEditor } from '../common/MemoryFields';
 import { tokens } from '../common/receipt';
 import { AccountTaskModel } from '../common/TaskPrompt';
 import { taskRuns } from '../common/taskRuns';
@@ -17,7 +17,7 @@ import { count } from '../common/typedNumber';
 import { useAutosave } from '../common/useAutosave';
 import { useCopy } from '../common/useCopy';
 import { useLoad } from '../common/useLoaded';
-import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, resetTo, SAVE_FAILED, SCOPE, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, MEMORY_NOW, MEMORY_SO_FAR, OPEN_THREADS, UNDO_FAILED, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
+import { CARRIED, CHAPTER, EVERY_CHAT, inFeature, inSettings, MODEL_ROLES, opens, REMOVE_FAILED, SAVE_FAILED, scopeTag, FEATURE_NAMES, ONLY_THIS_CHAT, TAKE_UP, MEMORY_NOW, MEMORY_SO_FAR, OPEN_THREADS, MEMORY_WORKING, REGEX_OFF, RESPONSE_RAW, SEE } from '../common/words';
 import { useCaptured, useChatMemory, usePrompts, useRemembering, useSession, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { navigate } from '../shell/router';
@@ -221,24 +221,9 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
 
 // How much a request sends and who writes the memory, on a page behind the document.
 function MemorySetup({ item: { id, chat }, view, failure, builtIn, embeds, onBack, onClose }: { item: ChatItem; view: MemoryView | null; failure: ReactNode; builtIn: boolean; embeds: boolean; onBack: () => void; onClose: () => void }) {
-  const { store } = useSession();
-  const toast = useToast();
-  const setup = useCaptured((store) => memorySetup(store, chat), [chat]);
-  const [resets, setResets] = useState(0);
-  const save = useAutosave<MemorySettings>(`chat-memory:${id}`, (patch) => {
-    const current = store.get('chat', id);
-    if (!current) return Promise.resolve({ ok: false, error: 'gone' } as const);
-    return setChatMemory(store, id, { ...settingsOf(memorySetup(store, current.value)), ...patch });
-  });
-
-  async function revert() {
-    if (!(await save.flush())) return;
-    toast.settled(setChatMemory(store, id, null), UNDO_FAILED);
-    setResets((count) => count + 1);
-  }
-
+  const editor = useMemoryEditor(id, chat);
   return (
-    <SidePanel title={FEATURE_NAMES.memory} nav={{ title: ACTS.settings.label, backLabel: FEATURE_NAMES.memory, onBack, status: save.words }} page="settings" onClose={onClose}>
+    <SidePanel title={FEATURE_NAMES.memory} nav={{ title: ACTS.settings.label, backLabel: FEATURE_NAMES.memory, onBack, status: editor.words }} page="settings" onClose={onClose}>
       {failure}
       {view && builtIn && <MemoryFill view={view} />}
       {view && <Text variant="note">{`${MEMORY_NOW} · 약 ${tokens(view.tokens.state)} / ${tokens(view.tokens.stateLimit)} 토큰`}</Text>}
@@ -254,17 +239,11 @@ function MemorySetup({ item: { id, chat }, view, failure, builtIn, embeds, onBac
       <Section
         level={3}
         title="사용과 분량"
-        tag={scopeTag(setup.own ? 'chat' : 'default')}
+        tag={scopeTag(editor.own ? 'chat' : 'default')}
         help={{ text: `여기서 바꾸면 ${ONLY_THIS_CHAT}`, open: { label: opens(inFeature('memory')), onClick: () => navigate({ kind: 'feature', feature: 'memory' }) } }}
-        action={
-          setup.own && (
-            <Button variant="link" onClick={() => void revert()}>
-              {resetTo(SCOPE.default)}
-            </Button>
-          )
-        }
+        action={editor.reset}
       >
-        <MemoryFields key={resets} value={{ ...settingsOf(setup), ...save.unsaved }} onChange={save.change} />
+        {editor.fields}
       </Section>
     </SidePanel>
   );
