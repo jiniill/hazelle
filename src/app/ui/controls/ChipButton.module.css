@@ -35,10 +35,12 @@
   font-weight: var(--weight-regular);
 }
 
-/* Cap long values beside names; pull end padding out to align chevrons with switch ends. */
+/* A value beside its name takes the room the row leaves it (SettingGroup's inline row) and cuts only past that; pull
+   end padding out to align chevrons with switch ends. The room is counted with that pull, or a menu's wrapper, as wide
+   as the chip less the pull, would cut every value. */
 .value {
   composes: ghost;
-  max-width: var(--chip-max-width-narrow);
+  max-width: calc(100% + var(--space-8));
   margin-inline-end: calc(var(--space-8) * -1);
 }
 
@@ -72,7 +74,7 @@
 }
 
 @media (max-width: 959px) {
-  .chip {
+  .chip:not(.value) {
     max-width: var(--chip-max-width-narrow);
   }
 
