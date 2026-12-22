@@ -74,6 +74,7 @@ export function ThemeSample({ reading }: { reading: Reading }) {
         onScroll={nothing}
         reading={reading}
         hideHeader={false}
+        readingRail={false}
         stage={false}
         side="right"
         compact={false}

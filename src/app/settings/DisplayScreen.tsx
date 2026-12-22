@@ -12,7 +12,7 @@ import { choices, SIDE, lookOf, presetOf, type Preset } from '../common/reading'
 import { usePresetActs } from '../common/usePresetActs';
 import { useTypedNumber } from '../common/typed';
 import { reader } from '../common/typedNumber';
-import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, DEVICE_ONLY, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, REPLY_INK, SAVE_FAILED } from '../common/words';
+import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, DEVICE_ONLY, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, READING_RAIL, REPLY_INK, SAVE_FAILED } from '../common/words';
 import { useDisplay } from '../display';
 import { useSettings, useStore } from '../session';
 import { DeviceSettings } from './DeviceSettings';
@@ -139,6 +139,11 @@ export function DisplayScreen({ back }: { back: Back | null }) {
         <SettingGroup label="텍스트">
           <ReadingRows />
           <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />
+          <SettingRow
+            label={READING_RAIL}
+            help="화면보다 훨씬 긴 메시지를 읽는 동안, 어디까지 읽었는지 메시지 왼쪽에 선으로 보여 줘요."
+            control={<Switch label={READING_RAIL} checked={display.readingRail} onChange={(readingRail) => changeDisplay({ readingRail })} />}
+          />
         </SettingGroup>
       </Section>
       <Section title={CHAT_LOOK} tag={scopeTag('default')}>

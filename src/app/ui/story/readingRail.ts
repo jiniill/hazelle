@@ -10,8 +10,10 @@ const LONG = 2;
 
 // Mark the middle-crossing message only when >=LONG view heights. Measure between header/composer,
 // then bound rail length by sticky top → message end/composer; give it the share read above the composer.
-export function useReadingRail(scrollRef: RefObject<HTMLElement | null>, footerRef: RefObject<HTMLElement | null>) {
+// Off, no message is marked, so none draws its rail.
+export function useReadingRail(scrollRef: RefObject<HTMLElement | null>, footerRef: RefObject<HTMLElement | null>, on: boolean) {
   useLayoutEffect(() => {
+    if (!on) return;
     const scroll = scrollRef.current!;
     const footer = footerRef.current!;
     let marked: HTMLElement | null = null;
@@ -58,5 +60,5 @@ export function useReadingRail(scrollRef: RefObject<HTMLElement | null>, footerR
       scroll.removeEventListener('scroll', schedule);
       marked?.removeAttribute(READING);
     };
-  }, [scrollRef, footerRef]);
+  }, [scrollRef, footerRef, on]);
 }

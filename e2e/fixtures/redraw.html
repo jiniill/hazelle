@@ -16,6 +16,7 @@
       const para = (i, words) => `<p data-i="${i}">${Array.from({ length: words }, (_, w) => `word${i}-${w}`).join(' ')}</p>`;
       const translated = Array.from({ length: 40 }, (_, i) => para(i, 20)).join('');
       const original = Array.from({ length: 40 }, (_, i) => para(i, 45 + (i % 3) * 10)).join('');
+      const readingRail = new URLSearchParams(location.search).get('rail') !== 'off';
       function Chat() {
         const [flipped, setFlipped] = useState(false);
         const scroll = useFollow(3, false, null, true);
@@ -23,7 +24,7 @@
         return h(ChatFrame, {
           title: 'Story redraw anchor', actions: null, above: null,
           reading: { font: 'sans', size: 16, leading: 'normal', width: 'normal', reply: 'stay' },
-          hideHeader: false, compact: false, scrollRef: scroll.scrollRef, onScroll: scroll.onScroll,
+          hideHeader: false, readingRail, compact: false, scrollRef: scroll.scrollRef, onScroll: scroll.onScroll,
           footer: h('div', { style: { height: 90 } }, h('button', { onClick: () => setFlipped((f) => !f) }, 'Flip')),
         }, h(Viewport, { variant: 'story', keys, seek: scroll.seek },
           (index) => keys[index] === 'long'

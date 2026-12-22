@@ -407,6 +407,8 @@ export const CHAT_LOOK = '채팅 화면';
 // The switch and its offer (common/release OFFERS) name it alike.
 export const REPLY_INK = { label: '응답 부드럽게 표시', help: '응답이 나올 때 서서히 선명해져요.' };
 export const PICTURE_PLACE = '이미지 위치';
+// 디스플레이's switch for the rail a long message is read down (ui/story/readingRail).
+export const READING_RAIL = '읽은 위치 선';
 // 토큰 절약 (runtime/tasks/preread), a 실험실 experiment whose name may still change: every screen names it through this.
 export const PRE_READ = '토큰 절약';
 export const PRE_READ_HELP = `${MODEL_ROLES.aux}이 긴 내용을 요약해 ${MODEL_ROLES.main}의 입력 토큰을 아껴요. 요약에서 빠진 내용은 반영되지 않을 수 있어요. pdf-pod 플러그인에서 가져온 아이디어예요.`;

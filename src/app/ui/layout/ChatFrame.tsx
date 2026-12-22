@@ -51,6 +51,8 @@ type Props = {
   // A look of the column's own, header, story, composer and backdrop, over the document's; the panels keep the page's.
   scheme?: Scheme;
   hideHeader: boolean;
+  // A long message shows how far it is read on a rail before its words (readingRail.ts).
+  readingRail: boolean;
   // Reserve stage space before the first illustration lands, not after it shifts the text.
   stage: boolean;
   side: StageSide;
@@ -64,7 +66,7 @@ type Props = {
   onScroll: () => void;
 };
 
-export function ChatFrame({ back, title, actions, children, above, footer, dockRef, panel, beside, peek, backdrop, edge, pinned, reading, scheme, hideHeader, stage, side, portrait, pictures, compact, scrollRef, onScroll }: Props) {
+export function ChatFrame({ back, title, actions, children, above, footer, dockRef, panel, beside, peek, backdrop, edge, pinned, reading, scheme, hideHeader, readingRail, stage, side, portrait, pictures, compact, scrollRef, onScroll }: Props) {
   const scope = readingScope(reading);
   const theme = useContext(ThemeContext);
   // A theme's colours for a chat's column go over the scheme the chat is drawn in, a character's look or the app's.
@@ -88,7 +90,7 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
   // lead is the gap on the stage's far side, so a stage on the left stands in the story's lead.
   const storyLead = side === 'right' ? room.lead : room.page - room.story - room.lead;
   const widest = pictures?.widest && `${pictures.widest}%`;
-  useReadingRail(scrollRef, footerRef);
+  useReadingRail(scrollRef, footerRef, readingRail);
 
   useLayoutEffect(() => {
     const element = footerRef.current!;

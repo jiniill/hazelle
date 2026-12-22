@@ -176,6 +176,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
         reading={worn.reading}
         scheme={worn.scheme}
         hideHeader={display.hideHeader}
+        readingRail={display.readingRail}
         stage={chat.stage && !display.inlineIllustrations}
         side={display.pictureSide}
         portrait={portrait}

@@ -185,6 +185,20 @@ test('a story drawn again, as a message flipped to its original, keeps the parag
   }
 });
 
+test('a long message across the middle of the view is marked for its rail, and none is with 읽은 위치 선 off', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  for (const [address, marked] of [['redraw.html', 1], ['redraw.html?rail=off', 0]] as const) {
+    await page.goto(`${url}e2e/fixtures/${address}`);
+    const frame = scrollFrame(page);
+    await frame.evaluate((element) => {
+      element.scrollTop = element.scrollHeight / 2;
+    });
+    await frames(page);
+    await expect(frame.locator('article[data-reading]')).toHaveCount(marked);
+    await expect(frame.locator('[data-rail] > div')).toBeVisible({ visible: marked === 1 });
+  }
+});
+
 test('a view going down by itself moves at under a pixel a frame, waits on a wheel and under a finger, then goes on', async ({ browser }) => {
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 }, hasTouch: true });
   await page.goto(`${url}e2e/fixtures/scroll.html?glide=8`);
