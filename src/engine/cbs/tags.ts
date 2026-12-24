@@ -45,7 +45,8 @@ function define(names: string, min: number, run: Run) {
 }
 
 export const normalize = (name: string) => name.toLowerCase().replace(/[\s_-]/g, '');
-export const handlerFor = (name: string) => HANDLERS.get(normalize(name));
+// A name written as define wrote it is found as it is.
+export const handlerFor = (name: string) => HANDLERS.get(name) ?? HANDLERS.get(normalize(name));
 export const tagNames = () => [...HANDLERS.keys()];
 
 // Unsupported Risu tags stay literal and are counted at import.

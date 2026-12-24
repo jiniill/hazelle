@@ -379,6 +379,10 @@ describe('evaluate', () => {
     expect(run('keep {{upper::one two {{bkspc}}}} {{#when::1}}a b{{bkspc}}{{/when}}')).toBe('keep ONE a');
   });
 
+  it('leaves a block as written when an erase in its head took the # away', () => {
+    expect(run('{{#when::{{bkspc}}}}x{{/when}}')).toBe('{{}}x{{/when}}');
+  });
+
   it("lists no display assets, drops inlays from the prompt, and draws the chat's inlay by its exact id after the display's CBS, a signature as nothing and a missing one as a mark", () => {
     const inlays = [{ id: '0b6f0a52-3c1e-4a8e-9d55-2f1c7b9e6a10', name: 'pic', type: 'image/png' }, { id: '5d0c2e1a-7b3f-4c9d-8e21-6a4b3c2d1e0f', name: 'sig', type: 'signature' }];
     expect(run('{{chardisplayasset}}|{{inlay::pic}}{{inlayed::pic}}{{inlayeddata::pic}}')).toBe('[]|');

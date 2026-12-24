@@ -129,7 +129,7 @@ export function evaluate(text: string, context: CbsContext, trace: CbsTrace | nu
 const STEPPED = /<(user|char|bot)>/gi;
 // What opens a tag. A text with none reads the same after an evaluation.
 export const CBS_TAG = /\{\{|\{#|<(?:user|char|bot)>/i;
-const prestep = (text: string) => text.replace(STEPPED, (_, name: string) => `{{${name.toLowerCase()}}}`);
+const prestep = (text: string) => (text.includes('<') ? text.replace(STEPPED, (_, name: string) => `{{${name.toLowerCase()}}}`) : text);
 // A place in prestep's text back in the text as written: each rewrite before it is two characters longer there.
 const NAME = /\{\{(char|bot|user)\}\}/gi;
 
@@ -206,9 +206,18 @@ export function separatorOf(content: string): string | null {
   return colon === -1 ? null : content[colon + 1] === ':' ? '::' : ':';
 }
 
+// By hand: split's call costs more than the rest of a short tag.
 function splitArgs(content: string): string[] {
   const sep = separatorOf(content);
-  return sep === null ? [content] : content.split(sep);
+  if (sep === null) return [content];
+  const args: string[] = [];
+  let from = 0;
+  for (let at = content.indexOf(sep); at !== -1; at = content.indexOf(sep, from)) {
+    args.push(content.slice(from, at));
+    from = at + sep.length;
+  }
+  args.push(content.slice(from));
+  return args;
 }
 
 const GETVAR = handlerFor('getvar');
@@ -232,7 +241,7 @@ function evaluateTag(tag: Tag, frame: Frame, step: CbsStep | null): string | Era
   // Not a problem: a wrapper's {{slot}} takes no argument so that it stays as written (pipeline verbatim).
   if (args.length < handler.min) return kept('args');
   try {
-    const out = handler.run(args, env(frame, frame.prefix + tag.at));
+    const out = handler.run(args, env(frame, tag.at));
     if (step && handler === GETVAR) step.variable = jsText(args[0]);
     if (typeof out === 'string' && isErrorText(out)) problems?.push({ kind: 'error-text', text: out });
     return out ?? kept('args');
@@ -243,16 +252,18 @@ function evaluateTag(tag: Tag, frame: Frame, step: CbsStep | null): string | Era
   }
 }
 
-function env(frame: Frame, place: string): Env {
+// at: where the tag stands, which with the frame's prefix is its place.
+function env(frame: Frame, at: number): Env {
   const { run } = frame;
+  const place = () => frame.prefix + at;
   let rolls: (() => number) | null = null;
   // traced: a function's body has places in the text it was defined in; an inserted text has none.
-  const nested = (args: string[] | null, writes: boolean, traced: boolean): Frame => ({ run, prefix: `${place}>`, writes, depth: frame.depth + 1, args, slots: new Map(), temp: new Map(), traced, level: frame.level + 1 });
+  const nested = (args: string[] | null, writes: boolean, traced: boolean): Frame => ({ run, prefix: `${place()}>`, writes, depth: frame.depth + 1, args, slots: new Map(), temp: new Map(), traced, level: frame.level + 1 });
   return {
     context: run.context,
     writes: frame.writes,
     temp: frame.temp,
-    random: () => (rolls ??= seeded(`${run.seed}:${place}`))(),
+    random: () => (rolls ??= seeded(`${run.seed}:${place()}`))(),
     // An inserted text is not a chat message, so it writes no variables.
     insert: (text) => enter(parse(prestep(text)), nested(null, false, false)),
     call: (name, args) => {
@@ -291,7 +302,8 @@ const firstWord = (rest: string) => rest.split(' ', 2)[1] ?? '';
 function evaluateBlock(block: Block, outer: Frame, step: CbsStep | null): string {
   const frame = inside(outer);
   const head = evaluateNodes(block.head.parts, frame);
-  const { name, rest } = blockHead(head)!;
+  // An erase in the head can take its # away: it then names no block, and stays as written.
+  const { name, rest } = blockHead(head) ?? { name: '', rest: '' };
   const run = isBlockName(name) ? BLOCKS[name] : undefined;
   if (!run && !isProse(name)) {
     frame.run.context.problems?.push({ kind: 'unknown-tag', text: asWritten(head) });

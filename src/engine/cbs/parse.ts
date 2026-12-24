@@ -28,8 +28,8 @@ export const isBlockName = among(BLOCK_NAMES);
 const isSource = among(SOURCE);
 
 export function blockHead(content: string): { name: string; rest: string } | null {
-  const match = /^\s*#([^\s:]*)([\s\S]*)$/.exec(content);
-  return match && { name: normalize(match[1]!), rest: match[2]! };
+  const match = /^\s*#([^\s:]*)/.exec(content);
+  return match && { name: normalize(match[1]!), rest: content.slice(match[0].length) };
 }
 
 const TOKEN = /\{\{|\{#|\}\}|#\}/g;
@@ -43,16 +43,17 @@ export function parse(text: string): Node[] {
 
   for (;;) {
     TOKEN.lastIndex = at;
-    const token = TOKEN.exec(text);
-    if (!token) break;
-    const { index } = token;
-    if (token[0] === '{{' || token[0] === '{#') {
+    if (!TOKEN.test(text)) break;
+    // Every token is two characters long.
+    const index = TOKEN.lastIndex - 2;
+    const token = text.slice(index, index + 2);
+    if (token === '{{' || token === '{#') {
       append(top().nodes, text.slice(from, index));
-      stack.push({ kind: token[0] === '{{' ? 'tag' : 'legacy', at: index, nodes: [] });
+      stack.push({ kind: token === '{{' ? 'tag' : 'legacy', at: index, nodes: [] });
       at = from = index + 2;
       continue;
     }
-    if (token[0] === '#}') {
+    if (token === '#}') {
       const frame = top();
       // A `#}` that closes no `{#` is text, and its `}` may start a `}}`.
       if (frame.kind !== 'legacy') {
