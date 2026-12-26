@@ -56,7 +56,7 @@ const HIDDEN: Record<string, string[]> = {
   [NUMBER.maxOutput.label]: ['최대 토큰', '응답 길이', '답변 길이'],
   [PAGES.connections]: ['API 키'],
   [PICTURE_PLACE]: ['삽화 위치'],
-  [READING_RAIL]: ['진행 선', '세로 선'],
+  [READING_RAIL]: ['세로선', '진행바', '읽은 위치', '긴 메시지'],
   [TOOL_PAGES.speaker]: ['음성 생성', 'TTS'],
 };
 

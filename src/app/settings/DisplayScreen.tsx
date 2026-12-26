@@ -141,7 +141,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />
           <SettingRow
             label={READING_RAIL}
-            help="화면보다 훨씬 긴 메시지를 읽는 동안, 어디까지 읽었는지 메시지 왼쪽에 선으로 보여 줘요."
+            help="화면보다 긴 메시지를 스크롤할 때 어디쯤인지 왼쪽 세로선으로 보여 줘요."
             control={<Switch label={READING_RAIL} checked={display.readingRail} onChange={(readingRail) => changeDisplay({ readingRail })} />}
           />
         </SettingGroup>

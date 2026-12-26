@@ -185,7 +185,7 @@ test('a story drawn again, as a message flipped to its original, keeps the parag
   }
 });
 
-test('a long message across the middle of the view is marked for its rail, and none is with 읽은 위치 선 off', async ({ page }) => {
+test('a long message across the middle of the view is marked for its rail, and none is with 읽기 진행 표시 off', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   for (const [address, marked] of [['redraw.html', 1], ['redraw.html?rail=off', 0]] as const) {
     await page.goto(`${url}e2e/fixtures/${address}`);
