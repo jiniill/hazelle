@@ -22,7 +22,7 @@ async function begun(store: ObjectStore) {
     return made.data.value;
   };
   return {
-    prompt: { from: 'prompt' as const, id: prompt.data.id },
+    prompt: { from: 'conversation' as const, id: prompt.data.id },
     card: { from: 'card' as const, id: character.data.id },
     defaults: () => store.get('prompt', prompt.data.id)!.value.toggles.map((line) => ('key' in line ? line.default : null)),
     character: () => store.get('character', character.data.id)!.value,

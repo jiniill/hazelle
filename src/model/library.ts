@@ -79,7 +79,7 @@ export type Character = Mark & {
   modules?: string[];
   // 기능 in its chats, over its chats' prompt's (runtime/tasks/features).
   features?: FeatureSwitches;
-  // 에이전트 in its chats, stacked after its chats' prompt's (runtime/tasks/agents agentsOf).
+  // 에이전트 in its chats, stacked after its chats' prompt's (runtime/tasks/agent-lists agentsOf).
   agents?: string[];
 };
 

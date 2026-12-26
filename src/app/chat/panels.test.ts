@@ -56,7 +56,8 @@ describe('where the lorebook budget that cut entries is set', () => {
 
 describe('the editor a toggle section opens', () => {
   it('opens the prompt’s 토글 pane, the character’s 토글 part and a module’s toggles, each beside the chat', () => {
-    expect(toggleEditor({ from: 'prompt', id: 'p' })).toEqual({ kind: 'prompts', id: 'p', pane: 'toggles', fromToggles: true });
+    expect(toggleEditor({ from: 'conversation', id: 'p' })).toEqual({ kind: 'prompts', id: 'p', pane: 'toggles', fromToggles: true });
+    expect(toggleEditor({ from: 'illustrate', id: 'i' })).toEqual({ kind: 'prompts', id: 'i', pane: 'toggles', fromToggles: true });
     expect(toggleEditor({ from: 'card', id: 'c' })).toEqual({ kind: 'character', id: 'c', part: 'toggles', fromToggles: true });
     expect(toggleEditor({ from: 'module', id: 'm' })).toEqual({ kind: 'module', id: 'm' });
   });

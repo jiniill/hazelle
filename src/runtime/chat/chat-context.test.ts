@@ -4,8 +4,9 @@ import { bareModel } from '../../connectors/chat-completions';
 import type { Starred } from '../../connectors/types';
 import { blankCard } from '../../engine/import/card';
 import type { StatusDefinition } from '../../model/status';
-import { budgetOf, evaluateChat, scopeOf, setSharedLoreScan, statusOf, tokenLimits } from './chat-context';
-import { switchLab } from '../library/prompts';
+import { budgetOf, evaluateChat, packsOf, scopeOf, setSharedLoreScan, statusOf, togglesOf, tokenLimits } from './chat-context';
+import { setToggleValues } from '../library/characters';
+import { chatPrompt, setDefaultPrompt, switchLab } from '../library/prompts';
 import { appendUserMessage, setStatusByHand, startChat } from './chat-log';
 import { addLore, setCharacterLoreScan } from '../library/lore';
 import { testServer } from '../testing';
@@ -30,6 +31,20 @@ describe('evaluateChat', () => {
 });
 
 describe('scopeOf', () => {
+  it("reads the toggles the prompts of the chat's tasks declare, after its own prompt's and its packs', at the character's values", async () => {
+    const { store } = await server.account();
+    const check = (key: string, value: '0' | '1') => ({ key, label: key, kind: 'check' as const, default: value });
+    const own = await store.create('prompt', { name: '대화', blocks: [], toggles: [check('shared', '0')], authorNote: '', models: {} });
+    const translator = await store.create('prompt', { task: 'translate', name: '번역', blocks: [], toggles: [check('shared', '1'), check('jailbreak', '1'), check('honorific', '0')] });
+    const character = await store.create('character', { card: blankCard('루나'), folder: null, loreFolders: [] });
+    if (!own.ok || !translator.ok || !character.ok) throw new Error('not made');
+    await setDefaultPrompt(store, translator.data.id);
+    await setToggleValues(store, character.data.id, { honorific: '1' });
+    const chat: Chat = { title: null, character: character.data.id, models: {}, prompt: own.data.id };
+    expect([...scopeOf({ store }, null, chat, []).toggles]).toEqual([['shared', '0'], ['jailbreak', '1'], ['honorific', '1']]);
+    expect(togglesOf(store, chat, chatPrompt(store, chat), packsOf(store, chat)).sources.map(({ from, id }) => [from, id])).toEqual([['conversation', own.data.id], ['card', character.data.id], ['translate', translator.data.id]]);
+  });
+
   it("holds the character's lorebook, then a saved chat's own, then the modules'", async () => {
     const { store } = await server.account();
     const module = await store.create('module', { name: '종', description: '', namespace: null, regex: [], triggers: [], toggles: [], loreFolders: [] });

@@ -35,7 +35,7 @@ export const PREREADER_ID = '00000000-0000-4000-8000-000000000008';
 export const STATUS_WRITER_ID = '00000000-0000-4000-8000-000000000009';
 
 // Each task's built-in prompt, which a new prompt of its sort starts from while the account's default is gone. An agent
-// has no default: a chat runs every agent its lists hold (runtime/tasks/agents), each made by addAgent.
+// has no default: a chat runs every agent its lists hold (runtime/tasks/agent-lists), each made by addAgent.
 type Defaulted = Exclude<PromptSort, 'agent'>;
 const BUILT_IN = { translate: translatorPrompt, memory: memoryTaskPrompt, illustrate: illustratorPrompt, mascot: commentatorPrompt, preread: prereadTaskPrompt, status: statusWriterPrompt } satisfies { [S in Exclude<Defaulted, 'conversation'>]: () => PromptOf<S> };
 

@@ -102,7 +102,7 @@ export type ConversationPrompt = {
   variables?: [string, string][];
   // 기능 in its chats, over the 공용 ones (runtime/tasks/features).
   features?: FeatureSwitches;
-  // 에이전트 in its chats, stacked after 공용's (runtime/tasks/agents agentsOf).
+  // 에이전트 in its chats, stacked after 공용's (runtime/tasks/agent-lists agentsOf).
   agents?: string[];
   // What it declares the state of its chats to hold, ahead of the packs' (design §6.1).
   status?: StatusDefinition;
@@ -116,6 +116,7 @@ export type TranslatePrompt = {
   name: string;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   protect?: string[];
   origin?: { id: string; name: string };
 };
@@ -125,6 +126,7 @@ export type MemoryPrompt = {
   name: string;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   origin?: { id: string; name: string };
 };
 
@@ -145,6 +147,7 @@ export type IllustratePrompt = {
   picture?: PictureSettings;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   origin?: { id: string; name: string };
 };
 
@@ -153,6 +156,7 @@ export type MascotPrompt = {
   name: string;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   origin?: { id: string; name: string };
 };
 
@@ -161,6 +165,7 @@ export type PrereadPrompt = {
   name: string;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   origin?: { id: string; name: string };
 };
 
@@ -176,6 +181,7 @@ export type AgentPrompt = {
   model?: ModelRef;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   protect?: string[];
   place?: AgentPlace;
   origin?: { id: string; name: string };
@@ -187,6 +193,7 @@ export type StatusPrompt = {
   name: string;
   blocks: Block[];
   toggles: ToggleLine[];
+  togglePresets?: TogglePreset[];
   origin?: { id: string; name: string };
 };
 

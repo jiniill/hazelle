@@ -16,7 +16,7 @@ import type { IllustratePrompt } from '../../model/prompt';
 import { LIMITS } from '../../tool-api/limits';
 import type { ApiFailure, ApiResult } from '../api';
 import { ownPick, type Route, type RouteFailure } from '../models/assignment';
-import { chatIllustrate } from './features';
+import { chatIllustrate, chatIllustratePrompt } from './features';
 import { pinned, scopeOf } from '../chat/chat-context';
 import { withTurn, writingText, type Talk, type Turn } from '../chat/talk';
 import { replyMessage } from '../chat/chat-log';
@@ -25,7 +25,6 @@ import { evaluatingTask } from '../evaluation/evaluation';
 import type { ReplyError } from '../models/generate';
 import { pageAnswer } from '../models/streams';
 import { taskWriter } from '../models/profiles';
-import { illustrationPrompt } from '../library/prompts';
 import { callLabel } from '../service/pulse';
 import { relayBytes, relayJson, type BotLane } from '../models/relay';
 import type { Session } from '../session';
@@ -154,7 +153,7 @@ const sceneWriter = (store: Deps['store'], chat: Chat) => taskWriter(store, chat
 export function sceneWriterOf(store: Deps['store'], chat: Chat): ReturnType<typeof taskWriter> | { kind: 'prompt-missing'; own: boolean } | { held: ToolUnit } {
   const held = illustrateOwner(store, chat);
   if (held) return { held };
-  const prompt = illustrationPrompt(store, chatIllustrate(store, chat).prompt);
+  const prompt = chatIllustratePrompt(store, chat);
   return prompt.kind === 'missing' ? { kind: 'prompt-missing', own: prompt.own } : sceneWriter(store, chat);
 }
 
@@ -327,7 +326,7 @@ export class Illustrator {
     const route = imageRoute(store, switches.model);
     if ('kind' in route) return route;
     // A given scene draws with the tags and settings of the prompt chosen now, as a written one does.
-    const prompt = illustrationPrompt(store, switches.prompt);
+    const prompt = chatIllustratePrompt(store, stored.value);
     if (prompt.kind === 'missing') return { kind: 'prompt-missing', own: prompt.own };
     // Before the scene call, which is told their names; a pack whose build fails is drawn without its portraits.
     const portraits = await this.deps.likenesses.portraits(stored.value, signal);

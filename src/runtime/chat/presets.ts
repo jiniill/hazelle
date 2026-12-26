@@ -25,7 +25,7 @@ export const chatPresets = (store: ObjectStore) => saved<ChatPreset>((change) =>
 // The toggles a chat's prompt declares, with their values now.
 function promptRows(store: Read, chat: Chat): ToggleNow[] {
   const set = togglesOf(store, chat, chatPrompt(store, chat), packsOf(store, chat));
-  const source = set.sources.find(({ from }) => from === 'prompt');
+  const source = set.sources.find(({ from }) => from === 'conversation');
   return source ? sourceRows(set, source) : [];
 }
 

@@ -50,7 +50,7 @@ export type Chat = Mark & {
   loreFolders?: LoreFolder[];
   // 기능, over its character's (runtime/tasks/features).
   features?: FeatureSwitches;
-  // 에이전트, stacked after its character's (runtime/tasks/agents agentsOf).
+  // 에이전트, stacked after its character's (runtime/tasks/agent-lists agentsOf).
   agents?: string[];
   // Opt imported inlays into model input; locally attached pictures already qualify (model/library Inlay).
   movedPictures?: true;

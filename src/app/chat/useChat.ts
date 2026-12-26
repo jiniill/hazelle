@@ -21,7 +21,7 @@ import { blocked, isBlocked, type Target } from '../../runtime/chat/turn-context
 import { inkedOf, packsOf, togglesOf, usageShownOf } from '../../runtime/chat/chat-context';
 import { polishAgain, takeTurn, turnHalted, type TurnFailure } from '../../runtime/chat/turn';
 import { skippedStep, type Skip, type StepFailure } from '../../runtime/chat/turn-steps';
-import { agentsOf } from '../../runtime/tasks/agents';
+import { agentsOf } from '../../runtime/tasks/agent-lists';
 import type { PersonaChoice } from '../../runtime/library/personas';
 import type { PromptChoice } from '../../runtime/library/prompts';
 import { ACTS } from '../common/acts';

@@ -4,7 +4,7 @@ import type { ModelRef } from '../../connectors/assignment';
 import type { Chat, RoomShown, Writes } from '../../model/chat';
 import type { Feature } from '../../model/features';
 import type { ChatPreset } from '../../model/settings';
-import { setAgentAt, withAgent } from '../../runtime/tasks/agents';
+import { setAgentAt, withAgent } from '../../runtime/tasks/agent-lists';
 import type { ApiFailure, ApiResult } from '../../runtime/api';
 import { chatModel, setChatModel, withMainModel } from '../../runtime/models/assignment';
 import { pickChatPreset as pickPreset } from '../../runtime/chat/presets';

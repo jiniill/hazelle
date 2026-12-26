@@ -15,7 +15,7 @@ import type { ApiFailure, ApiResult } from '../api';
 import type { ModelRef } from '../../connectors/assignment';
 import { sharedModel, taskModel, type Route, type RouteFailure } from '../models/assignment';
 import { setOpeningTranslation, translateSwitches, translatorNotes } from '../library/characters';
-import { chatTranslate, SHARED_CHAT } from './features';
+import { chatTranslate, chatTranslatePrompt, SHARED_CHAT } from './features';
 import { madeOf, scopeOf } from '../chat/chat-context';
 import { appendTranslation, savedElsewhere, type Written } from '../chat/chat-log';
 import { routeFields } from '../models/connections';
@@ -27,7 +27,6 @@ import { gather, generate, receiptOf, resume, unsettled, type Reply } from '../m
 import { Snapshot } from '../store/snapshot';
 import { callOf, endCall, newCall, type CallTarget } from '../models/streams';
 import { writerOf } from '../models/profiles';
-import { translationPrompt } from '../library/prompts';
 import type { ObjectStore } from '../store/store';
 import { accountSettings, changeSettings } from '../account-settings';
 import { keepRow } from '../models/usage';
@@ -173,7 +172,7 @@ export const translateModel = (store: Pick<ObjectStore, 'get'>, chat: Chat) => t
 
 // own: a model in place of the 번역 모델.
 export function translatorOf(store: ObjectStore, chat: Chat, own: Route | RouteFailure = translateModel(store, chat)): { ok: true; prompt: TranslatePrompt; route: Route } | { ok: false; failure: RouteFailure | { kind: 'prompt-missing'; own: boolean } } {
-  const prompt = translationPrompt(store, chatTranslate(store, chat).prompt);
+  const prompt = chatTranslatePrompt(store, chat);
   if (prompt.kind === 'missing') return { ok: false, failure: { kind: 'prompt-missing', own: prompt.own } };
   return 'kind' in own ? { ok: false, failure: own } : { ok: true, prompt: prompt.prompt.value, route: own };
 }

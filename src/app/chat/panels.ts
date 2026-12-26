@@ -68,11 +68,11 @@ export const promptEditor = (door: PromptDoor): Side => (door ? { kind: 'prompts
 // Where a section of the chat's 토글 panel has its toggles edited, beside the chat.
 export function toggleEditor({ from, id }: Pick<ToggleSection, 'from' | 'id'>): Side {
   switch (from) {
-    case 'prompt':
-      return { kind: 'prompts', id, pane: 'toggles', fromToggles: true };
     case 'card':
       return { kind: 'character', id, part: 'toggles', fromToggles: true };
     case 'module':
       return { kind: 'module', id };
+    default:
+      return { kind: 'prompts', id, pane: 'toggles', fromToggles: true };
   }
 }

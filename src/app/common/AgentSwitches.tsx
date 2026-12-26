@@ -1,4 +1,4 @@
-import { inheritedAgents } from '../../runtime/tasks/agents';
+import { inheritedAgents } from '../../runtime/tasks/agent-lists';
 import type { ApiFailure } from '../../runtime/api';
 import type { FeatureLayer } from '../../runtime/tasks/features';
 import { ofSort } from '../../runtime/library/prompts';

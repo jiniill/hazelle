@@ -4,7 +4,7 @@ import type { PromptSort } from '../../model/prompt';
 import type { PrereadParts } from '../../model/settings';
 import { illustrateSwitches, setIllustrate, setSpeech, setTranslate, setTranslatorNote, setVoices, speechSwitches, translateSwitches } from '../../runtime/library/characters';
 import { SHARED_CHAT, setFeatureAt, sharedFeatures } from '../../runtime/tasks/features';
-import { setAgentAt } from '../../runtime/tasks/agents';
+import { setAgentAt } from '../../runtime/tasks/agent-lists';
 import { briefsWithChatModel, briefWriterOf, PREREAD_STARTS, prereadSetup, setPreread } from '../../runtime/tasks/preread';
 import { describeMascotFailure, describePrereadFailure, describeStatusFailure } from '../common/failure';
 import { sceneWriterOf } from '../../runtime/tasks/illustrate';

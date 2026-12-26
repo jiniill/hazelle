@@ -44,7 +44,7 @@ export function PromptMenu({ stored, onOpen, onErased, onExport }: Props) {
   const save = useAutosave<PromptPatch>(`prompt:${stored.id}`, (patch) => editPrompt(store, stored.id, patch));
   const draft = { ...stored.value, ...save.unsaved };
   const sort = sortOf(stored.value);
-  // An agent has no default: the chats whose lists hold it run it (runtime/tasks/agents).
+  // An agent has no default: the chats whose lists hold it run it (runtime/tasks/agent-lists).
   const words = sort === 'agent' ? null : { default: defaultPrompt(sort), makeDefault: MAKES_DEFAULT[sort] };
   const isDefault = isDefaultPrompt(settings, stored);
 

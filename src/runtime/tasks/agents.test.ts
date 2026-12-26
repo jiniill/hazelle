@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { RELAY_HEADER } from '../../contracts/http';
 import { fold, shown } from '../../model/chat';
-import { setAgentAt } from './agents';
+import { setAgentAt } from './agent-lists';
 import { setTranslate } from '../library/characters';
 import { appendUserMessage, editMessage, restoreRaw, startChat } from '../chat/chat-log';
 import { addAgent, editPrompt } from '../library/prompts';

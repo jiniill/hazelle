@@ -5,7 +5,7 @@ import type { ToolUnit } from '../../model/tool';
 import { live } from '../../model/library';
 import { pinsModels } from '../../model/prompt';
 import { accountRole, accountTaskModel, chatRole, type Route, type RolePick } from '../models/assignment';
-import { agentsOf } from './agents';
+import { agentsOf } from './agent-lists';
 import { statusOf } from '../chat/chat-context';
 import { speechWith } from './speech';
 import { chatIllustrate, chatTranslate, chatSpeech, featureSources, featuresOf, SHARED_CHAT } from './features';

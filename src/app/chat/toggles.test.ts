@@ -20,7 +20,7 @@ const shape = (item: Laid<ToggleRow>): unknown =>
 
 describe('toggle panel rows', () => {
   it('counts the toggles off their default, and keeps the ones changed at opening first while filtering', () => {
-    const rows = toggleRows(set([{ from: 'prompt', id: 'P', name: 'P', lines: PROMPT, presets: [] }, source('card', 'Ari', 'sims=겹침\nstorm=폭풍 이벤트\nweather=날씨 묘사')], { length: '2', weather: '0', storm: '1' }));
+    const rows = toggleRows(set([{ from: 'conversation', id: 'P', name: 'P', lines: PROMPT, presets: [] }, source('card', 'Ari', 'sims=겹침\nstorm=폭풍 이벤트\nweather=날씨 묘사')], { length: '2', weather: '0', storm: '1' }));
     const [prompt, card] = rows.sections;
     expect(prompt!.rows.map(({ toggle, value, changed }) => [toggle.key, value, changed])).toEqual([
       ['sims', '0', false],

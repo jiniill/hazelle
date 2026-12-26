@@ -9,11 +9,11 @@ import { saved } from './saved';
 export type PresetOwner = Pick<ToggleSource, 'from' | 'id'>;
 
 // The pack of the card or module that declares them; null for a prompt, which holds its own.
-export const declaringPack = ({ from, id }: PresetOwner): PackOwner | null => (from === 'prompt' ? null : { kind: from === 'card' ? 'character' : 'module', id });
+export const declaringPack = ({ from, id }: PresetOwner): PackOwner | null => (from === 'card' ? { kind: 'character', id } : from === 'module' ? { kind: 'module', id } : null);
 
 export const togglePresets = (store: ObjectStore, owner: PresetOwner) =>
   saved<TogglePreset>((change) => {
     const pack = declaringPack(owner);
     if (pack) return changePackPresets(store, pack, change);
-    return store.update('prompt', owner.id, (current) => (current.task === undefined ? { ...current, togglePresets: change(current.togglePresets ?? []) } : null));
+    return store.update('prompt', owner.id, (current) => ({ ...current, togglePresets: change(current.togglePresets ?? []) }));
   });

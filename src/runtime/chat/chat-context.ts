@@ -10,18 +10,20 @@ import { rostered } from '../../engine/status';
 import type { ChatScope } from '../../engine/render';
 import type { TranslationRequest } from '../../engine/translate';
 import { keepsPromptOut, shown, statusChanges, type Chat, type Message, type TranslateSwitches, type Translation, type Version } from '../../model/chat';
+import type { Stored } from '../../model/kinds';
 import { live } from '../../model/library';
-import type { Toggle, ToggleLine, TogglePreset } from '../../model/prompt';
+import { sortOf, type PromptSort, type Toggle, type ToggleLine, type TogglePreset } from '../../model/prompt';
 import { without } from '../../model/fields';
 import { offerAnswered, OFFERS, type OfferId, type Seen, type Settings } from '../../model/settings';
 import { chatStatus, statusAfter, type StatusDefinition } from '../../model/status';
 import { chatToggles, toggleValue, type ToggleNow } from '../../model/toggles';
 import { chatModel, type Route, type RouteFailure } from '../models/assignment';
-import { chatTranslate, featuresOf } from '../tasks/features';
+import { agentsOf } from '../tasks/agent-lists';
+import { chatIllustratePrompt, chatTranslate, chatTranslatePrompt, featuresOf } from '../tasks/features';
 import { greetingOf } from './greetings';
 import { chatPersona } from '../library/personas';
 import { modelProfile } from '../models/profiles';
-import { chatPrompt, type PromptChoice } from '../library/prompts';
+import { chatPrompt, mascotPrompt, memoryPrompt, prereadPrompt, statusPrompt, type PromptChoice } from '../library/prompts';
 import type { ReadModels } from '../store/read-model';
 import { loreFoldersOf } from '../library/lore';
 import type { ObjectStore } from '../store/store';
@@ -193,7 +195,8 @@ export function scopeOf({ store }: Reader, id: string | null, chat: Chat, messag
 }
 
 // Keep source layouts separate so one source's group lines cannot capture another's toggles.
-export type ToggleSource = { from: 'prompt' | 'card' | 'module'; id: string; name: string; lines: ToggleLine[]; presets: TogglePreset[] };
+// from: a prompt by its sort, the chat's own or one a task of it runs with, or a pack.
+export type ToggleSource = { from: PromptSort | 'card' | 'module'; id: string; name: string; lines: ToggleLine[]; presets: TogglePreset[] };
 export type ChatToggleSet = { declared: Toggle[]; sources: ToggleSource[]; value: (key: string) => string | null };
 
 // The chat's state definitions (design §6.1): its prompt's, then its packs' in their order, as its toggles are read.
@@ -204,10 +207,20 @@ export const statusOf = (store: Reader['store'], chat: Chat, prompt: PromptChoic
     ? chatStatus([prompt.kind === 'prompt' ? prompt.prompt.value.status : undefined, ...packs.map(({ id, pack }) => pack.status && rostered(pack.status, store.children('lore', id)))])
     : [];
 
+// The prompts a chat's tasks run with, each as its task picks it; one that is missing declares nothing.
+function taskPrompts(store: Reader['store'], chat: Chat) {
+  const chosen = [chatTranslatePrompt(store, chat), chatIllustratePrompt(store, chat), memoryPrompt(store), mascotPrompt(store), prereadPrompt(store), statusPrompt(store)];
+  const agents = agentsOf(store, chat);
+  return [...chosen.flatMap((choice) => (choice.kind === 'prompt' ? [choice.prompt] : [])), ...agents.pre, ...agents.post];
+}
+
+// A task's prompt reads the chat's one table, so what it declares is the chat's too, after the chat's own prompt and
+// its packs.
 export function togglesOf(store: Reader['store'], chat: Chat, prompt: PromptChoice, packs: ReturnType<typeof packsOf>): ChatToggleSet {
   const character = chat.character === null ? null : (store.get('character', chat.character)?.value ?? null);
+  const declaredBy = ({ id, value }: Stored<'prompt'>): ToggleSource => ({ from: sortOf(value), id, name: value.name, lines: value.toggles, presets: value.togglePresets ?? [] });
   const sources: ToggleSource[] = [
-    ...(prompt.kind === 'prompt' ? [{ from: 'prompt' as const, id: prompt.prompt.id, name: prompt.prompt.value.name, lines: prompt.prompt.value.toggles, presets: prompt.prompt.value.togglePresets ?? [] }] : []),
+    ...(prompt.kind === 'prompt' ? [declaredBy(prompt.prompt)] : []),
     // packsOf holds only a character or module that is there.
     ...packs.map(({ id, pack, module }) => ({
       from: module ? ('module' as const) : ('card' as const),
@@ -216,6 +229,7 @@ export function togglesOf(store: Reader['store'], chat: Chat, prompt: PromptChoi
       lines: pack.toggles,
       presets: pack.togglePresets ?? [],
     })),
+    ...taskPrompts(store, chat).map(declaredBy),
   ];
   const declared = chatToggles(sources.flatMap(({ lines }) => lines));
   return { declared, sources, value:toggleValue(declared, (character ? character.toggles : accountSettings(store).toggles) ?? {}) };

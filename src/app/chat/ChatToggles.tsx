@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Toggle } from '../../model/prompt';
 import { pinToggle } from '../../runtime/library/characters';
 import { ACTS } from '../common/acts';
+import { SORT_PROMPT } from '../common/prompt-words';
 import { ToggleFlip } from '../common/ToggleChoice';
 import { ToggleList } from '../common/ToggleList';
 import { useAutosave } from '../common/useAutosave';
@@ -17,7 +18,7 @@ import type { OpenChat } from './useChat';
 const defaultOf = (toggle: Toggle) =>
   `기본값: ${toggle.kind === 'check' ? onOff(toggle.default === '1') : toggle.kind === 'choice' ? (toggle.options[Number(toggle.default)] ?? toggle.default) : toggle.default || EMPTY_VALUE}`;
 
-const FROM: Record<ToggleSection['from'], string> = { prompt: '프롬프트', card: '캐릭터', module: PAGES.modules };
+const FROM: Record<ToggleSection['from'], string> = { ...SORT_PROMPT, card: '캐릭터', module: PAGES.modules };
 
 type Props = Pick<OpenChat, 'card' | 'toggles' | 'toggleOwner'> & {
   onFlip: OpenChat['actions']['flip'];

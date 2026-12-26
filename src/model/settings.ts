@@ -129,7 +129,7 @@ export type Settings = {
   loreFullWord?: boolean;
   labs?: string[];
   features?: FeatureSwitches;
-  // 에이전트 in every chat, the first of the stacked lists (runtime/tasks/agents agentsOf).
+  // 에이전트 in every chat, the first of the stacked lists (runtime/tasks/agent-lists agentsOf).
   agents?: string[];
   // Its fields absent read through runtime/tasks/preread prereadSetup.
   preread?: Partial<PrereadSettings>;

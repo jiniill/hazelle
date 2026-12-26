@@ -24,7 +24,8 @@ import { findAdditional, type AdditionalFailure } from './additional';
 import { preread } from '../tasks/preread';
 import { withPictures } from '../files/attachments';
 import { attachmentLead } from '../../engine/assets';
-import { agentsOf, preAgents } from '../tasks/agents';
+import { agentsOf } from '../tasks/agent-lists';
+import { preAgents } from '../tasks/agents';
 import { toolWait, type Preparing, type Skip, type StepFailure } from './turn-steps';
 
 // kept prevents returning saved text to the composer: Lua bots save the user's message before onStart can fail.

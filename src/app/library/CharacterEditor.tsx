@@ -1,5 +1,5 @@
 import { setModels } from '../../runtime/library/pack';
-import { setAgentAt } from '../../runtime/tasks/agents';
+import { setAgentAt } from '../../runtime/tasks/agent-lists';
 import { setFeatureAt } from '../../runtime/tasks/features';
 import type { ObjectStore } from '../../runtime/store/store';
 import { BookOpen, Braces, Eye, Gauge, IdCard, Images, Languages, MessageSquareQuote, Package, Palette, ScrollText, SlidersHorizontal, Sparkles, Square, ToggleRight, UserRound, Variable, type LucideIcon } from 'lucide-react';

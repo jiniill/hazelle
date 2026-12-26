@@ -4,7 +4,7 @@ import { without } from '../../model/fields';
 import { labOn, type Settings } from '../../model/settings';
 import type { ApiResult } from '../api';
 import { illustrateSwitches, speechSwitches, translateSwitches, type IllustrateSetup, type SpeechSetup, type TranslateSetup } from '../library/characters';
-import { chatPrompt } from '../library/prompts';
+import { chatPrompt, illustrationPrompt, translationPrompt } from '../library/prompts';
 import type { ObjectStore } from '../store/store';
 import { accountSettings, changeSettings } from '../account-settings';
 
@@ -98,6 +98,10 @@ export function chatIllustrate(store: Reader, chat: Place): IllustrateSetup {
   const switches = illustrateSwitches(store, chat.character);
   return featuresOf(store, chat).illustrate ? switches : { ...switches, auto: false };
 }
+
+// The prompt a chat's 번역 and 삽화 run with: its character's own pick, else the account's default.
+export const chatTranslatePrompt = (store: Reader, chat: Place) => translationPrompt(store, chatTranslate(store, chat).prompt);
+export const chatIllustratePrompt = (store: Reader, chat: Place) => illustrationPrompt(store, chatIllustrate(store, chat).prompt);
 
 export function chatSpeech(store: Reader, chat: Place): SpeechSetup {
   const switches = speechSwitches(store, chat.character);

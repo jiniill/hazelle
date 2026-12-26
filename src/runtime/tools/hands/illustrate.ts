@@ -23,6 +23,7 @@ export const promptLedger = {
   name: true, tags: true, picture: true, blocks: true,
   task: 'always illustrate',
   toggles: 'opened: its text alone',
+  togglePresets: 'as its toggles',
   origin: "a copy's stamp",
 } satisfies Ledger<IllustratePrompt>;
 export const tagsLedger = { artist: true, quality: true, negative: true } satisfies Ledger<PictureTags>;

@@ -6,7 +6,7 @@ import { labOn } from '../../model/settings';
 import { isToggle, slotsOf, sortOf, type Block, type ConversationPrompt, type TextBlock, type Toggle, type WrappedSlot } from '../../model/prompt';
 import type { ApiResult } from '../../runtime/api';
 import { setAgentModel, setPromptModel } from '../../runtime/models/assignment';
-import { setAgentAt } from '../../runtime/tasks/agents';
+import { setAgentAt } from '../../runtime/tasks/agent-lists';
 import { setFeatureAt } from '../../runtime/tasks/features';
 import { editPrompt, isDefaultPrompt, ofSort, type PromptPatch } from '../../runtime/library/prompts';
 import { ACTS, addOf } from '../common/acts';
