@@ -7,6 +7,7 @@ import { setModuleAlways } from '../library/modules';
 import type { Session } from '../session';
 import { answerable, inTurn, saying, stubRelay, testServer } from '../testing';
 import { importTool } from '../tools/store';
+import { RELAY_HEADER } from '../../contracts/http';
 import { LIMITS } from '../../tool-api/limits';
 import { ScriptReach } from './reach';
 
@@ -84,6 +85,23 @@ it('answers no-vision before anything is sent where the model reads no pictures,
     vi.stubGlobal('createImageBitmap', () => Promise.reject(new Error('undecodable')));
     expect(await ask([{ role: 'user', content: 'This one.', pictures: [PNG] }])).toMatchObject({ success: false, reason: 'failed' });
     expect(log).toHaveLength(0);
+  }));
+
+it("counts a plugin's calls to a service on the user's device among none of the chat's calls a minute", () =>
+  server.withSession(async (session) => {
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    const module = await session.store.create('module', { name: 'Editor', description: '', namespace: null, loreFolders: [], regex: [], triggers: [], toggles: [], network: true });
+    if (!module.ok) throw new Error('fixture');
+    const device = vi.spyOn(session.localServices, 'fetch').mockImplementation(() => Promise.resolve(new Response('ok')));
+    stubRelay(() => new Response('ok', { headers: { [RELAY_HEADER]: 'upstream' } }));
+    const host = new ScriptReach(session, session.scriptInteractions, new AbortController().signal).host(chat, {} as ChatScope, undefined, false);
+    const call = (url: string) => host.fetch({ url, method: 'GET', headers: {}, body: null }, module.data.id, undefined, 'file');
+    for (let i = 0; i <= LIMITS.modelCallsAMinute.value; i++) expect(await call('http://127.0.0.1:6020/health')).toMatchObject({ ok: true });
+    expect(device).toHaveBeenCalledTimes(LIMITS.modelCallsAMinute.value + 1);
+    for (let i = 0; i < LIMITS.modelCallsAMinute.value; i++) expect(await call('https://example.org/')).toMatchObject({ ok: true });
+    expect(await call('https://example.org/')).toEqual({ ok: false, reason: 'flood' });
   }));
 
 it("holds a plugin that has the chat's 삽화 to a count of its own, so it calls on once the chat's shared calls are spent", () =>

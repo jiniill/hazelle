@@ -99,9 +99,8 @@ const sharedCalls = new MinuteRate(LIMITS.modelCallsAMinute.value);
 const heldCalls = new MinuteRate(LIMITS.accountCallsAMinute.value);
 const taken = (bot: BotLane | undefined) => bot === undefined || (bot.held ? heldCalls : sharedCalls).take(bot.chat);
 const flood: RelayFailure = { kind: 'app', code: 'too-many-bot-calls' };
-export const metered = async (bot: BotLane | undefined, run: () => Promise<Response | RelayFailure>) => taken(bot) ? run() : flood;
-export const relayRaw = (request: HttpRequest, signal?: AbortSignal, bot?: BotLane, pulse?: PulseLabel, type?: ConnectionType | null) =>
-  metered(bot, () => transport.raw(request, signal, pulse, type));
+export const relayRaw = async (request: HttpRequest, signal?: AbortSignal, bot?: BotLane, pulse?: PulseLabel, type?: ConnectionType | null) =>
+  taken(bot) ? transport.raw(request, signal, pulse, type) : flood;
 export const stream = async (call: StreamCall, request: HttpRequest | null, signal: AbortSignal, retry: Retry | null = null, pulse?: PulseLabel, type?: ConnectionType | null) =>
   request && !taken(call.bot) ? flood : transport.stream(call, request, signal, retry, pulse, type);
 export const stopStream = (id: string) => transport.stop(id);

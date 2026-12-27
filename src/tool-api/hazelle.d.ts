@@ -121,8 +121,8 @@ declare namespace Hazelle {
   type Shown = { at: At | null; text: string; translated: boolean };
   // flood: past 20 model, translate, embed, decide, draw, speak and fetch calls a minute in the chat, its bot's scripts
   // and every tool counted together, whether a call leaves through the server or from the browser (브라우저 직접 요청); a
-  // reading counts each stretch it is read in. A tool the user let take the chat's 삽화 or memory is counted apart there,
-  // past 240 of its own calls a minute.
+  // reading counts each stretch it is read in, and a fetch to a service on the user's device (이 기기의 서비스) is not
+  // counted. A tool the user let take the chat's 삽화 or memory is counted apart there, past 240 of its own calls a minute.
   type ModelRefusal = 'not-allowed' | 'not-declared' | 'no-model' | 'flood' | 'failed';
   // sources: the pages a reply that searched the web cites, each once, in its order; absent where it searched none.
   // calls: the calls that answered, as Message calls tells them. no-vision: a message holds pictures and the model

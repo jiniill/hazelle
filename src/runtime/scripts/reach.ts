@@ -34,7 +34,7 @@ import { decide } from '../models/decide';
 import { countTexts, embedTexts } from '../models/embed';
 import { gather, receiptOf, type ReplyError } from '../models/generate';
 import { writerOf, type Writer } from '../models/profiles';
-import { accountBehind, metered, relayRaw, type BotLane } from '../models/relay';
+import { accountBehind, relayRaw, type BotLane } from '../models/relay';
 import type { ReadModels } from '../store/read-model';
 import type { RequestLog } from '../models/request-log';
 import type { ScriptInteractions } from './interactions';
@@ -233,7 +233,8 @@ export class ScriptReach {
     return (await setBackground(store, { kind: 'character', id: character }, html)).ok;
   }
 
-  // A tool's own call out (design §6.10), under its module's one answer, counted as its model calls are.
+  // A tool's own call out (design §6.10), under its module's one answer, counted as its model calls are. One to a
+  // service on the user's device is not counted: it spends none of their credit (ruled 2026-12-27).
   private async fetch(chat: string, request: ToolRequest, module: string, deadline: boolean, signal?: AbortSignal, frameFile?: string): Promise<FetchResult> {
     const from = { kind: 'module', id: module } as const;
     if (signal?.aborted || this.closing.aborted || !live(this.session.store.get('chat', chat))) return { ok: false, reason: 'stopped' };
@@ -247,7 +248,7 @@ export class ScriptReach {
     const local = frameFile && loopback(url.hostname) && !listed;
     let response: Awaited<ReturnType<typeof relayRaw>>;
     if (local) {
-      response = await metered(lane, () => localServices.fetch(module, frameFile, request, until));
+      response = await localServices.fetch(module, frameFile, request, until);
     } else {
       const { method } = request;
       if (deviceMethod(method)) return { ok: false, reason: 'refused', code: 'local-method' };
