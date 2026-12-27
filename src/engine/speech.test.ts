@@ -18,6 +18,12 @@ describe('speechText', () => {
     expect(speechText('대사가 없다.', ['dialogue'])).toBe('');
   });
 
+  it('ends a straight opening at a curly closer, as the screen does, so the narration between two such quotes is not read as dialogue', () => {
+    expect(speechText('"가자!” 그가 말했다. "어서!”', ['dialogue'])).toBe('가자!\n어서!');
+    expect(speechText('"가자!” 그가 말했다. "어서!”', ['narration'])).toBe('그가 말했다.');
+    expect(speechText('“그가 "응"이랬어” 하고 웃었다.', ['dialogue'])).toBe('그가 "응"이랬어');
+  });
+
   it("tells 속마음 from dialogue by the display's marks, the outermost naming the part, and reads the parts asked for", () => {
     const shown = '"가자." 그가 말했다. \'늦겠는데.\' ‘it’s fine’\n"그가 \'안녕\'이라고 했어", \'"가자"라더니\'';
     expect(speechText(shown, ['dialogue', 'thought'])).toBe("가자.\n늦겠는데.\nit’s fine\n그가 '안녕'이라고 했어\n\"가자\"라더니");

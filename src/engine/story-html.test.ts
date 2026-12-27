@@ -8,6 +8,11 @@ describe('storyHtml', () => {
     );
   });
 
+  it('closes a straight opening at a curly closer, so two such quotes in a paragraph leave the narration between them unmarked', () => {
+    expect(storyHtml('"가자!” 그가 말했다. "어서!”', true)).toBe('<p><mark risu-mark="quote2">&quot;가자!”</mark> 그가 말했다. <mark risu-mark="quote2">&quot;어서!”</mark></p>\n');
+    expect(storyHtml("'설마’ 싶었다. “그가 \"응\"이랬어”", true)).toBe('<p><mark risu-mark="quote1">\'설마’</mark> 싶었다. <mark risu-mark="quote2">“그가 <mark risu-mark="quote2">&quot;응&quot;</mark>이랬어”</mark></p>\n');
+  });
+
   it('runs a mark left open to the end of its line, and closes and reopens one a closing mark cuts through', () => {
     expect(storyHtml('*그녀가 "안녕\n다음 줄', true)).toBe('<p><em>그녀가 <mark risu-mark="quote2">&quot;안녕</mark></em></p>\n<p>다음 줄</p>\n');
     expect(storyHtml('*a "b* c"', true)).toBe('<p><em>a <mark risu-mark="quote2">&quot;b</mark></em><mark risu-mark="quote2"> c&quot;</mark></p>\n');

@@ -1,6 +1,6 @@
 import MarkdownIt, { type StateCore, type StateInline, type Token } from 'markdown-it';
 import { OWN_MARKUP } from './assets';
-import { apostrophe, QUOTED, type Quoted } from './quotes';
+import { apostrophe, ENDS, QUOTED, type Quoted } from './quotes';
 
 // Markdown as Risu parses it (markdown-it, soft breaks kept, no indented code), so a bot's HTML blocks and the prose
 // between them split where they did there. The prose is the app's: each line its own paragraph, and its marks read
@@ -178,16 +178,16 @@ function readMarks(state: StateCore, children: Token[], carried?: Set<number>) {
         text(mark);
         continue;
       }
-      const found = mark === '”' ? '“' : mark === '’' ? '‘' : (mark as Mark);
-      const at = mark === '“' || mark === '‘' ? -1 : open.findLastIndex((entry) => entry.mark === found);
+      const ends = ENDS[mark] ?? [mark];
+      const at = open.findLastIndex((entry) => ends.includes(entry.mark));
       if (at === -1 && (mark === '”' || mark === '’' || (mark === "'" && !after.trim()))) {
         text(mark);
       } else if (at === -1) {
-        open.push({ mark: found, origin: opened++ });
-        tag(found, 1);
-        if (QUOTES[found]) text(mark);
+        open.push({ mark: mark as Mark, origin: opened++ });
+        tag(mark as Mark, 1);
+        if (QUOTES[mark as Mark]) text(mark);
       } else {
-        if (QUOTES[found]) text(mark);
+        if (QUOTES[open[at]!.mark]) text(mark);
         closed.add(open[at]!.origin);
         // Closing a mark that another opened inside of closes that one too, and opens it again after.
         reopen(close(at).slice(1));

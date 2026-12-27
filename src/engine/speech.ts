@@ -1,5 +1,5 @@
 import type { SpeechPart } from '../model/speech';
-import { apostrophe, QUOTED } from './quotes';
+import { apostrophe, ENDS, QUOTED } from './quotes';
 
 // What 음성 reads of a message (design §6.19): the text the screen shows, without its markup.
 
@@ -26,11 +26,8 @@ function unmarked(line: string): string {
 }
 
 // The display's marks, and the corner brackets a story written as Japanese is keeps its dialogue in.
-const OPENS: Record<string, { part: SpeechPart; close: string }> = {
-  ...Object.fromEntries(Object.entries(QUOTED).map(([mark, part]) => [mark, { part, close: mark === '“' ? '”' : mark === '‘' ? '’' : mark }])),
-  '「': { part: 'dialogue', close: '」' },
-  '『': { part: 'dialogue', close: '』' },
-};
+const OPENS: Record<string, SpeechPart> = { ...QUOTED, '「': 'dialogue', '『': 'dialogue' };
+const ENDED: Record<string, readonly string[]> = { ...ENDS, '」': ['「'], '』': ['『'] };
 const SAID = /[\p{L}\p{N}]/u;
 
 // A line as its parts in turn: what stands between a mark and its closer on the line, without the marks, and the
@@ -41,14 +38,25 @@ function partsOf(line: string): (SpeechRun & { as: string })[] {
   const runs: (SpeechRun & { as: string })[] = [];
   const narration = (text: string) => ({ part: 'narration' as const, text, as: text });
   const single = (at: number) => apostrophe(line[at - 1] ?? '', line[at + 1] ?? '');
+  const opens = (at: number) => line[at]! in OPENS && !(line[at] === "'" && (single(at) || !(line[at + 1] ?? '').trim()));
+  // Where the quote opened at `from` ends, paired as the screen pairs them: one opened inside it ends first.
+  const endOf = (from: number) => {
+    const open = [line[from]!];
+    for (let at = from + 1; at < line.length; at++) {
+      if ((line[at] === "'" || line[at] === '’') && single(at)) continue;
+      const ended = open.findLastIndex((mark) => ENDED[line[at]!]?.includes(mark));
+      if (ended === 0) return at;
+      if (ended > 0) open.length = ended;
+      else if (opens(at)) open.push(line[at]!);
+    }
+    return -1;
+  };
   let told = 0;
   for (let at = 0; at < line.length; at++) {
-    const open = OPENS[line[at]!];
-    if (!open || (line[at] === "'" && (single(at) || !(line[at + 1] ?? '').trim()))) continue;
-    let end = line.indexOf(open.close, at + 1);
-    while (end !== -1 && open.part === 'thought' && single(end)) end = line.indexOf(open.close, end + 1);
+    if (!opens(at)) continue;
+    const end = endOf(at);
     if (end <= at + 1) continue;
-    runs.push(narration(line.slice(told, at)), { part: open.part, text: line.slice(at + 1, end), as: line.slice(at, end + 1) });
+    runs.push(narration(line.slice(told, at)), { part: OPENS[line[at]!]!, text: line.slice(at + 1, end), as: line.slice(at, end + 1) });
     told = at = end + 1;
     at--;
   }
