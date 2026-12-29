@@ -108,7 +108,7 @@ const REPLY = ['{{char}} smiles. ', '[[bow]]'];
 export type FakeChatRequest = { model: string; messages: { role: string; content: string }[]; stream?: boolean; tools?: unknown[] };
 // A part of a reply: text, or a tool call, which streams its arguments in two pieces.
 export type FakePart = string | { call: string; arguments: string };
-let reply: (request: FakeChatRequest) => readonly FakePart[] = () => REPLY;
+let reply: (request: FakeChatRequest) => { parts: readonly FakePart[]; afterFirst?: Promise<void> } = () => ({ parts: REPLY });
 let heard: unknown[] = [];
 export type FakeEmbedRequest = { model: string; input: string[] };
 export const embedded: FakeEmbedRequest[] = [];
@@ -141,7 +141,7 @@ function upstream(): Promise<void> {
       if (request.url !== '/v1/chat/completions') return response.writeHead(404).end();
       const body = JSON.parse(Buffer.concat(chunks).toString()) as FakeChatRequest;
       heard.push(body);
-      const parts = reply(body);
+      const { parts, afterFirst } = reply(body);
       const texts = parts.filter((part) => typeof part === 'string');
       const calls = parts.flatMap((part) => (typeof part === 'string' ? [] : [part])).map((part, index) => ({ index, id: `call_${index}`, type: 'function', function: { name: part.call, arguments: part.arguments } }));
       const finish = calls.length ? 'tool_calls' : 'stop';
@@ -150,7 +150,12 @@ function upstream(): Promise<void> {
       const called = calls.flatMap(({ index, id, type, function: { name, arguments: text } }) => half(text).map((piece, at) => ({ choices: [{ delta: { tool_calls: [at ? { index, function: { arguments: piece } } : { index, id, type, function: { name, arguments: piece } }] } }] })));
       const events = [...texts.map((content) => ({ choices: [{ delta: { content } }] })), ...called, { choices: [{ delta: {}, finish_reason: finish }] }];
       response.writeHead(200, { 'content-type': 'text/event-stream' });
-      response.end([...events.map((event) => JSON.stringify(event)), '[DONE]'].map((data) => `data: ${data}\n\n`).join(''));
+      const frames = [...events.map((event) => JSON.stringify(event)), '[DONE]'].map((data) => `data: ${data}\n\n`);
+      if (afterFirst) {
+        response.write(frames.shift()!);
+        await afterFirst;
+      }
+      response.end(frames.join(''));
     });
     const [host, port] = FAKE_PROVIDER.split(':');
     server.on('error', reject).listen(Number(port), host, () => resolve());
@@ -159,11 +164,11 @@ function upstream(): Promise<void> {
   return listening;
 }
 
-export async function fakeProvider(answer: (request: FakeChatRequest) => readonly FakePart[] = () => REPLY): Promise<unknown[]> {
+export async function fakeProvider(answer: (request: FakeChatRequest) => readonly FakePart[] = () => REPLY, afterFirst?: Promise<void>): Promise<unknown[]> {
   await upstream();
   heard = [];
   embedded.length = 0;
-  reply = answer;
+  reply = (request) => ({ parts: answer(request), afterFirst });
   return heard;
 }
 

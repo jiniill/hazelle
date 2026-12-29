@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createServer, type ViteDevServer } from 'vite';
+import { assignFake, CARD, enter, fakeProvider, importFile, pickBot } from './helpers';
 
 let server: ViteDevServer;
 let url: string;
@@ -11,6 +12,30 @@ test.beforeAll(async () => {
 });
 
 test.afterAll(async () => { await server?.close(); });
+
+test('the chat shows a partial reply before the provider finishes and the whole reply without a reload when frames stop', async ({ page }) => {
+  let finish!: () => void;
+  const afterFirst = new Promise<void>((resolve) => { finish = resolve; });
+  const sent = await fakeProvider(undefined, afterFirst);
+  await assignFake(page, await enter(page), ['대화 모델']);
+  await page.goto('/');
+  const report = await importFile(page, pickBot, CARD);
+  await report.getByRole('button', { name: '새 채팅', exact: true }).click();
+  await page.getByLabel('메시지', { exact: true }).fill('hi');
+  const reply = page.getByRole('article').last();
+  // Keep timers and the real stream running, as when only animation frames have been suspended.
+  await page.evaluate(() => { Object.assign(globalThis, { requestAnimationFrame: () => 1 }); });
+  try {
+    await page.getByRole('button', { name: '보내기', exact: true }).click();
+    await expect(reply).toContainText('쓰는 중');
+    await expect(reply.getByText('Mira smiles.', { exact: true })).toHaveCSS('opacity', '1');
+  } finally {
+    finish();
+  }
+  await expect(reply.getByRole('button', { name: '다시 생성', exact: true })).toBeAttached();
+  await expect(reply.getByText('Mira smiles. (bows)', { exact: true })).toHaveCSS('opacity', '1');
+  expect(sent).toHaveLength(1);
+});
 
 test('page translation can replace the text under a moving ink edge', async ({ page }) => {
   const errors: string[] = [];

@@ -7,6 +7,7 @@ export { StatusBox } from './StatusBox';
 export { Scrubber } from './Scrubber';
 export { StepButtons } from './StepButtons';
 export { StoryPicture } from './StoryPicture';
+export { REPLY_FRAME_LIMIT, replyFrames } from './replyFrames';
 export { Switcher } from './Switcher';
 export { SceneBoard } from './SceneBoard';
 export { SelectionButton, type SelectionEnd } from './SelectionButton';

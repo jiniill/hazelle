@@ -375,6 +375,44 @@ function luaDisplays() {
 }
 
 describe("the display with the bot's Lua", () => {
+  it.each(['before', 'during'])('shows a saved reply when the evaluation worker dies %s the editDisplay patch', (when) =>
+    server.withSession(async (session) => {
+      const { chat, messages } = await chatWith(session, "listenEdit('editDisplay', function(id, value) return value .. ' [lua]' end)");
+      const sent = stubRelay(() => saying('왔구나'));
+      await takeTurn(session, chat, { kind: 'send', text: '안녕' });
+      const lua = luaDisplays();
+      const release = lua.hold();
+      const opening = { chat: session.store.get('chat', chat)!.value, messages: messages() };
+      const screen = session.read.screen(chat, session.talk, session.illustrator, session.translator, opening, session.display);
+      const leave = screen.subscribe(() => {});
+      try {
+        await vi.waitFor(() => expect(lua.display).toHaveBeenCalled());
+        expect(screen.snapshot().display.texts.at(-1)).toBe('');
+        // A restart for another job takes this screen's display and history with it.
+        if (when === 'before') session.store.evaluation.forget({ asker: 'screen', chat });
+        else vi.spyOn(session.store.evaluation, 'patch').mockRejectedValueOnce(new EvaluationFailed('worker crashed'));
+        release();
+        await expect.poll(() => screen.snapshot().display).toMatchObject({ texts: ['어서 와. [lua]', '안녕 [lua]', '왔구나 [lua]'], pass: false });
+        expect(sent).toHaveLength(1);
+      } finally {
+        release();
+        leave();
+        lua.display.mockRestore();
+      }
+    }));
+
+  it('reports a second failed display patch without continually re-running the script', () =>
+    server.withSession(async (session) => {
+      const { chat, messages } = await chatWith(session, "listenEdit('editDisplay', function(id, value) return value end)");
+      const failed = new EvaluationFailed('worker crashed');
+      const patch = vi.spyOn(session.store.evaluation, 'patch').mockRejectedValueOnce(failed).mockRejectedValueOnce(failed);
+      const leave = shownOn(session, chat, messages());
+      try {
+        await expect.poll(() => session.scriptInteractions.snapshot().notes).toContainEqual(expect.objectContaining({ kind: 'failed', message: failed.message }));
+        expect(patch).toHaveBeenCalledTimes(2);
+      } finally { leave(); }
+    }));
+
   it('shows each message after its editDisplay pass, with the state as of it, and again when the state changes', () =>
     server.withSession(async (session) => {
       const { chat, messages } = await chatWith(

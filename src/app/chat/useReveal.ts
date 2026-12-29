@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { REPLY_FRAME_LIMIT, replyFrames } from '../ui';
 
 // Smooth provider/display bursts over the mean interarrival wait, intentionally lagging by about one burst.
 const FIRST_GAP = 100;
@@ -24,10 +25,9 @@ export function pace(current: Pace, total: number, now: number): Pace {
 // step waits until REST times what the last took has passed, so the page has the rest of that time for everything else.
 const REST = 2;
 // at: the frame the last step was asked in; took: how long it took to draw, both in ms.
-export const rested = ({ at, took }: { at: number; took: number }, now: number) => now - at >= REST * took;
+export const rested = ({ at, took }: { at: number; took: number }, now: number) => now - at >= Math.min(REPLY_FRAME_LIMIT, REST * took);
 
-// Start at existing live text so continuations do not retype history. Finish pacing after generation ends;
-// never snap in the final burst.
+// Start at existing live text so continuations do not retype history. Pace the final burst too while frames arrive.
 export function useReveal(version: string, text: string, live: boolean): { text: string; revealing: boolean } {
   const [state, setState] = useState<{ version: string; pace: Pace } | null>(null);
   const length = useRef(text.length);
@@ -49,15 +49,14 @@ export function useReveal(version: string, text: string, live: boolean): { text:
 
   useEffect(() => {
     if (!revealing) return;
-    let frame = requestAnimationFrame(function tick(now) {
+    return replyFrames((now) => {
       if (rested(step.current, now)) {
         step.current = { ...step.current, at: now, asked: true };
         setState((current) => current && { ...current, pace: pace(current.pace, length.current, now) });
       }
-      frame = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [revealing]);
+      return true;
+    }, () => setState(null));
+  }, [version, revealing]);
 
   if (!own) return { text, revealing: false };
   return { text: text.slice(0, revealCut(text, Math.floor(own.pace.shown))), revealing };

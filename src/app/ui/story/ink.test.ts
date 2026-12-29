@@ -106,6 +106,28 @@ it('marks what it holds back and what its gradient lights on the elements themse
   vi.unstubAllGlobals();
 });
 
+it.each(['timer', 'frame'])('uncovers the reply after a stall, including the blocks below the moving edge (%s first)', (first) => {
+  vi.useFakeTimers();
+  const { frame, frames, text, parent, host, blocks, ink } = story();
+  try {
+    text.data = '가나다라마바사'.repeat(10);
+    ink.drawn(true);
+    frame(performance.now() + 50);
+    expect(parent.on.has('data-ink-lit')).toBe(true);
+    ink.drawn(false);
+    if (first === 'timer') vi.advanceTimersByTime(500);
+    else frame(performance.now() + 500);
+    expect(host.on.size + parent.on.size + parent.own.size).toBe(0);
+    expect(blocks.every((block) => block.on.size === 0)).toBe(true);
+    expect(frames.size).toBe(0);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    ink.end();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('asks for no frame once a text rewritten whole is no longer written', () => {
   const { frames, text, ink } = story();
   text.data = '가나다라마바사';

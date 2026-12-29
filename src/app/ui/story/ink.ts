@@ -1,5 +1,6 @@
 import { MEDIA, mediaQuery } from '../foundation/media';
 import { tokenMs } from '../foundation/tokenPx';
+import { replyFrames } from './replyFrames';
 
 // How a reply being written comes into view: an ink edge runs after the text at an even speed, what it has not reached
 // is unseen, and from the edge back to the solid mark the characters go from clear to solid. The solid mark trails the
@@ -14,7 +15,7 @@ export const WIDTH = 40;
 const STEPS = 32;
 // Characters a ms: a few characters short of the end still arrive.
 const SLOWEST = 0.02;
-// A frame after a sleeping tab counts as this long.
+// Limit the distance the edge jumps on a slow frame.
 const LONGEST = 50;
 
 // At the length the story has when its writing begins, so what stood before is solid: a continuation's earlier text, a
@@ -101,8 +102,7 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
   let text = '';
   let own: [Highlight, Range][] = [];
   let lit = new Map<Element, string>();
-  let frame = 0;
-  let last = 0;
+  let cancel: (() => void) | null = null;
   let writing = false;
   let lost = false;
   // Where the ranges last laid begin and end: a frame that moves none of them lays nothing.
@@ -188,20 +188,23 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
     host.toggleAttribute(BEHIND, runs && Math.round(ink!.edge) < ink!.length);
   };
   const rest = () => {
-    cancelAnimationFrame(frame);
-    frame = 0;
+    cancel?.();
+    cancel = null;
     clear();
     light(new Map());
   };
-  // A browser translation can move the edge's text out of this shadow between frames. Leave this story whole.
-  const lose = () => {
-    lost = true;
+  const uncover = () => {
     ink = null;
     pieces = [];
     text = '';
     rest();
     gateAt(null);
     mark();
+  };
+  // A browser translation can move the edge's text out of this shadow between frames. Leave this story whole.
+  const lose = () => {
+    lost = true;
+    uncover();
   };
   // Other failures (a range's offset gone, for one) are still reported without taking the screen down.
   const laying = () => {
@@ -214,17 +217,17 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
     return !lost;
   };
   const run = () => {
-    if (frame || !ink || settled(ink)) return;
-    last = performance.now();
-    frame = requestAnimationFrame(function tick(now) {
-      ink = stepInk(ink!, now - last, now, pace);
-      last = now;
+    if (cancel || !ink || settled(ink)) return;
+    cancel = replyFrames((now, since) => {
+      ink = stepInk(ink!, since, now, pace);
       const next = settled(ink) ? '' : Array.from({ length: STEPS + 1 }, (_, at) => Math.round(ink!.edge - (at * (ink!.edge - ink!.solid)) / STEPS)).join();
-      if (next !== laid && !laying()) return;
+      if (next !== laid && !laying()) return false;
       laid = next;
       mark();
-      frame = settled(ink) ? 0 : requestAnimationFrame(tick);
-    });
+      if (!settled(ink)) return true;
+      cancel = null;
+      return false;
+    }, uncover);
   };
 
   return {
@@ -232,13 +235,8 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
       if (lost) return;
       writing = now;
       // Settled and no longer written: nothing to read until the writing begins again.
-      if (!writing && (!ink || settled(ink))) {
-        ink = null;
-        // A frame asked for while it was unsettled may still wait: a text rewritten whole settles it between frames.
-        rest();
-        gateAt(null);
-        return mark();
-      }
+      // A frame asked for while it was unsettled may still wait: a text rewritten whole settles it between frames.
+      if (!writing && (!ink || settled(ink))) return uncover();
       const before = text;
       ({ pieces, text } = textOf(shadow));
       const at = performance.now();

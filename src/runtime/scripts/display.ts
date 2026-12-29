@@ -6,7 +6,7 @@ import type { Snapshot } from '../../engine/lua/state';
 import type { ChatScope, Missed } from '../../engine/render';
 import { shown, type Chat, type Message, type Writes } from '../../model/chat';
 import type { UnfoundAssets } from '../files/assets';
-import { EvaluationStopped, EvaluationStuck } from '../evaluation/evaluation';
+import { EvaluationFailed, EvaluationStopped, EvaluationStuck } from '../evaluation/evaluation';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 
 import { luaSnapshot, luaStanding } from './lua/snapshot';
@@ -218,6 +218,7 @@ export class ScriptDisplay {
     this.running.add(chat);
     void (async () => {
       let size = 8;
+      let rebuilt = false;
       for (;;) {
         const pass = this.passes.get(chat);
         if (!pass || !pass.remaining || pass.signal?.aborted || !this.listeners.has(chat)) break;
@@ -261,9 +262,11 @@ export class ScriptDisplay {
         size = Math.min(STRETCH_MOST, Math.max(1, Math.round((STRETCH_MS * items.length) / Math.max(1, performance.now() - began))));
         pass.remaining = batch.remaining;
         const rows = pass.items.slice(batch.from, batch.from + batch.texts.length).map((item, at) => ({ version: item.version, text: item.text, stamp: item.stamp, shown: batch.texts[at]!, wrote: batch.writes[at] ?? [], ...(item.translated && { translated: true as const }) }));
+        const current = () => !pass.signal?.aborted && this.passes.get(chat) === pass && this.listeners.has(chat);
         try {
           const patch = await this.store.evaluation.patch({ asker: 'screen', chat }, pass.revision, pass.generation, rows);
-          if (!patch || pass.signal?.aborted || this.passes.get(chat) !== pass || !this.listeners.has(chat)) continue;
+          if (!current()) continue;
+          if (!patch) throw new EvaluationFailed('The worker lost the current display');
           const texts = pass.view.texts.slice();
           const drawn = pass.view.drawn.slice();
           const boxes = pass.view.boxes.slice();
@@ -275,8 +278,18 @@ export class ScriptDisplay {
           pass.view = { ...pass.view, texts, translated, drawn, boxes, css: patch.css, pass: patch.pass, unfound: patch.unfound, sized: patch.sized, stopped: patch.stopped };
           await this.tell(chat, this.told(chat, pass.view));
         } catch (error) {
+          if (!current()) continue;
           // A stuck patch whose chat was judged is said by the composer; a chat not saved yet cannot be judged from here.
-          if (!(error instanceof EvaluationStopped || (error instanceof EvaluationStuck && this.store.projections.verdict(chat) !== null))) { this.report(chat, error); break; }
+          if (error instanceof EvaluationStopped || (error instanceof EvaluationStuck && this.store.projections.verdict(chat) !== null)) continue;
+          // A worker lost before or during this patch leaves the current rows waiting forever.
+          // Rebuild once from the screen's latest inputs, keeping stuck jobs under their own verdict.
+          if (rebuilt || !(error instanceof EvaluationFailed) || error instanceof EvaluationStuck) {
+            this.report(chat, error);
+            break;
+          }
+          rebuilt = true;
+          pass.remaining = 0;
+          await this.tell(chat);
         }
         if (!pass.remaining) {
           pass.items = [];

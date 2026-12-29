@@ -1,5 +1,37 @@
-import { describe, expect, it } from 'vitest';
-import { pace, rested, revealCut, startPace } from './useReveal';
+import { act, createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { probeRoot } from '../ui/probe';
+import { pace, rested, revealCut, startPace, useReveal } from './useReveal';
+
+it('shows new chunks and the saved reply even when the browser stops delivering animation frames', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', () => 1);
+  vi.stubGlobal('cancelAnimationFrame', vi.fn());
+  const root = probeRoot();
+  let shown: ReturnType<typeof useReveal>;
+  function Reply({ text, live }: { text: string; live: boolean }) {
+    shown = useReveal('reply', text, live);
+    return null;
+  }
+  const render = (text: string, live = true) => act(() => root.render(createElement(Reply, { text, live })));
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  try {
+    await render('');
+    for (let i = 1; i <= 10; i++) {
+      await render('가'.repeat(i));
+      await wait(50);
+    }
+    expect(shown!.text.length).toBeGreaterThan(0);
+    await render('가'.repeat(10) + ' 끝', false);
+    await wait(500);
+    expect(shown!).toEqual({ text: '가'.repeat(10) + ' 끝', revealing: false });
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    await act(() => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('pace', () => {
   it('spreads each arrival over the measured wait for the next one, and ends one wait after the last', () => {
@@ -34,6 +66,7 @@ describe('rested', () => {
     expect(rested({ at: 100, took: 6 }, 116)).toBe(true);
     expect(rested({ at: 100, took: 12 }, 116)).toBe(false);
     expect(rested({ at: 100, took: 12 }, 133)).toBe(true);
+    expect(rested({ at: 100, took: 10_000 }, 400)).toBe(true);
   });
 });
 
