@@ -106,7 +106,7 @@ const keyOf = ({ asker, chat, tool }: Lane) => `${asker}:${chat}${tool === undef
 const bare = (scope: ChatScope): ChatScope => ({ ...scope, packs: scope.packs.map((pack) => ({ ...pack, regex: [] })) });
 // started: when its pass began, null before. signs: the signs of life it has posted, signed: when the last came, and
 // what they told (worker Sign): the units begun, the last one named, the slowest that ended.
-type Active = { id: number; work: Work; started: number | null; signs: number; signed: number; units: number; unit: AutoJob['unit']; slow: AutoJob['slow']; spent: AutoJob['spent'] };
+type Active = { id: number; work: Work; started: number | null; signs: number; signed: number; units: number; unit: AutoJob['unit']; slow: AutoJob['slow']; spent: AutoJob['spent']; discarded?: true; recheck?: { dense?: number } };
 const begun = (id: number, work: Work): Active => ({ id, work, started: null, signs: 0, signed: 0, units: 0, unit: null, slow: [], spent: [] });
 
 // 자동 진단's read of a job that went silent or ran long: its sizes and closed words, nothing a chat or a bot wrote or is named.
@@ -185,8 +185,8 @@ export class Evaluation {
     return this.run(keyOf(lane), lane, scope, { kind: 'memory', input: rest }) as Promise<Counted<ReturnType<typeof assembleMemory>>>;
   }
 
-  read(lane: Lane<'memory' | 'view' | 'carry'>, scope: ChatScope, memory: Extract<EvaluationJob, { kind: 'read' }>['memory']): Promise<Counted<ChatTexts>> {
-    return this.run(keyOf(lane), lane, scope, { kind: 'read', memory }) as Promise<Counted<ChatTexts>>;
+  read(lane: Lane<'memory' | 'view' | 'carry'>, scope: ChatScope, memory: Extract<EvaluationJob, { kind: 'read' }>['memory'], signal?: AbortSignal): Promise<Counted<ChatTexts>> {
+    return this.run(keyOf(lane), lane, scope, { kind: 'read', memory }, signal) as Promise<Counted<ChatTexts>>;
   }
 
   state(lane: Lane<'tool' | 'export' | 'carry'>, scope: ChatScope, prefix: string, signal?: AbortSignal): Promise<ToolState | RanAway> {
@@ -287,11 +287,18 @@ export class Evaluation {
     this.end(new EvaluationStopped());
   }
 
+  private discard(key: string) {
+    if (this.active?.work.key !== key) return;
+    this.active.discarded = true;
+    this.active.work.stop();
+    this.active.work.reject(new EvaluationStopped());
+  }
+
   private drop(owner: string) {
     for (const key of [owner, `patch:${owner}`]) {
       const waiting = this.waiting.get(key);
       if (waiting) { this.waiting.delete(key); waiting.stop(); waiting.reject(new EvaluationStopped()); }
-      if (this.active?.work.key === key) this.active.work.reject(new EvaluationStopped());
+      this.discard(key);
       this.histories.delete(key);
     }
     this.worker?.postMessage({ forget: owner } satisfies EvaluationDown);
@@ -305,7 +312,7 @@ export class Evaluation {
   private run(key: string, on: Work['on'], scope: ChatScope | null, job: Work['job'], signal?: AbortSignal): Promise<EvaluationResult> {
     return new Promise((resolve, reject) => {
       if (this.closed || signal?.aborted) return reject(new EvaluationStopped());
-      if (this.active?.work.key === key) this.active.work.reject(new EvaluationStopped());
+      this.discard(key);
       const old = this.waiting.get(key);
       if (old) { old.stop(); old.reject(new EvaluationStopped()); }
       const abort = () => {
@@ -322,8 +329,8 @@ export class Evaluation {
   private open(): Worker {
     if (this.worker) return this.worker;
     const worker = moduleWorker(workerUrl);
-    worker.onmessage = ({ data }: MessageEvent<EvaluationUp>) => this.receive(data);
-    worker.onerror = worker.onmessageerror = () => this.end(new EvaluationFailed('Evaluation worker failed'));
+    worker.onmessage = ({ data }: MessageEvent<EvaluationUp>) => { if (this.worker === worker) this.receive(data); };
+    worker.onerror = worker.onmessageerror = () => { if (this.worker === worker) this.end(new EvaluationFailed('Evaluation worker failed')); };
     this.worker = worker;
     this.answered = 0;
     return worker;
@@ -334,15 +341,20 @@ export class Evaluation {
     if (this.active || this.closed) return;
     const work = this.next();
     if (!work) return this.heart.rest();
+    this.post(work);
+  }
+
+  private post(work: Work, recheck?: Active['recheck']) {
     const id = ++this.ids;
     this.active = begun(id, work);
+    this.active.recheck = recheck;
     try {
       const worker = this.open();
       const input = inputOf(work, this.histories.get(work.key) ?? []);
       if (work.scope) this.histories.set(work.key, work.scope.messages);
       // Before posting: a worker in this realm (tests) may say it started before postMessage returns.
       this.heart.start(LOAD_MS);
-      worker.postMessage({ id, input } satisfies EvaluationDown);
+      worker.postMessage({ id, input, ...recheck } satisfies EvaluationDown);
     } catch (error) { this.end(new EvaluationFailed(String(error))); }
   }
 
@@ -381,9 +393,11 @@ export class Evaluation {
     }
     if (!active || data.id !== active.id) return;
     this.active = null;
-    this.answered++;
     active.work.stop();
-    if (active.started !== null && Date.now() - active.started >= SLOW_MS) this.report('evaluation-slow', active);
+    if (active.recheck?.dense !== undefined) {
+      if ('result' in data && active.started !== null) this.report('evaluation-named', active);
+    } else if (active.started !== null && Date.now() - active.started >= SLOW_MS) this.report('evaluation-slow', active);
+    this.answered++;
     if ('error' in data) active.work.reject(new EvaluationFailed(data.error));
     else {
       // Structured cloning preserves Error but not a custom prototype; callers classify the engine's Runaway.
@@ -394,8 +408,6 @@ export class Evaluation {
     this.dispatch();
   }
 
-  // A started job held the worker: only it fails, its chat is judged before anything else is posted, and the jobs
-  // waiting go on in a new worker, which holds no history.
   private signed(active: Active, { unit, ended, slow, spent }: Sign) {
     active.signs++;
     active.spent = spent;
@@ -413,29 +425,30 @@ export class Evaluation {
     return autoDiagnose({ event, detail: job.kind, job: { id: [on?.chat, on?.asker, regex].join(':'), facts } });
   }
 
+  // A started job held the worker. Resolve its verdict before dispatching the queue on a fresh worker.
   private silent() {
     const active = this.active;
     if (!active || active.started === null) return this.end(new EvaluationFailed('Evaluation worker stuck'));
-    const { on, regex } = active.work;
-    const told = this.report('evaluation-stuck', active);
-    this.worker?.terminate();
-    this.worker = null;
-    this.cancelWarm();
-    this.heart.rest();
-    this.histories.clear();
-    this.active = null;
-    active.work.stop();
-    active.work.reject(new EvaluationStuck('Evaluation worker stuck', regex));
+    const { work, recheck, unit } = active;
+    const { on, regex } = work;
+    const told = !recheck && this.report('evaluation-stuck', active);
+    if (recheck?.dense !== undefined) this.report('evaluation-named', active);
+    this.retire();
+    if (active.discarded || work.signal?.aborted) return this.dispatch();
+    // One fresh pass before a display can block memory or put a verdict in a shared summary. Keep the
+    // original promise and the worker that answers it (later Lua patches need that exact display).
+    if (!recheck && regex && work.job.kind === 'display' && work.scope?.messages.length) {
+      return this.post(work, told && typeof unit?.message === 'number' ? { dense: unit.message } : {});
+    }
+    work.stop();
+    work.reject(new EvaluationStuck('Evaluation worker stuck', regex));
     if (on) this.verdicts.judged(on.chat);
     if (told) this.name(active);
     this.dispatch();
   }
 
-  // A sign comes SIGN_MS apart at most, so the unit a job went silent in is the last it named or any begun just
-  // after. The job is run again, whole, in a worker of its own that signs every unit from that message on: the unit
-  // it goes silent in is the one, and a run that ends says the silence was not the bot's. Told as that run's own
-  // report, so only a job whose silence was told is run again. One at a time; a job that named no message (a patch,
-  // which reads what its worker held) is not.
+  // Displays sign every unit from the last named message on their own recheck. For other reported stalls
+  // one independent diagnostic worker can do so, provided the job named a message.
   private name({ id, work, unit }: Active) {
     if (this.named || !work.scope || typeof unit?.message !== 'number') return;
     const active = begun(id, work);
@@ -465,15 +478,19 @@ export class Evaluation {
     if (tell && named && named.started !== null) this.report('evaluation-named', named, 0, 0);
   }
 
-  private end(error: Error) {
+  private retire() {
     this.worker?.terminate();
     this.worker = null;
     this.cancelWarm();
     this.heart.rest();
-    const work = [...this.waiting.values(), ...(this.active ? [this.active.work] : [])];
-    this.waiting.clear();
     this.active = null;
     this.histories.clear();
+  }
+
+  private end(error: Error) {
+    const work = [...this.waiting.values(), ...(this.active ? [this.active.work] : [])];
+    this.retire();
+    this.waiting.clear();
     for (const each of work) { each.stop(); each.reject(error); }
   }
 

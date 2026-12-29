@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { KEY_PAGES } from '../../connectors/key-pages';
 import { OPEN_APP, START_AGAIN, START_PAGE } from '../../contracts/start';
 import { countFirstPage } from '../../runtime/service/first-page';
@@ -111,19 +111,19 @@ function ExampleChat({ onTalking }: { onTalking: (talking: boolean) => void }) {
   const [strand, setStrand] = useState<ExampleStrand | null>(null);
   const [later, setLater] = useState<readonly ExampleLine[]>([]);
   const [typed, setTyped] = useState(0);
-  const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const said = strand ? [strand, ...later] : [];
   const last = said.at(-1);
   const done = !last || typed >= last.reply.length;
   const offered = strand ? strand.then[later.length] : EXAMPLE.choices;
 
   useEffect(() => {
-    if (!last) return;
-    timer.current = setInterval(() => setTyped((count) => count + 1), TYPED_EVERY);
-    return () => clearInterval(timer.current);
-  }, [last]);
+    if (!last || done) return;
+    // A slow frame or a hidden tab can skip ticks. Keep the reply on its original clock.
+    const began = performance.now();
+    const timer = setInterval(() => setTyped(Math.floor((performance.now() - began) / TYPED_EVERY)), TYPED_EVERY);
+    return () => clearInterval(timer);
+  }, [last, done]);
   useEffect(() => {
-    if (done) clearInterval(timer.current);
     onTalking(!done);
   }, [done]);
 

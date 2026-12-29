@@ -52,6 +52,7 @@ it('refuses anything off the list: a field more or less, a free word, a name whe
   expect(readAutoReport({ ...REPORT, chat: { ...CHAT, bot: { ...CHAT.bot, name: 'my-bot' } } })).toBeNull();
   const frame = { ms: 2400, blocked: 2350, script: 1900, forced: 910, render: 400, scripts: 2, own: true, place: 'ChatScreen-AbC1.js:77', invoker: 'user-callback', recent: 2600 };
   expect(readAutoReport({ ...REPORT, event: 'page-slow', detail: 'frozen', frame })).not.toBeNull();
+  expect(readAutoReport({ ...REPORT, event: 'page-slow', detail: 'resumed', frame })).not.toBeNull();
   expect(readAutoReport({ ...REPORT, event: 'page-slow', detail: 'frozen', frame: { ...frame, place: 'https://example.com/x.js:1' } })).toBeNull();
   expect(readAutoReport({ ...REPORT, event: 'page-slow', detail: 'frozen', frame: { ...frame, invoker: 'BUTTON#secret.onclick' } })).toBeNull();
   const script = { job: 'run', event: 'start', preview: false, triggers: 3, messages: 25, chars: 213_000, pending: 2, waited: 8100 };

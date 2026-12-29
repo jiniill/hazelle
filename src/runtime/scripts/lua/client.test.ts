@@ -147,26 +147,38 @@ it('keeps each pending host until completion and ignores old replies after a cra
   } finally { runner.close(); }
 });
 
-it('tells 자동 진단 of a worker that went, by the job last posted in sizes and closed words', async () => {
+it.each([undefined, null, 1234])('tells 자동 진단 of a lost worker by sizes, closed words and replay timing (%s)', async (ms) => {
   const sent = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }));
   vi.stubGlobal('fetch', sent);
   stubBrowser('Mozilla/5.0 (X11; Linux x86_64) Chrome/141.0.0.0');
   holdDiagnosis(true);
   let crash: () => void;
+  let receive: (data: Up) => void;
   vi.stubGlobal('Worker', class {
     onerror: (() => void) | null = null;
-    constructor() { crash = () => this.onerror?.(); }
+    onmessage: ((event: { data: Up }) => void) | null = null;
+    constructor() {
+      crash = () => this.onerror?.();
+      receive = (data) => this.onmessage?.({ data });
+    }
     postMessage() {}
     terminate() {}
   });
   const runner = new LuaWorker();
   const host: Host = { say() {}, ask: async () => null, model: async () => ({ success: true, result: '' }), embed: async () => ({ ok: false, reason: 'no-model' }), tokens: async () => 0, lore: async () => [], background: async () => false };
   const scope: ChatScope = { ...snapshot.scope, cast: [], packs: [], toggles: new Map(), status: { definitions: [], state: {} } };
-  const running = runner.run('secret-chat', [], scope, { kind: 'button', data: 'SECRET' }, host, 'event');
+  const running = runner.run(`secret-chat-${ms}`, [], scope, { kind: 'button', data: 'SECRET' }, host, 'event');
+  if (ms !== undefined) receive!({ kind: 'replay', id: 1, ms: null });
+  if (typeof ms === 'number') receive!({ kind: 'replay', id: 1, ms });
   crash!();
   await expect(running).rejects.toThrow('crashed');
   const body = JSON.parse(sent.mock.calls[0]![1].body as string) as Record<string, unknown>;
   expect(body).toMatchObject({ event: 'script-stuck', detail: 'lua-crashed', script: { job: 'run', event: 'button', preview: false, triggers: 0, messages: 2, chars: 9, pending: 1 } });
+  if (ms !== undefined) {
+    expect((body.trail as unknown[]).slice(-2)).toMatchObject([
+      { word: ms === null ? 'lua-replaying' : 'lua-replayed', n: ms }, { word: 'script-stuck:lua-crashed' },
+    ]);
+  }
   expect(JSON.stringify(body)).not.toMatch(/SECRET|secret-chat/);
 });
 

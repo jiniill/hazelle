@@ -11,13 +11,14 @@
 
       const PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
       const css = '@keyframes pulse { to { opacity: 0.5 } } .pulse { animation: pulse 1s infinite alternate }';
+      const inked = new URLSearchParams(location.search).has('ink');
       function Reply() {
         const [paragraphs, setParagraphs] = useState(['Mira lights the lantern']);
         const html = `<p><img src="${PICTURE}"></p><p class="pulse">The marsh hums.</p>${paragraphs.map((text) => `<p>${text}</p>`).join('')}`;
         return h('div', null,
           h('button', { onClick: () => setParagraphs((all) => [...all.slice(0, -1), `${all.at(-1)} and waits`]) }, 'Word'),
           h('button', { onClick: () => setParagraphs((all) => [...all, 'Rain']) }, 'Paragraph'),
-          h(Story, { html, css, cursor: true }),
+          h(Story, { html, css, cursor: true, inked }),
         );
       }
       createRoot(document.getElementById('root')).render(h(Reply));

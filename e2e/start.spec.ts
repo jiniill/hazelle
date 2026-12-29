@@ -226,6 +226,17 @@ test('one gesture moves one stop at once, and the door looks the same on any scr
   expect(Math.abs(phone - desktop)).toBeLessThan(0.003);
 });
 
+test('the example catches up when the browser delays the typing timer', async ({ page }) => {
+  await page.clock.install({ time: new Date(2026, 0, 1) });
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 1));
+  await page.goto('/');
+  await page.getByRole('button', { name: '당신은 누구예요?' }).click();
+  await page.clock.runFor(240);
+  await expect(page.getByText(/저는 아린/)).toBeVisible();
+  await page.clock.fastForward(3000);
+  await expect(page.getByRole('button', { name: '이름은 비밀이에요' })).toBeVisible();
+});
+
 test('the example conversation never moves the page, and the next notch goes on to the next stop', async ({ page }) => {
   const scrollTop = () => page.evaluate<number>('Math.round(scrollY)');
   const length = () => page.evaluate<number>('document.documentElement.scrollHeight');

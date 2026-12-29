@@ -1,30 +1,52 @@
 import type { GapCause } from '../../contracts/auto-diagnosis';
 import { memoryBudget, memoryCarried, rawParts, speakersOf, type Carry, type ChatRead, type RecordStatus, type Staleness, type Standing } from '../../engine/memory';
-import type { Assembled } from '../../engine/pipeline';
+import type { Assembled, MemoryRead } from '../../engine/pipeline';
 import type { ChatScope } from '../../engine/render';
 import type { Chat } from '../../model/chat';
 import type { Memory } from '../../model/memory';
 import { asSent, promptBudget, scopeOf } from '../chat/chat-context';
-import { chatMemory, memorySetup, sourcesOf, type MemorySetup } from './memory-read';
+import { chatMemory, memorySetup, shownOf, type MemorySetup } from './memory-read';
 import type { Remembering } from './memory';
 import type { Session } from '../session';
-import { wouldSend } from '../chat/turn-context';
+import { withForecast } from '../chat/turn-context';
+import type { ChatTexts } from '../evaluation/evaluation-core';
 
-// asker: background memory's lane or the memory panel's (turn-context wouldSend).
-export type ChatSent = { chat: Chat; scope: ChatScope; read: ChatRead; tokens: number[]; standing: Standing | null };
+type Reader = Pick<Session, 'store' | 'read'>;
+type Forecaster = Reader & Pick<Session, 'scriptTurns' | 'tokens' | 'additions'>;
+type Asker = 'memory' | 'view' | 'carry' | 'resume';
+export type ChatSent = Omit<ChatTexts, 'texts'> & { chat: Chat; scope: ChatScope; read: ChatRead; memory: Memory | null };
 
-export async function chatSent(session: Pick<Session, 'store' | 'read'>, id: string, asker: 'memory' | 'view' | 'carry', memory: Memory | null): Promise<ChatSent | { kind: 'tokenizer' } | null> {
-  if (!(await session.store.projections.evaluate(id))) return null;
+async function readSent({ store }: Reader, id: string, asker: Asker, chat: Chat, scope: ChatScope, signal?: AbortSignal, forecast?: MemoryRead['forecast']): Promise<ChatSent | { kind: 'tokenizer' }> {
+  const built = forecast?.memory?.kind === 'built-in' ? forecast.memory : null;
+  const shown = built?.shown ?? shownOf(scope.messages);
+  // A resumed answer is checked against the messages alone.
+  const memory = asker === 'resume' ? null : built?.memory ?? chatMemory(store, id);
+  const budget = memoryBudget(memorySetup(store, chat).budget, forecast ? forecast.budget : promptBudget(store, chat));
+  const result = await store.evaluation.read({ asker: asker === 'resume' ? 'memory' : asker, chat: id }, scope, memory && { memory, shown, budget, forecast }, signal);
+  if ('kind' in result) return result;
+  const { texts, ...counts } = result;
+  return { ...counts, chat, scope, memory, read: { shown, roles: scope.messages.map(({ role }) => role), speakers: speakersOf(scope), texts } };
+}
+
+export async function chatSent(session: Reader, id: string, asker: Asker, signal?: AbortSignal): Promise<ChatSent | { kind: 'tokenizer' } | null> {
+  if (signal?.aborted) return null;
+  if (!(await session.store.projections.evaluate(id)) || signal?.aborted) return null;
   const stored = session.store.get('chat', id);
   const model = session.read.chat(id).snapshot();
   if (!stored || !model) return null;
   const messages = asSent(session.store, stored.value, model.messages);
   const scope = scopeOf(session, id, stored.value, messages);
-  const shown = sourcesOf(messages);
-  const budget = memoryBudget(memorySetup(session.store, stored.value).budget, promptBudget(session.store, stored.value));
-  const texts = await session.store.evaluation.read({ asker, chat: id }, scope, memory && { memory, shown, budget });
-  if ('kind' in texts) return texts;
-  return { chat: stored.value, scope, read: { shown, roles: messages.map(({ role }) => role), speakers: speakersOf(scope), texts: texts.texts }, tokens: texts.tokens, standing: texts.standing };
+  return readSent(session, id, asker, stored.value, scope, signal);
+}
+
+// The panel and a check for new records both need to know what the next answer would send.
+export async function readMemory(session: Forecaster, id: string, asker: 'view' | 'memory', signal?: AbortSignal) {
+  const plan = await withForecast(session, id, { kind: 'answer' }, signal, null, ({ turn, input }) => {
+    const { scope, ...forecast } = input;
+    return readSent(session, id, asker, turn.chat, scope, signal, forecast);
+  });
+  // No model, persona or usable route: the stored memory is still readable.
+  return plan ?? chatSent(session, id, asker, signal);
 }
 
 // slot reports actual prompt reachability, false for unsendable chats. Edited/pinned stale records remain sent.
@@ -39,17 +61,16 @@ export type MemoryView = {
   crowded: boolean;
 };
 
-export async function memoryView(session: Pick<Session, 'store' | 'read' | 'scriptTurns' | 'tokens' | 'additions'>, chat: string): Promise<MemoryView | null> {
-  const memory = chatMemory(session.store, chat);
-  const sent = await chatSent(session, chat, 'view', memory);
+export async function memoryView(session: Forecaster, chat: string, signal?: AbortSignal): Promise<MemoryView | null> {
+  const sent = await readMemory(session, chat, 'view', signal);
   if (!sent || 'kind' in sent) return null;
   const setup = memorySetup(session.store, sent.chat);
   const held = sent.standing!;
   const { waiting, recent } = rawParts(sent.tokens, held.covered, setup.window);
   return {
-    memory,
+    memory: sent.memory!,
     setup,
-    slot: (await wouldSend(session, chat, { kind: 'answer' }, undefined, 'view'))?.prompt.memory?.slot ?? false,
+    slot: sent.slot,
     records: held.status,
     stale: held.stale,
     tokens: { ...held.tokens, waiting, recent },
@@ -62,8 +83,8 @@ export async function memoryView(session: Pick<Session, 'store' | 'read' | 'scri
 // not read as their messages do now, which carrying would make read as fresh.
 export type CarryStart = { left: number; tail: { messages: number; tokens: number }; stale: ReadonlySet<string> };
 
-export async function carryStart(session: Pick<Session, 'store' | 'read'>, chat: string): Promise<CarryStart | null> {
-  const sent = await chatSent(session, chat, 'carry', chatMemory(session.store, chat));
+export async function carryStart(session: Pick<Session, 'store' | 'read'>, chat: string, signal?: AbortSignal): Promise<CarryStart | null> {
+  const sent = await chatSent(session, chat, 'carry', signal);
   if (!sent || 'kind' in sent) return null;
   const { covered, status, stale } = sent.standing!;
   const tail = sent.tokens.slice(covered);
@@ -74,12 +95,12 @@ export async function carryStart(session: Pick<Session, 'store' | 'read'>, chat:
 // its first request sends this whatever comes with it.
 export type CarrySends = { tokens: Standing['tokens']; records: ReadonlyMap<string, RecordStatus> };
 
-export async function carrySends(session: Pick<Session, 'store'>, chat: string, picked: Carry): Promise<CarrySends | null> {
+export async function carrySends(session: Pick<Session, 'store'>, chat: string, picked: Carry, signal?: AbortSignal): Promise<CarrySends | null> {
   const stored = session.store.get('chat', chat);
   if (!stored) return null;
   const budget = memoryBudget(memorySetup(session.store, stored.value).budget, promptBudget(session.store, stored.value));
   const memory = memoryCarried(chatMemory(session.store, chat), picked, '', new Map());
-  const texts = await session.store.evaluation.read({ asker: 'carry', chat }, scopeOf(session, chat, stored.value, []), { memory, shown: [], budget });
+  const texts = await session.store.evaluation.read({ asker: 'carry', chat }, scopeOf(session, chat, stored.value, []), { memory, shown: [], budget }, signal);
   if ('kind' in texts) return null;
   return { tokens: texts.standing!.tokens, records: texts.standing!.status };
 }

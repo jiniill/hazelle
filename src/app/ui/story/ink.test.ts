@@ -61,7 +61,7 @@ function story(setStart: () => void = () => {}) {
   };
   const text = { data: '', parentElement: parent, parentNode: null as unknown, previousElementSibling: null };
   const blocks = [flags(), flags()];
-  const shadow = { children: blocks };
+  const shadow = { children: blocks, contains: (node: typeof text): boolean => node.parentNode === shadow };
   text.parentNode = shadow;
   vi.stubGlobal('requestAnimationFrame', (tick: FrameRequestCallback) => frames.set(frames.size + 1, tick).size);
   vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
@@ -74,16 +74,16 @@ function story(setStart: () => void = () => {}) {
   vi.stubGlobal('NodeFilter', { SHOW_TEXT: 4 });
   vi.stubGlobal('document', { createTreeWalker: () => { const left = [text]; return { nextNode: () => left.shift() ?? null }; } });
   const host = flags();
-  return { frames, text, parent, host, blocks, ink: inkOn(host as unknown as HTMLElement, shadow as unknown as ShadowRoot, true) };
-}
-
-it('marks what it holds back and what its gradient lights on the elements themselves, again after a draw took a mark off, and takes every mark back once it settles', () => {
-  const { frames, text, parent, host, blocks, ink } = story();
   const frame = (now: number) => {
     const [id, tick] = [...frames][0]!;
     frames.delete(id);
     tick(now);
   };
+  return { frame, frames, text, parent, host, blocks, ink: inkOn(host as unknown as HTMLElement, shadow as unknown as ShadowRoot, true) };
+}
+
+it('marks what it holds back and what its gradient lights on the elements themselves, again after a draw took a mark off, and takes every mark back once it settles', () => {
+  const { frame, frames, text, parent, host, blocks, ink } = story();
   let now = performance.now();
   text.data = '가나다라마바사';
   ink.drawn(true);
@@ -116,6 +116,28 @@ it('asks for no frame once a text rewritten whole is no longer written', () => {
   ink.drawn(true);
   ink.drawn(false);
   frames.delete(1);
+  expect(frames.size).toBe(0);
+  vi.unstubAllGlobals();
+});
+
+it.each([null, { parentNode: null }])('shows the whole reply when the text or its parent leaves the story between frames (%#)', (outside) => {
+  const range = vi.fn();
+  const { frame, frames, text, parent, host, blocks, ink } = story(range);
+  const told = vi.fn();
+  vi.stubGlobal('reportError', told);
+  text.data = '가나다라마바사'.repeat(10);
+  ink.drawn(true);
+  const now = performance.now();
+  frame(now + 50);
+  expect(parent.on.has('data-ink-lit')).toBe(true);
+  range.mockClear();
+  text.parentNode = outside;
+  frame(now + 100);
+  expect(range).not.toHaveBeenCalled();
+  expect(told).not.toHaveBeenCalled();
+  expect(host.on.size + parent.on.size + parent.own.size).toBe(0);
+  expect(blocks.every((block) => block.on.size === 0)).toBe(true);
+  ink.drawn(true);
   expect(frames.size).toBe(0);
   vi.unstubAllGlobals();
 });

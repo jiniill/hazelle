@@ -12,6 +12,30 @@ test.beforeAll(async () => {
 
 test.afterAll(async () => { await server?.close(); });
 
+test('page translation can replace the text under a moving ink edge', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.clock.install({ time: new Date(2026, 0, 1) });
+  await page.clock.pauseAt(new Date(2026, 0, 1, 0, 1));
+  await page.goto(`${url}e2e/fixtures/stream.html?ink`);
+  const story = page.locator('div[data-buttons]');
+  await expect(story).toHaveAttribute('data-ink-behind', '');
+  await page.clock.runFor(80);
+  const line = story.locator('p.pulse');
+  await expect(line).toHaveAttribute('data-ink-lit', '');
+  await line.evaluate((element) => {
+    const translated = element.ownerDocument.createElement('font');
+    translated.textContent = '물가에서 소리가 난다.';
+    element.firstChild!.replaceWith(translated);
+  });
+  await page.clock.runFor(160);
+  await expect(story).not.toHaveAttribute('data-inked', '');
+  await expect(story.locator('[data-ink-wait], [data-ink-lit]')).toHaveCount(0);
+  await expect(line).toHaveText('물가에서 소리가 난다.');
+  await expect(story.locator('p').last()).toHaveText('Mira lights the lantern');
+  expect(errors).toEqual([]);
+});
+
 test('a growing reply keeps the picture and the animation drawn before each chunk, and moves the cursor to its end', async ({ page }) => {
   await page.goto(`${url}e2e/fixtures/stream.html`);
   const story = page.locator('div[data-buttons]');

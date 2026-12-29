@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { frameFacts, slowness } from './frames';
+import { frameFacts, slowness, stalls, watchFrames, type LongFrame } from './frames';
 
 beforeEach(() => vi.stubGlobal('location', { origin: 'https://hazelle.app' }));
 afterEach(() => vi.unstubAllGlobals());
@@ -20,4 +20,46 @@ it('calls a page frozen by one long frame and janky by the blocking of many shor
   expect(slowness(2000, 0)).toBe('frozen');
   expect(slowness(300, 3000)).toBe('janky');
   expect(slowness(300, 2999)).toBeNull();
+});
+
+it('keeps a long gap on tab return apart from visible stalls, including a real freeze on return', () => {
+  const page = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  vi.stubGlobal('document', page);
+  let deliver: (list: { getEntries: () => LongFrame[] }) => void;
+  vi.stubGlobal('PerformanceObserver', class {
+    static supportedEntryTypes = ['long-animation-frame'];
+    constructor(read: typeof deliver) { deliver = read; }
+    observe() {}
+  });
+  const slow = vi.fn();
+  const long = vi.fn();
+  watchFrames({ long, slow });
+  const frame = (startTime: number, duration: number, blockingDuration: number, scripts: LongFrame['scripts'] = []) =>
+    deliver({ getEntries: () => [{ startTime, duration, blockingDuration, renderStart: 0, scripts }] });
+  const show = (visibilityState: DocumentVisibilityState) => {
+    page.visibilityState = visibilityState;
+    page.dispatchEvent(new Event('visibilitychange'));
+    return performance.now();
+  };
+  frame(performance.now() - 1800, 1700, 1600);
+  show('hidden');
+  frame(performance.now(), 9000, 8900);
+  const back = show('visible');
+  frame(back - 5000, 2400, 2350);
+  frame(back + 150, 604478, 140);
+  expect(slow).toHaveBeenCalledExactlyOnceWith('resumed', expect.objectContaining({ ms: 604478, blocked: 140 }));
+  expect(stalls()).toEqual({ count: 1, blocked: 1600, worst: 1700 });
+  expect(long.mock.calls).toEqual([[1700]]);
+  frame(back + 605000, 2200, 140);
+  expect(slow).toHaveBeenLastCalledWith('frozen', expect.objectContaining({ recent: 140 }));
+  show('hidden');
+  const again = show('visible');
+  frame(again, 3014, 2904);
+  expect(slow).toHaveBeenLastCalledWith('frozen', expect.objectContaining({ recent: 2904 }));
+  frame(again + 3100, 400, 300);
+  expect(slow).toHaveBeenLastCalledWith('janky', expect.objectContaining({ recent: 3204 }));
+  show('hidden');
+  const layout = show('visible');
+  frame(layout - 100, 80_000, 1300, [{ ...script, duration: 1250, forcedStyleAndLayoutDuration: 1100 }]);
+  expect(slow).toHaveBeenLastCalledWith('frozen', expect.objectContaining({ forced: 1100, recent: 1300 }));
 });

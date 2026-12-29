@@ -76,6 +76,11 @@ it('reports a cache break by what proves it, and leaves out one that only expire
   expect(cacheCause(made('changed', 17), null)).toBe('changed');
   expect(cacheCause(made('changed'), null)).toBe('changed');
   expect(cacheCause(made('changed'), causes)).toBe('tag');
+  for (const kind of ['model', 'account', 'reasoning', 'far']) {
+    expect(cacheCause(made(kind), causes)).toBe(kind);
+    expect(cacheFacts(made(kind), causes)).toMatchObject({ broken: kind, causes: { tag: 1 } });
+  }
+  expect(cacheCause(made('off'), causes)).toBeNull();
   const facts = cacheFacts(made('changed'), causes);
   expect(facts).toMatchObject({ broken: 'changed', read: 10, of: 20, changes: { changed: 1 }, causes: { tag: 1, unknown: 1 } });
   expect(JSON.stringify(facts)).not.toContain('CANARY');

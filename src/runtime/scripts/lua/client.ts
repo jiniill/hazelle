@@ -34,6 +34,7 @@ export type Down =
 export type Up =
   | { kind: 'done'; id: number; result: Result }
   | { kind: 'failed'; id: number; message: string }
+  | { kind: 'replay'; id: number; ms: number | null }
   | { kind: 'say'; id: number; args: Parameters<Host['say']> }
   | { kind: 'ask'; id: number; call: number; args: Parameters<Host['ask']> }
   | { kind: 'model'; id: number; call: number; args: Parameters<Host['model']> }
@@ -63,7 +64,7 @@ export class LuaWorker implements LuaRunner {
   private bases = 0;
   private readonly heart = new Heartbeat(() => this.worker?.postMessage({ kind: 'ping' } satisfies Down), () => this.gone('lua'));
   // Each unanswered job's sizes and closed words, oldest first, for 자동 진단: never the job, whose texts would stay held.
-  private readonly posted = new Map<number, { owner: string | null; at: number; facts: Omit<AutoScript, 'pending' | 'waited'> }>();
+  private readonly posted = new Map<number, { owner: string | null; at: number; facts: Omit<AutoScript, 'pending' | 'waited'>; replay?: number | null }>();
 
   run(owner: string, triggers: ScriptUnit[], scope: ChatScope, event: Event, host: Host, lane: RunLane, signal?: AbortSignal): Promise<ScriptOutcome> {
     const { messages, ...fixed } = scope;
@@ -134,6 +135,11 @@ export class LuaWorker implements LuaRunner {
 
   private receive(message: Up) {
     if (message.kind === 'pong') return this.heart.answered();
+    if (message.kind === 'replay') {
+      const job = this.posted.get(message.id);
+      if (job) job.replay = message.ms;
+      return this.heart.answered();
+    }
     if (message.kind === 'done' || message.kind === 'failed') {
       const run = this.pending.take(message.id);
       this.posted.delete(message.id);
@@ -166,11 +172,14 @@ export class LuaWorker implements LuaRunner {
     };
   }
 
-  // Told of the oldest job unanswered, which with several waiting need not be the one that was running.
+  // A replay runs synchronously. Otherwise only the oldest unanswered job is known.
   private gone(detail: Extract<StuckScript, 'lua' | 'lua-crashed'>) {
+    const jobs = [...this.posted.values()];
+    const job = jobs.find(({ replay }) => replay === null) ?? jobs[0];
+    if (job?.replay === null) noteStep('lua-replaying');
+    else if (job?.replay !== undefined) noteStep('lua-replayed', job.replay);
     noteStep(`script-stuck:${detail}`);
-    const [oldest] = this.posted.values();
-    autoDiagnose({ event: 'script-stuck', detail, id: oldest?.owner ?? null, script: oldest ? { ...oldest.facts, pending: this.pending.size, waited: Date.now() - oldest.at } : null });
+    autoDiagnose({ event: 'script-stuck', detail, id: job?.owner ?? null, script: job ? { ...job.facts, pending: this.pending.size, waited: Date.now() - job.at } : null });
     this.end(new LuaStuck(detail === 'lua' ? 'stuck' : 'crashed'));
   }
 

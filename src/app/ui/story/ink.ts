@@ -154,6 +154,7 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
     if (edge < length) {
       const first = pieces[pieceAt(edge)]!;
       const end = pieces.at(-1)!;
+      if (!shadow.contains(first.node) || !shadow.contains(end.node)) return lose();
       add(UNSEEN, first.node, edge - first.start, end.node, end.node.data.length);
     }
     const step = (ink.edge - ink.solid) / STEPS;
@@ -174,7 +175,10 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
     if (edge >= length) return gateAt(null);
     if (edge === 0) return gateAt(1);
     let block: Node = pieces[pieceAt(edge - 1)]!.node;
-    while (block.parentNode !== shadow) block = block.parentNode!;
+    while (block.parentNode !== shadow) {
+      if (!block.parentNode) return lose();
+      block = block.parentNode;
+    }
     const reached = block instanceof Element ? block : (block as Text).previousElementSibling;
     gateAt(reached ? [...shadow.children].indexOf(reached) + 2 : 1);
   };
@@ -189,22 +193,25 @@ export function inkOn(host: HTMLElement, shadow: ShadowRoot, fresh: boolean): St
     clear();
     light(new Map());
   };
-  // The story's nodes are not the ink's alone: a browser's translation or an extension cuts and moves text between
-  // two draws, and a range then names an offset or a node that is gone. The ink ends for this story, its text stands
-  // whole, and the error is told as one nobody caught: thrown on, it would take the screen down from a draw.
+  // A browser translation can move the edge's text out of this shadow between frames. Leave this story whole.
+  const lose = () => {
+    lost = true;
+    ink = null;
+    pieces = [];
+    text = '';
+    rest();
+    gateAt(null);
+    mark();
+  };
+  // Other failures (a range's offset gone, for one) are still reported without taking the screen down.
   const laying = () => {
     try {
       lay();
-      return true;
     } catch (error) {
-      lost = true;
-      ink = null;
-      rest();
-      gateAt(null);
-      mark();
+      lose();
       reportError(error);
-      return false;
     }
+    return !lost;
   };
   const run = () => {
     if (frame || !ink || settled(ink)) return;

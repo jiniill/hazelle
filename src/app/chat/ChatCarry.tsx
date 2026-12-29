@@ -27,7 +27,7 @@ export function ChatCarry({ chat, onClose }: { chat: string; onClose: () => void
   const [changed, setChanged] = useState<ReadonlySet<string> | null>(null);
   const [working, setWorking] = useState(false);
   const [failure, setFailure] = useState<ApiFailure | null>(null);
-  const start = useLoad(() => carryStart(session, chat), [chat, memory], { describe: () => UNREAD, keep: true });
+  const start = useLoad((signal) => carryStart(session, chat, signal), [chat, memory], { describe: () => UNREAD, keep: true });
   const rows = useMemo(() => memoryRows(memory).filter(({ forgotten }) => !forgotten), [memory]);
   const stale = start.data?.stale;
   const off = useMemo(() => changed ?? new Set(rows.flatMap(({ id }) => (stale?.has(id) ? [`record:${id}`] : []))), [changed, rows, stale]);
@@ -36,7 +36,7 @@ export function ChatCarry({ chat, onClose }: { chat: string; onClose: () => void
     threads: new Set(memory.threads.flatMap(({ id }) => (off.has(`thread:${id}`) ? [] : [id]))),
     records: new Set(rows.filter(({ id }) => !off.has(`record:${id}`)).flatMap((row) => (isChapter(row) ? row.records.map(({ id }) => id) : [row.id]))),
   }), [memory, rows, off]);
-  const sends = useLoad(() => carrySends(session, chat, picked), [chat, picked], { describe: () => UNREAD, keep: true, skip: !start.data || working });
+  const sends = useLoad((signal) => carrySends(session, chat, picked, signal), [chat, picked], { describe: () => UNREAD, keep: true, skip: !start.data || working });
   const checked = useMemo(() => {
     const all = [...memory.state.map((fact) => `fact:${factKey(fact)}`), ...memory.threads.map(({ id }) => `thread:${id}`), ...rows.map(({ id }) => `record:${id}`)];
     return new Set(all.filter((id) => !off.has(id)));

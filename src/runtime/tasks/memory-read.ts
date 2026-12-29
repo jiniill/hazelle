@@ -44,7 +44,7 @@ export function memoryOwner(store: ObjectStore, chat: Chat): MemoryOwner {
   return setup.on && featuresOf(store, chat).memory ? { kind: 'built-in', setup } : null;
 }
 
-const shownOf = (messages: ChatScope['messages']) => messages.map(({ message, id: version }) => ({ message, version }));
+export const shownOf = (messages: ChatScope['messages']) => messages.map(({ message, id: version }) => ({ message, version }));
 
 // A tool covers no messages until its prompt answer arrives. Unsaved chats (id null) have no memory.
 export function memoryFill(store: ObjectStore, id: string | null, chat: Chat, messages: ChatScope['messages']): MemoryFill | null {

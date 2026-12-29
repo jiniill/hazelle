@@ -109,24 +109,31 @@ export function contexts(scope: Omit<ChatScope, 'toggles' | 'cast' | 'status'> &
   return (source, variables) => ({ ...fixed, source, variables, pickSeed: `${pick}:${'message' in source ? source.message : messages.length}` });
 }
 
-// Replay oldest first. The input or output stage is the only one whose CBS writes variables, so a stage chained after
-// it cannot run a setvar twice; the process or display stage reads a copy, so the display never changes what the prompt sees.
+// The card's defaults over the prompt's, as Risu reads its preset's templateDefaultVariables after the card's; a later
+// pair of one name wins.
+export const defaultVariables = (scope: Pick<ChatScope, 'prompt' | 'card'>): [string, string][] => [...(scope.prompt?.variables ?? []), ...(scope.card?.variables ?? [])];
+
+// Only the input/output pass writes to the chat's variables. Lua and readers of those variables can stop there:
+// process and display work on a copy and their text is not part of the replay.
+export type Replay = { staged: string[]; wrote: [string, string][][]; variables: Map<string, string> };
+
 // take indexes pack regex for status-box extraction; drawn/boxes are per-message display results.
 // translated: each message's translation as shown, for the display stage only; null without one.
 // staged is post-input/output text for Lua; wrote holds that stage's CBS writes; missed lists stale Lua editDisplay passes.
 // unfound includes finish's missing assets, null outside display. A runaway stage keeps its input with literal tags;
 // stopped is null when none ran away.
-// The card's defaults over the prompt's, as Risu reads its preset's templateDefaultVariables after the card's; a later
-// pair of one name wins.
-export const defaultVariables = (scope: Pick<ChatScope, 'prompt' | 'card'>): [string, string][] => [...(scope.prompt?.variables ?? []), ...(scope.card?.variables ?? [])];
+type Rendered = Replay & { texts: string[]; translated: (Translated | null)[]; start: [string, string][]; drawn: number[][]; boxes: Box[][]; missed: Missed[]; unfound: Set<string> | null; sized: CbsContext['sized']; stopped: Runaway | null; finish: ((index: number, text: string, wrote: [string, string][]) => ReturnType<typeof renderStage>) | null; failures: Record<'input' | 'display' | 'translated', Map<number, Runaway>>; scripts: Scripts };
 
+export function renderChat(mode: 'replay', scope: ChatScope): Replay;
+export function renderChat(mode: Stage, scope: ChatScope, take?: ReadonlySet<number>, lua?: LuaDisplay, trace?: VariableTrace): Rendered;
 export function renderChat(
-  stage: Stage,
+  mode: Stage | 'replay',
   scope: ChatScope,
   take: ReadonlySet<number> = new Set(),
   lua?: LuaDisplay,
   trace?: VariableTrace,
-): { texts: string[]; translated: (Translated | null)[]; staged: string[]; wrote: [string, string][][]; start: [string, string][]; variables: Map<string, string>; drawn: number[][]; boxes: Box[][]; missed: Missed[]; unfound: Set<string> | null; sized: CbsContext['sized']; stopped: Runaway | null; finish: ((index: number, text: string, wrote: [string, string][]) => ReturnType<typeof renderStage>) | null; failures: Record<'input' | 'display' | 'translated', Map<number, Runaway>>; scripts: Scripts } {
+): Replay | Rendered {
+  const stage = mode === 'replay' ? 'prompt' : mode;
   const unfound = stage === 'display' ? new Set<string>() : null;
   const sized = stage === 'display' ? { read: false } : null;
   const context = contexts(scope, stage, null, '', unfound, sized);
@@ -195,7 +202,8 @@ export function renderChat(
     const shown = shownAt(index, place, version, text, stamp, true);
     return { text: shown.text, boxes: shown.boxes, passed: true };
   };
-  const texts = scope.messages.map(({ id, message, role, text, staged, before = [], after = [], byHand = [] }, index) => {
+  const texts: string[] = [];
+  scope.messages.forEach(({ id, message, role, text, staged, before = [], after = [], byHand = [] }, index) => {
     states?.begin();
     progressed('message', index, null, text.length);
     const cbs = (read: Map<string, string>) => (part: string) => evaluate(part, context({ message: index }, read));
@@ -220,7 +228,8 @@ export function renderChat(
     variables.log = null;
     kept();
     past.push(unescapeCbs(replayed));
-    if (greeting && later) { drawn.push([]); boxes.push([]); translated.push(null); return replayed; }
+    if (mode === 'replay') return;
+    if (greeting && later) { drawn.push([]); boxes.push([]); translated.push(null); texts.push(replayed); return; }
     // A pass is made again when its message's place or the state as of it changes, and for the last LATEST
     // messages when the chat grows or shrinks, which is when Risu draws them again: bots draw their status on the
     // last message and take it off the one before. Older messages keep their pass until reloadDisplay.
@@ -231,11 +240,12 @@ export function renderChat(
     drawn.push(shown.drawn);
     boxes.push(shown.boxes);
     translated.push(translatedAt(index, place, id, stamp));
-    return shown.text;
+    texts.push(shown.text);
   });
   variables.record = null;
   trace?.at({ kind: 'pending' });
   for (const [name, value] of scope.pending ?? []) variables.set(name, value);
+  if (mode === 'replay') return { staged: past, wrote, variables };
   if (later) {
     // Its own writes stood in order above; this reading's are dropped.
     const { id, text } = scope.messages[0]!;

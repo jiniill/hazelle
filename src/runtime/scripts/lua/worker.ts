@@ -3,7 +3,7 @@ import { Lua, type DisplayBatch, type SyntaxProblem } from '../../../engine/lua/
 import type { Snapshot } from '../../../engine/lua/state';
 import type { Host } from '../../../engine/script-api';
 import type { ChatScope } from '../../../engine/render';
-import { replayChat, runEvent, type Replay, type ScriptOutcome } from './event';
+import { replayChat, runEvent, type ScriptOutcome } from './event';
 import { applyTail } from '../../evaluation/history-delta';
 import type { Down, Up } from './client';
 
@@ -13,7 +13,7 @@ const displays = new Map<string, { revision: number; snapshot: Snapshot }>();
 let history: ChatScope['messages'] = [];
 // The last run's replay and the basis it is on (LuaWorker.run), which a run on that basis takes again. Made the first
 // time one of those runs asks for it.
-let replayed: { basis: number; replay: () => Replay } | null = null;
+let replayed: { basis: number; replay: ReturnType<typeof replayChat> } | null = null;
 let calls = 0;
 const runs = new Map<number, AbortController>();
 const waiting = new Map<number, { id: number; resolve: (value: never) => void; reject: (error: unknown) => void }>();
@@ -73,7 +73,8 @@ addEventListener('message', ({ data }: MessageEvent<Down>) => {
       if (data.kind === 'run') {
         const { basis } = data.input;
         const replay = replayed?.basis === basis ? replayed.replay : (replayed = { basis, replay: replayChat(eventScope!) }).replay;
-        return runEvent(machine, data.owner, data.triggers, eventScope!, data.event, host(id), data.lane, controller!.signal, replay);
+        const read = () => replay((ms) => scope.postMessage({ kind: 'replay', id, ms }));
+        return runEvent(machine, data.owner, data.triggers, eventScope!, data.event, host(id), data.lane, controller!.signal, read);
       }
       if (data.kind === 'display') return machine.display(data.owner, data.revision, data.size);
       const previous = displays.get(data.owner)?.snapshot;

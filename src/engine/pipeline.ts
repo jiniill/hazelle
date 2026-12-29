@@ -73,7 +73,7 @@ function stoppable<T>(build: () => T): T | RanAway {
 // {{language}} reads, which only a translation's prompt sets. trace, when given, gets the steps, unescaped as the text is.
 export const renderAfter = (scope: ChatScope, text: string, source: CbsContext['source'], language: string | null = null, trace: CbsTrace | null = null, variables?: ReadonlyMap<string, string>): string | RanAway =>
   stoppable(() => {
-    const out = unescapeCbs(evaluate(text, contexts(scope, 'prompt', language, '', null, null)(source, new Map(variables ?? renderChat('prompt', scope).variables)), trace));
+    const out = unescapeCbs(evaluate(text, contexts(scope, 'prompt', language, '', null, null)(source, new Map(variables ?? renderChat('replay', scope).variables)), trace));
     for (const step of trace?.steps ?? []) step.result = unescapeCbs(step.result);
     return out;
   });
@@ -248,7 +248,7 @@ export const activeLore = (scope: ChatScope, seed: string, countTokens: (text: s
 export const firedLore = (scope: ChatScope, seed: string, countTokens: (text: string) => number): Fired[] | RanAway =>
   stoppable(() => laidNow(scope, seed, countTokens).activation?.fired ?? []);
 
-const laidNow = (scope: ChatScope, seed: string, countTokens: (text: string) => number) => lay(scope, conversationBlocks(scope), scope.messages, renderChat('prompt', scope).variables, seed, remembered(countTokens), null);
+const laidNow = (scope: ChatScope, seed: string, countTokens: (text: string) => number) => lay(scope, conversationBlocks(scope), scope.messages, renderChat('replay', scope).variables, seed, remembered(countTokens), null);
 
 function placedLore(scope: ChatScope, seed: string, countTokens: (text: string) => number): { role: Role; text: string }[] {
   const laid = laidNow(scope, seed, countTokens);
@@ -392,6 +392,31 @@ function templateOf<S extends PromptSort>(blocks: Block[], laid: Laid, fill: Fil
 // all) and the lorebook still scans them.
 export const assemble = (input: PromptInput): Assembled | TooLong | RanAway => stoppable(() => conversation(input));
 
+// Memory needs the standing even if no request can go. When one can, test its actual slot
+// on this same pass, including its wrappers, budget and any tool holding the slot.
+export type MemoryRead = Pick<MemoryInput, 'memory' | 'shown' | 'budget'> & { forecast?: Omit<PromptInput, 'scope' | 'countTokens'> };
+
+function readRecords(scope: ChatScope, texts: string[], { memory, shown, budget }: MemoryRead, countTokens: PromptInput['countTokens']) {
+  const read = { shown, roles: scope.messages.map(({ role }) => role), speakers: speakersOf(scope), texts };
+  return { read, held: standing(memory, read, budget, countTokens) };
+}
+
+export function readChat(scope: ChatScope, memory: MemoryRead | null, countTokens: PromptInput['countTokens']) {
+  const chat = renderChat('prompt', scope);
+  const { texts } = chat;
+  const records = memory && readRecords(scope, texts, memory, countTokens);
+  const forecast = memory?.forecast;
+  const { persona } = scope;
+  const prompt = forecast && persona && stoppable(() => conversation({ ...forecast, scope: { ...scope, persona }, countTokens }, chat, records));
+  const sent = prompt && !('kind' in prompt) ? prompt : null;
+  return {
+    texts, tokens: texts.map((text) => countTokens(text.trim())), standing: records?.held ?? null,
+    slot: sent?.memory?.slot === true, dropped: sent?.dropped ?? 0,
+    // Only a complete pass can supply the variables for an actual summary.
+    variables: chat.stopped ? null : chat.variables,
+  };
+}
+
 const toolFrom = (tools: PromptInput['tools']): From => ({ kind: 'tool', name: tools.filter(({ text }) => text.trim()).map(({ name }) => name).join(' · ') });
 
 // The two empty texts still take the card's own system prompt and post-history instructions (ownText), which Risu's
@@ -410,17 +435,16 @@ type ConversationBlocks = Pick<ChatScope, 'promptOut' | 'prompt'>;
 export const conversationBlocks = (scope: ConversationBlocks) => (scope.promptOut ? UTILITY : (scope.prompt?.blocks ?? []));
 export const hasMemoryBlock = (scope: ConversationBlocks) => conversationBlocks(scope).some((block) => block.kind === 'slot' && block.slot === 'memory');
 
-function conversation({ scope, seed, countTokens, budget, fit, continuing, answerInstruction, direction = '', memory, tools, notes = '', additional = [], pictures }: PromptInput): Assembled | TooLong {
+function conversation({ scope, seed, countTokens, budget, fit, continuing, answerInstruction, direction = '', memory, tools, notes = '', additional = [], pictures }: PromptInput, chat = renderChat('prompt', scope), records?: ReturnType<typeof readRecords> | null): Assembled | TooLong {
   const { prompt } = scope;
   const blocks = conversationBlocks(scope);
-  const chat = renderChat('prompt', scope);
   if (chat.stopped) throw chat.stopped;
   const tokens = remembered(countTokens);
   const laid = lay(scope, blocks, scope.messages, chat.variables, seed, tokens, null);
   const { activation, named } = laid;
   const built = memory?.kind === 'built-in' ? memory : null;
-  const read = built && { shown: built.shown, roles: scope.messages.map(({ role }) => role), speakers: speakersOf(scope), texts: chat.texts };
-  const recalled = built && standing(built.memory, read!, memoryBudget(built.budget, budget), tokens);
+  const saved = built && (records ?? readRecords(scope, chat.texts, { ...built, budget: memoryBudget(built.budget, budget) }, tokens));
+  const recalled = saved?.held ?? null;
   const told = memory?.kind === 'tool' ? memory : null;
   const status = statusSent(scope.status.definitions, scope.status.state, scope.status.definitions.filter(({ writer }) => writer === 'with'));
 
@@ -436,7 +460,7 @@ function conversation({ scope, seed, countTokens, budget, fit, continuing, answe
     memory: told?.text ?? recalled?.text ?? '',
   });
   // Retrieval rides only where memory does, before the latest user message so it follows the last cache point.
-  const found = built && slot ? retrieval(built.memory, built.found, recalled!, read!, retrievalRoom(memoryBudget(built.budget, budget)), tokens) : null;
+  const found = built && saved && slot ? retrieval(built.memory, built.found, saved.held, saved.read, retrievalRoom(memoryBudget(built.budget, budget)), tokens) : null;
   // A tool's text stands for its messages only where it reaches the request: without it there, none leave.
   const covered = told ? (slot && told.text.trim() ? told.through + 1 : 0) : (recalled?.covered ?? 0);
   const hasToolSlot = blocks.some((block) => block.kind === 'slot' && block.slot === 'tool');
@@ -749,32 +773,29 @@ export type MemoryTaskInput = {
   before: Written | null;
   // The chat's memory-slot budget; state takes a share of it.
   budget: number;
-  // The messages summarized, by place in scope.messages, from included and to not.
-  span: { from: number; to: number };
+  // The span and the final variables from the same read that chose it, before this task's own template.
+  span: { from: number; texts: string[] };
+  variables: Map<string, string>;
   // A chapter's job, with its length in tokens and the chapters it reads in place of the span's messages; null for records.
   chapter: { target: number; merged: string[] | null } | null;
   seed: string;
   countTokens: (text: string) => number;
 };
 
-// span: the span's texts as the prompt renders them, variables replayed, which the answer is validated against and
-// the records' fingerprints are made of. Like a translation, a memory task holds no chat, so entries placed at a
-// depth are not sent in it.
-export const assembleMemory = (input: MemoryTaskInput): { messages: ChatMessage[]; span: string[] } | RanAway => stoppable(() => memoryTask(input));
+// Like a translation, a memory task holds no chat, so entries placed at a depth are not sent in it.
+export const assembleMemory = (input: MemoryTaskInput) => stoppable(() => memoryTask(input));
 
-function memoryTask({ scope, prompt, memory, before, budget, span: { from, to }, chapter, seed, countTokens }: MemoryTaskInput): { messages: ChatMessage[]; span: string[] } {
-  const { texts, variables, stopped } = renderChat('prompt', scope);
-  if (stopped) throw stopped;
+function memoryTask({ scope, prompt, memory, before, budget, span: { from, texts: span }, variables, chapter, seed, countTokens }: MemoryTaskInput): { messages: ChatMessage[] } {
+  const to = from + span.length;
   const laid = lay(scope, prompt.blocks, scope.messages.slice(0, to), variables, seed, remembered(countTokens), null);
   const speakers = speakersOf(scope);
-  const span = texts.slice(from, to);
   const merged = chapter?.merged ?? null;
   const shown = spanText(merged ? merged.map((text) => ({ speaker: 'Chapter', text })) : span.map((text, offset) => ({ speaker: speakers[from + offset]!, text: text.trim() })));
   const held = chapter ? chapterBefore(before) : memoryBefore(memory, before, stateLimit(budget), countTokens);
   const { parts } = templateOf<'memory'>(prompt.blocks, laid, { description: [], persona: scope.persona, lorebook: laid.lorebook, memory: held, span: shown });
   const messages = taskMessages(parts);
   const format = chapter ? chapterFormat(merged?.length ?? to - from, chapter.target, merged !== null) : memoryFormat(to - from, recordsTarget(span.reduce((sum, text) => sum + countTokens(text), 0), budget));
-  return { messages: [...messages, { role: 'user', content: format }], span };
+  return { messages: [...messages, { role: 'user', content: format }] };
 }
 
 const taskSent = (parts: Part[]) => cachePoints(parts.filter((part): part is Sent | CachePart => !('range' in part)));

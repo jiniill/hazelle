@@ -59,8 +59,13 @@ it("replays the chat once for runs of one basis and never for a run that reads n
   receive(runOf(2, { ...basis, pending }, 2, 1));
   receive(runOf(3, { ...basis, pending }, 2, 2));
   receive(runOf(4, { ...basis, pending }, 2, 3, 'output'));
-  await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(4));
+  await vi.waitFor(() => expect(sent.mock.calls.filter(([message]) => message.kind === 'done')).toHaveLength(4));
+  expect(sent.mock.calls.flatMap(([message]) => message.kind === 'replay' ? [message] : [])).toEqual([
+    { kind: 'replay', id: 1, ms: null }, { kind: 'replay', id: 1, ms: expect.any(Number) },
+    { kind: 'replay', id: 3, ms: null }, { kind: 'replay', id: 3, ms: expect.any(Number) },
+  ]);
   expect(vi.mocked(renderChat)).toHaveBeenCalledTimes(2);
+  expect(renderChat).toHaveBeenCalledWith('replay', expect.objectContaining({ pending: [] }));
   const full = { ...basis, messages, pending };
   const { staged, variables } = vi.mocked(renderChat).getMockImplementation()!('prompt', full);
   expect(read).toEqual([

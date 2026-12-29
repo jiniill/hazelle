@@ -22,7 +22,7 @@ const EVENTS: Record<AutoEvent, string> = {
   'memory-gap': MEMORY_GAP,
   'memory-gap-ended': `${MEMORY_GAP} 사라짐`,
   'chat-unopened': '채팅 열기 실패',
-  'cache-broken': CACHE_BROKEN,
+  'cache-broken': `${CACHE_BROKEN} 예상`,
   'plugin-publish-failed': `${TOOL} 게시 실패`,
   'plugin-take-failed': `${TOOL} 받기 실패`,
   'plugin-update-failed': `${TOOL} 업데이트 실패`,
@@ -37,7 +37,7 @@ const keyOf = ({ day, event, detail, version, place }: AutoRow) => `${day}${even
 export const wordsOf = ({ day, version, event, detail, place, people, times, facts }: AutoRow) => {
   const { cause } = JSON.parse(facts) as { cause?: AutoErrorCause | null };
   return {
-    title: EVENTS[event],
+    title: event === 'page-slow' && detail === 'resumed' ? '탭 복귀 직후 긴 프레임' : EVENTS[event],
     code: detail || undefined,
     tags: [version || '버전 없음'],
     description: [event === 'app-error' && cause && `최근 오류 분류: ${cause}`, place].filter(Boolean).join(' · ') || undefined,

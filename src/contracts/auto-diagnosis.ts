@@ -51,8 +51,8 @@ export type CacheCauseWord = (typeof CACHE_CAUSES)[number];
 // jobs to these, so a word neither list has cannot be reported.
 const EVALUATION_ASKERS = ['projection', 'screen', 'headless', 'forecast', 'cache-diagnosis', 'memory', 'view', 'auto-translation', 'auto-illustration', 'mascot', 'status', 'rewrite', 'polish', 'agent', 'send', 'translation', 'illustration', 'lore', 'tool', 'export', 'carry', 'trial', 'onboarding'] as const;
 export type EvaluationAsker = (typeof EVALUATION_ASKERS)[number];
-// How a page went slow (runtime/diagnostics/frames): one frame that held it, or many that added up.
-const SLOW_PAGES = ['frozen', 'janky'] as const;
+// One frame, many that added up, or a long gap with little blocking as the tab came back.
+const SLOW_PAGES = ['frozen', 'janky', 'resumed'] as const;
 export type SlowPage = (typeof SLOW_PAGES)[number];
 // What stopped answering outside the evaluation worker: the Lua worker (silent, or gone by an error of its own) and a
 // plugin's frame (runtime/scripts/interactions).

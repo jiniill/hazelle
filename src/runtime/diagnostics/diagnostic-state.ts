@@ -135,6 +135,8 @@ const CACHE_KEPT = 0.9;
 export function cacheCause(made: Forecast, diagnosis: CacheDiagnosis | null): CacheCauseWord | null {
   const broken = made.against?.broken?.kind;
   if (!broken || broken === 'expired' || broken === 'off' || made.against!.read >= made.against!.of * CACHE_KEPT) return null;
+  // A different cache or an unreachable point already explains the loss, even if the draft changed too.
+  if (broken === 'model' || broken === 'account' || broken === 'reasoning' || broken === 'far') return broken;
   const cause = diagnosis?.parts.flatMap((part) => part.causes.map(({ kind }) => kind)).find((kind) => kind !== 'unknown');
   return cause ?? broken;
 }

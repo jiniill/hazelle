@@ -2,7 +2,7 @@ import { autoDiagnose } from '../diagnostics/auto-diagnosis';
 import { autoChat } from '../diagnostics/diagnostic-state';
 import { entryName } from '../../connectors/types';
 import { chatMemory, defaultMemory, memoryOwner, memorySetup, sourcesOf, memoryWriter, type Tools } from './memory-read';
-import { chatSent, type ChatSent } from './memory-view';
+import { chatSent, readMemory, type ChatSent } from './memory-view';
 import { MemorySchedule, type MemoryCheck } from './memory-schedule';
 import { factKey, chapterCap, chapterTarget, coveredBy, fingerprint, isChapter, memoryBrought, memoryBudget, nextChapters, nextMerge, nextSpan, owned, parseChapter, parseRecords, placesOf, rawParts, recordText, standingChapters, staleness, threadLabel, type Drafted, type Refusal, type Scene } from '../../engine/memory';
 import type { RanAway } from '../../engine/pipeline';
@@ -438,9 +438,11 @@ export class Rememberer {
   // Rebuild stale chapter members first; deleted-message records and chapter rebuilds require user action.
   private async plan(chat: string): Promise<Planned | MemoryFailure | null> {
     const { store } = this.session;
-    const memory = chatMemory(store, chat);
-    const sent = await chatSent(this.session, chat, 'memory', memory);
+    const full = this.schedule.includesNew(chat);
+    const forecast = full && this.schedule.requested(chat) === null;
+    const sent = await (forecast ? readMemory : chatSent)(this.session, chat, 'memory');
     if (!sent || 'kind' in sent) return sent;
+    const memory = sent.memory!;
     const owner = memoryOwner(store, sent.chat);
     if (owner?.kind !== 'built-in') return null;
     const { setup } = owner;
@@ -455,12 +457,15 @@ export class Rememberer {
     if (!member) this.schedule.rebuild(chat, null);
     // Without a 장기 기억 slot in the request, a new record would only take its messages out of it, and a stale one
     // summarized again would be paid for and never read. What the user asked for is made whatever the prompt holds.
-    // One request stands for the whole plan, in what it holds and in what it drops.
-    let sending: ReturnType<typeof wouldSend> | null = null;
-    const would = () => (sending ??= wouldSend(this.session, chat, { kind: 'answer' }, undefined, 'memory'));
-    const reaches = async () => (await would())?.prompt.memory?.slot === true;
-    const again = member ?? asked ?? (stale.length && await reaches() ? stale[0] : undefined);
-    const span = !again && this.schedule.includesNew(chat) && await reaches() ? await this.span(sent.tokens, coveredBy(memory, places), setup, would) : null;
+    // A stale-only check needs a forecast only if it found something to rebuild.
+    let { slot, dropped } = sent;
+    if (!forecast && !asked && (stale.length || full)) {
+      const sending = await wouldSend(this.session, chat, { kind: 'answer' }, undefined, 'memory');
+      slot = sending?.prompt.memory?.slot === true;
+      dropped = sending?.prompt.dropped ?? 0;
+    }
+    const again = member ?? asked ?? (slot ? stale[0] : undefined);
+    const span = !again && full && slot ? this.span(sent.tokens, coveredBy(memory, places), setup, dropped) : null;
     const tools = memoryWriter(this.session.store, sent.chat);
     const readCap = async (writer: Tools) => {
       const snapshot = await this.session.tokens.snapshot(writer.route, writer.settings, tokenLimits(writer.route.model, sentSettings(store, writer.route)), 'memory', chat, new AbortController().signal);
@@ -477,7 +482,7 @@ export class Rememberer {
       }
     }
     let chapters: ReturnType<typeof nextChapters> = [];
-    if (!('kind' in tools) && !again && !span && this.schedule.includesNew(chat) && await reaches()) {
+    if (!('kind' in tools) && !again && !span && full && slot) {
       const cap = await readCap(tools);
       if (typeof cap !== 'number') return cap;
       const failed = this.unchaptered.get(chat) ?? new Set<string>();
@@ -504,19 +509,20 @@ export class Rememberer {
   }
 
   // Earlier than batch when the next request drops messages for want of room.
-  private async span(tokens: number[], covered: number, setup: MemorySettings, would: () => ReturnType<typeof wouldSend>) {
+  private span(tokens: number[], covered: number, setup: MemorySettings, dropped: number) {
     const { waiting } = rawParts(tokens, covered, setup.window);
-    const dropped = waiting < setup.batch ? ((await would())?.prompt.dropped ?? 0) : 0;
-    const span = nextSpan(tokens, covered, setup, dropped);
+    const span = nextSpan(tokens, covered, setup, waiting < setup.batch ? dropped : 0);
     return span && { ...span, waiting };
   }
 
   private async summarize(chat: string, { job, sent, from, to, memory, before, chapter, prompt, route, settings }: Planned): Promise<Outcome> {
     const { store, credentials, log } = this.session;
     const budget = memoryBudget(memorySetup(store, sent.chat).budget, promptBudget(store, sent.chat));
-    const assembled = await store.evaluation.memory({ asker: 'memory', chat }, { scope: sent.scope, prompt, memory, before, budget, span: { from, to }, chapter, seed: crypto.randomUUID() });
+    if (!sent.variables) return { kind: 'runaway' };
+    const span = sent.read.texts.slice(from, to);
+    const assembled = await store.evaluation.memory({ asker: 'memory', chat }, { scope: sent.scope, prompt, memory, before, budget, span: { from, texts: span }, variables: sent.variables, chapter, seed: crypto.randomUUID() });
     if ('kind' in assembled) return assembled;
-    const { messages, span } = assembled;
+    const { messages } = assembled;
     const read = span.map((each, offset) => ({ role: sent.read.roles[from + offset]!, text: each }));
     const target: CallTarget = { id: crypto.randomUUID(), chat, result: crypto.randomUUID(), for: { kind: 'memory', sources: job.sources, print: fingerprint(read), ...(job.chapter && { chapter: job.chapter }) } };
     const text = gather();
@@ -539,7 +545,7 @@ export class Rememberer {
       this.schedule.queue(chat, 'full');
       return;
     }
-    const sent = await chatSent(this.session, chat, 'memory', null);
+    const sent = await chatSent(this.session, chat, 'resume');
     if (sent && 'kind' in sent) return this.change(chat, { failed: sent });
     const places = placesOf(sent?.read.shown ?? []);
     const indices = sources.flatMap(({ message }) => places.get(message) ?? []);

@@ -1,10 +1,22 @@
 import { expect, test } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
+import type { ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import featherlessModels from '../src/connectors/fixtures/featherless-models.json' with { type: 'json' };
 import { featherless } from '../src/connectors/featherless';
 import { pageCsp } from '../src/server/static';
-import { CARD, confirmImport, DESCRIPTION, FAKE_ADDRESS, FAKE_MODEL, fakeProvider, HOSTILE, MODULE, pickBot, SCRIPTED, settingsPage, setUp } from './helpers';
+import { CARD, confirmImport, DESCRIPTION, FAKE_ADDRESS, FAKE_MODEL, fakeProvider, HOSTILE, MODULE, pickBot, SCRIPTED, settingsPage, setUp, startServer, stopServer } from './helpers';
+
+// This flow exercises first signup and an empty library, even when another spec ran first.
+const PORT = 4424;
+let server: ChildProcess;
+test.use({ baseURL: `http://localhost:${PORT}` });
+test.beforeAll(async () => {
+  server = await startServer(PORT, join(tmpdir(), 'hazelle-flow-spec'), true);
+});
+test.afterAll(() => stopServer(server));
 
 const PASSWORD = 'e2e-password';
 const NICKNAME = 'rich-steve';

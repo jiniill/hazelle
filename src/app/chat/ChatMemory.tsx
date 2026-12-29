@@ -63,7 +63,7 @@ export function ChatMemory({ record, item, messages, busy, stuck, onClose, onToo
   const { owner, embeds } = useCaptured((store) => ({ owner: memoryOwner(store, own), embeds: !('kind' in embedModel(store)) }), [own]);
   const holder = owner?.kind === 'tool' ? owner.unit : null;
   // While a reply streams the last answer stands, since every chunk changes the messages.
-  const loaded = useLoad(() => memoryView(session, id), [id, memory, own, messages, settings, prompts, stuck], { describe: () => '보낼 기억을 계산하지 못했어요.', skip: busy, keep: true });
+  const loaded = useLoad((signal) => memoryView(session, id, signal), [id, memory, own, messages, settings, prompts, stuck], { describe: () => '보낼 기억을 계산하지 못했어요.', skip: busy, keep: true });
   const view = loaded.data ?? null;
   const retry = { label: ACTS.retry.label, onClick: () => session.memory.retry(id) };
   // The chat's verdict refuses this read as it does the work: its notice stands for both, and 다시 시도 clears it.

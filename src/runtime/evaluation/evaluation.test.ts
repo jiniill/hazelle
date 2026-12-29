@@ -286,6 +286,99 @@ it('says a display that went silent without the regex ran without it', async () 
   evaluation.close();
 });
 
+it.each([false, true])('confirms a silent display once before judging it and lets queued memory continue (sharing %s)', async (sharing) => {
+  vi.useFakeTimers();
+  stubBrowser('Mozilla/5.0');
+  const sent = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }));
+  vi.stubGlobal('fetch', sent);
+  holdDiagnosis(sharing);
+  const { workers, jobs } = fakeWorkers();
+  const judged = vi.fn();
+  const evaluation = new Evaluation({ verdict: () => judged.mock.calls.length > 0, judged });
+  const chat = { ...scope, messages: [message('a', 'one'), message('b', 'two')] };
+  const running = evaluation.display(screen(), chat, new Set());
+  const waiting = evaluation.read({ asker: 'memory', chat: 'c' }, chat, null);
+  const old = workers[0]!;
+  old.receive({ started: jobs(old)[0]!.id });
+  old.receive({ progress: SIGN });
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(old.ended).toBe(true);
+  const fresh = workers[1]!;
+  const job = jobs(fresh)[0]!;
+  expect(job.input).toEqual(jobs(old)[0]!.input);
+  expect(job.dense).toBe(sharing ? 0 : undefined);
+  expect(jobs(fresh)).toHaveLength(1);
+  fresh.receive({ started: job.id });
+  await vi.advanceTimersByTimeAsync(170);
+  fresh.receive({ progress: { ...SIGN, unit: null } });
+  const engine = new Evaluator();
+  fresh.receive({ id: job.id, result: await engine.run(job.input, () => {}) });
+  expect((await running).display.texts).toEqual(['one', 'two']);
+  const memory = jobs(fresh)[1]!;
+  expect(memory.input).toMatchObject({ lane: 'memory:c', job: { kind: 'read' } });
+  fresh.receive({ id: memory.id, result: await engine.run(memory.input, () => {}) });
+  expect(await waiting).toMatchObject({ texts: ['one', 'two'] });
+  expect(judged).not.toHaveBeenCalled();
+  const reports = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string));
+  expect(reports).toMatchObject(sharing ? [
+    { event: 'evaluation-stuck', job: { waiting: 1 } },
+    { event: 'evaluation-named', job: { jobs: 0, waiting: 1, ran: 170 } },
+  ] : []);
+  evaluation.close();
+});
+
+it('rebuilds the whole display from a stalled tail and keeps the pass for a later Lua patch', async () => {
+  vi.useFakeTimers();
+  const { workers, jobs } = fakeWorkers();
+  const evaluation = new Evaluation(none);
+  const first = { ...scope, messages: [message('a', 'one')] };
+  const shown = evaluation.display(screen(), first, new Set());
+  const old = workers[0]!;
+  const before = jobs(old)[0]!;
+  old.receive({ id: before.id, result: await new Evaluator().run(before.input, () => {}) });
+  await shown;
+  const next = { ...scope, messages: [...first.messages, message('b', 'two')] };
+  const running = evaluation.display(screen(), next, new Set(), undefined, { revision: 2, generation: 1, waits: true });
+  const tail = jobs(old)[1]!;
+  expect(tail.input).toMatchObject({ history: { from: 1 } });
+  old.receive({ started: tail.id });
+  await vi.advanceTimersByTimeAsync(5_000);
+  const fresh = workers[1]!;
+  const engine = new Evaluator();
+  const retry = jobs(fresh)[0]!;
+  expect(retry.input).toMatchObject({ history: { from: 0, items: next.messages } });
+  fresh.receive({ started: retry.id });
+  fresh.receive({ id: retry.id, result: await engine.run(retry.input, () => {}) });
+  const { work } = await running;
+  const patch = evaluation.patch(screen(), 2, 1, work!.items.map(({ version, text, stamp }) => ({ version, text, stamp, shown: text.toUpperCase(), wrote: [] })));
+  const edit = jobs(fresh)[1]!;
+  fresh.receive({ id: edit.id, result: await engine.run(edit.input, () => {}) });
+  expect((await patch)?.rows.map(({ text }) => text)).toEqual(['ONE', 'TWO']);
+  evaluation.close();
+});
+
+it('does not judge a newer display when the abandoned recheck goes silent too', async () => {
+  vi.useFakeTimers();
+  const { workers, jobs } = fakeWorkers();
+  const judged = vi.fn();
+  const evaluation = new Evaluation({ verdict: () => false, judged });
+  const chat = { ...scope, messages: [message('a', 'one')] };
+  const old = expect(evaluation.display(screen(), chat, new Set())).rejects.toBeInstanceOf(EvaluationStopped);
+  workers[0]!.receive({ started: jobs(workers[0]!)[0]!.id });
+  await vi.advanceTimersByTimeAsync(5_000);
+  const checking = workers[1]!;
+  checking.receive({ started: jobs(checking)[0]!.id });
+  const next = evaluation.display(screen(), scope, new Set());
+  await old;
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(judged).not.toHaveBeenCalled();
+  const fresh = workers[2]!;
+  const job = jobs(fresh)[0]!;
+  fresh.receive({ id: job.id, result: await new Evaluator().run(job.input, () => {}) });
+  expect((await next).display.texts).toEqual([]);
+  evaluation.close();
+});
+
 it('reports a job that went silent by closed words and sizes, once with the regex and once without, and no refusal', async () => {
   vi.useFakeTimers();
   const sent = vi.fn<(path: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }));
@@ -307,20 +400,27 @@ it('reports a job that went silent by closed words and sizes, once with the rege
     worker.receive({ started: jobs(worker).at(-1)!.id });
     worker.receive({ progress: { ...SIGN, slow: SLOW } });
     await vi.advanceTimersByTimeAsync(5_000);
+    if (!judged.has(lane.chat)) {
+      const checking = workers.at(-1)!;
+      checking.receive({ started: jobs(checking)[0]!.id });
+      checking.receive({ progress: SIGN });
+      await vi.advanceTimersByTimeAsync(5_000);
+    }
     await running;
   };
   await silence();
   await silence();
   await silence();
-  // One for each job, and the one that runs the first again to name its unit.
-  expect(workers).toHaveLength(4);
+  // Three displays, one recheck, one diagnostic pass for the stall without regex.
+  expect(workers).toHaveLength(5);
   await expect(evaluation.read({ asker: 'memory', chat: 'reported-chat' }, chat, null)).rejects.toBeInstanceOf(EvaluationRefused);
   const reports = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { job: { ran: number; quiet: number } });
   expect(reports).toMatchObject([
     { event: 'evaluation-stuck', detail: 'display', chat: null, job: { asker: 'projection', regex: true, scope: { regex: 1, messages: 2, chars: 9, longest: 6, lore: 0, packs: 1 }, waiting: 0, jobs: 1, signs: 1, units: 1, unit: SIGN.unit, slow: [SLOW], spent: SPENT } },
+    { event: 'evaluation-named', detail: 'display', job: { regex: true, unit: SIGN.unit } },
     { event: 'evaluation-stuck', detail: 'display', chat: null, job: { asker: 'projection', regex: false, scope: { regex: 0, messages: 2, chars: 9, lore: 0 }, jobs: 0 } },
   ]);
-  expect(reports).toHaveLength(2);
+  expect(reports).toHaveLength(3);
   expect(reports[0]!.job.ran).toBeGreaterThanOrEqual(3_000);
   expect(reports[0]!.job.quiet).toBeGreaterThanOrEqual(3_000);
   expect(JSON.stringify(reports)).not.toMatch(/SECRET|reported-chat/);
@@ -338,7 +438,7 @@ it('runs a silent job again in a worker of its own, signing every unit from the 
   const chat = { ...scope, messages: [message('a', 'one'), message('b', 'two')] };
   const heard = { ...SIGN.unit!, message: 1 };
   const again = async (name: string) => {
-    const running = expect(evaluation.display({ asker: 'projection', chat: name }, chat, new Set())).rejects.toBeInstanceOf(EvaluationStuck);
+    const running = expect(evaluation.read({ asker: 'memory', chat: name }, chat, null)).rejects.toBeInstanceOf(EvaluationStuck);
     const worker = workers.at(-1)!;
     worker.receive({ started: jobs(worker).at(-1)!.id });
     worker.receive({ progress: { ...SIGN, unit: heard } });
@@ -346,7 +446,7 @@ it('runs a silent job again in a worker of its own, signing every unit from the 
     await running;
     const namer = workers.at(-1)!;
     expect(namer).not.toBe(worker);
-    expect(jobs(namer)).toMatchObject([{ dense: 1, input: { lane: `projection:${name}`, history: changedTail([], chat.messages, sameHistory), job: { kind: 'display' } } }]);
+    expect(jobs(namer)).toMatchObject([{ dense: 1, input: { lane: `memory:${name}`, history: changedTail([], chat.messages, sameHistory), job: { kind: 'read' } } }]);
     namer.receive({ started: jobs(namer)[0]!.id });
     return namer;
   };
@@ -362,15 +462,15 @@ it('runs a silent job again in a worker of its own, signing every unit from the 
   const reports = sent.mock.calls.map(([, init]) => JSON.parse(init.body as string) as { event: string; job: { quiet: number } });
   expect(reports).toMatchObject([
     { event: 'evaluation-stuck', job: { unit: heard } },
-    { event: 'evaluation-named', detail: 'display', job: { asker: 'projection', regex: true, scope: { messages: 2 }, waiting: 0, jobs: 0, signs: 1, unit } },
+    { event: 'evaluation-named', detail: 'read', job: { asker: 'memory', regex: true, scope: { messages: 2 }, waiting: 0, jobs: 0, signs: 1, unit } },
     { event: 'evaluation-stuck', job: { unit: heard } },
-    { event: 'evaluation-named', detail: 'display', job: { unit: null } },
+    { event: 'evaluation-named', detail: 'read', job: { unit: null } },
   ]);
   expect(reports[1]!.job.quiet).toBeGreaterThanOrEqual(3_000);
   expect(reports[3]!.job.quiet).toBeLessThan(3_000);
-  // A silence that is told to no one is not run again.
+  // Only a display gets a recheck independent of reporting.
   holdDiagnosis(false);
-  const untold = expect(evaluation.display({ asker: 'projection', chat: 'named-untold' }, chat, new Set())).rejects.toBeInstanceOf(EvaluationStuck);
+  const untold = expect(evaluation.read({ asker: 'memory', chat: 'named-untold' }, chat, null)).rejects.toBeInstanceOf(EvaluationStuck);
   const last = workers.at(-1)!;
   last.receive({ started: jobs(last).at(-1)!.id });
   last.receive({ progress: { ...SIGN, unit: heard } });

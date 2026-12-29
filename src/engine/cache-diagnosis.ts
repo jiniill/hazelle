@@ -83,7 +83,7 @@ export function cacheDiagnosis({ forecast, before, after }: CacheComparison, sco
     ...forecast.removed.map((part) => ({ kind: 'removed' as const, from: part.from, role: part.role, before: part.before, after: null })),
   ].sort((a, b) => (a.after ?? a.before!) - (b.after ?? b.before!) || (a.kind === 'removed' ? -1 : b.kind === 'removed' ? 1 : 0));
   let variables: ReadonlyMap<string, string> | undefined;
-  const readVariables = () => variables ??= renderChat('prompt', scope).variables;
+  const readVariables = () => variables ??= renderChat('replay', scope).variables;
   const parts = rows.map((row): CacheDiagnosis['parts'][number] => {
     progressed('cache');
     const oldWire = row.before === null ? null : before?.wire?.[row.before];

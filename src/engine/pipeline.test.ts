@@ -13,6 +13,7 @@ import { activeLore, assemble, holdsPersona, tokenGroups, unused, type Assembled
 import { printOf, speakersOf, type ChatRead } from './memory';
 import { RETRIEVED_HEADING } from './retrieval';
 import { inspectVariables, renderChat, VARIABLE_LIMITS } from './render';
+import { onProgress } from './progress';
 import { Calibration, fitLimits } from './token-calibration';
 
 // The user's own Risu preset "🏓 핑퐁 간소화" (design §4.2), block for block: its wrappers and marks as written,
@@ -652,6 +653,25 @@ describe('renderChat', () => {
     script('display', 'She', '{{addvar::count::1}}She'),
   ];
   const messages = [message('a1', 'assistant', '{{addvar::count::1}}She nods.'), message('u1', 'user', '{{getvar::count}}'), message('a2', 'assistant', 'She nods. {{randint::1::1000000}}')];
+
+  it('replays the input and output writes for Lua without running any process scripts', () => {
+    const regex = [script('input', 'hi', 'hi{{addvar::count::1}}'), ...counting, ...Array.from({ length: 21 }, (_, i) => script('process', `word${i}`, 'other'))];
+    const history = Array.from({ length: 201 }, (_, i) => message(String(i), i % 2 ? 'user' : 'assistant', i % 2 ? 'hi' : 'She nods. {{getvar::count}}'));
+    const chat = scope({ card: card({ regex }), messages: history, pending: [['latest', 'yes']] });
+    let searches = 0;
+    onProgress((kind, _message, _script, _chars, stage) => {
+      if (kind === 'regex' && stage === 'process') searches++;
+    });
+    try {
+      const { staged, wrote, variables } = renderChat('prompt', chat);
+      expect(searches).toBe(201 * 22);
+      searches = 0;
+      expect(renderChat('replay', chat)).toEqual({ staged, wrote, variables });
+      expect(searches).toBe(0);
+    } finally {
+      onProgress(() => {});
+    }
+  });
 
   it("writes a message's variables once, in its own text and its output stage, never in the stages chained after", () => {
     const over = { card: card({ regex: counting, greetings: [] }), messages, greeting: null };

@@ -151,22 +151,31 @@ export const wouldSend = async (session: Forecaster, chat: string, target: Targe
 
 // Null means unavailable/aborted. Keep separate retained lanes per composer/background memory/panel:
 // a shared lane would make them cancel each other. Unsaved chats have no projection to await.
-export async function forecastSend(session: Forecaster, chat: string, target: Target, signal?: AbortSignal, asker: Asker = 'forecast', unsaved: Unsaved | null = null): Promise<Sending | Unsendable | null> {
+export function forecastSend(session: Forecaster, chat: string, target: Target, signal?: AbortSignal, asker: Asker = 'forecast', unsaved: Unsaved | null = null): Promise<Sending | Unsendable | null> {
+  return withForecast(session, chat, target, signal, unsaved, async (plan) => {
+    const prompt = await session.store.evaluation.prompt({ asker, chat }, plan.input, signal);
+    return 'kind' in prompt ? prompt : { ...plan, prompt };
+  });
+}
+
+// Memory evaluates its read and the draft together, under the same revision check as a draft alone.
+export async function withForecast<T>(session: Forecaster, chat: string, target: Target, signal: AbortSignal | undefined, unsaved: Unsaved | null, evaluate: (plan: Omit<Sending, 'prompt'>) => Promise<T>): Promise<T | null> {
   // What the prompt reads may change while it is evaluated: it is gathered and evaluated again once, so a save landing
   // mid-flight does not cost memory its round.
   for (let tries = 0; tries < 2; tries++) {
+    if (signal?.aborted) return null;
     const projection = unsaved ? null : await session.store.projections.evaluate(chat);
-    if (!unsaved && !projection) return null;
+    if (signal?.aborted || (!unsaved && !projection)) return null;
     const { value: turn, reads } = session.store.capture(() => gatherTurn(session, chat, target, undefined, unsaved));
     const revisions = reads.map((read) => session.store.revision(read));
     if (turn === null || 'kind' in turn) return null;
     const snapshot = await session.tokens.snapshot(turn.route, turn.settings, tokenLimits(turn.route.model, sentSettings(session.store, turn.route)), 'conversation', chat, signal ?? new AbortController().signal);
-    if (!snapshot.ok) return null;
+    if (signal?.aborted || !snapshot.ok || (!unsaved && session.store.scopeState(chat) !== 'loaded')) return null;
     const fit = providerFit(turn.route, turn.settings, snapshot.data.fit.allowance);
     const input = { scope: turn.scope, seed: turn.reply.id, budget: turn.budget, fit, ...session.scriptTurns.cachedPrompt(chat, turn), additional: lastAdditional(session, chat, turn.scope), continuing: false, answerInstruction: answerInstructionOf(session.store), ...(turn.reply.direction && { direction: turn.reply.direction }), pictures: turn.pictures };
-    const prompt = await session.store.evaluation.prompt({ asker, chat }, input, signal);
+    const result = await evaluate({ turn, input, calibration: snapshot.data });
     if (signal?.aborted) return null;
-    if ((!projection || session.store.loadedHead(chat) === projection.summary.head) && reads.every((read, at) => session.store.revision(read) === revisions[at])) return 'kind' in prompt ? prompt : { turn, prompt, calibration: snapshot.data, input };
+    if ((!projection || session.store.loadedHead(chat) === projection.summary.head) && reads.every((read, at) => session.store.revision(read) === revisions[at])) return result;
   }
   return null;
 }

@@ -3,13 +3,11 @@ import type { CacheComparison, CacheDiagnosis } from '../../model/cache';
 import { rewritten, type ProviderFit } from '../../engine/prompt-budget';
 import type { CbsTrace } from '../../engine/cbs/evaluate';
 import { DisplayPass, onboardingPage, type Display, type DisplayPatch, type DisplayWork } from '../../engine/display';
-import { speakersOf, standing, type Standing } from '../../engine/memory';
-import { activeLore, firedLore, assemble, assembleAgent, assembleIllustration, assembleMascot, assembleMemory, assemblePreread, assembleStatus, assembleTranslation, renderAfter, type AgentInput, type Assembled, type IllustrationInput, type MascotInput, type MemoryTaskInput, type PrereadInput, type PromptInput, type RanAway, type StatusInput, type TranslationInput } from '../../engine/pipeline';
+import { activeLore, firedLore, assemble, assembleAgent, assembleIllustration, assembleMascot, assembleMemory, assemblePreread, assembleStatus, assembleTranslation, readChat, renderAfter, type AgentInput, type Assembled, type IllustrationInput, type MascotInput, type MemoryRead, type MemoryTaskInput, type PrereadInput, type PromptInput, type RanAway, type StatusInput, type TranslationInput } from '../../engine/pipeline';
 import type { RegexScript } from '../../engine/import/types';
 import type { Fired } from '../../engine/lorebook/activate';
 import { trySample } from '../../engine/regex/scripts';
 import { inspectVariables, passKey, renderChat, type VariableInspection, type ChatBasis, type ChatScope, type LuaDisplay } from '../../engine/render';
-import type { Memory, Source } from '../../model/memory';
 import { applyTail, type Tail } from './history-delta';
 import { tokenizer } from './tokenizer';
 import type { Sign } from '../worker';
@@ -28,7 +26,7 @@ export type EvaluationJob =
   | { kind: 'preread'; input: Omit<PrereadInput, 'scope' | 'countTokens'> }
   | { kind: 'agent'; input: Omit<AgentInput, 'scope' | 'countTokens'> }
   | { kind: 'status'; input: Omit<StatusInput, 'scope' | 'countTokens'> }
-  | { kind: 'read'; memory: { memory: Memory; shown: Source[]; budget: number } | null }
+  | { kind: 'read'; memory: MemoryRead | null }
   | { kind: 'lore'; seed: string; limit: number }
   | { kind: 'fired'; seed: string }
   | { kind: 'state'; prefix: string }
@@ -47,7 +45,7 @@ export type DisplayEvaluation = { display: Display; work: DisplayWork | null };
 // Every count is made here, in the worker, the only realm that loads the tokenizer.
 export type Counted<T> = T | { kind: 'tokenizer' };
 export type EvaluatedPrompt = Counted<ReturnType<typeof assemble>>;
-export type ChatTexts = { texts: string[]; tokens: number[]; standing: Standing | null };
+export type ChatTexts = ReturnType<typeof readChat>;
 // staged: each message past its input or output stage (renderChat), which a Risu chat file holds.
 export type ToolState = { texts: string[]; staged: string[]; variables: [string, string][]; wrote: [string, string][][] };
 export type EvaluationResult =
@@ -173,11 +171,8 @@ export class Evaluator {
           return assembleAgent({ ...job.input, scope, countTokens });
         case 'status':
           return assembleStatus({ ...job.input, scope, countTokens });
-        case 'read': {
-          const { texts } = renderChat('prompt', scope);
-          const sent = job.memory && standing(job.memory.memory, { shown: job.memory.shown, roles: messages.map(({ role }) => role), speakers: speakersOf(scope), texts }, job.memory.budget, countTokens);
-          return { texts, tokens: texts.map((text) => countTokens(text.trim())), standing: sent };
-        }
+        case 'read':
+          return readChat(scope, job.memory, countTokens);
         case 'lore': {
           const lore = activeLore(scope, job.seed, countTokens);
           if ('kind' in lore) return lore;

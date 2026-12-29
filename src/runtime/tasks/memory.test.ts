@@ -3,6 +3,7 @@ import { serverBackend } from '../store/backend';
 import { fold, shown } from '../../model/chat';
 import { TokenSnapshot } from '../models/token-calibration';
 import { fingerprint } from '../../engine/memory';
+import { Scripts } from '../../engine/regex/scripts';
 import { memoryId, type Chapter, type MemoryRecord, type MemorySettings } from '../../model/memory';
 import { appendUserMessage, editMessage, startChat } from '../chat/chat-log';
 import { api } from '../api';
@@ -30,6 +31,56 @@ const server = testServer();
 const summary = (what: string, line: string) =>
   JSON.stringify({ records: [{ to: 1, when: null, where: 'the pier', who: ['Luna', 'jin'], what, lines: [{ speaker: 'jin', text: line }], outcome: '', state: [{ about: 'Luna', field: 'place', value: 'the pier' }], opens: ['They meet again tomorrow.'], closes: [] }] });
 
+it('reads a memory panel in one process pass, keeping its counts when the request has no model or slot', () =>
+  server.withSession(async (session) => {
+    const chat = crypto.randomUUID();
+    await server.hold(session.store, chat);
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    const messages = ['one', 'two', 'three', 'four'];
+    for (const text of messages) await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text });
+    await vi.waitFor(() => expect(session.memory.snapshot().running.has(chat)).toBe(false));
+    const missing = await memoryView(session, chat);
+    expect(missing?.slot).toBe(false);
+    expect(missing?.tokens.recent).toBeGreaterThan(0);
+    await answerable(session);
+    const apply = vi.spyOn(Scripts.prototype, 'apply');
+    try {
+      const panel = await memoryView(session, chat);
+      expect(panel?.slot).toBe(true);
+      expect(panel?.tokens.recent).toBe(missing!.tokens.recent);
+      expect(apply.mock.calls.flatMap(([stage, text]) => stage === 'process' ? [text] : [])).toEqual(messages);
+    } finally { apply.mockRestore(); }
+    await setDefaultMemory(session.store, { on: false });
+    expect(await memoryView(session, chat)).toMatchObject({ slot: false, tokens: { recent: missing!.tokens.recent } });
+  }));
+
+it.each(['panel', 'chat'])('drops pending calibration when the %s closes before a memory read', (closing) =>
+  server.withSession(async (session) => {
+    await answerable(session);
+    const chat = crypto.randomUUID();
+    const lease = session.store.retainChat(chat);
+    await lease.ready;
+    await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+    const controller = new AbortController();
+    const snapshot = session.tokens.snapshot.bind(session.tokens);
+    vi.spyOn(session.tokens, 'snapshot').mockImplementationOnce(async (...args) => {
+      const result = await snapshot(...args);
+      if (closing === 'panel') controller.abort();
+      else {
+        lease.release();
+        // The summary write following startChat holds its own lease until saved.
+        await vi.waitFor(() => expect(session.store.scopeState(chat)).toBe('unloaded'));
+      }
+      return result;
+    });
+    const read = vi.spyOn(session.store.evaluation, 'read');
+    const prompt = vi.spyOn(session.store.evaluation, 'prompt');
+    expect(await memoryView(session, chat, controller.signal)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
+    lease.release();
+  }));
+
 describe('Rememberer', () => {
   it('summarizes what a request cannot hold though it is inside the window, in few calls, until nothing leaves and the last message stays raw', () =>
     server.withSession(async (session) => {
@@ -56,7 +107,7 @@ describe('Rememberer', () => {
       expect(covered.length).toBeGreaterThanOrEqual(before!.prompt.dropped);
     }));
 
-  it('builds the request a plan stands on once, for what it holds and for what it drops', () =>
+  it('uses one history pass for a plan, its forecast of dropped messages and the summary it sends', () =>
     server.withSession(async (session) => {
       const connection = await session.store.create('connection', { ...testConnection, starred: [{ ...testModel, contextLength: 1500 }] });
       if (!connection.ok) throw new Error(connection.error);
@@ -68,12 +119,16 @@ describe('Rememberer', () => {
       for (let index = 0; index < 40; index++) await appendUserMessage(session.store, chat, { id: crypto.randomUUID(), text: `${index} ${'word '.repeat(40)}` });
       await vi.waitFor(() => expect(session.memory.snapshot().running.has(chat)).toBe(false));
       const [plans, requests] = [vi.spyOn(session.store.evaluation, 'read'), vi.spyOn(session.store.evaluation, 'prompt')];
+      const apply = vi.spyOn(Scripts.prototype, 'apply');
       const log = stubRelay(() => saying(JSON.stringify({ records: [{ to: 1, when: null, where: null, who: [], what: 'They talk.', lines: [], outcome: '', state: [], opens: [], closes: [] }] })));
-      session.memory.check(chat);
-      await vi.waitFor(() => expect(log).toHaveLength(1), { timeout: 5000 });
-      const asked = (calls: [{ asker: string }, ...unknown[]][]) => calls.filter(([{ asker }]) => asker === 'memory').length;
-      expect(asked(requests.mock.calls)).toBeGreaterThan(0);
-      expect(asked(requests.mock.calls)).toBeLessThanOrEqual(asked(plans.mock.calls));
+      try {
+        session.memory.check(chat);
+        await vi.waitFor(() => expect(log).toHaveLength(1), { timeout: 5000 });
+        const reads = plans.mock.calls.filter(([{ asker }]) => asker === 'memory');
+        expect(reads[0]?.[2]?.forecast).toBeDefined();
+        expect(requests.mock.calls.some(([{ asker }]) => asker === 'memory')).toBe(false);
+        expect(apply.mock.calls.filter(([stage]) => stage === 'process')).toHaveLength(40 * reads.length);
+      } finally { apply.mockRestore(); }
     }));
 
   it('summarizes the messages past the window once a reply is saved, and drops a result whose messages changed while it was written, then summarizes them as they are now', () =>
