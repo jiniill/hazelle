@@ -55,7 +55,7 @@ type Props = {
   item: ChatItem | null;
   shelf: CharacterShelf<ChatSummary> | null;
   find: SearchSeed | null;
-  back: Back | null;
+  back: (Back & { dot?: string }) | null;
   side: (at: SideAt) => ReactNode;
   // Told while two panels stand beside the story, so the shell can make room.
   onPaired: (paired: boolean) => void;
@@ -103,7 +103,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
     <>
       <ChatToolLayers chat={chatId} scrollRef={scroll.scrollRef} />
       <ChatFrame
-        back={back ? { label: back.label, onClick: () => navigate(back.to) } : undefined}
+        back={back ? { label: back.label, dot: back.dot, onClick: () => navigate(back.to) } : undefined}
         title={chat.search ? <ChatSearch search={chat.search} onSearch={actions.searchFor} onStep={actions.stepSearch} onClose={actions.closeSearch} /> : <ChatHeading chat={chat} />}
         actions={<ChatHeaderActions chat={chat} />}
         above={scroll.pill && <Pill label={scroll.pill} live={busy} onClick={actions.follow} />}

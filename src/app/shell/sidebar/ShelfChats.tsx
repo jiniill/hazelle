@@ -18,8 +18,9 @@ import { IMPORT_CHATS } from '../../common/words';
 import { useImport } from '../../common/importing';
 import { ago } from '../../common/time';
 import { NO_CHATS, ShelfFace, shelfName } from '../../library/shelf';
-import { useWritingChats } from '../../session';
+import { useReplyActivity } from '../../session';
 import { Button, ChatRow, Divider, Empty, FoldButton, FolderRow, IconButton, Menu, MenuItem, NavRow, Row, SideTitle, Sidebar, Tabs, TreeRow, useMenuHandle, Viewport } from '../../ui';
+import { useUnreadReplies } from '../../common/unreadReplies';
 import { linkTo, navigate, useRoute } from '../router';
 import { HOME } from '../routes';
 import { LayerButtons } from './LayerButtons';
@@ -67,7 +68,8 @@ export function ShelfChats({ page, shelf }: Props) {
   const unfolded = useMemo(() => new Set(openGroups), [openGroups]);
   const grouped = useMemo(() => groupCopies(shelf.chats, CHAT), [shelf.chats]);
   const { field, found, none, words } = useSearch(onlyStarred ? starred : shelf.chats, '이 목록에서 검색', (item) => [item.title, item.preview ?? '']);
-  const writing = useWritingChats();
+  const activity = useReplyActivity();
+  const { chats: unread } = useUnreadReplies();
   const { pickChats } = useImport();
   const route = useRoute();
   const openChat = route.kind === 'chat' ? route.id : undefined;
@@ -108,17 +110,25 @@ export function ShelfChats({ page, shelf }: Props) {
   const toggleFolder = (folder: string) => setOpenFolders(toggle(openFolders, folder));
   const toggleGroup = (chat: string) => setOpenGroups(toggle(openGroups, chat));
 
+  const elsewhere = page && [...unread.values()].some((owner) => owner !== shelf.id);
+  const hiddenByStar = onlyStarred && unread.size > 0 && shelf.chats.some((item) => !item.chat.starred && unread.has(item.id));
+  const hasUnread = (item: ChatSummary) => unread.has(item.id);
+  const unreadBranch = (item: ChatSummary): boolean => hasUnread(item) || !!grouped.copies.get(item.id)?.some(unreadBranch);
+
   const chatRow = (item: ChatSummary) => {
     const preview = item.preview ?? '미리보기 없음';
     const where = sought ? whereIs(index, chatFolderOf(item)) : undefined;
-    const hung = flat ? 0 : (grouped.copies.get(item.id)?.length ?? 0);
+    const branches = flat ? undefined : grouped.copies.get(item.id);
+    const expanded = unfolded.has(item.id);
+    const hidden = !expanded && unread.size > 0 && branches?.some(unreadBranch);
     const link = linkTo({ kind: 'chat', id: item.id });
     return (
       <ChatRow
         key={item.id}
         title={item.title}
         time={item.at === null ? '' : ago(item.at)}
-        typing={writing.has(item.id)}
+        activity={activity(item.id)}
+        dot={hasUnread(item) ? '새 응답' : undefined}
         starred={item.chat.starred && ACTS.star.label}
         preview={preview}
         sought={sought}
@@ -126,7 +136,7 @@ export function ShelfChats({ page, shelf }: Props) {
         face={<ShelfFace shelf={shelf} />}
         current={item.id === openChat}
         selected={moving.picked ? moving.picked.has(item.id) : undefined}
-        control={hung > 0 && <FoldButton open={unfolded.has(item.id)} onToggle={() => toggleGroup(item.id)} noun="분기·사본" count={hung} brief />}
+        control={branches && <FoldButton open={expanded} onToggle={() => toggleGroup(item.id)} noun="분기·사본" count={branches.length} dot={hidden ? '새 응답' : undefined} brief />}
         drag={moving.dropInto && item.id}
         onDropCard={sought ? undefined : moving.dropInto?.(chatFolderOf(item))}
         menu={moving.picked ? undefined : { handle: chatMenu, onOpen: () => setAsked({ chat: item, at: chatMenu.read().at }) }}
@@ -149,7 +159,7 @@ export function ShelfChats({ page, shelf }: Props) {
       actions={
         <>
           {/* Wide screens go back by the rail's 캐릭터 둘러보기. */}
-          {page && <NavRow icon={ChevronLeft} label="모든 캐릭터" onClick={() => navigate(HOME)} />}
+          {page && <NavRow icon={ChevronLeft} label="모든 캐릭터" dot={elsewhere ? '새 응답' : undefined} onClick={() => navigate(HOME)} />}
           <SideTitle
             avatar={<ShelfFace shelf={shelf} />}
             name={shelfName(shelf)}
@@ -167,7 +177,7 @@ export function ShelfChats({ page, shelf }: Props) {
           {starred.length > 0 && (
             <Tabs
               label="채팅 보기"
-              items={[{ value: 'all', label: '전체' }, { value: 'starred', label: ACTS.star.label }]}
+              items={[{ value: 'all', label: '전체', dot: hiddenByStar ? '새 응답' : undefined }, { value: 'starred', label: ACTS.star.label }]}
               value={onlyStarred ? 'starred' : 'all'}
               onChange={(tab) => setStarredOnly(tab === 'starred')}
             />
@@ -184,6 +194,7 @@ export function ShelfChats({ page, shelf }: Props) {
               <FolderRow
                 name={row.folder.value.name}
                 count={index.byFolder.get(row.folder.id)!.inside.length}
+                dot={unread.size > 0 && !opened.has(row.folder.id) && index.byFolder.get(row.folder.id)!.inside.some(hasUnread) ? '새 응답' : undefined}
                 open={opened.has(row.folder.id)}
                 onToggle={() => toggleFolder(row.folder.id)}
                 menu={<FolderMenu actions={folderActions} folder={named(row.folder)} depth={row.depth + 1} onName={naming.name} />}

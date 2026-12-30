@@ -21,6 +21,15 @@ export function SoundsScreen({ back }: { back: Back | null }) {
   const toast = useToast();
   return (
     <DeviceSettings page="sounds" back={back}>
+      <Section title="화면 알림">
+        <SettingGroup label="화면 알림">
+          <SettingRow
+            label="응답 도착 알림"
+            help="다른 채팅에 응답이 오면 목록에 점을 표시해요. 켜면 바로 갈 수 있는 알림도 띄워요."
+            control={<Switch label="응답 도착 알림" checked={display.arrivalToast} onChange={(arrivalToast) => changeDisplay({ arrivalToast })} />}
+          />
+        </SettingGroup>
+      </Section>
       <Section title={ALERTS}>
         <SettingGroup label={ALERTS}>
           <SettingRow

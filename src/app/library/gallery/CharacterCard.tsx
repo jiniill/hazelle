@@ -6,6 +6,7 @@ import { ACTS, exportOf } from '../../common/acts';
 import { ACCOUNT_ONLY, RISU_CHAT_FILE, SHARE } from '../../common/words';
 import { aliased } from '../../common/alias';
 import { OrderItems, type Ordering } from '../../common/folders/FolderParts';
+import { useUnreadReplies } from '../../common/unreadReplies';
 import { useAccount } from '../../session';
 import { linkTo, navigate } from '../../shell/router';
 import { enterShelf } from '../../shell/routes';
@@ -34,6 +35,7 @@ type Props = {
 
 export function CharacterCard({ shelf, binned, busy, picked, onPick, actions, onPurge, where, drag = false, order, arranging = false }: Props) {
   const wide = useWide();
+  const { firstByCharacter } = useUnreadReplies();
   const name = aliased(shelf.character.card.name, shelf.character.alias);
   const handle = useMenuHandle();
   const card = useMenuOpener(handle);
@@ -51,7 +53,7 @@ export function CharacterCard({ shelf, binned, busy, picked, onPick, actions, on
       )}
     </MoreMenu>
   );
-  const press = arranging ? { onClick: () => {} } : picked !== null ? { onClick: onPick } : binned ? (shows ? card : { onClick: () => {} }) : linkTo(enterShelf(shelf, wide));
+  const press = arranging ? { onClick: () => {} } : picked !== null ? { onClick: onPick } : binned ? (shows ? card : { onClick: () => {} }) : linkTo(enterShelf(shelf, wide, firstByCharacter));
   return (
     <FaceCard
       image={shelf.face}

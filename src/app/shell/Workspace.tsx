@@ -139,7 +139,7 @@ function Chimes() {
   useEffect(() => {
     if (!chimes) return;
     return cues.subscribe((moment) => {
-      const chime = moment === 'reply-failed' ? 'off' : chimeSounds[moment];
+      const chime = moment === 'reply-failed' || moment === 'reply-ready' ? 'off' : chimeSounds[moment];
       if (chime !== 'off') void playSound(chime);
     });
   }, [cues, chimes, chimeSounds]);
@@ -308,13 +308,14 @@ export function Workspace({ accountId, vaultKey, username, ...account }: Unlocke
           <ReplyHold />
           <LeaveHold />
           <Chimes />
-          <Arrivals />
           <TutorialProvider>
             <News />
             <BotNotes />
             <ImportProvider>
               <PasteReader />
-              <Layout />
+              <Arrivals accountId={accountId}>
+                <Layout />
+              </Arrivals>
             </ImportProvider>
           </TutorialProvider>
         </StandingToasts>

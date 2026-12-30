@@ -1,6 +1,6 @@
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
-import { Icon } from '../foundation/Icon';
+import { DotMark, Icon } from '../foundation/Icon';
 import { Press } from '../foundation/Press';
 import styles from './Item.module.css';
 import { classNames } from '../foundation/classNames';
@@ -11,6 +11,7 @@ type Props = {
   leading?: ReactNode;
   title: ReactNode;
   meta?: ReactNode;
+  dot?: string;
   preview?: ReactNode;
   trailing?: ReactNode;
   // Words in trailing move under the title when they do not fit beside it, so the title keeps its width.
@@ -29,10 +30,10 @@ type Props = {
 };
 
 // Visual current/pressed state must derive from ARIA so it cannot disagree with accessibility state.
-export function Item({ density, scheme, leading, title, meta, preview, trailing, trailingWraps = false, current, pressed, expanded, role, checked, tone = 'plain', disabled, href, onClick }: Props) {
+export function Item({ density, scheme, leading, title, meta, dot, preview, trailing, trailingWraps = false, current, pressed, expanded, role, checked, tone = 'plain', disabled, href, onClick }: Props) {
   const branch = expanded !== undefined;
   const line = density === 'tall' && meta === undefined && preview === undefined;
-  const classes = classNames(styles.item, styles[density], styles[scheme], line && styles.line, onClick && styles.pressable, branch && styles.branch, tone !== 'plain' && styles[tone]);
+  const classes = classNames(styles.item, styles[density], styles[scheme], !!dot && styles.marked, line && styles.line, onClick && styles.pressable, branch && styles.branch, tone !== 'plain' && styles[tone]);
   const clip = density === 'regular';
   const titleClass = classNames(styles.title, density === 'regular' && styles.rowTitle, density === 'tall' && styles.tallTitle, clip && styles.clip);
   const previewClass = density === 'compact' ? styles.sub : clip ? `${styles.preview} ${styles.clip}` : density === 'tall' ? styles.tallPreview : styles.preview;
@@ -41,7 +42,7 @@ export function Item({ density, scheme, leading, title, meta, preview, trailing,
     <span className={styles.text}>
       <span className={styles.head}>
         <span className={titleClass}>{title}</span>
-        {meta !== undefined && <span className={styles.meta}>{meta}</span>}
+        {(meta !== undefined || dot) && <span className={styles.meta}>{meta}{dot && <DotMark label={dot} />}</span>}
       </span>
       {preview !== undefined && <span className={previewClass}>{preview}</span>}
     </span>

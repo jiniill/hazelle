@@ -285,7 +285,7 @@ export const ILLUSTRATE_NOTE_UNSENT = `삽화 프롬프트에 '${ILLUSTRATE_NOTE
 
 // A row of 설정 that holds two pages, which stand under it as tabs.
 export const SETTINGS_GROUP = { display: '화면과 글자', controls: '조작과 소리' };
-export const PAGES = { setup: '내 구성', models: '모델 관리', connections: 'API 연결', chat: '대화', prompts: '프롬프트', personas: '페르소나', modules: '모듈', plugins: '플러그인', theme: '테마', display: '디스플레이', controls: '조작', sounds: '소리', labs: '실험실', account: '계정', usage: '사용 기록', admin: '운영' };
+export const PAGES = { setup: '내 구성', models: '모델 관리', connections: 'API 연결', chat: '대화', prompts: '프롬프트', personas: '페르소나', modules: '모듈', plugins: '플러그인', theme: '테마', display: '디스플레이', controls: '조작', sounds: '소리와 알림', labs: '실험실', account: '계정', usage: '사용 기록', admin: '운영' };
 // 요청 경로 (runtime/models/relay CallRoute): where provider calls leave from. ask: what a route other than the server's
 // costs, said before it is taken.
 export const CALL_ROUTE = {

@@ -59,7 +59,7 @@ export function ThemeSample({ reading }: { reading: Reading }) {
             }
           >
             {chats.map((title, index) => (
-              <ChatRow key={title} title={title} time="" typing={false} preview={character} sought={false} face={<Avatar face={character} />} current={index === 0} onClick={nothing} />
+              <ChatRow key={title} title={title} time="" preview={character} sought={false} face={<Avatar face={character} />} current={index === 0} onClick={nothing} />
             ))}
           </Sidebar>
         </>

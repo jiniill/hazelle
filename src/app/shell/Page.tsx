@@ -4,6 +4,7 @@ import { OPENING_MESSAGES } from '../../model/chat';
 import { entryOf } from '../../connectors/types';
 import { binsChat, isBinned, isUntouchedStarter, live } from '../../model/library';
 import { transportProblem } from '../../runtime/models/relay';
+import { useUnreadReplies } from '../common/unreadReplies';
 import type { SideAt } from '../chat/ChatScreen';
 import { useFreshChat } from '../common/NewChat';
 import { ACTS } from '../common/acts';
@@ -328,7 +329,8 @@ function ChatPage({ at, wide, onPaired }: { at: At<'new-chat' | 'chat'>; wide: b
   const shelf = useCharacter(character ?? null);
   const characterStored = useStored('character', character ?? null);
   const newChat = useFreshChat();
-  const back = backTo(up(at, summary?.chat.character), wide);
+  const { chats: unread } = useUnreadReplies();
+  const back = { ...backTo(up(at, summary?.chat.character), wide), dot: unread.size ? '새 응답' : undefined };
   if (at.kind === 'new-chat') {
     if (at.character !== null && !shelf) return missing(absentItem('character', characterStored), wide);
     return <ChatScreen key={newChat!.id} id={newChat!.id} item={null} shelf={shelf} find={null} back={wide ? null : back} side={side} onPaired={onPaired} />;

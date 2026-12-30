@@ -24,7 +24,7 @@ import type { Credentials } from '../models/credential';
 import type { BotLane } from '../models/relay';
 import type { RequestLog } from '../models/request-log';
 import { gather, generate, receiptOf, resume, unsettled, type Reply } from '../models/generate';
-import { Snapshot } from '../store/snapshot';
+import { KeyedSnapshot, Snapshot } from '../store/snapshot';
 import { callOf, endCall, newCall, type CallTarget } from '../models/streams';
 import { writerOf } from '../models/profiles';
 import type { ObjectStore } from '../store/store';
@@ -212,7 +212,8 @@ export type Translating = { awaited: ReadonlySet<string>; live: ReadonlyMap<stri
 export class Translator {
   private closed = false;
   private readonly state = new Snapshot<Translating>({ awaited: new Set(), live: new Map(), failed: new Map() });
-  private readonly aborts = new Map<string, AbortController>();
+  private readonly runs = new Map<string, { abort: AbortController; done: Promise<void> }>();
+  readonly replyTranslations = new KeyedSnapshot<string>();
 
   constructor(
     private readonly store: ObjectStore,
@@ -234,9 +235,16 @@ export class Translator {
   // translateReceived passes it over and the returned settle is called.
   expect(chat: string, reply: Written): () => void {
     const stored = this.store.get('chat', chat)?.value;
-    if (this.closed || reply.receipt.state === 'failed' || !reply.text.trim() || !stored || !chatTranslate(this.store, stored).replies) return () => {};
+    if (this.closed || reply.receipt.state === 'failed' || !reply.text.trim() || !stored || !chatTranslate(this.store, stored).replies) {
+      if (this.replyTranslations.snapshot().has(chat)) this.replyTranslations.put(chat, null);
+      return () => {};
+    }
+    this.replyTranslations.put(chat, reply.id);
     this.change(reply.id, { awaited: true });
-    return () => { if (this.state.snapshot().awaited.has(reply.id)) this.change(reply.id, { awaited: false }); };
+    return () => {
+      if (this.state.snapshot().awaited.has(reply.id)) this.change(reply.id, { awaited: false });
+      if (this.replyTranslations.snapshot().get(chat) === reply.id) this.replyTranslations.put(chat, null);
+    };
   }
 
   private change(version: string, change: { awaited?: boolean; live?: Pick<Translation, 'text' | 'of'> | null; failed?: TranslatorFailure | null }) {
@@ -252,9 +260,11 @@ export class Translator {
   }
 
   // Unsaved chats keep greeting translations on the character. closed prevents follow-up calls after lock.
-  // Resolve after save/failure, but do not await another translation already running for that version.
+  // An automatic translation must also wait for a manual one already running on this version before announcing it.
   translate(chat: string, { id: version, text: original }: Version, input: TranslateInput): Promise<void> {
-    if (this.closed || this.aborts.has(version)) return Promise.resolve();
+    if (this.closed) return Promise.resolve();
+    const running = this.runs.get(version);
+    if (running) return input.lane?.asker === 'auto-translation' ? running.done : Promise.resolve();
     const target: TranslationTarget = { id: crypto.randomUUID(), chat: this.store.get('chat', chat) ? chat : null, result: crypto.randomUUID(), for: { kind: 'translation', version } };
     return this.run(chat, version, target, input.of, (signal, onText) => translate({ store: this.store, credentials: this.credentials, log: this.log, tokens: this.tokens, scriptTurns: this.scriptTurns }, input, target, signal, onText), (made) => {
       if (this.store.get('chat', chat)) return appendTranslation(this.store, chat, version, made.translation, target.result);
@@ -268,7 +278,7 @@ export class Translator {
 
   resume(stream: Stored<'stream'>, version: string) {
     const chat = stream.parent!;
-    if (this.closed || this.aborts.has(version)) return;
+    if (this.closed || this.runs.has(version)) return;
     void this.run(chat, version, { id: stream.id, result: stream.value.result }, askedOf(stream.value.for), (signal, onText) => resumeTranslation({ store: this.store, credentials: this.credentials, log: this.log }, stream, signal, onText), (made) =>
       appendTranslation(this.store, chat, version, made.translation, stream.value.result),
     );
@@ -279,11 +289,9 @@ export class Translator {
   private run(chat: string, version: string, { id, result }: { id: string; result: string }, of: Translation['of'], make: (signal: AbortSignal, onText: (text: string) => void) => Promise<Translated>, save: (made: Extract<Translated, { ok: true }>) => Promise<ApiResult<unknown>>): Promise<void> {
     const lease = this.store.retainChat(chat);
     const abort = new AbortController();
-    this.aborts.set(version, abort);
     this.reading.add(id);
     const live = (text: string) => ({ text, ...(of && { of }) });
-    this.change(version, { awaited: false, live: live(''), failed: null });
-    return lease.ready.then(async (failure) => {
+    const done = lease.ready.then(async (failure) => {
       if (failure) {
         this.change(version, { live: null, failed: { kind: 'unsaved', failure } });
         return null;
@@ -312,14 +320,17 @@ export class Translator {
         },
       )
       .finally(() => {
-        this.aborts.delete(version);
+        this.runs.delete(version);
         this.reading.delete(id);
         lease.release();
       });
+    this.runs.set(version, { abort, done });
+    this.change(version, { awaited: false, live: live(''), failed: null });
+    return done;
   }
 
   close() {
     this.closed = true;
-    for (const abort of this.aborts.values()) abort.abort();
+    for (const { abort } of this.runs.values()) abort.abort();
   }
 }

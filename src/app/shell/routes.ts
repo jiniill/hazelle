@@ -497,9 +497,9 @@ export function shelfOf(route: Route, chatShelf?: string | null): string | null 
 
 export const characterPage = (character: string, wide: boolean): Route => (wide ? { kind: 'shelf', character } : { kind: 'edit', character });
 
-export function enterShelf(shelf: Shelf<{ id: string }>, wide: boolean): Route {
-  const latest = shelf.chats[0];
-  return wide && latest ? { kind: 'chat', id: latest.id } : { kind: 'shelf', character: shelf.id };
+export function enterShelf(shelf: Shelf<{ id: string }>, wide: boolean, firstByCharacter: ReadonlyMap<string | null, string>): Route {
+  const id = firstByCharacter.get(shelf.id) ?? (wide ? shelf.chats[0]?.id : undefined);
+  return id ? { kind: 'chat', id } : { kind: 'shelf', character: shelf.id };
 }
 
 // Library pages use this only on phones; wide layouts navigate through the sidebar.

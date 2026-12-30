@@ -56,7 +56,7 @@ export function LayerSidebar({ title, onClose, search, seek, children }: { title
 
 type RailProps = {
   // Only while there is a panel beside the rail to fold.
-  fold?: { open: boolean; onToggle: () => void };
+  fold?: { open: boolean; dot?: string; onToggle: () => void };
   // What acts on the library, above the faces; places: the ways to other parts of the app, pinned under them.
   actions: ReactNode;
   places: ReactNode;
@@ -76,7 +76,7 @@ export function Rail({ fold, actions, places, children }: RailProps) {
   const acts = (
     <>
       {actions}
-      {fold && <IconButton icon={PanelLeft} label={fold.open ? '접기' : '펼치기'} rail onClick={fold.onToggle} />}
+      {fold && <IconButton icon={PanelLeft} dot={fold.dot} label={fold.open ? '접기' : '펼치기'} rail onClick={fold.onToggle} />}
     </>
   );
   const faces = <div className={styles.railList}>{children}</div>;
@@ -106,13 +106,15 @@ export function Rail({ fold, actions, places, children }: RailProps) {
 }
 
 // href: where the face goes, which makes it a link (Press).
-type FaceButtonProps = { label: string; current?: boolean; dot?: boolean; href?: string; onClick: (event: MouseEvent<HTMLElement>) => void; children: ReactNode };
+type FaceButtonProps = { label: string; current?: boolean; unread?: boolean; activity?: string; href?: string; onClick: (event: MouseEvent<HTMLElement>) => void; children: ReactNode };
 
-export function FaceButton({ label, current = false, dot, href, onClick, children }: FaceButtonProps) {
+export function FaceButton({ label, current = false, unread, activity, href, onClick, children }: FaceButtonProps) {
+  const status = unread ? '새 응답' : activity;
+  const name = status ? `${label}, ${status}` : label;
   return (
-    <Press href={href} className={current ? `${styles.faceButton} ${styles.current}` : styles.faceButton} aria-label={label} title={label} aria-current={current || undefined} onClick={onClick}>
+    <Press href={href} className={current ? `${styles.faceButton} ${styles.current}` : styles.faceButton} aria-label={name} title={name} aria-current={current || undefined} onClick={onClick}>
       {children}
-      {dot && <span className={styles.dot} />}
+      {status && <span className={classNames(styles.dot, !unread && styles.busy)} />}
     </Press>
   );
 }

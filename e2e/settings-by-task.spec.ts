@@ -123,7 +123,7 @@ test('a scoped link without a chat cannot edit shared values and phone search ke
   await expect(page.getByRole('group', { name: '테마', exact: true })).toBeVisible();
   expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(320);
   await page.goto('/settings/sounds');
-  await expect(button('소리')).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('소리와 알림')).toHaveAttribute('aria-pressed', 'true');
   await button('조작').click();
   await expect(page).toHaveURL(/\/settings\/controls$/);
   await expect(page.getByRole('heading', { name: '단축키', exact: true })).toBeVisible();

@@ -324,9 +324,11 @@ export function useReplying(chat: string): Turn['reply'] | null {
   return useSyncExternalStore(talk.subscribe, () => talk.snapshot(chat)?.reply ?? null);
 }
 
-export function useWritingChats(): ReadonlySet<string> {
-  const { talk } = useSession();
-  return useSyncExternalStore(talk.subscribe, talk.writing);
+export function useReplyActivity() {
+  const { talk, translator } = useSession();
+  const writing = useSyncExternalStore(talk.subscribe, talk.writing);
+  const translating = useSyncExternalStore(translator.replyTranslations.subscribe, translator.replyTranslations.snapshot);
+  return (id: string) => writing.has(id) ? '생성 중' : translating.has(id) ? '번역 중' : undefined;
 }
 
 // One version's translation run, read by the row showing it: the translator's state is new with every chunk of a

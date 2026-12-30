@@ -181,6 +181,19 @@
   background: var(--current-bar, transparent);
 }
 
+.side.marked .title {
+  color: var(--color-text);
+  font-weight: var(--weight-bold);
+}
+
+.side.marked .preview {
+  color: var(--color-text);
+}
+
+.side.marked .sub {
+  color: var(--color-text-muted);
+}
+
 .side[aria-current] {
   color: var(--color-text);
 }

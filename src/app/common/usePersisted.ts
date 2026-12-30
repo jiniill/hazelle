@@ -11,6 +11,14 @@ export function readPersisted<T>(key: string, parse: (stored: string) => T, init
   }
 }
 
+export function writePersisted<T>(key: string, value: T, format: (value: T) => string = JSON.stringify) {
+  try {
+    localStorage.setItem(key, format(value));
+  } catch {
+    // Kept for this page only.
+  }
+}
+
 export function forgetPersisted(key: string) {
   try {
     localStorage.removeItem(key);
@@ -35,11 +43,7 @@ export function usePersisted<T>(key: string, parse: (stored: string) => T, initi
 
   const remember = (next: T) => {
     setHeld({ key, value: next });
-    try {
-      localStorage.setItem(key, format(next));
-    } catch {
-      // Kept for this page only.
-    }
+    writePersisted(key, next, format);
   };
 
   return [value, remember];

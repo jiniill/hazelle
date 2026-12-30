@@ -261,7 +261,7 @@ describe('이어 쓰기', () => {
       const { chat, reply } = await cutReply(session, [upstream(400, { error: { message: 'bad' } }), saying(' 끝.')]);
       await vi.waitFor(() => expect(heard).toEqual([`reply-failed ${chat}`]));
       await takeTurn(session, chat, { kind: 'retry', message: reply().id, version: shown(reply()).id });
-      await vi.waitFor(() => expect(heard).toEqual([`reply-failed ${chat}`, `reply-received ${chat}`]));
+      await vi.waitFor(() => expect(heard).toEqual([`reply-failed ${chat}`, `reply-received ${chat}`, `reply-ready ${chat}`]));
     }));
 });
 
@@ -287,6 +287,49 @@ describe('다음 응답에서 다루기', () => {
 
       expect(await takeTurn(session, chat, { kind: 'send', text: '그래서?' })).toBeNull();
       expect(lastTwo(log[2]!.sent.body)[1]).toEqual({ role: 'user', content: '그래서?' });
+    }));
+});
+
+describe('reply readiness', () => {
+  it('offers the original when automatic translation fails and clears the translation marker', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+      await setTranslate(session.store, null, { replies: true });
+      const heard: string[] = [];
+      session.cues.subscribe((moment) => heard.push(moment));
+      stubRelay(inTurn([saying('Hello'), upstream(400, { error: { message: 'bad' } })]));
+      await takeTurn(session, chat, { kind: 'send', text: 'Hi' });
+      await vi.waitFor(() => expect(heard).toEqual(['reply-started', 'reply-received', 'reply-ready']));
+      const reply = shown(fold(session.store.children('entry', chat)).at(-1)!);
+      expect(reply.text).toBe('Hello');
+      expect(session.translator.snapshot().failed.has(reply.id)).toBe(true);
+      expect(session.translator.replyTranslations.snapshot().has(chat)).toBe(false);
+    }));
+
+  it('does not announce a late translation after a newer reply in that chat was already ready', () =>
+    server.withSession(async (session) => {
+      await answerable(session);
+      const chat = crypto.randomUUID();
+      await server.hold(session.store, chat);
+      await startChat(session.store, chat, { title: null, character: null, models: {} }, null);
+      await setTranslate(session.store, null, { replies: true });
+      const ready: string[] = [];
+      session.cues.subscribe((moment, id) => { if (moment === 'reply-ready') ready.push(id); });
+      let finish!: () => void;
+      const slow = vi.spyOn(session.translator, 'translate').mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      stubRelay(inTurn([saying('First'), saying('Second'), saying('두 번째')]));
+      await takeTurn(session, chat, { kind: 'send', text: 'Hi' });
+      await vi.waitFor(() => expect(slow).toHaveBeenCalledOnce());
+      expect(ready).toEqual([]);
+      expect(session.translator.replyTranslations.snapshot().has(chat)).toBe(true);
+      await takeTurn(session, chat, { kind: 'send', text: 'Again' });
+      await vi.waitFor(() => expect(ready).toEqual([chat]));
+      finish();
+      await vi.waitFor(() => expect(session.translator.snapshot().awaited.size).toBe(0));
+      expect(ready).toEqual([chat]);
     }));
 });
 

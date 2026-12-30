@@ -61,19 +61,20 @@ export const lettersOf = ({ font, size, leading, width }: Letters): Letters => (
 // Portrait stage is reserved for chats without illustration (user, 2026-10-16); width cap preserves old default (2026-10-17).
 // Track last system mode so reload preserves manual edits until the next mode change (user, 2026-10-20).
 // Chimes default off and use chimeSounds once enabled (user, 2026-10-26).
-export type Display = Scheme & { theme: ThemeId; chimes: boolean; chimeSounds: Record<Cue, Chime>; follow: Follow | null; quotes: QuoteShape; hideHeader: boolean; foldComposer: boolean; enterSendsChoice: boolean | null; hidePictures: boolean; pictureWidest: number; wideFill: boolean; pictureSide: StageSide; inlineIllustrations: boolean; portrait: boolean; stepButtons: boolean; scrubber: boolean; readingRail: boolean; toolsFollow: boolean; splitReplies: boolean; userStops: boolean; glide: boolean; glidePace: Pace; speechRate: SpeechRate; modes: Partial<Record<ThemeId, Mode>> };
+export type Display = Scheme & { theme: ThemeId; arrivalToast: boolean; chimes: boolean; chimeSounds: Record<Cue, Chime>; follow: Follow | null; quotes: QuoteShape; hideHeader: boolean; foldComposer: boolean; enterSendsChoice: boolean | null; hidePictures: boolean; pictureWidest: number; wideFill: boolean; pictureSide: StageSide; inlineIllustrations: boolean; portrait: boolean; stepButtons: boolean; scrubber: boolean; readingRail: boolean; toolsFollow: boolean; splitReplies: boolean; userStops: boolean; glide: boolean; glidePace: Pace; speechRate: SpeechRate; modes: Partial<Record<ThemeId, Mode>> };
 
 export type Follow = Record<Mode, string> & { applied: Mode };
 
 const PLAIN = { bg: 'base', ink: 'base', accent: 'base', dialogue: 'base' } as const;
 
-export const DISPLAY_DEFAULT: Display = { theme: 'base', chimes: false, chimeSounds: { 'reply-started': 'off', 'reply-received': 'ding', translated: 'dingdong' }, mode: 'dark', ...PLAIN, follow: null, quotes: 'color', hideHeader: false, foldComposer: true, enterSendsChoice: null, hidePictures: false, pictureWidest: 100, wideFill: true, pictureSide: 'right', inlineIllustrations: false, portrait: false, stepButtons: false, scrubber: true, readingRail: true, toolsFollow: true, splitReplies: true, userStops: false, glide: false, glidePace: 'normal', speechRate: 1, modes: {} };
+export const DISPLAY_DEFAULT: Display = { theme: 'base', arrivalToast: false, chimes: false, chimeSounds: { 'reply-started': 'off', 'reply-received': 'ding', translated: 'dingdong' }, mode: 'dark', ...PLAIN, follow: null, quotes: 'color', hideHeader: false, foldComposer: true, enterSendsChoice: null, hidePictures: false, pictureWidest: 100, wideFill: true, pictureSide: 'right', inlineIllustrations: false, portrait: false, stepButtons: false, scrubber: true, readingRail: true, toolsFollow: true, splitReplies: true, userStops: false, glide: false, glidePace: 'normal', speechRate: 1, modes: {} };
 
 export function parseDisplay(stored: string, fallback: Display): Display {
   const read = fields<keyof Display | 'enterSends'>(stored);
   return {
     // 디스코드 was offered as channel (v0.6.34, by 설정 › 테마's address) before the themes took the products' names.
     theme: known(THEMES, read.theme === 'channel' ? 'discord' : read.theme, fallback.theme),
+    arrivalToast: flag(read.arrivalToast, fallback.arrivalToast),
     chimes: flag(read.chimes, fallback.chimes),
     chimeSounds: parseChimeSounds(read.chimeSounds, fallback.chimeSounds),
     // The key theme held the mode until 2026-11-13, when theme came to mean the app's whole look. A display saved

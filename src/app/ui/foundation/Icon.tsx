@@ -14,6 +14,10 @@ export function ErrorMark({ why }: { why: string }) {
   );
 }
 
+export function DotMark({ label }: { label: string }) {
+  return <span className={styles.dot} role="img" aria-label={label} title={label} />;
+}
+
 // The mark of a thing its owner starred, filled in the accent: label names it to a screen reader.
 export function StarMark({ label }: { label: string }) {
   return (

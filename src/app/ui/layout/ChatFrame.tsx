@@ -28,7 +28,7 @@ export const useMarginRoom = () => useContext(MarginRoom);
 export const FooterSpace = createContext(0);
 
 type Props = {
-  back?: { label: string; onClick: () => void };
+  back?: { label: string; dot?: string; onClick: () => void };
   title: ReactNode;
   actions: ReactNode;
   children: ReactNode;
@@ -199,7 +199,7 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
         {backdrop && <div className={styles.backdrop}>{backdrop}</div>}
         <div className={`${styles.top} ${shown || !hides ? styles.shown : ''}`}>
           <header className={styles.header}>
-            {back && <IconButton icon={ChevronLeft} label={back.label} onClick={back.onClick} />}
+            {back && <IconButton icon={ChevronLeft} label={back.label} dot={back.dot} onClick={back.onClick} />}
             <div className={styles.title}>{title}</div>
             <div className={styles.actions}>{actions}</div>
           </header>

@@ -5,8 +5,9 @@ import type { FolderTree } from '../../../model/folders';
 import type { Shelf } from '../../../model/library';
 import { storedStrings, usePersisted } from '../../common/usePersisted';
 import { useSortedLibrary } from '../../common/characterOrder';
-import { useCharacter, useChatSummary, useWritingChats } from '../../session';
+import { useCharacter, useChatSummary, useReplyActivity } from '../../session';
 import { useWide } from '../../ui';
+import { useUnreadReplies } from '../../common/unreadReplies';
 import { linkTo, useRoute } from '../router';
 import { enterShelf, onBoard, shelfOf } from '../routes';
 import { CharacterTree } from './CharacterTree';
@@ -25,7 +26,8 @@ type Props = {
 // Phone home is the character list; preserve search/folder state across visits.
 export function LibrarySidebar({ page, collapsed, onCollapse }: Props) {
   const { none, folders, byFolder, loose } = useSortedLibrary('own');
-  const writing = useWritingChats();
+  const activity = useReplyActivity();
+  const { firstByCharacter } = useUnreadReplies();
   const route = useRoute();
   const chat = useChatSummary(route.kind === 'chat' ? route.id : null);
   const wide = useWide();
@@ -48,15 +50,24 @@ export function LibrarySidebar({ page, collapsed, onCollapse }: Props) {
   const here = shelfOf(route, chat?.chat.character);
   const character = useCharacter(here ?? null);
   const current = here === null ? none : (character ?? undefined);
-  const typing = (shelf: Shelf<ChatSummary>) => shelf.chats.some((item) => writing.has(item.id));
+  const hasUnread = (shelf: Shelf<ChatSummary>) => firstByCharacter.has(shelf.id);
+  const busy = (shelf: Shelf<ChatSummary>) => {
+    for (const chat of shelf.chats) {
+      const state = activity(chat.id);
+      if (state) return state;
+    }
+  };
+  const linkOf = (shelf: Shelf<ChatSummary>) => linkTo(enterShelf(shelf, wide, firstByCharacter));
 
-  // Picking a character goes inside it, even when its latest chat is the page already open.
-  const linkOf = (shelf: Shelf<ChatSummary>) => linkTo(enterShelf(shelf, wide));
-
+  const fold = current && {
+    open: !collapsed,
+    dot: collapsed && hasUnread(current) ? '새 응답' : undefined,
+    onToggle: () => onCollapse(!collapsed),
+  };
   const chats = current && <ShelfChats key={current.id ?? 'none'} page={page} shelf={current} />;
   if (page) return chats || (
     <CharacterTree
-      typing={typing}
+      activity={busy}
       linkOf={linkOf}
       query={query}
       onQuery={setQuery}
@@ -66,7 +77,7 @@ export function LibrarySidebar({ page, collapsed, onCollapse }: Props) {
   );
   return (
     <>
-      <SidebarRail shelves={railShelves} current={current} home={route.kind === 'home' || route.kind === 'gallery'} search={route.kind === 'search'} board={onBoard(route)} typing={typing} linkOf={linkOf} fold={chats ? { open: !collapsed, onToggle: () => onCollapse(!collapsed) } : undefined} />
+      <SidebarRail shelves={railShelves} current={current} home={route.kind === 'home' || route.kind === 'gallery'} search={route.kind === 'search'} board={onBoard(route)} activity={busy} hasUnread={hasUnread} linkOf={linkOf} fold={fold} />
       {!collapsed && chats}
     </>
   );

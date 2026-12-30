@@ -24,7 +24,7 @@ vi.mock('../common/Offer', () => ({ Offers: () => null }));
 vi.mock('../library/ImportFlow', () => ({ ImportProvider: passing }));
 vi.mock('./router', () => ({ useRoute: () => ({ kind: 'home' }), navigate: () => {} }));
 vi.mock('./PasteReader', () => ({ PasteReader: () => null }));
-vi.mock('./Arrivals', () => ({ Arrivals: () => null }));
+vi.mock('./Arrivals', () => ({ Arrivals: passing }));
 vi.mock('./BotNotes', () => ({ BotNotes: () => null }));
 vi.mock('./Layout', () => ({
   Layout: () => {

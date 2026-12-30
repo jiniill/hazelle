@@ -376,7 +376,7 @@ describe('Talk', () => {
       stubRelay(() => new Response(`${events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')}data: [DONE]\n\n`, { headers: { [RELAY_HEADER]: 'upstream' } }));
 
       await takeTurn(session, chat, { kind: 'answer' });
-      await vi.waitFor(() => expect(heard).toEqual(['reply-started: 인사를 받았다.', 'reply-received']));
+      await vi.waitFor(() => expect(heard).toEqual(['reply-started: 인사를 받았다.', 'reply-received', 'reply-ready']));
     }));
 
   it('keeps on the turn when its call was asked, the same through every chunk, so a page come back counts from it', () =>

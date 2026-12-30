@@ -21,7 +21,7 @@ type Props = {
   // What it started is under way: a spinner in the icon's place.
   busy?: boolean;
   disabled?: boolean;
-  dot?: boolean;
+  dot?: boolean | string;
   // How many wait behind it, such as unread alerts; shown from 1, and read out with the label.
   count?: number;
   // The rail's button: as large as a face, and in a labels rail with its label under the icon.
@@ -36,7 +36,7 @@ export function IconButton({ icon, label, title = label, onClick, pressed, curre
       ref={ref}
       type="button"
       className={classNames(styles.button, size !== 'md' && styles[size], rail && (labelled ? styles.labelled : styles.rail))}
-      aria-label={count > 0 ? `${label}, ${count}개` : label}
+      aria-label={count > 0 ? `${label}, ${count}개` : typeof dot === 'string' ? `${label}, ${dot}` : label}
       title={title}
       aria-pressed={pressed}
       aria-current={current ? 'page' : undefined}

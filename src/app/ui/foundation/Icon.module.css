@@ -13,6 +13,12 @@
   height: var(--icon-md);
 }
 
+.dot {
+  composes: dot from './surface.module.css';
+  display: inline-block;
+  vertical-align: middle;
+}
+
 .check {
   display: flex;
   color: var(--color-accent-mark);

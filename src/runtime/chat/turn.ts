@@ -58,7 +58,8 @@ async function translateReceived(session: Pick<Session, 'store' | 'read' | 'tran
   const version = shown(view.messages[index]!);
   // Another version, already translated, may have been switched to while onOutput ran.
   if (version.translation || !translatable(madeOf(switches), version, view.display.texts[index]!)) return;
-  void session.translator.translate(chat, version, { ...translationInput(session, chat, view.chat, view.messages, { kind: 'message', index }), lane: { asker: 'auto-translation', chat } });
+  const done = session.translator.translate(chat, version, { ...translationInput(session, chat, view.chat, view.messages, { kind: 'message', index }), lane: { asker: 'auto-translation', chat } });
+  return { version: version.id, done };
 }
 
 const displayed = (session: Pick<Session, 'read'>, chat: string) =>
@@ -102,20 +103,29 @@ export async function receiveReply(session: Session, chat: string, reply: Writte
     }
   }
   // 멈추기 is pressed by someone watching the reply.
-  if (reply.receipt.cut !== 'stopped') session.cues.emit('reply-received', chat);
+  const announce = reply.receipt.cut !== 'stopped';
+  if (announce) session.cues.emit('reply-received', chat);
   const message = replyMessage(reply);
-  await polished(session, chat, message, reply.id);
+  const translation = await polished(session, chat, message, reply.id);
   const received = shownReceived(session, chat, message);
   if (!received) return;
   if (chatIllustrate(session.store, received.chat).auto) session.illustrator.draw(chat, received.message, received.version, { auto: true });
   if (chatSpeech(session.store, received.chat).auto) session.speaker.play(chat, received.message, received.version);
   if (featuresOf(session.store, received.chat).mascot) session.commentator.comment(chat, received.message, received.version);
   session.statusWriter.write(chat, received.message, received.version);
+
+  // Illustration, speech and status can start on the original while translation is still running.
+  if (!announce) return;
+  if (translation) {
+    await translation.done;
+    if (session.translator.replyTranslations.snapshot().get(chat) !== reply.id || shownReceived(session, chat, message)?.version !== translation.version) return;
+  }
+  session.cues.emit('reply-ready', chat);
 }
 
 async function polished(session: Session, chat: string, message: string, version: string) {
   await session.polisher.polish(chat, message, version);
-  await translateReceived(session, chat, message);
+  return translateReceived(session, chat, message);
 }
 
 // 다시 다듬기 (design §6.16): the post agents again on the version shown, from its text as written, which is then

@@ -3,6 +3,7 @@ import type { ChatSummary } from '../../../model/chat';
 import type { FolderTree } from '../../../model/folders';
 import { characterTexts, isUntouchedStarter, type Shelf } from '../../../model/library';
 import { ACTS } from '../../common/acts';
+import { useUnreadReplies } from '../../common/unreadReplies';
 import { useSearch } from '../../common/useSearch';
 import { ago } from '../../common/time';
 import { GuestLine } from '../../common/GuestNotice';
@@ -18,7 +19,7 @@ import { AddMenu } from './AddMenu';
 import { LayerButtons } from './LayerButtons';
 
 type Props = {
-  typing: (shelf: Shelf<ChatSummary>) => boolean;
+  activity: (shelf: Shelf<ChatSummary>) => string | undefined;
   linkOf: (shelf: Shelf<ChatSummary>) => RouteLink;
   query: string;
   onQuery: (query: string) => void;
@@ -26,8 +27,9 @@ type Props = {
   onToggleFolder: (id: string) => void;
 };
 
-export function CharacterTree({ typing, linkOf, query, onQuery, openFolders, onToggleFolder }: Props) {
+export function CharacterTree({ activity, linkOf, query, onQuery, openFolders, onToggleFolder }: Props) {
   const [sort] = useCharacterSort();
+  const { firstByCharacter } = useUnreadReplies();
   const { characters, none, folders, byFolder, loose } = useSortedLibrary(sort);
   const empty = characters.every(isUntouchedStarter) && none.chats.length === 0;
   const search = useSearch(characters, searchOf(THINGS.character.noun), ({ character }) => characterTexts(character), { query: [query, onQuery] });
@@ -37,15 +39,17 @@ export function CharacterTree({ typing, linkOf, query, onQuery, openFolders, onT
   const door = !words && tutorials.offered.length > 0 ? 1 : 0;
 
   const row = (shelf: Shelf<ChatSummary>) => {
-    const latest = shelf.chats[0];
+    const next = firstByCharacter.get(shelf.id);
+    const chat = next ? shelf.chats.find((chat) => chat.id === next) : shelf.chats[0];
     return (
       <ItemRow
         key={shelf.id ?? 'none'}
         avatar={<ShelfFace shelf={shelf} />}
         title={shelfName(shelf)}
-        time={latest?.at ? ago(latest.at) : ''}
-        typing={typing(shelf)}
-        preview={latest ? latest.preview || latest.title : shelf.character ? NO_CHATS : '모델과 대화해요'}
+        time={chat?.at ? ago(chat.at) : ''}
+        activity={next ? undefined : activity(shelf)}
+        dot={next ? '새 응답' : undefined}
+        preview={chat ? chat.preview || chat.title : shelf.character ? NO_CHATS : '모델과 대화해요'}
         {...linkOf(shelf)}
       />
     );
@@ -94,10 +98,11 @@ export function CharacterTree({ typing, linkOf, query, onQuery, openFolders, onT
       {empty && <Welcome />}
       {!empty && search.none && <Empty variant="side">{search.none}</Empty>}
       {!empty && <Viewport keys={[...(door ? ['tutorial'] : []), ...items.map(({ key }) => key)]}>{(slot) => {
-        if (slot < door) return <ItemRow avatar={<Tag tone="accent" icon={TUTORIAL.icon} />} title={TUTORIAL.open} time="" typing={false} preview={tutorials.listed} onClick={tutorials.open} />;
+        if (slot < door) return <ItemRow avatar={<Tag tone="accent" icon={TUTORIAL.icon} />} title={TUTORIAL.open} time="" preview={tutorials.listed} onClick={tutorials.open} />;
         const item = items[slot - door]!;
         return <TreeRow depth={item.depth}>{'shelf' in item ? row(item.shelf) :
           <FolderRow name={item.folder.value.name} count={byFolder.get(item.folder.id)!.inside.length}
+            dot={!opened.has(item.folder.id) && byFolder.get(item.folder.id)!.inside.some((shelf) => firstByCharacter.has(shelf.id)) ? '새 응답' : undefined}
             open={opened.has(item.folder.id)} onToggle={() => onToggleFolder(item.folder.id)} />}</TreeRow>;
       }}</Viewport>}
 

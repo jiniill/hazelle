@@ -18,13 +18,14 @@ type Props = {
   home: boolean;
   search: boolean;
   board: boolean;
-  typing: (shelf: Shelf<ChatSummary>) => boolean;
+  hasUnread: (shelf: Shelf<ChatSummary>) => boolean;
+  activity: (shelf: Shelf<ChatSummary>) => string | undefined;
   linkOf: (shelf: Shelf<ChatSummary>) => RouteLink;
-  fold: { open: boolean; onToggle: () => void } | undefined;
+  fold: { open: boolean; dot?: string; onToggle: () => void } | undefined;
 };
 
 // On wide screens these places live only here; the list page shows them on phones.
-export function SidebarRail({ shelves, current, home, search, board, typing, linkOf, fold }: Props) {
+export function SidebarRail({ shelves, current, home, search, board, activity, hasUnread, linkOf, fold }: Props) {
   const { unreadBoard } = useStanding();
   return (
     <Rail
@@ -47,9 +48,9 @@ export function SidebarRail({ shelves, current, home, search, board, typing, lin
       <Viewport keys={shelves.map((shelf) => shelf.id ?? 'none')} variant="rail" current={current && (current.id ?? 'none')}>{(index) => {
         const shelf = shelves[index]!;
         return (
-        <FaceButton key={shelf.id ?? 'none'} label={shelfName(shelf)} current={shelf === current} dot={typing(shelf)} {...linkOf(shelf)}>
-          <ShelfFace shelf={shelf} size="rail" />
-        </FaceButton>
+          <FaceButton key={shelf.id ?? 'none'} label={shelfName(shelf)} current={shelf === current} unread={hasUnread(shelf)} activity={activity(shelf)} {...linkOf(shelf)}>
+            <ShelfFace shelf={shelf} size="rail" />
+          </FaceButton>
         );
       }}</Viewport>
     </Rail>

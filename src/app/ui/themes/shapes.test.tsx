@@ -44,7 +44,7 @@ it('puts the faces of a servers rail over its actions, and the fold last of them
 });
 
 it('draws a chat as a channel by its name alone, with what was said and where it is kept under one a search found, its star in both, a title as a channel without its mark, and a people row led by the face', () => {
-  const row = (sought: boolean, place?: string) => <ChatRow title="첫 채팅" time="2일 전" typing={false} preview="어서 와요." sought={sought} face={<i>얼굴</i>} place={place} onClick={() => {}} />;
+  const row = (sought: boolean, place?: string) => <ChatRow title="첫 채팅" time="2일 전" preview="어서 와요." sought={sought} face={<i>얼굴</i>} place={place} onClick={() => {}} />;
   const card = drawn(BASE, row(true, '여관'));
   expect(card).toContain('여관 · 어서 와요.');
   expect(card).toContain('2일 전');
@@ -53,8 +53,8 @@ it('draws a chat as a channel by its name alone, with what was said and where it
   expect(channel).not.toContain('어서 와요.');
   expect(channel).not.toContain('2일 전');
   expect(rising(order(drawn(THEMES.discord, row(true, '여관')), '첫 채팅', '여관', '어서 와요.'))).toBe(true);
-  expect(drawn(THEMES.discord, <ChatRow title="첫 채팅" time="" typing preview="" sought={false} face={<i>얼굴</i>} onClick={() => {}} />)).toContain('생성 중');
-  const starred = <ChatRow title="첫 채팅" time="2일 전" typing={false} starred="즐겨찾기" preview="어서 와요." sought={false} face={<i>얼굴</i>} place="여관" onClick={() => {}} />;
+  expect(drawn(THEMES.discord, <ChatRow title="첫 채팅" time="" activity="생성 중" preview="" sought={false} face={<i>얼굴</i>} onClick={() => {}} />)).toContain('생성 중');
+  const starred = <ChatRow title="첫 채팅" time="2일 전" starred="즐겨찾기" preview="어서 와요." sought={false} face={<i>얼굴</i>} place="여관" onClick={() => {}} />;
   expect(rising(order(drawn(BASE, starred), 'aria-label="즐겨찾기"', '2일 전'))).toBe(true);
   expect(rising(order(drawn(THEMES.discord, starred), 'aria-label="즐겨찾기"', '여관'))).toBe(true);
   expect(rising(order(drawn(THEMES.kakaotalk, row(true, '여관')), '얼굴', '첫 채팅', '여관 · 어서 와요.'))).toBe(true);

@@ -153,6 +153,12 @@
   background: var(--color-accent);
 }
 
+.busy {
+  background: var(--color-rail);
+  outline: var(--border-thick) solid var(--color-accent);
+  outline-offset: calc(-2 * var(--border-thick));
+}
+
 /* servers (a rail shape): a slimmer rail of round faces, the open one squared off with a bar at the rail's edge in the
    ring's place. */
 .servers,
