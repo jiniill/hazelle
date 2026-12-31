@@ -16,6 +16,18 @@
   filter: blur(var(--backdrop-blur));
 }
 
+/* Behind the story's column, from the page's head to its foot: how much is backdropContrast.ts's. Its edges fade outside
+   the column, so on a column as wide as the page it has none. */
+.ground {
+  --fade: calc(2 * var(--read-gutter));
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--story-lead) - var(--fade));
+  width: calc(min(var(--read-width), 100%) + 2 * var(--fade));
+  background-color: color-mix(in srgb, var(--color-bg) var(--backdrop-ground, 0%), transparent);
+  mask-image: linear-gradient(to right, transparent, var(--color-accent) var(--fade), var(--color-accent) calc(100% - var(--fade)), transparent);
+}
+
 .picture::after {
   content: '';
   position: absolute;

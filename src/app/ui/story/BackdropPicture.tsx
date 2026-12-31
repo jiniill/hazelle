@@ -19,24 +19,20 @@ export function BackdropPicture({ src, veil, blur }: { src: string; veil: Shade;
     const read = sample.read;
     const element = picture.current!;
     const column = element.closest('main')!;
-    const clear = () => column.style.removeProperty('--story-ground-share');
-    const update = () => {
-      const opacity = read(getComputedStyle(element));
-      if (opacity) column.style.setProperty('--story-ground-share', `${opacity * 100}%`);
-      else clear();
-    };
+    const update = () => element.style.setProperty('--backdrop-ground', `${read(getComputedStyle(element)) * 100}%`);
     update();
     // The display can change on the document or on the character's own column.
     const changes = new MutationObserver(update);
-    for (const scope of [column, document.documentElement]) changes.observe(scope, { attributeFilter: ['data-mode', 'data-bg', 'data-ink', 'data-theme', 'data-dialogue'] });
+    for (const scope of [column, document.documentElement]) changes.observe(scope, { attributeFilter: ['data-mode', 'data-bg', 'data-ink', 'data-accent', 'data-theme'] });
     return () => {
       changes.disconnect();
-      clear();
+      element.style.removeProperty('--backdrop-ground');
     };
   }, [src, sample, veil]);
   return (
     <div ref={picture} className={`${styles.picture} ${VEIL[veil]}`} aria-hidden>
       <img key={src} className={`${styles.image} ${BLUR[blur]}`} src={src} alt="" onLoad={(event) => setSample({ src, read: samplePicture(event.currentTarget) })} />
+      <div className={styles.ground} />
     </div>
   );
 }
