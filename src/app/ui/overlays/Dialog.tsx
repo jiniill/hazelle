@@ -36,15 +36,16 @@ type Props = {
 
 export function Dialog({ title, note, onClose, onSubmit, actions, actionsLayout = 'row', size = 'normal', picture, toolbar, footer, pages, children }: Props) {
   const scrim = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // Only the scrim itself is outside: the toast sits above the dialog and stays pressable while it is open.
-  useLayer(true, { outside: (target) => target === scrim.current, close: onClose, takesBack: true });
+  useLayer(true, { outside: (target) => target === scrim.current, close: onClose, takesBack: true, scroll });
   const trap = useFocusTrap(box);
   const paged = stepping(pages);
   const swipe = useSwipe(paged);
   const body = (
     <>
-      <div className={styles.body}>{children}</div>
+      <div ref={scroll} className={styles.body}>{children}</div>
       {actions && <ButtonSlot value="md">{actionsLayout === 'full' ? actions : <Row kind="actions">{actions}</Row>}</ButtonSlot>}
     </>
   );

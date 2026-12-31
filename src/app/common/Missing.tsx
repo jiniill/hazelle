@@ -1,6 +1,6 @@
 import { KEEP_DAYS, type Removable } from '../../model/library';
 import { backBar } from '../shell/router';
-import { BIN, FEATURES_TITLE, PAGES, THINGS, TOOL } from './words';
+import { BIN, BOARD, FEATURES_TITLE, PAGES, THINGS, TOOL } from './words';
 import type { Back } from '../shell/routes';
 import { Empty, NavBar, Screen } from '../ui';
 import { withParticle } from './particles';
@@ -13,6 +13,7 @@ const binnedNamed = (noun: string) => ({ title: noun, message: `삭제된 ${with
 const lost = (kind: Removable) => lostNamed(THINGS[kind].noun);
 const binned = (kind: Removable) => binnedNamed(THINGS[kind].noun);
 export const ABSENT = {
+  post: { title: BOARD.title, message: notFound('글') },
   chat: lost('chat'),
   'deleted-chat': binned('chat'),
   'deleted-prompt': binned('prompt'),

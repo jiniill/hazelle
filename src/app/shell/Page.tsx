@@ -11,7 +11,7 @@ import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
 import { GuestLine } from '../common/GuestNotice';
 import { Missing, type Absent } from '../common/Missing';
-import { ScreenLoad, screenChunk } from '../common/ScreenLoad';
+import { ScreenLoad, overlayChunk, screenChunk } from '../common/ScreenLoad';
 import { findStarred } from '../common/RolePicker';
 import { NO_CHARACTER, CHAT_LOADING } from '../common/words';
 import { useWorn } from '../display';
@@ -78,7 +78,7 @@ const TranslatorScreen = screenChunk(() => import('../tools/TranslatorScreen'), 
 const SpeakerScreen = screenChunk(() => import('../tools/SpeakerScreen'), (module) => module.SpeakerScreen);
 const CalculatorScreen = screenChunk(() => import('../tools/CalculatorScreen'), (module) => module.CalculatorScreen);
 const SearchScreen = screenChunk(() => import('../search/SearchScreen'), (module) => module.SearchScreen);
-const ChatSide = screenChunk(() => import('./ChatSide'), (module) => module.ChatSide);
+const ChatSide = overlayChunk(() => import('./ChatSide'), (module) => module.ChatSide);
 
 // Start with the requested route, even while Layout is still showing the previous page during a chat's load.
 export function usePreparePage(kind: Route['kind']) {

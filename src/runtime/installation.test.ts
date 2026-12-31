@@ -3,12 +3,15 @@ import { reloadScreen, screenImport, watchScreenFiles } from './installation';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('keeps the failed stylesheet on its screen and rechecks only missing build files on a manual retry', async () => {
+it('waits for a replacement stylesheet before retrying and rechecks only remaining misses on reload', async () => {
   const origin = 'https://example.test';
   const reload = vi.fn();
   const fetch = vi.fn().mockRejectedValue(new Error('offline'));
   const listen = vi.fn();
+  let loaded!: () => void;
   class Link {
+    cloneNode() { return new Link(this.rel, this.href); }
+    replaceWith(next: { onload: () => void }) { loaded = next.onload; }
     constructor(readonly rel: string, readonly href: string) {}
   }
   vi.stubGlobal('location', { origin, reload });
@@ -30,11 +33,14 @@ it('keeps the failed stylesheet on its screen and rechecks only missing build fi
   const request = vi.fn().mockRejectedValueOnce(error).mockResolvedValue({});
   const open = screenImport(request);
   await expect(open()).rejects.toBe(error);
-  await expect(open()).rejects.toBe(error);
+  const retry = open();
   expect(request).toHaveBeenCalledOnce();
+  loaded();
+  await expect(retry).resolves.toEqual({});
+  expect(request).toHaveBeenCalledTimes(2);
   expect(fetch).not.toHaveBeenCalled();
   await reloadScreen();
   const head = expect.objectContaining({ method: 'HEAD', cache: 'reload', redirect: 'error' });
-  expect(fetch.mock.calls).toEqual([[sheet, head], [script, head]]);
+  expect(fetch.mock.calls).toEqual([[script, head]]);
   expect(reload).toHaveBeenCalledOnce();
 });

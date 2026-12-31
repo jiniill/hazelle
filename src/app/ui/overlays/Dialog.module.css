@@ -34,6 +34,7 @@
   margin: calc(-1 * var(--focus-ring-reach));
   padding: var(--focus-ring-reach);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The body and the actions under it stand in the dialog's column, the actions pinned as the footer is. */

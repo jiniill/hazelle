@@ -1,0 +1,54 @@
+import { act, useEffect, type RefObject } from 'react';
+import { afterEach, expect, it, vi } from 'vitest';
+import { probeRoot } from '../probe';
+import { PhraseField } from './PhraseField';
+
+afterEach(() => vi.unstubAllGlobals());
+
+function probe() {
+  const root = probeRoot();
+  const field = { value: '' };
+  const change = vi.fn();
+  const flush = vi.fn();
+  let input!: { ref: RefObject<typeof field>; onBlur: () => void; onKeyDown: (event: { key: string; nativeEvent: { isComposing: boolean; keyCode: number }; preventDefault: () => void }) => void };
+  function Probe({ phrases }: { phrases: string[] }) {
+    useEffect(() => () => flush(), []);
+    input = PhraseField({ label: '키워드', phrases, onChange: change }).props.children[1].props;
+    input.ref.current = field;
+    return null;
+  }
+  const render = (phrases: string[]) => act(() => root.render(<Probe phrases={phrases} />));
+  render(['a']);
+  return { field, change, flush, render, blur: () => input.onBlur(), enter: (isComposing: boolean) => input.onKeyDown({ key: 'Enter', nativeEvent: { isComposing, keyCode: 13 }, preventDefault() {} }), close: () => act(() => root.unmount()) };
+}
+
+it('commits once across composing Enter, Enter, blur and closing, preserving spaces', () => {
+  const p = probe();
+  p.field.value = '  끝 말  ';
+  p.enter(true);
+  expect(p.change).not.toHaveBeenCalled();
+  p.enter(false);
+  p.blur();
+  p.close();
+  expect(p.change).toHaveBeenCalledExactlyOnceWith(['a', '  끝 말  ']);
+});
+
+it('commits on blur except blanks and duplicates', () => {
+  const p = probe();
+  for (const draft of [' ', 'a', 'b']) {
+    p.field.value = draft;
+    p.blur();
+  }
+  expect(p.change).toHaveBeenCalledExactlyOnceWith(['a', 'b']);
+  p.close();
+});
+
+it('adds to the latest phrases before the editor flushes when the panel disappears without blur', () => {
+  const p = probe();
+  p.field.value = 'b';
+  p.render(['a', 'c']);
+  expect(p.change).not.toHaveBeenCalled();
+  p.close();
+  expect(p.change).toHaveBeenCalledExactlyOnceWith(['a', 'c', 'b']);
+  expect(p.change).toHaveBeenCalledBefore(p.flush);
+});

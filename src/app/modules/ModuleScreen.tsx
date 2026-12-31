@@ -22,7 +22,7 @@ import { ALWAYS, BIN_KEEPS, moduleName, PAGES, promptName, SAVE_FAILED, STATUS }
 import { useCaptured, useChildren, useLibrary, useSettings, useStore, useStored } from '../session';
 import { backBar, navigate, openPart } from '../shell/router';
 import { characterPage, type Back, type ModulePane } from '../shell/routes';
-import { useMaking } from '../common/useMaking';
+import { useJustMade, useMaking } from '../common/useMaking';
 import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
 import { Avatar, Empty, Facts, List, ListItem, MenuItem, NavBar, Screen, Section, SettingGroup, SettingRow, Switch, Text, TextField, useWide } from '../ui';
@@ -65,7 +65,7 @@ export function useModuleEditor({ id, value }: Stored<'module'>, page: 'modules'
   const top = (
     <NavBar
       title={name}
-      rename={{ label: `${noun} 이름`, placeholder: moduleName(name), onChange: (next) => autosave.change({ name: next }) }}
+      rename={{ focus: useJustMade(id), label: `${noun} 이름`, placeholder: moduleName(name), onChange: (next) => autosave.change({ name: next }) }}
       status={autosave.words}
       {...backBar(back)}
       menu={{

@@ -7,6 +7,7 @@ const GONE = '찾을 수 없어요. 삭제됐거나 주소가 잘못됐어요.';
 
 it('builds each kind’s missing and binned page from its noun with the particle it takes', () => {
   expect(ABSENT).toEqual({
+    post: { title: '게시판', message: `이 글을 ${GONE}` },
     chat: { title: '채팅', message: `이 채팅을 ${GONE}` },
     'deleted-chat': { title: '채팅', message: `삭제된 채팅이에요. ${RESTORE}` },
     'deleted-prompt': { title: '프롬프트', message: `삭제된 프롬프트예요. ${RESTORE}` },

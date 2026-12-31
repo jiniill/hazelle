@@ -64,7 +64,7 @@ export function TextField({ label, showLabel = true, kind = 'text', value, onCha
   const big = useBigEdit(expand, label, (copy) =>
     language ? <CodeField label={label} value={value} onChange={onChange} language={language} prose={kind !== 'key'} area={copy.area} caret={copy.caret} asides={aside && [aside(value)]} /> : <textarea ref={copy.area} className={`${look} ${styles.big}`} aria-label={label} data-autofocus {...typed} {...shared} />,
   count);
-  const own = { id, 'aria-label': showLabel ? undefined : label, 'aria-describedby': note ? noteId : undefined, autoFocus: focus !== false, onFocus: focus === 'select' ? (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => event.currentTarget.select() : undefined, ...shared };
+  const own = { id, 'aria-label': showLabel ? undefined : label, 'aria-describedby': note ? noteId : undefined, autoFocus: focus !== false, 'data-autofocus': focus === 'select' || undefined, onFocus: focus === 'select' ? (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => event.currentTarget.select() : undefined, ...shared };
   return (
     <>
       <div className={styles.field} {...big.wrap}>

@@ -4,7 +4,7 @@ import { IMPORT_ACCEPT } from '../../engine/import/extensions';
 import { PRESET_EXTENSIONS } from '../../engine/import/preset';
 import { markImportNoticed } from '../../runtime/chat/chat-context';
 import { ImportContext } from '../common/importing';
-import { screenChunk } from '../common/ScreenLoad';
+import { overlayChunk } from '../common/ScreenLoad';
 import { IMPORTING } from '../common/words';
 import { useSettings, useStore } from '../session';
 import { useRoute } from '../shell/router';
@@ -18,7 +18,7 @@ export type ImportRequest =
   | { kind: 'link'; text: string }
   | { kind: 'move' };
 
-const ImportFlow = screenChunk(() => import('./ImportFlow'), (module) => module.ImportFlow, (
+const ImportFlow = overlayChunk(() => import('./ImportFlow'), (module) => module.ImportFlow, (
   <Dialog title={IMPORTING.busy}><Progress late steps={[]} /></Dialog>
 ));
 
@@ -74,7 +74,10 @@ export function ImportProvider({ children }: { children: ReactNode }) {
         </ConfirmDialog>
       )}
       {dragging && <DropOverlay>여기에 파일을 놓으면 가져와요</DropOverlay>}
-      {request !== undefined && <ImportFlow request={request} onTaken={() => setRequest(null)} />}
+      {request !== undefined && <ImportFlow request={request} onTaken={() => setRequest(null)} onClose={() => {
+        if (request?.kind === 'files') request.done?.(false);
+        setRequest(undefined);
+      }} />}
     </ImportContext.Provider>
   );
 }

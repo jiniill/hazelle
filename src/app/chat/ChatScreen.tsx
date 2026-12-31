@@ -7,7 +7,7 @@ import type { Back } from '../shell/routes';
 import { useShortcut } from '../shortcuts';
 import { useToastFloor } from '../toast';
 import { useDisplay, useWorn } from '../display';
-import { screenChunk } from '../common/ScreenLoad';
+import { overlayChunk } from '../common/ScreenLoad';
 import { backdropShades } from '../common/reading';
 import { useAssetUrl } from '../session';
 import { day } from '../common/time';
@@ -31,18 +31,18 @@ import { PACES, useGlide } from './useGlide';
 import type { SearchSeed } from './useChatSearch';
 
 // Keep the story and composer mounted while a panel or dialog loads.
-const ChatInspect = screenChunk(() => import('./ChatInspect'), (module) => module.ChatInspect, null);
-const ChatInfo = screenChunk(() => import('./ChatInfo'), (module) => module.ChatInfo, null);
-const ChatMemory = screenChunk(() => import('./ChatMemory'), (module) => module.ChatMemory, null);
-const ChatMemoryRecord = screenChunk(() => import('./ChatMemoryRecord'), (module) => module.ChatMemoryRecord, null);
-const ChatPhone = screenChunk(() => import('./ChatPhone'), (module) => module.ChatPhone, null);
-const ChatStateDetail = screenChunk(() => import('./ChatStateDetail'), (module) => module.ChatStateDetail, null);
-const ChatQuickSettings = screenChunk(() => import('./ChatQuickSettings'), (module) => module.ChatQuickSettings, null);
-const ChatToolPanel = screenChunk(() => import('./ChatToolPanel'), (module) => module.ChatToolPanel, null);
-const ChatDialogs = screenChunk(() => import('./ChatDialogs'), (module) => module.ChatDialogs, null);
+const ChatInspect = overlayChunk(() => import('./ChatInspect'), (module) => module.ChatInspect);
+const ChatInfo = overlayChunk(() => import('./ChatInfo'), (module) => module.ChatInfo);
+const ChatMemory = overlayChunk(() => import('./ChatMemory'), (module) => module.ChatMemory);
+const ChatMemoryRecord = overlayChunk(() => import('./ChatMemoryRecord'), (module) => module.ChatMemoryRecord);
+const ChatPhone = overlayChunk(() => import('./ChatPhone'), (module) => module.ChatPhone);
+const ChatStateDetail = overlayChunk(() => import('./ChatStateDetail'), (module) => module.ChatStateDetail);
+const ChatQuickSettings = overlayChunk(() => import('./ChatQuickSettings'), (module) => module.ChatQuickSettings);
+const ChatToolPanel = overlayChunk(() => import('./ChatToolPanel'), (module) => module.ChatToolPanel);
+const ChatDialogs = overlayChunk(() => import('./ChatDialogs'), (module) => module.ChatDialogs);
 
 // The lorebook panel brings the lorebook editor and the CBS language with it, so a chat loads them only when it opens.
-const ChatLore = screenChunk(() => import('./ChatLore'), (module) => module.ChatLore, null);
+const ChatLore = overlayChunk(() => import('./ChatLore'), (module) => module.ChatLore);
 
 const STEP_LABELS = { up: '위로 · 길게 누르면 맨 위로', down: '아래로 · 길게 누르면 맨 아래로' };
 
@@ -113,7 +113,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
         dockRef={useToastFloor()}
         panel={
           panel?.kind === 'settings' ? (
-            <ChatQuickSettings chat={chat} />
+            <ChatQuickSettings chat={chat} onClose={actions.closePanel} />
           ) : panel?.kind === 'toggles' ? (
             <ChatToggles card={chat.card} toggles={chat.toggles} toggleOwner={chat.toggleOwner} onFlip={actions.flip} onWrite={actions.writeToggle} onReset={actions.resetToggles} onKeep={actions.keepDefault} onPreset={actions.pickPreset} sectionNow={actions.sectionNow} onEdit={(section) => actions.side(toggleEditor(section))} onClose={actions.closePanel} />
           ) : panel?.kind === 'info' ? (
@@ -132,7 +132,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
               onCarry={() => actions.openDialog('carry')}
               onFind={actions.find}
               onResponse={(call) => actions.openInspect('log', call)}
-              renderRecord={(record) => <ChatMemoryRecord {...record} actions={actions} />}
+              renderRecord={(record) => <ChatMemoryRecord {...record} actions={actions} onClose={actions.closePanel} />}
             />
           ) : panel?.kind === 'bookmarks' ? (
             chat.item && <ChatBookmarks item={chat.item} messages={chat.messages} texts={chat.texts} names={chat.names} onShow={actions.showBookmark} onUnmark={actions.bookmark} onRename={actions.renameBookmark} onClose={actions.closePanel} />
@@ -191,7 +191,7 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
           <ChatLog chat={chat} />
         </ToolsFollowContext>
       </ChatFrame>
-      {(chat.dialog || chat.reshaping) && <ChatDialogs chat={chat} />}
+      {(chat.dialog || chat.reshaping) && <ChatDialogs chat={chat} onClose={chat.reshaping ? () => actions.reshape(null) : actions.closeDialog} />}
     </>
   );
 }

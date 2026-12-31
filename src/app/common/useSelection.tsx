@@ -54,8 +54,7 @@ export function useSelection() {
     // actions: what is done to the pick, after 취소.
     bar: ({ counted, ask, every, why }: Bar, actions: ReactNode) =>
       picked && (
-        <SelectionBar>
-          <span>{[picked.size ? `${counted(picked.size)} 선택됨` : ask, why].filter(Boolean).join(' · ')}</span>
+        <SelectionBar label={[picked.size ? `${counted(picked.size)} 선택됨` : ask, why].filter(Boolean).join(' · ')}>
           {every && (
             <Button variant="secondary" size="sm" onClick={() => all(every)}>
               모두 선택

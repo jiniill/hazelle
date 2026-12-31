@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useState } from 'react';
+import { useEffectEvent, useLayoutEffect, useRef } from 'react';
 import { Icon } from '../foundation/Icon';
 import { enterActs } from '../foundation/keys';
 import { NO_AUTOFILL } from '../foundation/noAutofill';
@@ -9,7 +9,17 @@ type Props = { label: string; phrases: string[]; onChange: (phrases: string[]) =
 
 // A phrase is kept exactly as typed: a stop phrase's spaces are part of it.
 export function PhraseField({ label, phrases, onChange }: Props) {
-  const [draft, setDraft] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const commit = () => {
+    const field = input.current!;
+    const draft = field.value;
+    if (!draft.trim() || phrases.includes(draft)) return;
+    field.value = '';
+    onChange([...phrases, draft]);
+  };
+  // Run before the owning editor flushes its save queue in passive cleanup, even when removal skips blur.
+  const onExit = useEffectEvent(commit);
+  useLayoutEffect(() => () => onExit(), []);
   return (
     <div className={styles.field} role="group" aria-label={label}>
       {phrases.map((phrase) => (
@@ -26,13 +36,9 @@ export function PhraseField({ label, phrases, onChange }: Props) {
         {...NO_AUTOFILL}
         aria-label={`${label} 추가`}
         placeholder="입력 후 Enter"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        {...enterActs(() => {
-          if (!draft.trim() || phrases.includes(draft)) return;
-          onChange([...phrases, draft]);
-          setDraft('');
-        })}
+        ref={input}
+        onBlur={commit}
+        {...enterActs(commit)}
       />
     </div>
   );

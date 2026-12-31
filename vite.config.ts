@@ -1,3 +1,4 @@
+import { retryImports } from './scripts/retry-imports';
 import { preparePage } from './scripts/prepare-page';
 import { sandbox } from './scripts/sandbox';
 import { compressedAssets } from './scripts/compress';
@@ -6,7 +7,7 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  plugins: [react(), sandbox(), preparePage(), compressedAssets()],
+  plugins: [react(), sandbox(), preparePage(), retryImports(), compressedAssets()],
   server: { proxy: { '/api': 'http://localhost:8080' } },
   // The server swaps this placeholder for each page load's own nonce (server/static NONCE).
   html: { cspNonce: 'HAZELLE_NONCE' },

@@ -12,7 +12,7 @@ import styles from './NavBar.module.css';
 type Back = { backLabel: string; onBack: () => void; close?: boolean } | { backLabel?: never; onBack?: never; close?: never };
 export type NavBarProps = {
   title: string;
-  rename?: { label: string; placeholder: string; blank?: string; onChange: (title: string) => void };
+  rename?: { focus?: boolean; label: string; placeholder: string; blank?: string; onChange: (title: string) => void };
   description?: ReactNode;
   // What the page's thing is, behind an ⓘ by the title.
   help?: Help;
@@ -37,7 +37,7 @@ export function NavBar({ title, rename, description, help, others, status, backL
       )}
       <div className={styles.titles}>
         <span className={others ? `${styles.name} ${styles.switched}` : styles.name}>
-          <h1 className={heading} title={rename ? undefined : title}>{rename ? <TitleField label={rename.label} value={title} placeholder={rename.placeholder} blank={rename.blank} onChange={rename.onChange} place={line ? 'line' : 'page'} /> : title}</h1>
+          <h1 className={heading} title={rename ? undefined : title}>{rename ? <TitleField {...rename} value={title} place={line ? 'line' : 'page'} /> : title}</h1>
           {help && <Hint label={title}>{help}</Hint>}
           {others && (
             <Menu label={others.label} place="below-end" trigger={(opener) => <IconButton icon={ChevronsUpDown} size="sm" label={others.label} {...opener} />}>

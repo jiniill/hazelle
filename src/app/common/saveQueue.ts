@@ -162,6 +162,11 @@ export class Saves {
     return made.queue;
   }
 
+  remove<R extends { ok: boolean }>(key: string, task: () => Promise<R>): Promise<R | null> {
+    const entry = this.queues.get(key);
+    return entry ? entry.queue.remove(task) : task();
+  }
+
   flush(key: string): Promise<boolean> {
     return this.queues.get(key)?.queue.flush() ?? Promise.resolve(true);
   }
