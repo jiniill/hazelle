@@ -18,6 +18,6 @@ it.each(['cards', 'channels', 'titles', 'people'] as const)('distinguishes picke
 });
 
 it('keeps the selection words separate from a wrapping group of actions', () => {
-  const bar = renderToStaticMarkup(<SelectionBar label="채팅을 선택해 주세요"><button>취소</button><button>삭제</button></SelectionBar>);
-  expect(bar).toMatch(/<span>채팅을 선택해 주세요<\/span><div[^>]*><button>취소<\/button><button>삭제<\/button><\/div>/);
+  const bar = renderToStaticMarkup(<SelectionBar label="0개 선택됨"><button>취소</button><button>삭제</button></SelectionBar>);
+  expect(bar).toMatch(/<span>0개 선택됨<\/span><div[^>]*><button>취소<\/button><button>삭제<\/button><\/div>/);
 });

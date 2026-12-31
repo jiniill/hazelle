@@ -1,4 +1,4 @@
-import type { LucideIcon } from 'lucide-react';
+import { Bookmark, Pin, Square, Star, type LucideIcon } from 'lucide-react';
 import type { Ref } from 'react';
 import { Icon } from '../foundation/Icon';
 import { useShape } from '../foundation/theme';
@@ -30,6 +30,7 @@ type Props = {
 
 // label is required: an icon-only button has no other accessible name.
 export function IconButton({ icon, label, title = label, onClick, pressed, current, popup, expanded, ref, size = 'md', busy = false, disabled = false, dot = false, count = 0, rail = false }: Props) {
+  const filled = pressed && (icon === Star || icon === Bookmark || icon === Pin || icon === Square);
   const labelled = useShape('rail') === 'labels' && rail;
   return (
     <button
@@ -53,7 +54,7 @@ export function IconButton({ icon, label, title = label, onClick, pressed, curre
           {icon}
         </span>
       ) : (
-        <Icon icon={icon} size={size === 'md' ? 'md' : 'sm'} />
+        <Icon icon={icon} filled={filled} size={size === 'md' ? 'md' : 'sm'} />
       )}
       {labelled && (
         <span className={styles.caption} aria-hidden>

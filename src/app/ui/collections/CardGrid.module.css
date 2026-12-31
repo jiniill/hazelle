@@ -204,7 +204,8 @@
 }
 
 .bar > :first-child {
-  flex: 1 0 auto;
+  flex: 1 0 var(--selection-count-width);
+  font-variant-numeric: tabular-nums;
   max-width: 100%;
 }
 

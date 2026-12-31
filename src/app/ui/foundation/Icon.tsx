@@ -1,8 +1,8 @@
 import { Check, CircleAlert, Star, type LucideIcon } from 'lucide-react';
 import styles from './Icon.module.css';
 
-export function Icon({ icon: Glyph, size = 'md' }: { icon: LucideIcon; size?: 'sm' | 'md' }) {
-  return <Glyph className={`${styles.icon} ${styles[size]}`} aria-hidden />;
+export function Icon({ icon: Glyph, size = 'md', filled = false }: { icon: LucideIcon; filled?: boolean; size?: 'sm' | 'md' }) {
+  return <Glyph fill={filled ? 'currentColor' : 'none'} className={`${styles.icon} ${styles[size]}`} aria-hidden />;
 }
 
 // The mark of a row whose thing cannot run now: why, to a pointer resting on it and to a screen reader.
@@ -22,7 +22,7 @@ export function DotMark({ label }: { label: string }) {
 export function StarMark({ label }: { label: string }) {
   return (
     <span className={styles.star} role="img" aria-label={label}>
-      <Icon icon={Star} size="sm" />
+      <Icon icon={Star} filled size="sm" />
     </span>
   );
 }

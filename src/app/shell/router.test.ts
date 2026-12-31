@@ -127,6 +127,21 @@ describe('back with overlays open', () => {
     return { page, overlays };
   }
 
+  it('replaces the credential dialog with the connection and backs out to the failed chat', async () => {
+    const { page, overlays } = start();
+    const id = '6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b';
+    navigate({ kind: 'chat', id });
+    navigate({ kind: 'connection', id, credentials: true });
+    await overlays.set('dialog');
+    expect(page.url()).toBe(`/chats/${id}#/connections/${id}?credentials=1`);
+    navigate({ kind: 'connection', id }, { replace: true });
+    await overlays.set();
+    page.land();
+    expect(page.url()).toBe(`/chats/${id}#/connections/${id}`);
+    page.back();
+    expect(page.url()).toBe(`/chats/${id}`);
+  });
+
   it('closes the newest and stays, and the next back goes on as usual', async () => {
     const { page, overlays } = start();
     navigate(MINE);

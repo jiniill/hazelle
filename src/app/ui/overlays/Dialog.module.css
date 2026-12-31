@@ -17,6 +17,7 @@
   --box-inset: 0px;
   --section-title: initial;
   --section-gap: initial;
+  outline: none;
 
   width: var(--dialog-width);
   max-width: 100%;

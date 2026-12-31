@@ -25,13 +25,18 @@ it('counts only a layer that takes back, and closes the newest as Esc does', asy
   }
 });
 
-it('opens on a marked control, else a place to type before the head\'s ×, and on a search only under a mouse', () => {
-  const box = (found: Record<string, string>) => ({ querySelector: (selector: string) => found[selector] ?? null }) as unknown as ParentNode;
+it('opens on the dialog instead of its close button, after marked controls and fields', () => {
+  const close = { closest: () => true };
+  const control = { closest: () => false };
+  const box = (found: Record<string, unknown>) => ({ querySelector: (selector: string) => found[selector] ?? null }) as unknown as HTMLElement;
   const field = openingField(true);
-  expect(openingStop(box({ '[data-autofocus]': 'editor', [field]: 'name', button: '×' }), true)).toBe('editor');
-  expect(openingStop(box({ [field]: 'name', button: '×' }), true)).toBe('name');
-  expect(openingStop(box({ button: '×' }), true)).toBe('×');
-  expect(openingStop(box({ [field]: 'search', button: '×' }), false)).toBe('×');
+  const dialog = box({ [field]: control, button: close });
+  expect(openingStop(box({ '[data-autofocus]': control, [field]: close }), true)).toBe(control);
+  expect(openingStop(dialog, true)).toBe(control);
+  expect(openingStop(dialog, false)).toBe(dialog);
+  const plain = box({ button: close });
+  expect(openingStop(plain, true)).toBe(plain);
+  expect(openingStop(box({ button: control }), true)).toBe(control);
   expect(openingField(false)).toContain('[type="search"]');
 });
 
@@ -163,12 +168,13 @@ it('opens a trap by the opening rule, takes the focus back in when its control g
     },
   );
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  type Control = { name: string; isConnected: boolean; matches: () => boolean; focus: () => void };
+  type Control = { name: string; closest: () => null; isConnected: boolean; matches: () => boolean; focus: () => void };
   let focusin: (event: { target: unknown }) => void = () => {};
   const control = (name: string): Control => ({
     name,
     isConnected: true,
     matches: () => false,
+    closest: () => null,
     focus() {
       Object.assign(document, { activeElement: this });
       focusin({ target: this });
@@ -285,6 +291,11 @@ it('keeps scrolling keys inside the top dialog from its opening button or BODY, 
   };
   try {
     await act(() => root.render(<Probe />));
+    expect(press(' ', 'dialog')).toHaveBeenCalledOnce();
+    expect(body.scrollTop).toBe(200);
+    expect(press(' ')).not.toHaveBeenCalled();
+    expect(press('Enter', 'dialog')).not.toHaveBeenCalled();
+    press('Home');
     expect(press('ArrowDown')).toHaveBeenCalledOnce();
     expect(body.scrollTop).toBe(24);
     press('PageDown', 'body');

@@ -74,11 +74,11 @@ it('focuses on opening and deletion without scrolling, skipping touch, occupied 
   const pointer = { matches: true };
   vi.stubGlobal('matchMedia', () => pointer);
   const focus = vi.fn();
-  function Probe({ removals, occupied }: { removals: number; occupied: boolean }) {
-    useComposerFocus(removals, occupied).current = { focus } as unknown as HTMLTextAreaElement;
+  function Probe({ focusRequests, occupied }: { focusRequests: number; occupied: boolean }) {
+    useComposerFocus(focusRequests, occupied).current = { focus } as unknown as HTMLTextAreaElement;
     return null;
   }
-  const draw = (removals: number, occupied = false) => act(() => root.render(<Probe removals={removals} occupied={occupied} />));
+  const draw = (focusRequests: number, occupied = false) => act(() => root.render(<Probe focusRequests={focusRequests} occupied={occupied} />));
   try {
     Object.assign(document, { activeElement: { matches: () => true, closest: () => null } });
     await draw(0);

@@ -239,16 +239,39 @@ it('leads only credential failures with the original connection, using its sign-
     const [first, retry] = await actions({ kind: 'provider', status: 403, detail: '' });
     expect(first!.children).toBe('키 바꾸기');
     first!.onClick!();
-    expect(navigate).toHaveBeenCalledWith({ kind: 'connection', id: 'original' });
+    expect(navigate).toHaveBeenCalledWith({ kind: 'connection', id: 'original', credentials: true });
     expect(retry).toMatchObject({ children: '다시 시도', variant: 'secondary' });
     expect(await lead({ kind: 'refused', code: 'unreadable-key' })).toBe('키 바꾸기');
     expect(await lead({ kind: 'provider', status: 429, detail: '401 invalid key' })).toBe('다시 시도');
     connection.value.type = 'copilot';
     const auth = { kind: 'provider' as const, status: 401, detail: '' };
-    expect(await lead(auth)).toBe('다시 로그인');
+    const [signIn] = await actions(auth);
+    expect(signIn!.children).toBe('다시 로그인');
+    signIn!.onClick!();
+    expect(navigate).toHaveBeenLastCalledWith({ kind: 'connection', id: 'original', credentials: true });
     expect(await lead({ kind: 'no-token' })).toBe('다시 로그인');
     connection = null;
     expect(await lead(auth)).toBe('다시 시도');
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it('requests composer focus after the failed version leaves only once a different model is picked', async () => {
+  const root = probeRoot();
+  const receipt = { state: 'failed', error: { kind: 'no-token' } } as Receipt;
+  const reply: Shown = { id: 'fail', role: 'assistant', at: 1, selected: 0, live: null, versions: [{ id: 'v', seed: 'v', text: '', at: 1, receipt, edited: false }] };
+  const chat = frame([reply]);
+  const set = vi.fn();
+  const retry = vi.fn();
+  const focusAfter = vi.fn();
+  try {
+    await act(() => root.render(<ChatLog chat={{ ...chat, busy: false, modelMenu: { ...modelMenu, set }, actions: { ...chat.actions, retry, focusAfter } }} />));
+    controls(rendered.mock.lastCall![0].children, Button).find((button) => button.children === '다른 모델로')!.onClick!();
+    expect(focusAfter).not.toHaveBeenCalled();
+    set.mock.lastCall![0].afterPick();
+    expect(focusAfter).toHaveBeenCalledExactlyOnceWith(reply);
+    expect(retry).toHaveBeenCalledExactlyOnceWith(reply);
   } finally {
     await act(() => root.unmount());
   }

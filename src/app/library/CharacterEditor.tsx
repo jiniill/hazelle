@@ -236,7 +236,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
             help="채팅에서 {{char}} 자리에 캐릭터 이름 대신 들어가요."
           />
           <TextField label="제작자" value={text.creator} onChange={(creator) => change({ creator })} />
-          <SettingRow label="태그" wide control={<PhraseField label="태그" phrases={text.tags} onChange={(tags) => change({ tags })} />} />
+          <PhraseField label="태그" showLabel phrases={text.tags} onChange={(tags) => change({ tags })} />
         </Section>
         <Section title="소개" action={readingSwitch([card.creatorNotes])}>
           {translatorMissing}

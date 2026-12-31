@@ -5,17 +5,32 @@ afterEach(() => vi.unstubAllGlobals());
 
 const gray = (level: number) => [level, level, level];
 
+const plain = (rgb: number[]) => new Uint8ClampedArray([...rgb, 255]);
+
+it('uses the least ground for nine tenths of the sample, including transparent cells on the page', () => {
+  const pixels = new Uint8ClampedArray(16 * 16 * 4);
+  const opacity = () => groundOpacity(pixels, 0, gray(0), gray(255));
+  pixels.fill(255, 0, 25 * 4);
+  expect(opacity()).toBe(0);
+  expect(groundOpacity(pixels, 0, gray(255), gray(0))).toBe(0);
+  pixels.fill(255, 0, 26 * 4);
+  expect(opacity()).toBe(0.54);
+  for (let i = 0; i < 256; i++) pixels.set([...gray(i % 16 < 8 ? 0 : 255), 255], i * 4);
+  expect(opacity()).toBe(0.54);
+  expect(groundOpacity(pixels, 0, gray(255), gray(0))).toBe(0.46);
+});
+
 it('adds only the paper needed after the veil, in both display modes', () => {
   const black = gray(0);
   const white = gray(255);
-  const light = groundOpacity(black, 0, white, black);
+  const light = groundOpacity(plain(black), 0, white, black);
   expect(light).toBeCloseTo(0.46);
-  expect(groundOpacity(black, 0.35, white, black)).toBeCloseTo(0.17);
-  expect(groundOpacity(black, 0.6, white, black)).toBe(0);
-  expect(groundOpacity(white, 0, white, black)).toBe(0);
-  expect(groundOpacity(white, 0, black, white)).toBeCloseTo(0.54);
-  expect(groundOpacity(gray(118), 0, black, white)).toBe(0);
-  expect(groundOpacity(gray(119), 0, black, white)).toBeGreaterThan(0);
+  expect(groundOpacity(plain(black), 0.35, white, black)).toBeCloseTo(0.17);
+  expect(groundOpacity(plain(black), 0.6, white, black)).toBe(0);
+  expect(groundOpacity(plain(white), 0, white, black)).toBe(0);
+  expect(groundOpacity(plain(white), 0, black, white)).toBeCloseTo(0.54);
+  expect(groundOpacity(plain(gray(118)), 0, black, white)).toBe(0);
+  expect(groundOpacity(plain(gray(119)), 0, black, white)).toBeGreaterThan(0);
 });
 
 it('samples once across veil changes and leaves an unreadable picture alone', () => {

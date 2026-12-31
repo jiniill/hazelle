@@ -47,7 +47,7 @@ function tags(model: Model): string[] {
     .map((filter) => filter.label);
 }
 
-export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'connection'>; back: Back }) {
+export function ConnectionModelsScreen({ stored, credentials, back }: { stored: Stored<'connection'>; credentials?: boolean; back: Back }) {
   const { store } = useSession();
   const { retries: shared, profile: defaultProfile, models } = useSettings();
   const toast = useToast();
@@ -57,7 +57,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
   const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
   const [copying, setCopying] = useState<Model | null>(null);
-  const [keying, setKeying] = useState(false);
+  const closeCredentials = () => navigate({ kind: 'connection', id }, { replace: true });
   const naming = useAutosave<{ label: string }>(`connection:${id}`, ({ label }) => renameConnection(store, id, label!.trim()));
   const label = naming.unsaved.label ?? connection.label;
   const rename = { label: '연결 이름', placeholder: label, onChange: (next: string) => naming.change({ label: next }) };
@@ -151,6 +151,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
     removal({ name: ({ value }) => value.label, noun: '연결', task: () => removeConnection(store, id), queue: naming.remove, restore: (removed) => restoreConnection(store, removed), then: () => navigate({ kind: 'connections' }) });
 
   const resolved = resolveConnection(connection);
+  const keyed = !connection.turns && resolved;
   const signIn = resolved?.type?.signIn;
   // Accounts join a pool by signing in, so a pool type always has a sign-in.
   const pool = connection.turns && signIn ? { connection: { ...connection, turns: connection.turns }, signIn } : null;
@@ -167,7 +168,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
     of: '연결',
     items: (
       <>
-        {!connection.turns && resolved && <MenuItem icon={KeyRound} label={KEY_VIEW} onClick={() => setKeying(true)} />}
+        {keyed && <MenuItem icon={KeyRound} label={KEY_VIEW} onClick={() => navigate({ kind: 'connection', id, credentials: true }, { replace: true })} />}
         <MenuItem icon={ACTS.remove.icon} label={ACTS.remove.label} tone="warn" onClick={() => void remove()} />
       </>
     ),
@@ -209,7 +210,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
           )}
         </Panel>
         <Stack gap="section">
-          {pool ? <ConnectionAccounts id={id} connection={pool.connection} signIn={pool.signIn} /> : <ConnectionMeters connection={connection} />}
+          {pool ? <ConnectionAccounts id={id} connection={pool.connection} signIn={pool.signIn} onCloseSignIn={credentials ? closeCredentials : undefined} /> : <ConnectionMeters connection={connection} />}
           <ConnectionSent connection={id} />
         </Stack>
       </Columns>
@@ -236,7 +237,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
           onChange={(retries) => toast.settled(setRetries(store, id, retries))}
         />
       </DetailFold>
-      {keying && resolved && <ConnectionKeyDialog id={id} type={resolved.type} secret={connection.accounts[0]!.secret} onClose={() => setKeying(false)} />}
+      {credentials && keyed && <ConnectionKeyDialog id={id} type={keyed.type} secret={connection.accounts[0]!.secret} onClose={closeCredentials} />}
       {copying && <NameDialog title={addOf(copying.name)} value={`${copying.name} ${entriesOf(connection, copying.id).length + 1}`} hint="이미 추가한 모델이에요. 이름과 모델 설정을 따로 두고 하나 더 추가해요." onSave={(label) => copy(copying, label)} onClose={() => setCopying(null)} />}
       {adding && <NameDialog title={BY_ID} field="모델 ID" value="" hint="목록에 없는 새 모델도 제공자가 쓰는 ID로 추가할 수 있어요." onSave={addById} onClose={() => setAdding(false)} />}
     </Screen>
