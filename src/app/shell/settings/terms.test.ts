@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { matches } from '../../common/search';
+import { CONNECTION_TYPES } from '../../../connectors/registry';
+import type { Starred } from '../../../connectors/types';
 import { CHAT_HOME, FEATURE_NAMES, PAGES, PICTURE_PLACE, READ_TEXT, TOOL_PAGES, VOICE } from '../../common/words';
 import { FEATURES } from '../../../model/features';
 import { EMPTY_SETTINGS } from '../../../model/settings';
 import type { Route, SettingsPage } from '../routes';
-import { hitsOf, hitTexts, subpages } from './terms';
+import { hitKey, hitsOf, hitTexts, subpages } from './terms';
 
 const PLACES = [
   ...(['models', 'connections', 'chat', 'labs', 'prompts', 'personas', 'modules', 'plugins', 'theme', 'display', 'controls', 'sounds', 'account', 'admin'] satisfies SettingsPage[]).map((page) => ({ page, label: PAGES[page] })),
@@ -12,7 +14,7 @@ const PLACES = [
 ].map((place) => ({ ...place, route: { kind: 'settings' } as const }));
 const TOOL_PLACES = (['translator', 'speaker', 'calculator'] as const).map((page) => ({ page, label: TOOL_PAGES[page], route: { kind: page } }));
 const home = { page: 'features', label: CHAT_HOME, route: { kind: 'features', here: true } } as const;
-const hits = hitsOf([home, ...PLACES, ...TOOL_PLACES], subpages({ ...EMPTY_SETTINGS, profile: 'main' }, [{ id: 'main' }]));
+const hits = hitsOf([home, ...PLACES, ...TOOL_PLACES], subpages({ ...EMPTY_SETTINGS, profile: 'main' }, [{ id: 'main' }], [], true));
 const search = (words: string) => hits.filter((hit) => matches(words, ...hitTexts(hit)));
 
 const SHOWN = Object.values(
@@ -21,11 +23,11 @@ const SHOWN = Object.values(
 // The element's own label or title, past attributes before it; an inner control's own label is not it.
 const LITERAL = /<(?:SettingRow|CountRow|TaskModelRow|Section|Panel)\s+(?:\w+=(?:\{[^}]*\}|"[^"]*")\s+)*(?:label|title)="([^"]+)"/g;
 // Shown, but no one searches by them: the usage page's sections and its cache page's, 장기 기억's on-switch.
-const NOT_SOUGHT = new Set(['비용', '요일과 시간', '함께한 캐릭터', '요약', '쓰임', '사용', '깨진 곳', '세부 원인']);
+const NOT_SOUGHT = new Set(['요일과 시간', '함께한 캐릭터', '요약', '쓰임', '사용', '깨진 곳', '세부 원인']);
 
 describe('설정 검색', () => {
   it('holds every literal title and row label the settings pages show', () => {
-    const held = new Set(hits.map(({ term }) => term));
+    const held = new Set(hits.flatMap(hitTexts));
     const shown = new Set(SHOWN.flatMap((text) => [...text.matchAll(LITERAL)].map((match) => match[1]!)));
     expect(shown.size).toBeGreaterThan(40);
     expect([...shown].filter((label) => !held.has(label) && !NOT_SOUGHT.has(label))).toEqual([]);
@@ -54,6 +56,37 @@ describe('설정 검색', () => {
     expect(search('번역').map(({ term }) => term)).toContain(FEATURE_NAMES.translate);
   });
 
+  it.each(['비용', '요금', '사용량'])('opens the usage report first for %s', (words) => {
+    expect(search(words)[0]).toMatchObject({ term: PAGES.usage, to: { kind: 'usage' } });
+  });
+
+  it('finds password changes only for signed-in accounts', () => {
+    expect(search('비밀번호')[0]).toMatchObject({ seek: '비밀번호 변경', to: { kind: 'account' } });
+    expect(hitsOf(PLACES, subpages(EMPTY_SETTINGS, [], [], false)).some((hit) => matches('비밀번호', ...hitTexts(hit)))).toBe(false);
+  });
+
+  it('finds every registered provider and everyday names for settings and help', () => {
+    for (const { label } of CONNECTION_TYPES) expect(search(label)[0]?.term, label).toBe(PAGES.connections);
+    expect(search('영어')[0]?.seek).toBe('내 메시지 번역');
+    expect(search('시스템 프롬프트')[0]?.term).toBe(PAGES.prompts);
+    expect(search('요약 모델')[0]).toMatchObject({ seek: '기억 모델', to: { kind: 'feature', feature: 'memory' } });
+    expect(search('엔터')[0]?.seek).toBe('Enter로 보내기');
+    expect(search('가이드')[0]?.to.kind).toBe('guide');
+    expect(search('문의')[0]?.seek).toBe('운영자에게만 보내기');
+  });
+
+  it('opens connections and model copies by name, even with repeated labels and a catalog alias', () => {
+    const model = { name: 'Base Name', id: 'org/model', label: '대화 모델' } as Starred;
+    const value = { label: 'My provider', starred: [model, { ...model, entry: 'copy' }] };
+    const index = hitsOf([home, ...PLACES], subpages(EMPTY_SETTINGS, [], [{ id: 'a', value }], true));
+    expect(new Set(index.map(hitKey)).size).toBe(index.length);
+    const find = (words: string) => index.filter((hit) => matches(words, ...hitTexts(hit))).map(({ to }) => to);
+    expect(find('my provider')).toEqual([{ kind: 'connection', id: 'a' }]);
+    for (const name of ['Base Name', 'org/model', '대화 모델']) {
+      expect(find(name)).toEqual(expect.arrayContaining([{ kind: 'model', connection: 'a', model: 'org/model' }, { kind: 'model', connection: 'a', model: 'copy' }]));
+    }
+  });
+
   it('opens the tools, pages of 설정 like any other', () => {
     expect(search('계산기').map(({ term, where, to }) => [term, where, to])).toEqual([[TOOL_PAGES.calculator, [], { kind: 'calculator' }]]);
     expect(search(TOOL_PAGES.translator).find(({ term }) => term === TOOL_PAGES.translator)).toMatchObject({ where: [], to: { kind: 'translator' } });
@@ -69,7 +102,7 @@ describe('설정 검색', () => {
 
   it('opens the default 모델 설정 from one of its rows, and 모델 when there is none', () => {
     expect(search('스트리밍').map(({ to }) => to)).toEqual([{ kind: 'profile', id: 'main' }]);
-    const none = hitsOf(PLACES, subpages({ ...EMPTY_SETTINGS, profile: 'gone' }, []));
+    const none = hitsOf(PLACES, subpages({ ...EMPTY_SETTINGS, profile: 'gone' }, [], [], true));
     expect(none.find(({ term }) => term === '스트리밍')?.to).toEqual({ kind: 'models' });
   });
 
@@ -93,7 +126,7 @@ describe('설정 검색', () => {
   });
 
   it('keys each row of a result list apart', () => {
-    const keys = hits.map(({ where, term }) => `${where}/${term}`);
+    const keys = hits.map(hitKey);
     expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
   });
 });

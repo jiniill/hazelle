@@ -2,10 +2,9 @@ import { ChevronLeft } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { ACTS } from '../common/acts';
 import { useAttempt } from '../common/useAttempt';
+import { useNewPassword } from '../common/useNewPassword';
 import { SAVE } from '../common/words';
 import { Brand, Button, Callout, IconButton, Intro, Screen, Stack, Steps, TextField } from '../ui';
-
-const MIN_LENGTH = 8;
 
 type Props = {
   // reset: after the recovery key opened the vault, a new password is required. setup: the one account of a one-person
@@ -24,11 +23,9 @@ type Props = {
 // 다시 시도 sends again.
 export type Stop = string | { username: string } | { retry: string };
 
-// The server never sees the password, so its rules are checked here and nowhere else.
 export function PasswordScreen({ mode, username: initialUsername, password: typed = '', onBack, onSignIn, onDone }: Props) {
   const [username, setUsername] = useState(initialUsername);
-  const [password, setPassword] = useState(typed);
-  const [again, setAgain] = useState(typed);
+  const { password, problem, fields } = useNewPassword(typed, mode === 'reset');
   const { busy, failure, run, setFailure } = useAttempt();
   // The name it was said of, so the field's error goes once the name changes.
   const [refused, setRefused] = useState<{ username: string; error: string } | null>(null);
@@ -37,8 +34,7 @@ export function PasswordScreen({ mode, username: initialUsername, password: type
 
   async function send() {
     setRetry(false);
-    if ([...password].length < MIN_LENGTH) return setFailure(`비밀번호는 ${MIN_LENGTH}자 이상으로 입력해 주세요.`);
-    if (password !== again) return setFailure('입력한 두 비밀번호가 서로 달라요.');
+    if (problem) return setFailure(problem);
     await run(async () => {
       const stop = await onDone(username, password);
       if (stop === null || typeof stop === 'string') return stop;
@@ -83,8 +79,7 @@ export function PasswordScreen({ mode, username: initialUsername, password: type
       </Intro>
       <Stack>
         {mode === 'signup' && <TextField label="아이디" kind="username" value={username} onChange={setUsername} error={refused?.username === username ? refused.error : undefined} />}
-        <TextField label="비밀번호" kind="new-password" value={password} onChange={setPassword} placeholder="8자 이상" />
-        <TextField label="비밀번호 확인" kind="new-password" value={again} onChange={setAgain} placeholder="비밀번호 다시 입력" />
+        {fields}
       </Stack>
       {failure && (
         <Callout tone="warn" alert action={retry ? { label: ACTS.retry.label, onClick: () => void send() } : undefined}>

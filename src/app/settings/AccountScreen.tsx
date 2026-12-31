@@ -22,6 +22,7 @@ import { BackupSection } from './BackupSection';
 import { Diagnostics } from './Diagnostics';
 import { LeaveSection } from './LeaveSection';
 import { NoticesSection } from './NoticesSection';
+import { PasswordChange } from './PasswordChange';
 import { SharedLinksSection } from './SharedLinksSection';
 
 // bytes is null while the server could not read it; a meter only where both it and the cap are known.
@@ -81,6 +82,7 @@ function SignedIn() {
         </Text>
       </FaceRow>
       <SettingGroup label="계정">
+        <PasswordChange />
         <SettingRow
           label="잠그기"
           help="다시 열 때 비밀번호가 필요해요."

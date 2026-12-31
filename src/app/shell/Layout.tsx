@@ -64,27 +64,26 @@ function WorkspaceLayout({ route, under }: { route: Route; under: Route | null }
   );
 
   const sidebar = (asPage: boolean) => <LibrarySidebar page={asPage} collapsed={folded} onCollapse={fold} />;
-  if (!wide && settings !== null) return <SettingsScope>{page}</SettingsScope>;
-  if (!wide) return sidebarPage(route) ? <ShownRoute.Provider value={route}>{sidebar(true)}</ShownRoute.Provider> : page;
+  if (!wide && settings === null) return sidebarPage(route) ? <ShownRoute.Provider value={route}>{sidebar(true)}</ShownRoute.Provider> : page;
   const layer = settings !== null ? { label: SETTINGS, side: <SettingsSidebar current={settings} onClose={closeLayer} /> } : null;
   const held = layer !== null;
   const outside = under ?? HOME;
   // The page a layer is opened from keeps its place in the tree, so it stays as it was behind the window.
   return (
     <>
-      <ShownRoute.Provider value={held ? outside : null}>
-        <Quiet.Provider value={held}>
-          <Shell side={sidebar(false)} held={held}>
-            {drawn(held ? outside : route)}
-            {!held && listed}
-          </Shell>
-        </Quiet.Provider>
-      </ShownRoute.Provider>
+      {wide && (
+        <ShownRoute.Provider value={held ? outside : null}>
+          <Quiet.Provider value={held}>
+            <Shell side={sidebar(false)} held={held}>
+              {drawn(held ? outside : route)}
+              {!held && listed}
+            </Shell>
+          </Quiet.Provider>
+        </ShownRoute.Provider>
+      )}
       {layer && (
         <SettingsScope>
-          <LayerWindow label={layer.label} side={layer.side} onClose={closeLayer}>
-            {page}
-          </LayerWindow>
+          {wide ? <LayerWindow label={layer.label} side={layer.side} onClose={closeLayer}>{page}</LayerWindow> : page}
         </SettingsScope>
       )}
     </>

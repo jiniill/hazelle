@@ -53,7 +53,7 @@ function idleSession() {
 }
 
 const facts = () => new AccountFacts({ suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0 });
-const workspace = (held: AccountFacts) => <Workspace accountId="account" vaultKey={randomBytes(32)} username="jin" admin={false} localProviders={[]} proxy={false} guest={null} facts={held} onLock={() => {}} onLogout={async () => null} />;
+const workspace = (held: AccountFacts) => <Workspace accountId="account" vaultKey={randomBytes(32)} username="jin" admin={false} localProviders={[]} proxy={false} guest={null} facts={held} onChangePassword={async () => null} onLock={() => {}} onLogout={async () => null} />;
 
 it('shows the initial pull count before the session opens instead of a blank screen', () => {
   const html = renderToStaticMarkup(workspace(facts()));

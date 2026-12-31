@@ -8,7 +8,7 @@ import { ScopePicker, useSettingsScope } from './SettingsScope';
 
 export function SettingsHome() {
   const wide = useWide();
-  const { current, overview, available, scope, label } = useSettingsScope();
+  const { current, overview, behind, available, scope, label } = useSettingsScope();
   const pick = <ScopePicker route={{ kind: 'features' }} />;
   const actions = wide ? pick : (
     <Row kind="toolbar">
@@ -21,7 +21,7 @@ export function SettingsHome() {
     <Screen width="page" top={<NavBar title={CHAT_HOME} description={label} actions={actions} />}>
       {!wide && pick}
       <Section title={CHAT_DETAIL.reply}>
-        <ReplySettings overview={overview} current={current} />
+        <ReplySettings behind={behind} overview={overview} current={current} />
       </Section>
       <Section title={CHAT_FEATURES}>
         <List places box label={CHAT_FEATURES}>

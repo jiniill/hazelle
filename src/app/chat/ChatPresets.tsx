@@ -4,7 +4,7 @@ import { translateSwitches } from '../../runtime/library/characters';
 import { PresetList } from '../common/PresetList';
 import { usePresetActs } from '../common/usePresetActs';
 import { ACTS } from '../common/acts';
-import { CHAT_PRESET, FEATURE_NAMES, MOVE_FAILED, namedObject, onOff, PRESET, promptName } from '../common/words';
+import { CHAT_PRESET, FEATURE_NAMES, MOVE_FAILED, namedObject, availability, PRESET, promptName } from '../common/words';
 import { useCaptured, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { Button, Dialog, Divider, MenuHeading, MenuItem } from '../ui';
@@ -26,7 +26,7 @@ export function useChatPresets({ place, actions }: OpenChat) {
         const names = presetNames(store, preset);
         if ('lacks' in names) return { preset, words: { error: GONE[names.lacks] } };
         const apart = 'lacks' in setup ? 0 : togglesApart(setup, preset);
-        return { preset, words: { description: [names.model, promptName(names.prompt), `${FEATURE_NAMES.translate} ${onOff(preset.translate)}`, ...(apart ? [`토글 ${apart}개 변경`] : [])].join(' · ') } };
+        return { preset, words: { description: [names.model, promptName(names.prompt), `${FEATURE_NAMES.translate} ${availability(preset.translate)}`, ...(apart ? [`토글 ${apart}개 변경`] : [])].join(' · ') } };
       });
       return { setup, rows, current: 'lacks' in setup ? null : (rows.find(({ preset }) => holds(setup, preset))?.preset ?? null), idle: !(replies || input || reverse) };
     },

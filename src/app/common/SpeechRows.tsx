@@ -158,7 +158,7 @@ const UNSET: Record<keyof SpeechVoices, string> = { voice: NOT_PICKED, narrator:
 // shared ones, 서술 목소리 first reading as the 목소리 does.
 function VoiceRows({ route, speech, card, opens, onChange }: { route: SpeechRoute; speech: SpeechSetup; card: Card | null; opens: Opens; onChange: (change: Partial<SpeechVoices>) => void }) {
   const { picked, defaults } = speech.voices;
-  const heading = card ? appliesTo(card) : `${VOICE}를 따로 고르지 않은 캐릭터에 적용돼요.`;
+  const heading = appliesTo(card);
   const first = (role: keyof SpeechVoices) => (defaults ? { label: follows(SCOPE.default), description: defaults[role]?.name ?? UNSET[role] } : role === 'narrator' ? { label: SAME_AS_DIALOGUE } : null);
   return (
     <>

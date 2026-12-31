@@ -32,7 +32,7 @@ import { Saves } from './common/saveQueue';
 // Guests have no lock/logout, only signup/sign-in doors; signupOpen follows the operator cap.
 export type GuestDoors = { signupOpen: boolean; onSignup: () => void; onSignIn: () => void };
 export type Account = { admin: boolean; localProviders: readonly string[]; proxy: boolean; facts: AccountFacts } & (
-  | { guest: null; onLock: () => void; onLogout: () => Promise<string | null> }
+  | { guest: null; onChangePassword: (current: string, password: string) => Promise<string | null>; onLock: () => void; onLogout: () => Promise<string | null> }
   | { guest: GuestDoors }
 );
 

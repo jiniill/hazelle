@@ -49,6 +49,7 @@ beforeEach(() => {
   vi.doMock('../../runtime/account/account', async (original) => ({
     ...await original<typeof import('../../runtime/account/account')>(),
     loadSession: vi.fn(),
+    changePassword: vi.fn(),
     checkUsername: vi.fn(),
     uploadGuest: vi.fn(),
   }));
@@ -190,8 +191,39 @@ it('stops before remembering a guest vault when its head write fails, shows the 
   }
 });
 
+const signedIn = (): SessionFacts => ({ accountId: crypto.randomUUID(), username: 'tester', admin: false, suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0, localProviders: [], proxy: false });
+
+it('checks the current password and wraps the same unlocked key with the new password', async () => {
+  const session = signedIn();
+  const vaultKey = randomBytes(32);
+  const { rememberVault } = await import('../../vault/device');
+  await rememberVault(session.accountId, vaultKey);
+  const { loadSession, changePassword, passwordCredentialFor } = await import('../../runtime/account/account');
+  vi.mocked(loadSession).mockResolvedValue({ ok: true, data: { session, vault: { passwordWrap: '', recoveryWrap: '' } } });
+  const change = vi.mocked(changePassword).mockResolvedValueOnce({ ok: false, error: 'wrong-login' }).mockResolvedValue({ ok: true, data: undefined });
+  const { AccountFlow } = await import('./AccountFlow');
+  const { openVault } = await import('../../vault/keys');
+  const children = vi.fn<(account: Unlocked) => null>(() => null);
+  const root = flowRoot();
+  try {
+    await act(() => root.render(<AccountFlow>{children}</AccountFlow>));
+    await waitFor(() => expect(children).toHaveBeenCalled());
+    const account = children.mock.lastCall![0];
+    if (account.guest) throw new Error('signed in as guest');
+    expect(await account.onChangePassword('wrong', 'replacement')).toBe('현재 비밀번호가 맞지 않아요.');
+    expect(await account.onChangePassword('original', 'replacement')).toBeNull();
+    const [proof, next] = change.mock.lastCall!;
+    expect(proof.proof).toBe((await passwordCredentialFor(session.username, 'original')).proof);
+    const credential = await passwordCredentialFor(session.username, 'replacement');
+    expect(next.passwordProof).toBe(credential.proof);
+    expect(await openVault(session.accountId, { passwordWrap: next.passwordWrap, recoveryWrap: '' }, credential)).toEqual(vaultKey);
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
 it('stops landing when guest content cannot be read and asks the guest-data question after a successful retry', async () => {
-  const session: SessionFacts = { accountId: crypto.randomUUID(), username: 'tester', admin: false, suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0, localProviders: [], proxy: false };
+  const session = signedIn();
   const vaultKey = randomBytes(32);
   const device = await import('../../vault/device');
   await device.rememberVault(session.accountId, vaultKey);

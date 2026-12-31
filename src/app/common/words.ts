@@ -95,7 +95,6 @@ const PLUGINS_TALK = '다른 플러그인과 내용 주고받기';
 const PLUGINS_TALK_HELP = '이 플러그인이 미리 정해 둔 플러그인하고만 주고받아요. 받은 플러그인은 그 내용을 자기 권한으로 쓸 수 있어요.';
 export const NETWORK = '외부 연결';
 export const DEVICE = '이 기기';
-export const DEVICE_ONLY = `${DEVICE}만`;
 export const DEVICE_SERVICES = `${DEVICE}의 서비스`;
 export const SERVICE_EDIT = '수정·삭제 허용';
 export const COMPATIBILITY_CHECK = '호환성 점검';
@@ -379,7 +378,6 @@ export const CHAT_FEATURES = `${CHAT_HOME} ${FEATURES_TITLE}`;
 export const CHAT_DETAILS = `${CHAT_HOME} ${DETAIL}`;
 export const TALK_PROMPT = '대화 프롬프트';
 export const CONNECT_MAIN = '대화 모델 연결';
-export const HERE = '이 채팅';
 export const NO_PROMPT = '유틸리티 봇처럼';
 export const FULL_SETTINGS = '전체 설정 열기';
 const inFeatures = (label: string) => `${SETTINGS} › ${CHAT_HOME} › ${label}`;
@@ -397,12 +395,14 @@ export const opens = (place: string) => `${place} 열기`;
 // screens; user 2026-10-15). default: the shared layer's word, re-ruled 2026-10-16 to 공용, leaving 기본값 a field's
 // starting value only.
 export const EVERY_CHAT = '모든 채팅에 적용돼요.';
-export const characterChats = (name: string) => `${name}의 모든 채팅`;
+export const characterChats = (name: string) => `${name}의 모든 채팅에 적용돼요.`;
 export const ONLY_THIS_CHAT = '지금 이 채팅에만 적용돼요.';
-export const SCOPE = { default: '공용', chat: `${HERE}만`, character: '이 캐릭터만' } as const;
-export const scopeTag = (scope: keyof typeof SCOPE) => ({ label: SCOPE[scope], tone: scope === 'default' ? 'plain' : 'accent' }) as const;
+export const SCOPE = { default: '공용', chat: '이 채팅', character: '이 캐릭터', device: DEVICE } as const;
+export const chatValue = (value: string) => `${SCOPE.chat} · ${value}`;
+export const availability = (allowed: boolean) => allowed ? '쓰기' : '숨기기';
+export const scopeTag = (scope: keyof typeof SCOPE) => ({ label: SCOPE[scope], tone: scope === 'default' || scope === 'device' ? 'plain' : 'accent' }) as const;
 // The layers above a chat that its features and agents come down through, by the name a screen gives each.
-export const LAYERS = { settings: SCOPE.default, prompt: THINGS.prompt.noun, character: THINGS.character.noun } as const;
+export const LAYERS = { settings: SCOPE.default, prompt: THINGS.prompt.noun, character: SCOPE.character } as const;
 
 // A switch's state in a line of facts.
 export const onOff = (on: boolean) => (on ? '켬' : '끔');
@@ -521,6 +521,7 @@ export const SPEECH_ROLES = '배역';
 export const SAME_AS_DIALOGUE = `${SPEECH_PART_NAMES.dialogue}와 같음`;
 // 음성 만들기's field.
 export const READ_TEXT = '읽을 텍스트';
+export const CHANGE_PASSWORD = '비밀번호 변경';
 export const KEY_VIEW = '키 보기·변경';
 export const TOKEN_VIEW = '토큰 보기';
 // A table's column of where a thing is used.
