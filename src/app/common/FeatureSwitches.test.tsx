@@ -25,9 +25,9 @@ it('uses the same short scope names on feature sections and task menus', () => {
 it('labels feature choices and inherited values as availability', () => {
   const owner = { kind: 'prompt' } as const;
   const render = (translate?: boolean) => renderToStaticMarkup(<FeatureSwitches owner={owner} own={{ translate }} onChange={async () => ({ ok: true })} />);
-  expect(render()).toContain('공용 사용 (쓰기)');
-  expect(render()).toContain('공용 사용 (숨기기)');
-  expect(render(true)).toContain('>쓰기<');
-  expect(render(false)).toContain('>숨기기<');
-  expect(featureHolds(store as never, owner, { translate: true })).toBe('번역 쓰기');
+  expect(render()).toContain('공용 사용 (표시)');
+  expect(render()).toContain('공용 사용 (숨김)');
+  expect(render(true)).toContain('>표시<');
+  expect(render(false)).toContain('>숨김<');
+  expect(featureHolds(store as never, owner, { translate: true })).toBe('번역 표시');
 });

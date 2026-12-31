@@ -272,7 +272,7 @@ test('the room lets a visitor without a key open the app, where a chat takes the
   }
   await page.getByRole('button', { name: '키 없이 둘러보기' }).click();
   await expect(page.getByText('저는 아린이에요')).toBeVisible();
-  await expect(page.getByText('OpenRouter로 무료로 시작할 수 있어요.')).toBeVisible();
+  await expect(page.getByText('OpenRouter에서 무료로 시작할 수 있어요.')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-unconnected.png` });
   const draft = page.getByPlaceholder('메시지');
   await draft.fill('안녕하세요');

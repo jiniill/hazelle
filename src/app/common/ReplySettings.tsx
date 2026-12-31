@@ -107,7 +107,7 @@ function LengthDialog({ stored, route, onClose }: { stored: Stored<'profile'>; r
   return (
     <Dialog title={MODEL_SETTINGS} onClose={onClose} actions={<Button variant="primary" onClick={onClose}>{CLOSE}</Button>}>
       <Stack gap="related">
-        <Text>{`${name} · 모델 ${users.length}개를 쓰는 모든 채팅에 적용돼요.`}</Text>
+        <Text>{`'${name}' 설정은 모델 ${users.length}개를 쓰는 모든 채팅에 적용돼요.`}</Text>
         <Text variant="note">{affected.join(', ')}</Text>
         <SettingGroup label={MODEL_SETTINGS}>
           {numberRow('maxOutput')}

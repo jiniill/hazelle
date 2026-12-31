@@ -47,7 +47,7 @@ it('offers a free start and routes both sends to the key dialog without consumin
   openDialog.mockClear();
   connected = false;
   drafts.set('new', 'hello');
-  expect(draw()).toContain('OpenRouter로 무료');
+  expect(draw()).toContain('OpenRouter에서 무료');
   click();
   key({ key: 'Enter', nativeEvent: {}, shiftKey: false, altKey: false, preventDefault: vi.fn() });
   expect(openDialog.mock.calls).toEqual([['first-key'], ['first-key']]);

@@ -311,7 +311,7 @@ export const MODEL_SETTINGS = '모델 설정';
 export const PICK_MODEL = '모델 선택';
 export const FIRST_KEY = '모델 연결';
 export const NO_CHAT_MODELS = `추가한 ${MODEL_ROLES.main}이 없어요.`;
-export const FREE_START = 'OpenRouter로 무료로 시작할 수 있어요.';
+export const FREE_START = 'OpenRouter에서 무료로 시작할 수 있어요.';
 export const KEY_KEPT = '키는 암호화해서 저장하고, 서버에는 남기지 않아요.';
 
 // A kind of the user's own things: what it is called and what it is counted in.
@@ -399,7 +399,7 @@ export const characterChats = (name: string) => `${name}의 모든 채팅에 적
 export const ONLY_THIS_CHAT = '지금 이 채팅에만 적용돼요.';
 export const SCOPE = { default: '공용', chat: '이 채팅', character: '이 캐릭터', device: DEVICE } as const;
 export const chatValue = (value: string) => `${SCOPE.chat} · ${value}`;
-export const availability = (allowed: boolean) => allowed ? '쓰기' : '숨기기';
+export const availability = (allowed: boolean) => allowed ? '표시' : '숨김';
 export const scopeTag = (scope: keyof typeof SCOPE) => ({ label: SCOPE[scope], tone: scope === 'default' || scope === 'device' ? 'plain' : 'accent' }) as const;
 // The layers above a chat that its features and agents come down through, by the name a screen gives each.
 export const LAYERS = { settings: SCOPE.default, prompt: THINGS.prompt.noun, character: SCOPE.character } as const;

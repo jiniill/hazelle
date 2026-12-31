@@ -20,7 +20,7 @@ const ReplyAnnouncement = memo(function ReplyAnnouncement({ chat, writing }: { c
     if (id === chat && moment === 'reply-received') setReceived(true);
   }), [cues, chat]);
   useEffect(() => { if (writing) setReceived(false); }, [writing]);
-  return <ReplyStatus>{writing ? '응답을 쓰고 있어요.' : received ? '응답이 도착했어요.' : ''}</ReplyStatus>;
+  return <ReplyStatus>{writing ? '응답 생성 중' : received ? '응답이 도착했어요.' : ''}</ReplyStatus>;
 });
 
 export function ChatLog({ chat }: { chat: OpenChat }) {

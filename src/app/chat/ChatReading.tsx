@@ -17,7 +17,7 @@ export function ReadingDialog({ character, onClose }: { character: Held; onClose
     <Dialog title={READING_SETTINGS} onClose={onClose}>
       <Stack gap="related">
         <Row kind="tags">
-          <ScopeTag scope="device" help="이 캐릭터에 고정한 프리셋을 제외하고 이 기기에만 적용돼요." />
+          <ScopeTag scope="device" help="이 캐릭터에 고정한 디스플레이 프리셋 외에는 이 기기에만 적용돼요." />
         </Row>
         <SettingGroup label={READING_SETTINGS}>
           <PresetRow character={character} />

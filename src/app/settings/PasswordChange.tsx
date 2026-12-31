@@ -28,7 +28,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
       const failed = await onChangePassword(current, password);
       if (failed) return failed;
       onClose();
-      toast.show('비밀번호를 변경했어요. 지금 로그인한 곳을 제외하고 모두 로그아웃했어요.');
+      toast.show('비밀번호를 변경했어요. 다른 기기는 모두 로그아웃했어요.');
       return null;
     });
   }

@@ -28,7 +28,7 @@ export const SHORTCUTS = {
   storyEnds: { label: '채팅 맨 위 · 맨 아래로 이동', keys: [{ key: 'Home' }, { key: 'End' }] },
   saveEdit: { label: '수정 저장', keys: [{ key: 'Enter', mod: true }] },
   translate: { label: '번역하기', keys: [{ key: 'Enter', mod: true }] },
-  closeEdit: { label: '수정창 닫기', keys: [{ key: 'Escape' }] },
+  closeEdit: { label: '수정 창 닫기', keys: [{ key: 'Escape' }] },
   removePart: { label: '선택한 문단 삭제', keys: [{ key: 'Delete', mod: false }, { key: 'Backspace', mod: false }] },
   // Its handler stays mounted only with a chat open and passes a key aimed at a side panel, so elsewhere the key is the
   // browser's find.

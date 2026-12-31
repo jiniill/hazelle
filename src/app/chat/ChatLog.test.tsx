@@ -298,7 +298,7 @@ it('announces one start and arrival across chunks, ignoring history, other chats
     await draw(null);
     await act(() => cues.emit('reply-ready', 'chat'));
     await act(() => cues.emit('translated', 'chat'));
-    expect(heard()).toEqual(['응답을 쓰고 있어요.', '응답이 도착했어요.']);
+    expect(heard()).toEqual(['응답 생성 중', '응답이 도착했어요.']);
     await draw('failed');
     await act(() => cues.emit('reply-failed', 'chat'));
     await draw(null);

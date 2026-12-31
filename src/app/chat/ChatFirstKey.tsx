@@ -80,9 +80,9 @@ function ConnectionModels({ connection, chat, pickModel, onClose }: Props & { co
   return (
     <Stack>
       <Callout tone="warn" alert action={{ label: ACTS.retry.label, onClick: retry }}>
-        {catalog.ok ? '대화할 수 있는 모델이 없어요.' : describeCatalogFailure(catalog.failure)}
+        {catalog.ok ? '쓸 수 있는 대화 모델이 없어요.' : describeCatalogFailure(catalog.failure)}
       </Callout>
-      <Button onClick={() => { onClose(); navigate({ kind: 'connection', id }); }}>연결 설정 이어 가기</Button>
+      <Button onClick={() => { onClose(); navigate({ kind: 'connection', id }); }}>연결 설정 열기</Button>
     </Stack>
   );
 }

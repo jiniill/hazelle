@@ -88,7 +88,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
             {offered.map((tutorial) => (
               <Stack key={tutorial.id}>
                 <Button variant="primary" onClick={() => start(tutorial)}>{tutorial.title}</Button>
-                <Text variant="note">{tutorial.steps.length}단계 · {tutorial.description}</Text>
+                <Text variant="note">총 {tutorial.steps.length}단계 · {tutorial.description}</Text>
               </Stack>
             ))}
           </Stack>

@@ -15,7 +15,7 @@ vi.mock('./useCharacterActions', () => ({ useNewCharacter: () => vi.fn() }));
 it('invites a start with the free route, Risu move and untouched starter together', () => {
   const home = renderToStaticMarkup(<Welcome />);
   expect(home).toContain('어떻게 시작할까요?');
-  expect(home).toContain('OpenRouter로 무료');
+  expect(home).toContain('OpenRouter에서 무료');
   expect(home).toContain('Risu에서 이사');
   expect(home).toContain('아린과 대화');
 });

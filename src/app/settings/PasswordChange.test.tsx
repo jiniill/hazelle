@@ -34,7 +34,7 @@ it('checks the new password twice and reports proof failure or the end of other 
     expect(warning).toContain('8자');
     act(() => type.get('새 비밀번호')!('새로운 비밀번호'));
     await act(async () => submit());
-    expect(warning).toContain('서로 달라요');
+    expect(warning).toContain('일치하지 않아요');
     expect(change).not.toHaveBeenCalled();
     act(() => type.get('새 비밀번호 확인')!('새로운 비밀번호'));
     await act(async () => submit());
@@ -43,7 +43,7 @@ it('checks the new password twice and reports proof failure or the end of other 
     act(() => type.get('현재 비밀번호')!('correct'));
     await act(async () => submit());
     expect(change).toHaveBeenLastCalledWith('correct', '새로운 비밀번호');
-    expect(show).toHaveBeenCalledWith(expect.stringMatching(/비밀번호를 변경.*제외하고 모두 로그아웃/));
+    expect(show).toHaveBeenCalledWith(expect.stringMatching(/비밀번호를 변경.*다른 기기는 모두 로그아웃/));
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();

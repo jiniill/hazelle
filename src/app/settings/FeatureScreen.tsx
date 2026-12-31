@@ -68,7 +68,7 @@ function SharedFeature({ feature, back }: { feature: Feature; back: Back | null 
     <Screen width="form" top={<NavBar title={FEATURE_NAMES[feature]} description={SCOPE.default} help={HEAD_HELP[feature]} {...backBar(back)} actions={toggle} />}>
       {overview.sources[feature] === 'prompt' && prompt.kind === 'prompt' && (
         <Callout tone="tip" action={{ label: '프롬프트 설정 열기', onClick: () => navigate({ kind: 'prompt', id: prompt.prompt.id, pane: 'features' }) }}>
-          {`기본 프롬프트 '${prompt.prompt.value.name}'의 '${availability(overview.allowed[feature])}'가 ${SCOPE.default}보다 먼저 적용돼요.`}
+          {`기본 프롬프트 '${prompt.prompt.value.name}'의 '${availability(overview.allowed[feature])}' 설정이 ${SCOPE.default}보다 우선 적용돼요.`}
         </Callout>
       )}
       {local && <Callout tone="tip">{local}</Callout>}

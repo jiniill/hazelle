@@ -282,7 +282,7 @@ export function describeReplyError(error: ReplyError): string {
     case 'network':
       return '응답을 받다가 연결이 끊겼어요.';
     case 'no-token':
-      return '로그인 토큰을 받지 못했어요. 연결 설정을 확인해 주세요.';
+      return '로그인하지 못했어요. 연결 설정을 확인해 주세요.';
     case 'pool':
       return `${error.group}에 계정이 없어요. 연결 설정에서 계정을 옮기거나 새로 추가해 주세요.`;
   }

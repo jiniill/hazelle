@@ -7,9 +7,9 @@ const MIN_LENGTH = 8;
 export function useNewPassword(typed: string, changing: boolean) {
   const [password, setPassword] = useState(typed);
   const [again, setAgain] = useState(typed);
-  const problem = [...password].length < MIN_LENGTH ? `비밀번호는 ${MIN_LENGTH}자 이상으로 입력해 주세요.`
-    : password !== again ? '입력한 두 비밀번호가 서로 달라요.' : null;
   const label = changing ? '새 비밀번호' : '비밀번호';
+  const problem = [...password].length < MIN_LENGTH ? `비밀번호는 ${MIN_LENGTH}자 이상으로 입력해 주세요.`
+    : password !== again ? `${label}가 일치하지 않아요.` : null;
   const fields = (
     <>
       <TextField label={label} kind="new-password" value={password} onChange={setPassword} placeholder={`${MIN_LENGTH}자 이상`} />
