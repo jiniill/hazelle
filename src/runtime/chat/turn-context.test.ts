@@ -39,7 +39,14 @@ it('prepares the preview without credentials for every chat connector, with the 
     expect(Object.keys(request)).toEqual(['url', 'body']);
     expect(JSON.stringify(request)).not.toMatch(/ACCOUNT_SECRET|PRIVATE_KEY_SECRET|client_email/);
     if (type.id === 'google') expect(request.url).not.toContain('key=');
-    if (type.id === 'vertex') expect(request.url).toContain('/projects/project/');
+    if (type.id === 'vertex') {
+      expect(request.url).toContain('/projects/project/');
+      const turn = { ...sending.turn, settings: { discount: 'deferred' as const } };
+      const preview = previewRequest({ ...sending, turn })!;
+      expect(preview.url).toContain('/locations/global/interactions');
+      expect(JSON.parse(preview.body!)).toMatchObject({ service_tier: 'deferred', background: true, store: true });
+      expect(JSON.stringify(preview)).not.toContain('PRIVATE_KEY_SECRET');
+    }
   }
   sending.turn.route.connection = { ...connection, value: { ...connection.value, type: 'anthropic' } };
   sending.turn.route.model = { ...sending.turn.route.model, id: 'claude-sonnet-4-5' };

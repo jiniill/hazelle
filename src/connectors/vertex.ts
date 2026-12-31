@@ -3,6 +3,7 @@ import { bareModel, inputUsage } from './chat-completions';
 import { embedContent, googleSearch } from './gemini';
 import { ConnectorError, type ConnectionType, type Endpoint } from './types';
 import { count, jsonObject, vector } from './values';
+import { deferred } from './vertex-deferred';
 import { isRecord } from '../record';
 
 // Service-account JWT buys a one-hour token. Gemini calls name the project and one of PLACES; model listing requires
@@ -151,6 +152,7 @@ export const vertex: ConnectionType = {
     lane: 'tier',
     headers: { 'x-vertex-ai-llm-request-type': 'shared', 'x-vertex-ai-llm-shared-request-type': 'flex' },
     served: 'ON_DEMAND_FLEX',
+    deferred: { batches: deferred, rates: { input: 0.5, output: 0.5, cacheRead: 0.5, cacheWrite: 0.5 } },
     busy: () => false,
     accepted: null,
     at: ({ baseUrl }) => baseUrl.startsWith(`https://${PLACES[0]!.host}/`),

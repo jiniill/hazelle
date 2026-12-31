@@ -588,7 +588,13 @@ export const UNSET = `모델 ${ORIGINAL}`;
 // A 설정 묶음's discount lane (design §6.7), a reply waiting on its batch, and one whose batch 멈추기 canceled, which
 // shows an answer made before the cancel landed.
 export const DISCOUNT = '할인 받기';
-export const DISCOUNT_WAITING = '할인 요청으로 생성 중이에요. 응답이 완성되면 한 번에 표시돼요.';
+export const DEFERRED = 'Deferred';
+export const DISCOUNT_WAITING = {
+  submitting: '할인 요청을 접수하고 있어요. 접수가 끝날 때까지 탭을 열어 두세요.',
+  queued: '할인 요청 대기 중',
+  streaming: null,
+  whole: '할인 요청으로 생성 중이에요. 응답이 완성되면 한 번에 표시돼요.',
+};
 export const DISCOUNT_STOPPING = '멈추는 중이에요. 그사이에 응답이 다 만들어지면 완성된 응답을 보여 줘요.';
 export const PDF_SEND = 'PDF로 보내기';
 

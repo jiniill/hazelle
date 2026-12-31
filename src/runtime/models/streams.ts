@@ -33,7 +33,7 @@ export async function newCall({ store, tokens }: Pick<Session, 'store' | 'tokens
   const requestClass = purpose.kind === 'reply' ? 'conversation' : purpose.kind === 'input' || purpose.kind === 'note' ? 'translation' : purpose.kind;
   const call: GenerateInput['call'] = { id, key: key.private, public: key.public, logged: { chat, purpose: purpose.kind, call: callOf(route) }, ...calibrate({ store, tokens }, route, requestClass, chat) };
   // A call the page makes itself never calls started, so it leaves no marker; its batch does.
-  call.started = !accountBehind() || chat === null ? undefined : (batch?: string) => void store.create('stream', { ...(batch === undefined ? { key: key.private } : { batch }), call: callOf(route), calibration: call.calibration!, at, result, for: purpose }, { id, parent: chat });
+  call.started = !accountBehind() || chat === null ? undefined : (batch, streaming) => void store.create('stream', { ...(batch === undefined ? { key: key.private } : { batch, ...(streaming && { streaming: true as const }) }), call: callOf(route), calibration: call.calibration!, at, result, for: purpose }, { id, parent: chat });
   return call;
 }
 

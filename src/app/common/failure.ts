@@ -217,6 +217,11 @@ const REFUSED: Record<string, string> = {
   'owned-option': '플러그인이 바꿀 수 없는 생성 옵션을 요청했어요.',
   'unknown-sampler': '이 모델이 지원하지 않는 샘플러예요. 삽화 프롬프트에서 샘플러를 다시 선택해 주세요.',
   'model-gone': '연결에서 모델이 빠져서 응답을 이어서 받을 수 없어요.',
+  'deferred-region': 'Deferred는 Vertex AI의 처리 지역이 글로벌일 때만 쓸 수 있어요. 처리 지역이나 할인 설정을 바꿔 주세요.',
+  'deferred-tools': 'Deferred로 응답을 받으려면 웹 검색과 도구를 꺼 주세요.',
+  'deferred-last-user': 'Deferred는 사용자 메시지로 끝나는 프롬프트만 받을 수 있어요.',
+  'deferred-thinking': 'Deferred에서는 추론을 끄거나 토큰 수로 지정할 수 없어요. 추론 단계를 선택해 주세요.',
+  'deferred-options': 'Deferred가 지원하지 않는 설정이 있어요. top_k, 빈도 억제, 존재 억제, 추가 파라미터와 플러그인의 요청 변경을 확인해 주세요.',
   'batch-expired': '제공자가 정해진 시간 안에 응답을 생성하지 못해 할인 요청이 만료됐어요.',
   'discount-busy': `제공자 서버에 지금 할인 요청을 처리할 여유 용량이 없어요. ${DISCOUNT}를 끄면 바로 응답을 받을 수 있어요.`,
 };

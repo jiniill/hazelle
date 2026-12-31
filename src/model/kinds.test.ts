@@ -116,6 +116,8 @@ it('accepts a call’s marker held by the server (its key) or by a provider’s 
   const marker = { calibration: unavailableCalibration('historical'), call: { connection: 'c', source: 'Anthropic', model: 'm', modelName: 'M' }, at: 1, result: 'r', for: { kind: 'reply', message: null, replaces: null, continues: null } };
   expect(isValue('stream', { ...marker, key: { kty: 'EC' } })).toBe(true);
   expect(isValue('stream', { ...marker, batch: 'msgbatch_1' })).toBe(true);
+  expect(isValue('stream', { ...marker, batch: 'job', streaming: true })).toBe(true);
+  expect(isValue('stream', { ...marker, batch: 'job', streaming: 'yes' })).toBe(false);
   expect(isValue('stream', marker)).toBe(false);
   expect(isValue('stream', { ...marker, key: {}, calibration: { measurement: null } })).toBe(false);
 });

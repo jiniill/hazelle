@@ -11,7 +11,7 @@ import { ShortfallNote } from './CacheDiagnosis';
 import { SentLore, SentMemory, SentRequest, SentResponse } from './ChatSent';
 import { money } from '../common/money';
 import { cost, finish, seconds, speed, streaming, tokens } from '../common/receipt';
-import { DISCOUNT, PDF_SEND, PRE_READ, SAVE_FAILED, STAGE_NAMES, UNKNOWN, GENERATING, RESPONSE_RAW, REPLY_INFO, CACHE_READ, WEB_SEARCH } from '../common/words';
+import { DEFERRED, DISCOUNT, PDF_SEND, PRE_READ, SAVE_FAILED, STAGE_NAMES, UNKNOWN, GENERATING, RESPONSE_RAW, REPLY_INFO, CACHE_READ, WEB_SEARCH } from '../common/words';
 import { infoReply } from './infoReply';
 import type { InfoTab, Side } from './panels';
 import type { OpenChat } from './useChat';
@@ -29,7 +29,7 @@ const outcomeFacts = (receipt: Receipt) => [
   finish(receipt),
   { label: '첫 토큰까지', value: seconds(receipt.firstTextMs) },
   { label: '속도', value: speed(receipt.usage?.outputTokens ?? null, streaming(receipt)) },
-  ...(receipt.discount ? [{ label: DISCOUNT, value: '받음' }] : []),
+  ...(receipt.discount ? [{ label: DISCOUNT, value: receipt.discount === 'deferred' ? DEFERRED : '받음' }] : []),
   // The whole request's words by o200k, close to Gemini's own count: what 입력 would read had it gone as text.
   ...(receipt.pdf ? [{ label: PDF_SEND, value: receipt.calibration?.measurement.kind === 'measured' ? `원문 약 ${tokens(receipt.calibration.measurement.o200k)}` : '보냄' }] : []),
   ...(receipt.tries ? [{ label: '보낸 횟수', value: `${receipt.tries}번` }] : []),

@@ -110,7 +110,7 @@ export type Receipt = {
   // Compared with the last call (runtime/diagnostics/cache); absent when its request was unknown.
   forecast?: CacheForecast;
   // The lane actually served and priced by the provider, not merely requested (design §6.7).
-  discount?: 'tier' | 'batch';
+  discount?: 'tier' | 'batch' | 'deferred';
   // PDF로 보내기 sent the earlier conversation as a PDF; absent when it did not, or the request was not this page's.
   pdf?: true;
   // material/brief are o200k counts; saved uses the send-time chat price (savedCost), null if unknown.

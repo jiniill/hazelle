@@ -9,7 +9,7 @@ import { DetailFold } from './DetailFold';
 import { RetriesRow } from './RetriesRow';
 import { typedText } from './typed';
 import { useAutosave } from './useAutosave';
-import { DISCOUNT, PDF_SEND, UNSET } from './words';
+import { DEFERRED, DISCOUNT, PDF_SEND, UNSET } from './words';
 import { useConnections, useSettings, useStore } from '../session';
 import { ChoiceGroup, NumberInput, PhraseField, Section, SettingGroup, SettingRow, Switch, TextField } from '../ui';
 import { CACHE, changeLine, EXTRA_LABEL, extraError, followsRetries, DETAIL, LEVELS, levelName, MAIN, NUMBER, PDF_KEEP_WORDS, PROFILE_ROWS, SERVICE_TIER_LABEL, SERVICE_TIER_WORDS, VERBOSITY_LABEL, VERBOSITY_WORDS, type Field } from './settingWords';
@@ -214,14 +214,25 @@ export function useProfileEditor(stored: Stored<'profile'>, { model, retries }: 
     />
   );
 
+  const hasDeferred = callable.some((user) => user.schema.deferred);
+  const deferred = shown.discount === 'deferred' || hasDeferred;
   const discountRow = offered(shown.discount, (schema) => schema.discount) && (
     <SettingRow
       key="discount"
       label={DISCOUNT}
-      help="요금이 절반으로 줄어드는 대신 응답이 느려질 수 있어요. 번역 등 보조 작업은 할인되지 않아요."
+      help={deferred ? 'Vertex AI 글로벌에서 Deferred를 고르면 대화 응답을 반값에 받아요. 24시간 이내 완료가 목표예요. 웹 검색이나 도구와 함께 쓸 수 없어요. 번역 등 보조 작업에는 적용되지 않아요.' : '요금이 절반으로 줄어드는 대신 응답이 느려질 수 있어요. 번역 등 보조 작업은 할인되지 않아요.'}
+      description={shown.discount === 'deferred' ? 'Google이 요청과 응답을 7일간 보관해요.' : undefined}
       changed={shown.discount !== undefined}
       note={noteFor('discount')}
-      control={<Switch label={DISCOUNT} checked={shown.discount === true} onChange={(on) => set({ discount: on ? true : undefined })} />}
+      control={deferred ? (
+        <ChoiceGroup<'off' | 'default' | 'deferred'>
+          layout="fit"
+          label={DISCOUNT}
+          options={[{ value: 'off', label: '끔' }, { value: 'default', label: hasDeferred && callable.every((user) => user.schema.deferred || user.schema.discount === false) ? 'Flex' : '기본 할인' }, { value: 'deferred', label: DEFERRED }]}
+          value={shown.discount === true ? 'default' : shown.discount ?? 'off'}
+          onChange={(value) => set({ discount: value === 'off' ? undefined : value === 'default' ? true : value })}
+        />
+      ) : <Switch label={DISCOUNT} checked={shown.discount === true} onChange={(on) => set({ discount: on ? true : undefined })} />}
     />
   );
 

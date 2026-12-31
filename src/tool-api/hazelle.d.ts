@@ -8,13 +8,13 @@ declare namespace Hazelle {
   // connection: the name of the connection it went through, as it was named then. firstMs: how long its first text
   // took, null where none came. cacheWrite (the part of input written to the provider's cache) and reasoning (what the
   // model spent thinking) count as input does. tries: how many times it was sent, null for once or a count not kept.
-  // discount: the cheaper lane the provider served it in (tier, as flex; batch), null for none. pdf: the earlier
+  // discount: the cheaper lane the provider served it in (tier, as flex; batch; deferred), null for none. pdf: the earlier
   // conversation went as a PDF (PDF로 보내기). state: done; cut, stopped short, cut saying why; failed, error saying
   // why. finish: the provider's own word for how it ended, null where it named none. toolsRefused: the model refused
   // the plugins' tools (//@tool), so the reply was asked for again without them.
   type MessageCall = {
     model: string; name: string; input: number | null; cached: number | null; output: number | null; cost: { unit: 'usd' | 'credit'; amount: number; estimated: boolean } | null; ms: number;
-    connection: string; firstMs: number | null; cacheWrite: number | null; reasoning: number | null; tries: number | null; discount: 'tier' | 'batch' | null; pdf: boolean;
+    connection: string; firstMs: number | null; cacheWrite: number | null; reasoning: number | null; tries: number | null; discount: 'tier' | 'batch' | 'deferred' | null; pdf: boolean;
     state: 'done' | 'cut' | 'failed'; cut: Cut | null; finish: string | null; error: CallError | null; toolsRefused: boolean;
   };
   // Why a reply stopped short, as its 정보 tells it: at the reply's length (length), its stream broke off unfinished

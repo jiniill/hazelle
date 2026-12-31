@@ -5,7 +5,7 @@ import type { Source } from './memory';
 // Keep until the result is saved so reloads/devices can resume. result identifies an already-saved outcome.
 // Memory print fingerprints the rendered source at call time, not at resume time.
 // key is private for server calls; batch identifies a provider batch resumed through the relay.
-export type Stream = ({ key: JsonWebKey } | { batch: string }) & {
+export type Stream = ({ key: JsonWebKey } | { batch: string; streaming?: true }) & {
   call: Pick<Receipt, 'connection' | 'source' | 'model' | 'modelName' | 'entry'>;
   calibration: CallCalibration;
   at: number;

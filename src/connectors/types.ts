@@ -351,6 +351,7 @@ export type Discount = {
     headers?: Record<string, string>;
     // Must match the reply's StreamFacts.tier to apply rates.
     served: string;
+    deferred?: { batches: Batches; rates: DiscountRates };
     // Only capacity refusals specific to this lane, not failures a regular call would also meet.
     busy: (status: number, code: string | null) => boolean;
   }
@@ -370,13 +371,18 @@ export type Batches = {
   submitted(payload: unknown): string | null;
   check(endpoint: Endpoint, batch: string): HttpRequest;
   ended(payload: unknown): boolean | null;
-  results(endpoint: Endpoint, batch: string): HttpRequest;
-  answer(body: string, key: string): BatchAnswer | null;
   cancel(endpoint: Endpoint, batch: string): HttpRequest;
-};
+} & (
+  | { results(endpoint: Endpoint, batch: string): HttpRequest; answer(body: string, key: string): BatchAnswer | null }
+  | {
+    results: null;
+    answer(checked: unknown): BatchAnswer | null;
+    running(checked: unknown): boolean;
+    events(endpoint: Endpoint, batch: string, open: (request: HttpRequest) => Promise<Response | null>): AsyncIterable<unknown>;
+  }
+);
 
-// reply: the codec's whole reply (Codec whole). canceled: stopped before the model answered it; expired: the provider's
-// window ran out first. Neither is billed.
+// A canceled Deferred turn can still bill work started before cancellation. No usage is implied by its status.
 export type BatchAnswer = { kind: 'reply'; payload: unknown } | { kind: 'failed'; detail: string } | { kind: 'canceled' } | { kind: 'expired' };
 
 // center uses 0–1 coordinates from top left. Connectors without placement merge character tags into the main prompt.

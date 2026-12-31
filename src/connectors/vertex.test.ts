@@ -1,6 +1,7 @@
+import type { ModelSettings } from './settings';
 import { describe, expect, it } from 'vitest';
 import { bareModel } from './chat-completions';
-import { catalogRequest, detect, embedAnswer, embedRequests, embedRoute, modelSettings, parseCatalog, resolveConnection, withCredential, type Route } from './registry';
+import { batchLane, catalogRequest, detect, embedAnswer, embedRequests, embedRoute, modelSettings, parseCatalog, resolveConnection, withCredential, type Route } from './registry';
 import { prepareChat } from './preparation';
 import { decodeStream } from './stream';
 import type { Connection } from './types';
@@ -120,5 +121,68 @@ describe('Vertex AI', () => {
     const standard = await decodeStream(route, priced, reply('ON_DEMAND'), new AbortController().signal, () => {});
     expect(standard.discount).toBeUndefined();
     expect(standard.cost).toMatchObject({ amount: 2 + 8 });
+  });
+});
+
+describe('Vertex Deferred', () => {
+  const route = resolveConnection(connection) as Route;
+  const model = { ...bareModel('gemini-4-neon'), price: { input: 2, output: 10, cacheRead: 0.2, cacheWrite: null, tiers: [] } };
+  const messages = [{ role: 'system', content: '간결하게' }, { role: 'user', content: '안녕' }, { role: 'assistant', content: '반가워' }, { role: 'user', content: '오늘은?' }] as const;
+  const asked = { model, messages: [...messages], settings: { discount: 'deferred' as const } };
+  const batches = batchLane(route, asked)!;
+  if (batches.results) throw new Error('expected inline results');
+  const url = 'https://aiplatform.googleapis.com/v1/projects/test-project/locations/global/interactions';
+  const submit = (settings: ModelSettings) => batches.submit(route.endpoint, model, prepareChat(route, { ...asked, settings: { ...asked.settings, ...settings } }).request, 'call');
+
+  it('requires a separate opt-in on global and never carries the Flex headers', () => {
+    expect(batchLane(route, { ...asked, settings: { discount: true } })).toBeNull();
+    expect(batchLane(resolveConnection({ ...connection, location: 'eu' }) as Route, asked)).toBeNull();
+    expect(modelSettings(connection, model)?.deferred).toBe(true);
+    expect(modelSettings({ ...connection, location: 'us' }, model)?.deferred).toBeUndefined();
+    const sent = submit({ reasoning: { kind: 'level', level: 'low' }, maxOutput: 512, topP: 0.8, stop: ['END'] });
+    expect(sent.url).toBe(url);
+    expect(sent.headers).toEqual({ 'content-type': 'application/json' });
+    expect(JSON.parse(sent.body!)).toEqual({
+      model: model.id, background: true, store: true, service_tier: 'deferred', system_instruction: '간결하게',
+      input: [
+        { type: 'user_input', content: [{ type: 'text', text: '안녕' }] },
+        { type: 'model_output', content: [{ type: 'text', text: '반가워' }] },
+        { type: 'user_input', content: [{ type: 'text', text: '오늘은?' }] },
+      ],
+      generation_config: { thinking_level: 'low', thinking_summaries: 'auto', max_output_tokens: 512, top_p: 0.8, stop_sequences: ['END'] },
+    });
+    expect(() => submit({ topK: 5 })).toThrow('deferred-options');
+    expect(() => submit({ extra: 'service_tier=standard' })).toThrow('deferred-options');
+  });
+
+  it('checks, cancels and reports asynchronous errors in the provider’s spelling', () => {
+    expect(batches.submitted({ id: 'job', status: 'queued' })).toBe('job');
+    expect(batches.check(route.endpoint, 'job')).toMatchObject({ method: 'GET', url: `${url}/job` });
+    expect(batches.cancel(route.endpoint, 'job')).toMatchObject({ method: 'POST', url: `${url}/job/cancel` });
+    expect(batches.ended({ status: 'queued' })).toBe(false);
+    expect(batches.ended({ status: 'in_progress' })).toBe(false);
+    expect(batches.ended({ status: 'unknown' })).toBeNull();
+    expect(batches.answer({ status: 'cancelled' })).toEqual({ kind: 'canceled' });
+    expect(batches.answer({ status: 'failed', errors: [{ message: 'invalid input' }] })).toEqual({ kind: 'failed', detail: 'invalid input' });
+  });
+
+  it('reads every new output and prices the reported tier including thought and cached tokens', async () => {
+    const step = (text: string) => ({ type: 'model_output', content: [{ type: 'text', text }] });
+    const result = {
+      id: 'job', status: 'incomplete', service_tier: 'deferred',
+      steps: [step('old'), { type: 'user_input' }, { type: 'thought', summary: [{ type: 'text', text: 'thinking' }] }, step('one'), step('two')],
+      usage: { total_input_tokens: 100, total_cached_tokens: 50, total_output_tokens: 20, total_thought_tokens: 10 },
+    };
+    const read = async (tier: string) => {
+      const answer = batches.answer({ ...result, service_tier: tier });
+      if (answer?.kind !== 'reply') throw new Error('missing answer');
+      const chunks: string[] = [];
+      const outcome = await decodeStream(route, model, Response.json(answer.payload), new AbortController().signal, (phase, text) => chunks.push(phase + text), {}, true);
+      return { outcome, chunks };
+    };
+    const { outcome, chunks } = await read('deferred');
+    expect(chunks).toEqual(['reasoningthinking', 'textone', 'texttwo']);
+    expect(outcome).toMatchObject({ state: 'cut', cut: 'length', discount: 'deferred', cost: { amount: 205 / 1_000_000 }, usage: { inputTokens: 100, cachedInputTokens: 50, outputTokens: 30, reasoningTokens: 10 } });
+    expect((await read('standard')).outcome.discount).toBeUndefined();
   });
 });

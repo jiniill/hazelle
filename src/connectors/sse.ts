@@ -64,3 +64,21 @@ function data(frame: string): string[] {
     .join('\n');
   return joined ? [joined] : [];
 }
+
+export async function* sseData(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  const parser = new SseParser();
+  const decoder = new TextDecoder();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      yield* parser.push(decoder.decode(value, { stream: true }));
+    }
+    yield* parser.push(decoder.decode());
+    yield* parser.end();
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}

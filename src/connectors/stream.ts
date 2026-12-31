@@ -2,7 +2,7 @@ import { errorMessage } from '../error-message';
 import { discounted, priceCost } from './pricing';
 import { costUnit, type Route } from './registry';
 import { Repetition } from './repetition';
-import { SseParser } from './sse';
+import { sseData } from './sse';
 import { thoughts } from './thoughts';
 import type { Codec, Cost, Discount, Model, Phase, StreamFacts, Terminal, ToolCall, Usage, WebSearched } from './types';
 import { webSearchOf } from './web-search';
@@ -22,7 +22,7 @@ export type Outcome = {
   cost: Cost | 'pending' | null;
   replyId: string | null;
   // The discount lane that served it (model/chat Receipt discount); absent when none did.
-  discount?: Discount['lane'];
+  discount?: Discount['lane'] | 'deferred';
   // The tool calls the reply made, in order; empty when it made none.
   calls: ToolCall[];
   // The provider's own web search, as the reply tells it; absent when it tells of none.
@@ -33,10 +33,17 @@ export type Outcome = {
 // takeBack: every runtime task's (runtime/models/generate TextSink), so each keeps only the answer as its text.
 export type InlineThoughts = { keep?: boolean; takeBack?: (phase: Phase, chars: number) => void };
 
+function servedDiscount(lane: Discount | undefined, tier: string | null, batched: boolean) {
+  if (!lane) return null;
+  if (lane.lane === 'batch') return batched ? lane : null;
+  if (batched) return lane.deferred && tier === 'deferred' ? { lane: tier, rates: lane.deferred.rates } as const : null;
+  return tier === lane.served ? lane : null;
+}
+
 // Streaming and whole JSON replies must share facts/end rules; batched means a discount-batch result.
-export async function decodeStream({ type, codec }: Route, model: Model, response: Response, signal: AbortSignal, onText: (phase: Phase, text: string) => void, inline: InlineThoughts = {}, batched = false): Promise<Outcome> {
+export async function decodeStream({ type, codec }: Route, model: Model, response: Response | AsyncIterable<unknown>, signal: AbortSignal, onText: (phase: Phase, text: string) => void, inline: InlineThoughts = {}, batched = false): Promise<Outcome> {
   const facts: StreamFacts = { rawUsage: {}, finishReason: null, id: null, tier: null, calls: [] };
-  const media = response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase();
+  const whole = response instanceof Response && response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() === 'application/json';
   let said = false;
   const loops = { text: new Repetition(), reasoning: new Repetition() };
   let repeated = false;
@@ -47,7 +54,7 @@ export async function decodeStream({ type, codec }: Route, model: Model, respons
     if (!repeated && loops[phase].push(text)) {
       repeated = true;
       // A whole reply is already paid for, and its usage comes after its text: it is read to the end.
-      if (media !== 'application/json') throw new Error('repeated');
+      if (!whole) throw new Error('repeated');
     }
   };
   // The scanner takes text back only whole: all the reply said before a lone closer.
@@ -63,8 +70,7 @@ export async function decodeStream({ type, codec }: Route, model: Model, respons
     scanner?.end(state === 'done');
     const usage = Object.keys(facts.rawUsage).length ? codec.usage(facts.rawUsage) : null;
     // Priced by what the provider reports, never by the switch: a reply the lane did not serve costs the standard rate.
-    const lane = type?.discount;
-    const served = lane && (lane.lane === 'batch' ? batched : facts.tier === lane.served) ? lane : null;
+    const served = servedDiscount(type?.discount, facts.tier, batched);
     const price = model.price && (served ? discounted(model.price, served.rates) : model.price);
     const webSearch = webSearchOf(facts, type);
     return {
@@ -83,7 +89,7 @@ export async function decodeStream({ type, codec }: Route, model: Model, respons
 
   let ended: { terminal: Terminal | null } | { badEvent: string };
   try {
-    ended = media === 'application/json' ? await readWhole(codec, response, facts, append) : await readEvents(codec, response, facts, append);
+    ended = whole ? await readWhole(codec, response, facts, append) : await readEvents(codec, response, facts, append);
   } catch (error) {
     if (repeated) return finish('cut', 'repeated', null);
     if (signal.aborted) return finish('cut', 'stopped', null);
@@ -121,32 +127,20 @@ async function readWhole(codec: Codec, response: Response, facts: StreamFacts, a
   return terminal ? { terminal } : { badEvent: text.slice(0, 200) };
 }
 
-// A 204 carries no body: the same as a stream that closed before anything came.
-async function readEvents(codec: Codec, response: Response, facts: StreamFacts, append: Append) {
-  const parser = new SseParser();
-  const decoder = new TextDecoder();
-  const reader = response.body?.getReader();
-  let terminal: Terminal | null = null;
-  try {
-    while (reader && !terminal) {
-      const { done, value } = await reader.read();
-      const events = done ? [...parser.push(decoder.decode()), ...parser.end()] : parser.push(decoder.decode(value, { stream: true }));
-      for (const data of events) {
-        let event: unknown;
-        try {
-          event = data === '[DONE]' ? data : JSON.parse(data);
-        } catch {
-          return { badEvent: data.slice(0, 200) };
-        }
-        codec.read(event, facts, append);
-        terminal = codec.terminal(event);
-        if (terminal) break;
+async function readEvents(codec: Codec, response: Response | AsyncIterable<unknown>, facts: StreamFacts, append: Append) {
+  const events = response instanceof Response ? sseData(response) : response;
+  for await (const data of events) {
+    let event: unknown = data;
+    if (typeof data === 'string' && data !== '[DONE]') {
+      try {
+        event = JSON.parse(data);
+      } catch {
+        return { badEvent: data.slice(0, 200) };
       }
-      if (done) break;
     }
-  } finally {
-    // Ends the upstream call once a terminal event arrived early; harmless after the stream's own end.
-    void reader?.cancel().catch(() => {});
+    codec.read(event, facts, append);
+    const terminal = codec.terminal(event);
+    if (terminal) return { terminal };
   }
-  return { terminal };
+  return { terminal: null };
 }

@@ -55,6 +55,7 @@ export function prepareChat(route: Route, asked: ChatRequest): PreparedChat {
   // Text and cache routing keys vary per prompt. Everything else describes the actual request regime.
   const variable = new Set(['messages', 'system', 'systemInstruction', 'contents', 'input', 'prompt_cache_key', 'stream']);
   const regime = Object.fromEntries(Object.entries(body).filter(([key]) => !variable.has(key)).sort(([a], [b]) => a.localeCompare(b)));
+  if (settings.discount === 'deferred') regime.service_tier = 'deferred';
   return { request, wire, pdf: documents.length > 0, stream: settings.streaming !== false, identity: JSON.stringify([route.endpoint.baseUrl, route.endpoint.protocol, asked.model.id, settings.systemAsUser === true, settings.cache ?? null, regime]) };
 }
 

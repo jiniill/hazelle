@@ -4,7 +4,7 @@ import type { Modality, Starred } from '../../connectors/types';
 import type { Stored } from '../../model/kinds';
 import type { ProfileChoice } from '../../runtime/models/profiles';
 import { count } from './typedNumber';
-import { DISCOUNT, MODEL_SETTINGS, NOT_PICKED, PDF_SEND, RETRY_COUNT, ROLE_TAGS, SCOPE, UNKNOWN, UNSET } from './words';
+import { DEFERRED, DISCOUNT, MODEL_SETTINGS, NOT_PICKED, PDF_SEND, RETRY_COUNT, ROLE_TAGS, SCOPE, UNKNOWN, UNSET } from './words';
 
 export const MODALITY: Record<Modality, string> = { text: '텍스트', image: '이미지', audio: '오디오', video: '영상', file: '파일', embedding: ROLE_TAGS.embed, decision: ROLE_TAGS.decide };
 
@@ -74,7 +74,7 @@ export function valuesLine(settings: ModelSettings, unset: string = NOT_PICKED):
   const thinking = !reasoning
     ? []
     : [`${PROFILE_ROWS.reasoning} ${reasoning.kind === 'off' ? '끔' : reasoning.kind === 'budget' ? `예산 ${count(reasoning.tokens)}` : reasoning.kind === 'adaptive' ? (reasoning.level === null ? '적응형' : `적응형 · ${levelName(reasoning.level)}`) : levelName(reasoning.level)}`];
-  const words = [...MAIN.flatMap(number), ...thinking, ...(reasoningSummary ? [PROFILE_ROWS.summary] : []), ...(cache ? [`${PROFILE_ROWS.cache} ${CACHE[cache]}`] : []), ...(discount ? [DISCOUNT] : []), ...(pdf ? [`${PDF_SEND} ${PDF_KEEP_WORDS[pdf.keep]}${pdf.keep === 'recent' ? ` ${pdf.recent}%` : ''}`] : []), ...DETAIL.flatMap(number), ...(stop ? [`${PROFILE_ROWS.stop} ${stop.length}개`] : []), ...(verbosity ? [`${VERBOSITY_LABEL} ${VERBOSITY_WORDS[verbosity]}`] : []), ...(serviceTier ? [`${SERVICE_TIER_LABEL} ${SERVICE_TIER_WORDS[serviceTier]}`] : []), ...(systemAsUser ? ['시스템 메시지를 사용자 메시지로 변환'] : []), ...(streaming === false ? [`${PROFILE_ROWS.streaming} 끔`] : []), ...(retries === undefined ? [] : [`${RETRY_COUNT} ${retries}번`]), ...(extra === undefined ? [] : [extraWords(extra)])];
+  const words = [...MAIN.flatMap(number), ...thinking, ...(reasoningSummary ? [PROFILE_ROWS.summary] : []), ...(cache ? [`${PROFILE_ROWS.cache} ${CACHE[cache]}`] : []), ...(discount ? [discount === 'deferred' ? DEFERRED : DISCOUNT] : []), ...(pdf ? [`${PDF_SEND} ${PDF_KEEP_WORDS[pdf.keep]}${pdf.keep === 'recent' ? ` ${pdf.recent}%` : ''}`] : []), ...DETAIL.flatMap(number), ...(stop ? [`${PROFILE_ROWS.stop} ${stop.length}개`] : []), ...(verbosity ? [`${VERBOSITY_LABEL} ${VERBOSITY_WORDS[verbosity]}`] : []), ...(serviceTier ? [`${SERVICE_TIER_LABEL} ${SERVICE_TIER_WORDS[serviceTier]}`] : []), ...(systemAsUser ? ['시스템 메시지를 사용자 메시지로 변환'] : []), ...(streaming === false ? [`${PROFILE_ROWS.streaming} 끔`] : []), ...(retries === undefined ? [] : [`${RETRY_COUNT} ${retries}번`]), ...(extra === undefined ? [] : [extraWords(extra)])];
   return words.length ? words.join(' · ') : unset;
 }
 

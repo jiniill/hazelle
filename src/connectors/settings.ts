@@ -28,7 +28,7 @@ export type ModelSettings = { [S in NumberSetting]?: number } & {
   verbosity?: Verbosity;
   serviceTier?: ServiceTier;
   // 할인 받기 (design §6.7): the connection type's discount lane (ConnectionType discount), where it has one.
-  discount?: true;
+  discount?: true | 'deferred';
   // PDF로 보내기: sending() packs the earlier conversation through its codec's pack (Gemini: connectors/gemini-pdf).
   pdf?: Pdf;
   // Profile retry override (runtime/models/connections retriesOf); never send it to the provider.
@@ -65,6 +65,7 @@ export type Carries = {
   cache: Accepts;
   // The connection type's discount lane, false where it has none.
   discount: Accepts;
+  deferred?: true;
   pdf: boolean;
 };
 
@@ -84,6 +85,7 @@ export type SettingsSchema = {
   verbosity: Accepts;
   serviceTier: Accepts;
   discount: Accepts;
+  deferred?: true;
   pdf: Accepts;
 };
 
@@ -174,6 +176,7 @@ export function settingsSchema(carries: Carries, model: Model): SettingsSchema {
     verbosity: carries.verbosity ? takes('verbosity') : false,
     serviceTier: carries.serviceTier ? takes('serviceTier') : false,
     discount: carries.discount,
+    ...(carries.deferred && { deferred: true }),
     // models.dev lists a PDF reader's input as file; a catalog silent on input leaves it unknown.
     pdf: carries.pdf ? (model.input === null ? null : model.input.includes('file')) : false,
   };
@@ -207,7 +210,7 @@ export function fit(schema: SettingsSchema, settings: ModelSettings): Fitted {
   if (settings.cache && schema.cache === false) leave('cache');
   if (settings.verbosity && schema.verbosity === false) leave('verbosity');
   if (settings.serviceTier && schema.serviceTier === false) leave('serviceTier');
-  if (settings.discount && schema.discount === false) leave('discount');
+  if (settings.discount && (schema.discount === false || (settings.discount === 'deferred' && !schema.deferred))) leave('discount');
   if (settings.pdf && schema.pdf === false) leave('pdf');
   const { reasoning } = settings;
   if (reasoning?.kind === 'budget' && schema.reasoning.budget.accepted !== false) {

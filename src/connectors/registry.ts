@@ -199,12 +199,14 @@ function carries(route: Route, model: Model): Carries {
   const { reasoning } = route.codec.carries;
   const way = cacheWay(route, model);
   const lane = route.type?.discount;
+  const available = lane && (lane.at?.(route.endpoint) ?? true);
   return {
     ...route.codec.carries,
     reasoning: reasoning.budget || !route.type?.reasoningBudget ? reasoning : { ...reasoning, budget: { min: null, max: null } },
     // accepted null is unknown, not refused.
     cache: way ? way.accepted : false,
-    discount: lane && (lane.at?.(route.endpoint) ?? true) ? lane.accepted : false,
+    discount: available ? lane.accepted : false,
+    ...(available && lane.lane === 'tier' && lane.deferred && { deferred: true }),
     pdf: route.codec.pack !== undefined,
   };
 }
@@ -240,9 +242,17 @@ export function laneBusy(route: Route, request: ChatRequest, status: number, cod
   return lane?.lane === 'tier' && sending(route, request).settings.discount === true && lane.busy(status, code);
 }
 
+export function batchProvider(route: Route): Batches | null {
+  const lane = route.type?.discount;
+  if (!lane) return null;
+  return lane.lane === 'batch' ? lane.batches : lane.deferred?.batches ?? null;
+}
+
 export function batchLane(route: Route, request: ChatRequest): Batches | null {
   const lane = route.type?.discount;
-  return lane?.lane === 'batch' && sending(route, request).settings.discount ? lane.batches : null;
+  if (!lane || (lane.at && !lane.at(route.endpoint))) return null;
+  const choice = lane.lane === 'batch' ? true : 'deferred';
+  return request.settings.discount === choice ? batchProvider(route) : null;
 }
 
 // Refused here, not in sending, which cacheView shares: a forecast never refuses. sent: what sending made, never a request
@@ -275,7 +285,7 @@ function ownTools(route: Route, sent: ChatRequest): Record<string, unknown>[] {
 
 function codecRequest(route: Route, sent: ChatRequest, own: Record<string, unknown>[]): HttpRequest {
   const { reasoning, discount } = sent.settings;
-  const lane = discount ? route.type?.discount : undefined;
+  const lane = discount === true ? route.type?.discount : undefined;
   const tier = lane?.lane === 'tier' ? lane : null;
   const host = sent.model.host;
   const fields = {

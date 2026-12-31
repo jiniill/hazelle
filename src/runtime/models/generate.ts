@@ -3,11 +3,11 @@ import { prepareChat, contextRefusal, type ContextRefusal } from '../../connecto
 import type { CallCalibration } from '../../model/token-calibration';
 import { completedCalibration } from './token-calibration';
 import { retryWait } from '../../contracts/streams';
-import { batchLane, cacheView, laneBusy, resolveConnection, resolveModel, RETRYABLE, connectionRoute, withCredential, type CacheView, type Route } from '../../connectors/registry';
+import { batchLane, batchProvider, cacheView, laneBusy, resolveConnection, resolveModel, RETRYABLE, connectionRoute, withCredential, type CacheView, type Route } from '../../connectors/registry';
 import { decodeStream, type Outcome } from '../../connectors/stream';
 import type { ModelSettings } from '../../connectors/settings';
 import type { PulseLabel } from '../../contracts/pulse';
-import { ConnectorError, type Account, type Batches, type ChatMessage, type Connection, type Model, type Phase, type Starred, type ToolDef } from '../../connectors/types';
+import { ConnectorError, type Account, type BatchAnswer, type Batches, type ChatMessage, type Connection, type Model, type Phase, type Starred, type ToolDef } from '../../connectors/types';
 import type { HttpRequest } from '../../contracts/http';
 import { callRef, type Receipt, type ReceiptError } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
@@ -18,7 +18,7 @@ import type { PoolFailure } from './pool';
 import { callLabel, PULSE_ROLE } from '../service/pulse';
 import type { ObjectStore } from '../store/store';
 import { pause } from '../pause';
-import { relay, relayJson, stopStream, stream, transportProblem, accountBehind, type RelayFailure, type StreamCall } from './relay';
+import { relay, relayJson, stopStream, stream, transportProblem, accountBehind, type StreamCall } from './relay';
 import { redacted, type Logged, type RequestLog } from './request-log';
 
 export type ReplyError =
@@ -54,6 +54,7 @@ export type Reply = Omit<Outcome, 'error'> & {
 // and the plugins whose answer changed it.
 export type Wiring = (body: { [key: string]: Hazelle.Json }, wire: Hazelle.Wire, signal: AbortSignal) => Promise<{ body: { [key: string]: Hazelle.Json }; by: string[] }>;
 
+export type BatchStage = 'submitting' | 'queued' | 'streaming' | 'whole';
 export type GenerateInput = {
   credentials: Credentials;
   log: RequestLog;
@@ -73,9 +74,9 @@ export type GenerateInput = {
   onText: TextSink;
   // 추론을 본문에 표시: a character reply keeps its thinking blocks in its text (connectors/stream InlineThoughts).
   keep?: boolean;
-  // Chat replies only, never auxiliary tasks (design §6.7). waiting marks provider acceptance;
+  // Chat replies only, never auxiliary tasks (design §6.7).
   // cancel stops the provider batch, while signal only stops waiting and leaves the marker resumable.
-  batching?: { waiting: () => void; cancel: AbortSignal };
+  batching?: { waiting: (stage: BatchStage) => void; cancel: AbortSignal };
   // A chat reply's own request, never a task's: its body passes the plugins before it is logged and sent, the body a
   // batch is made of too. A call picked up after a reload (resume) has none.
   wiring?: Wiring;
@@ -125,9 +126,14 @@ export async function generate({ credentials, log, connection, model, settings, 
     route = resolveModel(resolved, model);
     protocol = route.endpoint.protocol;
     batches = batching ? batchLane(route, asked) : null;
+    const lane = route.type?.discount;
+    if (call.logged.purpose === 'reply' && settings.discount === 'deferred' && lane?.lane === 'tier' && lane.deferred) {
+      if (!batching) throw new ConnectorError('deferred-tools');
+      if (!batches) throw new ConnectorError('deferred-region');
+    }
     // A provider batch can keep running and billing after the page closes; a guest keeps no marker to find it again.
     if (batches && !accountBehind()) return reply(...failedWith({ kind: 'app', code: 'needs-account' }));
-    // A batch answers whole, and both batch formats refuse a request that streams.
+    // Batch formats refuse a request that streams.
     const prepared = prepareChat(route, { ...asked, settings: batches ? { ...settings, streaming: false } : settings });
     request = prepared.request;
     if (call.measure) call.calibration = { ...(call.calibration ?? unavailableCalibration('preparation')), measurement: await call.measure(prepared) };
@@ -149,7 +155,9 @@ export async function generate({ credentials, log, connection, model, settings, 
         rewritten = wired.by;
       }
     }
-    built = redacted(request, connection);
+    const submission = batches?.submit(route.endpoint, model, request, call.id);
+    built = redacted(settings.discount === 'deferred' && submission ? submission : request, connection);
+    request = submission ?? request;
     pdf = prepared.pdf;
     cached = cacheView(route, asked);
   } catch (error) {
@@ -180,10 +188,12 @@ export async function generate({ credentials, log, connection, model, settings, 
   const retry = retries ? { times: retries, statuses: RETRYABLE } : null;
   const pulse = callLabel(PULSE_ROLE[call.logged.purpose], connection, model.id);
   if (batches) {
-    const { cancel } = batching!;
-    const asking: Asking = { route, model, batches, ask: (each) => withCredential(route, each, credential.credential), pulse, signal, cancel, onText, keep };
+    const { cancel, waiting } = batching!;
+    const streaming = !batches.results && settings.streaming !== false;
+    if (!batches.results) waiting('submitting');
+    const asking: Asking = { route, model, batches, credentials, secret: serving.secret, pulse, signal, cancel, onText, keep, streaming, waiting, timed };
     // Not stopped midway: a batch the provider made with no marker naming it would answer, and be billed, unread.
-    const submit = () => relayJson(asking.ask(batches.submit(route.endpoint, model, request, call.id)), undefined, undefined, undefined, route.type);
+    const submit = () => relayJson(withCredential(route, request, credential.credential), undefined, undefined, batches.results ? undefined : pulse, route.type);
     let submitted = await submit();
     // Sent again only on the provider's own answer, which says no batch was made; a connection lost on the way may have
     // made one.
@@ -203,8 +213,8 @@ export async function generate({ credentials, log, connection, model, settings, 
     }
     // A batch stopped as it was made gets no marker, as a stream's call gets none (runtime/models/relay stream); waitBatch cancels it.
     if (!cancel.aborted) {
-      call.started?.(batch);
-      batching!.waiting();
+      call.started?.(batch, streaming);
+      waiting(streaming ? 'queued' : 'whole');
     }
     const [outcome, error] = await waitBatch(asking, batch, call.id);
     if (error) credentials.pool.stale(connection, serving);
@@ -255,46 +265,92 @@ function refusalFields(protocol: string, outcome: Answered[0], error: Reply['err
   return { ...(refusal && { usage: null, cost: null }), calibration: refusal ? { ...completed, eligible: false, refusal } : completed, contextRefusal: refusal };
 }
 
-// ask: a request with the account's credential added. pulse: the label of the results read, where the reply arrives;
-// the submit, checks and cancel carry none. cancel: absent for a reader that cannot cancel the batch.
-type Asking = { route: Route; model: Model; batches: Batches; ask: (request: HttpRequest) => HttpRequest; pulse: PulseLabel; signal: AbortSignal; cancel?: AbortSignal; onText: TextSink; keep?: boolean };
+// Only one pulse per call: on the results read, or on submit when the checks themselves carry the answer.
+type Asking = { route: Route; model: Model; batches: Batches; credentials: Credentials; secret: string; pulse: PulseLabel; signal: AbortSignal; cancel?: AbortSignal; onText: TextSink; keep?: boolean; streaming?: boolean; waiting?: (stage: BatchStage) => void; timed?: TextSink };
 
 // A batch is asked about through the relay, each ask a short call, so no server object holds it and a deploy cuts
 // nothing. Soon at first, since a batch of one often ends within minutes, then once a minute.
 const CHECKS_MS = [5_000, 10_000, 15_000, 30_000, 60_000];
+const ATTACH_MS = [1_000, 2_000, ...CHECKS_MS];
 
 // Failures worth waiting through: the page's own connection, and the provider busy or down for a moment.
-const passing = (failure: Exclude<RelayFailure, { kind: 'stopped' }>) => failure.kind === 'offline' || failure.kind === 'relay' || (failure.kind === 'provider' && RETRYABLE.includes(failure.status));
+const passing = (failure: CredentialFailure) => failure.kind === 'offline' || failure.kind === 'relay' || (failure.kind === 'provider' && RETRYABLE.includes(failure.status));
 
 // Poll through provider cancellation: an answer completed before cancellation is still billed and must be kept.
 // After signal aborts, send/check any pending cancel once, then leave resumption to the marker.
 async function waitBatch(asking: Asking, batch: string, key: string): Promise<Answered> {
-  const { route, batches, ask, signal, cancel } = asking;
+  const { route, batches, credentials, secret, signal, cancel } = asking;
+  const delays = asking.streaming ? ATTACH_MS : CHECKS_MS;
+  const watching = cancel ? AbortSignal.any([signal, cancel]) : signal;
+  let partial: ReturnType<typeof tracked> | undefined;
   let canceled = false;
+  let immediate = false;
   for (let tries = 0; ; tries++) {
-    if (!canceled && cancel?.aborted) {
+    const stopping = !canceled && cancel?.aborted;
+    if (!stopping) {
+      if (signal.aborted) return STOPPED;
+      if (!immediate && !(await pause(delays[Math.min(tries, delays.length - 1)]!, canceled ? signal : watching))) continue;
+      immediate = false;
+    }
+    // A deferred interaction can outlive several one-hour access tokens.
+    const token = await credentials.get(route, secret, stopping ? undefined : signal);
+    if (!token.ok) {
+      if (token.failure.kind === 'stopped') return STOPPED;
+      if (passing(token.failure) && !stopping) continue;
+      return failedWith(token.failure);
+    }
+    const ask = (request: HttpRequest) => withCredential(route, request, token.credential);
+    if (stopping) {
       canceled = true;
-      // Asked about soon again: a canceled batch ends within moments.
       tries = 0;
       await relay(ask(batches.cancel(route.endpoint, batch)), undefined, undefined, undefined, route.type);
-    } else if (signal.aborted) return STOPPED;
-    else if (!(await pause(CHECKS_MS[Math.min(tries, CHECKS_MS.length - 1)]!, canceled || !cancel ? signal : AbortSignal.any([signal, cancel])))) continue;
-    const checked = await relayJson(ask(batches.check(route.endpoint, batch)), canceled ? undefined : signal, undefined, undefined, route.type);
+    }
+    const checked = await relayJson(ask(batches.check(route.endpoint, batch)), canceled ? undefined : watching, undefined, undefined, route.type);
     if (!checked.ok) {
       if (checked.failure.kind === 'stopped' || passing(checked.failure)) continue;
       return failedWith(checked.failure);
     }
     const ended = batches.ended(checked.data);
     if (ended === null) return failedWith({ kind: 'bad-event', detail: JSON.stringify(checked.data).slice(0, 200) });
-    const read = ended && (await readBatch(asking, batch, key));
+    if (!ended) {
+      if (batches.results || !asking.streaming || canceled || watching.aborted || partial || !batches.running(checked.data)) continue;
+      asking.waiting?.('streaming');
+      partial = tracked(asking.timed ?? asking.onText);
+      const events = batches.events(route.endpoint, batch, async (request) => {
+        if (watching.aborted) return null;
+        const response = await relay(ask(request), watching, undefined, undefined, route.type);
+        return response instanceof Response ? response : null;
+      });
+      const outcome = await decoded(route, asking.model, events, watching, partial.sink, asking.keep, true);
+      if (outcome.cut === 'repeated') {
+        await relay(ask(batches.cancel(route.endpoint, batch)), undefined, undefined, undefined, route.type);
+        return [outcome, null];
+      }
+      if (outcome.inputComplete) return [outcome, outcome.error];
+      if (!watching.aborted) asking.waiting?.('whole');
+      immediate = true;
+      tries = 0;
+      continue;
+    }
+    if (!batches.results) {
+      const answer = batches.answer(checked.data);
+      if (!answer) return failedWith({ kind: 'bad-event', detail: 'unreadable batch answer' });
+      if (!partial || answer.kind !== 'reply') return batchReply(asking, answer);
+      const final = tracked();
+      const result = await batchReply({ ...asking, onText: final.sink }, answer);
+      if (result[0].inputComplete) partial.reconcile(final.value);
+      return result;
+    }
+    const read = await readBatch(asking, ask(batches.results(route.endpoint, batch)), key);
     if (read) return read;
   }
 }
 
 // Read to its end once the batch ended, a stop meanwhile included: the answer is billed. null: not read this time, for a
 // failure worth waiting through, so the batch is asked about again.
-async function readBatch({ route, model, batches, ask, pulse, signal, onText, keep }: Asking, batch: string, key: string): Promise<Answered | null> {
-  const response = await relay(ask(batches.results(route.endpoint, batch)), undefined, undefined, pulse, route.type);
+async function readBatch(asking: Asking, request: HttpRequest, key: string): Promise<Answered | null> {
+  const { route, batches, pulse } = asking;
+  const response = await relay(request, undefined, undefined, pulse, route.type);
   if (!(response instanceof Response)) return response.kind === 'stopped' || passing(response) ? null : failedWith(response);
   let body: string;
   try {
@@ -303,7 +359,10 @@ async function readBatch({ route, model, batches, ask, pulse, signal, onText, ke
     return null;
   }
   const answer = batches.answer(body, key);
-  if (!answer) return failedWith({ kind: 'bad-event', detail: body.slice(0, 200) });
+  return answer ? batchReply(asking, answer) : failedWith({ kind: 'bad-event', detail: body.slice(0, 200) });
+}
+
+async function batchReply({ route, model, signal, onText, keep }: Asking, answer: BatchAnswer): Promise<Answered> {
   switch (answer.kind) {
     case 'canceled':
       return STOPPED;
@@ -322,7 +381,34 @@ async function readBatch({ route, model, batches, ask, pulse, signal, onText, ke
 // scanner reads them as the other phase (connectors/thoughts), so every task keeps only the answer as its text.
 export type TextSink = { text: (phase: Phase, chunk: string) => void; takeBack: (phase: Phase, chars: number) => void };
 
-const decoded = (route: Route, model: Model, response: Response, signal: AbortSignal, { text, takeBack }: TextSink, keep: boolean | undefined, batched?: boolean) =>
+// A final GET replays the entire reply. Compare after thought scanning so split tags and the scanner's
+// retractions cannot duplicate text or reach into a previous round of a continuation.
+function tracked(target?: TextSink) {
+  const value = { text: '', reasoning: '' };
+  const sink: TextSink = {
+    text(phase, text) {
+      value[phase] += text;
+      target?.text(phase, text);
+    },
+    takeBack(phase, chars) {
+      value[phase] = value[phase].slice(0, -chars);
+      target?.takeBack(phase, chars);
+    },
+  };
+  function reconcile(final: typeof value) {
+    for (const phase of ['reasoning', 'text'] as const) {
+      const before = value[phase];
+      const after = final[phase];
+      let same = 0;
+      while (same < before.length && before[same] === after[same]) same++;
+      if (same < before.length) target?.takeBack(phase, before.length - same);
+      if (same < after.length) target?.text(phase, after.slice(same));
+    }
+  }
+  return { value, sink, reconcile };
+}
+
+const decoded = (route: Route, model: Model, response: Response | AsyncIterable<unknown>, signal: AbortSignal, { text, takeBack }: TextSink, keep: boolean | undefined, batched?: boolean) =>
   decodeStream(route, model, response, signal, text, { keep, takeBack }, batched);
 
 // The answer's text. onText: told the whole text so far, not the chunk.
@@ -349,7 +435,7 @@ export function cacheViewOf(connection: Connection, model: Starred, settings: Mo
 // live rest; or a batch, asked about again. Its request is gone, its time to first text unknown, and its duration the
 // server's, or for a batch the time until this page read its answer. turn: a reply's reader (Talk), told of each try
 // sent again (StreamCall retrying), and whose 멈추기 cancels a batch (GenerateInput batching).
-export async function resume({ store, credentials, log }: Caller, { id, parent, value }: Stored<'stream'>, signal: AbortSignal, onText: TextSink, keep?: boolean, turn?: { retrying: () => void; cancel: AbortSignal }): Promise<Reply> {
+export async function resume({ store, credentials, log }: Caller, { id, parent, value }: Stored<'stream'>, signal: AbortSignal, onText: TextSink, keep?: boolean, turn?: { retrying: () => void; cancel: AbortSignal; waiting?: (stage: BatchStage) => void }): Promise<Reply> {
   let took = 0;
   let tries: number | null = null;
   let protocol = '';
@@ -361,12 +447,9 @@ export async function resume({ store, credentials, log }: Caller, { id, parent, 
   const routed = resolveModel(resolved, route.model);
   protocol = routed.endpoint.protocol;
   if ('batch' in value) {
-    const lane = routed.type?.discount;
-    // A marker a newer version wrote, for a lane this one does not have.
-    if (lane?.lane !== 'batch') return reply(failedWith({ kind: 'refused', code: 'unknown-connection-type' }));
-    const credential = await credentials.get(resolved, route.connection.value.accounts[0]!.secret, signal);
-    if (!credential.ok) return reply(credential.failure.kind === 'stopped' ? STOPPED : failedWith(credential.failure));
-    const answered = await waitBatch({ route: routed, model: route.model, batches: lane.batches, ask: (each) => withCredential(routed, each, credential.credential), pulse: callLabel(PULSE_ROLE[who.purpose], route.connection.value, route.model.id), signal, cancel: turn?.cancel, onText, keep }, value.batch, id);
+    const batches = batchProvider(routed);
+    if (!batches) return reply(failedWith({ kind: 'refused', code: 'unknown-connection-type' }));
+    const answered = await waitBatch({ route: routed, model: route.model, batches, credentials, secret: route.connection.value.accounts[0]!.secret, pulse: callLabel(PULSE_ROLE[who.purpose], route.connection.value, route.model.id), signal, cancel: turn?.cancel, streaming: value.streaming, waiting: turn?.waiting, onText, keep }, value.batch, id);
     took = Date.now() - value.at;
     return reply(answered);
   }

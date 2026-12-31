@@ -268,7 +268,7 @@ async function readJson(response: Response | RelayFailure, signal?: AbortSignal)
 // key is private; public is sent at startup. started fires before reading, or with the accepted batch id.
 // retrying fires before each resend; bot: the count a bot script's or plugin's call is held to (BotLane). tries comes
 // from the head; took is server-measured duration, available only after the end.
-export type StreamCall = { preflight?: (settings: ModelSettings, signal: AbortSignal) => Promise<ApiResult<TokenFit>>; calibration?: CallCalibration; measure?: (prepared: PreparedChat) => Promise<InputMeasurement>; id: string; key: JsonWebKey; public?: string; started?: (batch?: string) => void; retrying?: () => void; bot?: BotLane; took?: number; tries?: number };
+export type StreamCall = { preflight?: (settings: ModelSettings, signal: AbortSignal) => Promise<ApiResult<TokenFit>>; calibration?: CallCalibration; measure?: (prepared: PreparedChat) => Promise<InputMeasurement>; id: string; key: JsonWebKey; public?: string; started?: (batch?: string, streaming?: boolean) => void; retrying?: () => void; bot?: BotLane; took?: number; tries?: number };
 
 // Until reader cancellation, retry recoverable read failures: a network failure
 // must not become the result of a still-running call. retry resends only before output; pulse labels starts, never resumes.

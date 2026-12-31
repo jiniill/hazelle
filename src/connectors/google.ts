@@ -21,7 +21,7 @@ const batches: Batches = {
   check: (endpoint, batch) => ({ url: `${endpoint.baseUrl}/${batch}`, method: 'GET', headers: {}, body: null }),
   ended: (payload) => (isRecord(payload) && typeof payload.name === 'string' ? payload.done === true : null),
   results: (endpoint, batch) => ({ url: `${endpoint.baseUrl}/${batch}`, method: 'GET', headers: {}, body: null }),
-  answer(body) {
+  answer(body: string) {
     const payload = jsonObject(body);
     return payload?.done === true ? answerOf(payload) : null;
   },

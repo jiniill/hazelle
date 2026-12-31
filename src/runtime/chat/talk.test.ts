@@ -91,7 +91,7 @@ describe('withTurn', () => {
     const turn = { chat: 'c', said: null, reply: { id: 'r', message: null, replaces: null, continues: null, by: null }, text: '', reasoning: '' };
     expect(withTurn([], { ...turn, whole: true }, 'c')[0]).toMatchObject({ live: 'r', whole: true });
     expect(withTurn([], turn, 'c')[0]!.whole).toBeUndefined();
-    expect(withTurn([], { ...turn, whole: true, batch: true }, 'c')[0]).toMatchObject({ live: 'r', whole: true, batch: true });
+    expect(withTurn([], { ...turn, whole: true, batch: 'whole' }, 'c')[0]).toMatchObject({ live: 'r', whole: true, batch: 'whole' });
   });
 });
 
@@ -205,7 +205,7 @@ describe('Talk', () => {
       const log = await batching(session, ['ended'], { type: 'succeeded', message });
       const chat = await chatSaid(session);
       const turning = takeTurn(session, chat, { kind: 'answer' });
-      await vi.waitFor(() => expect(session.talk.snapshot(chat)?.batch).toBe(true));
+      await vi.waitFor(() => expect(session.talk.snapshot(chat)?.batch).toBe('whole'));
       session.talk.stop(chat);
       expect(session.talk.snapshot(chat)?.stopping).toBe(true);
       expect(await turning).toBeNull();
@@ -219,7 +219,7 @@ describe('Talk', () => {
       const log = await batching(session, ['canceling'], null);
       const chat = await chatSaid(session);
       const turning = takeTurn(session, chat, { kind: 'answer' });
-      await vi.waitFor(() => expect(session.talk.snapshot(chat)?.batch).toBe(true));
+      await vi.waitFor(() => expect(session.talk.snapshot(chat)?.batch).toBe('whole'));
       const through = globalThis.fetch;
       vi.stubGlobal('fetch', (url: string, init?: RequestInit) => (url.startsWith('/api/objects?') ? (vi.stubGlobal('fetch', through), Promise.resolve(Response.json({ error: 'cache-reset' }, { status: 409 }))) : through(url, init)));
       void session.store.pull();

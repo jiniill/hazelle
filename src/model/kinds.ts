@@ -231,7 +231,7 @@ const SHAPES = {
     stuck: (value) => value === undefined || shape({ dependencies: listOf(isRecord) })(value),
   }),
   // A batch's marker holds no key: no server object holds its call.
-  stream: (value) => shape({ calibration, call: shape({ ...all(str, 'connection', 'source', 'model', 'modelName'), entry: optStr }), at: num, result: str, for: shape({ kind: str }) })(value) && (shape({ key: isRecord })(value) || shape({ batch: str })(value)),
+  stream: (value) => shape({ calibration, call: shape({ ...all(str, 'connection', 'source', 'model', 'modelName'), entry: optStr }), at: num, result: str, for: shape({ kind: str }) })(value) && (shape({ key: isRecord })(value) || shape({ batch: str, streaming: (on) => on === undefined || on === true })(value)),
   vectors: shape({ model: str, items: (value) => isRecord(value) && Object.values(value).every(shape({
     at: nonnegative,
     scale: (value) => finite(value) && (value as number) > 0 && (value as number) <= 1,

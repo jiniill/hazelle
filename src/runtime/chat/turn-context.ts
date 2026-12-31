@@ -9,7 +9,7 @@ import { retrievalOf } from '../tasks/retrieval';
 import { triggersOf } from '../scripts/selection';
 import { toolsOf } from '../tools/store';
 import { prepareChat } from '../../connectors/preparation';
-import { seesPictures } from '../../connectors/types';
+import { ConnectorError, seesPictures } from '../../connectors/types';
 import { batchLane, resolveConnection, resolveModel } from '../../connectors/registry';
 import { providerFit, type TokenSnapshot } from '../models/token-calibration';
 import type { Assembled, PromptInput } from '../../engine/pipeline';
@@ -195,8 +195,15 @@ export function previewRequest({ turn, prompt }: Sending): SentRequest | null {
   if (!resolved) return null;
   const route = resolveModel(resolved, turn.route.model);
   const asked = { model: turn.route.model, messages: prompt.messages, settings: turn.settings };
-  const { request } = prepareChat(route, { ...asked, settings: batchLane(route, asked) ? { ...asked.settings, streaming: false } : asked.settings });
-  return redacted(request, turn.route.connection.value);
+  const batches = batchLane(route, asked);
+  try {
+    const { request } = prepareChat(route, { ...asked, settings: batches ? { ...asked.settings, streaming: false } : asked.settings });
+    const preview = batches && asked.settings.discount === 'deferred' ? batches.submit(route.endpoint, asked.model, request, turn.reply.id) : request;
+    return redacted(preview, turn.route.connection.value);
+  } catch (error) {
+    if (error instanceof ConnectorError) return null;
+    throw error;
+  }
 }
 
 export type AfterEnter =

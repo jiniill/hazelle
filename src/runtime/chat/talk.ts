@@ -25,7 +25,7 @@ import { refuseTools, routeFields } from '../models/connections';
 import { TOOL_ROUNDS, toolLoop, type Tool } from '../models/tool-loop';
 import type { Costs } from '../models/cost';
 import type { Credentials } from '../models/credential';
-import { generate, receiptOf, resume, type Reply, type TextSink, type Wiring } from '../models/generate';
+import { generate, receiptOf, resume, type BatchStage, type Reply, type TextSink, type Wiring } from '../models/generate';
 import { stopStream } from '../models/relay';
 import type { RequestLog } from '../models/request-log';
 import type { ObjectStore } from '../store/store';
@@ -45,10 +45,10 @@ export type Turn = {
   reasoning: string;
   // whole: asked for in one piece (ModelSettings streaming), so it is shown when it lands, not paced as bursts are.
   whole?: true;
-  // batch waits for an accepted whole reply; stopping still polls cancellation to completion.
+  // Stopping a batch must keep polling until the provider confirms cancellation or returns the paid reply.
   // retrying precedes first output. preparing names pending preread/pre-agent steps, and the tool a stage waits on,
   // before the reply as after its text came.
-  batch?: true;
+  batch?: BatchStage;
   retrying?: true;
   stopping?: true;
   preparing?: Preparing;
@@ -61,7 +61,7 @@ export type Turn = {
 export type Reading = { at: number; text: number; reasoning: number };
 // unstored: the user's message shown before the store has it. Nothing may be saved against it yet: fold skips, for
 // good, an entry that names a message saved after it.
-export type Shown = Message & { live: string | null; whole?: true; batch?: true; retrying?: true; stopping?: true; preparing?: Preparing; reading?: Reading; unstored?: true };
+export type Shown = Message & { live: string | null; whole?: true; batch?: BatchStage; retrying?: true; stopping?: true; preparing?: Preparing; reading?: Reading; unstored?: true };
 
 // Reply id seeds the prompt; fit stored settings for sending. said is saved text, null if prepare saved it.
 // Receipt keeps forecast, pre-agent calls and preread savings measured from the reply itself.
@@ -102,7 +102,7 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
     out.push(message);
   }
   const version = { id: reply.id, seed: reply.continues?.seed ?? reply.id, text: writingText(turn), receipt: null, edited: false, at: now, ...(reply.before && { before: reply.before }), ...(turn.reasoning && { reasoning: turn.reasoning }), ...(reply.direction && { direction: reply.direction }) };
-  const live = { live: reply.id, ...(turn.whole && { whole: true as const }), ...(turn.batch && { batch: true as const }), ...(turn.retrying && { retrying: true as const }), ...(turn.stopping && { stopping: true as const }), ...(turn.preparing && { preparing: turn.preparing }), ...(turn.reading && { reading: turn.reading }) };
+  const live = { live: reply.id, ...(turn.whole && { whole: true as const }), ...(turn.batch && { batch: turn.batch }), ...(turn.retrying && { retrying: true as const }), ...(turn.stopping && { stopping: true as const }), ...(turn.preparing && { preparing: turn.preparing }), ...(turn.reading && { reading: turn.reading }) };
   // A reply saved while its turn is held stays live until the turn ends, so nothing between its save and Talk's end
   // shows it settled (Translator.expect).
   const saved = out.findIndex((message) => message.id === replyMessage(reply) && message.versions.some((existing) => existing.id === reply.id));
@@ -310,7 +310,7 @@ export class Talk {
       if (sent.ok) onSaid?.();
       return sent;
     });
-    const batching = { waiting: () => this.change(held, { ...held.turn, whole: true, batch: true }), cancel: held.cancel.signal };
+    const batching = { waiting: this.waiting(held), cancel: held.cancel.signal };
     const calling = ready.tools ?? null;
     const toolsOffered = calling?.tools ?? [];
     // Each round after the first continues the one before it, as 이어 쓰기 does: its marker carries the text and the
@@ -428,13 +428,15 @@ export class Talk {
     const reply = { id: stream.value.result, message: purpose.message, replaces: purpose.replaces, ...(purpose.follows !== undefined && { follows: purpose.follows }), continues: purpose.continues, ...(purpose.before && { before: purpose.before }), ...(purpose.direction && { direction: purpose.direction }), by: null };
     const held = this.seat(chat, null, reply);
     const reading = { at: stream.value.at, text: held.turn.text.length, reasoning: held.turn.reasoning.length };
-    this.change(held, { ...held.turn, reading, ...('batch' in stream.value && { whole: true as const, batch: true as const }) });
+    this.change(held, { ...held.turn, reading });
+    const waiting = this.waiting(held);
+    if ('batch' in stream.value) waiting(stream.value.streaming ? 'queued' : 'whole');
     this.reading.add(stream.id);
     held.calling = stream.id;
     try {
       await this.store.pinned(async () => {
         if (await lease.ready) return;
-        const answer = await resume({ store: this.store, credentials: this.credentials, log: this.log }, stream, held.abort.signal, this.writer(held), this.keeps(held), { retrying: this.retrying(held), cancel: held.cancel.signal });
+        const answer = await resume({ store: this.store, credentials: this.credentials, log: this.log }, stream, held.abort.signal, this.writer(held), this.keeps(held), { retrying: this.retrying(held), cancel: held.cancel.signal, waiting });
         // Not Date.now(): the call may have ended long before this page read it, and the cache timer counts back from at.
         const at = stream.value.at + answer.totalMs;
         // A round that called tools ends here: the page that would have run them is gone.
@@ -444,6 +446,13 @@ export class Talk {
       this.unseat(held);
       lease.release();
     }
+  }
+
+  private waiting(held: Held) {
+    return (batch: BatchStage) => {
+      noteStep(`turn:batch:${batch}`);
+      this.change(held, { ...held.turn, batch, ...(batch === 'whole' && { whole: true as const }) });
+    };
   }
 
   private retrying(held: Held) {

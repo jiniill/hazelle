@@ -10,7 +10,7 @@ import type { ObjectStore } from '../store/store';
 import type { Stored } from '../../model/kinds';
 import { firstTurns } from '../../model/turns';
 import { stopStream, stream } from './relay';
-import { LOGGED, saying, stubRelay, testConnection, testLog, testServer, upstream } from '../testing';
+import { inTurn, LOGGED, saying, stubRelay, testConnection, testLog, testServer, upstream } from '../testing';
 import { streamKey } from '../../vault/streams';
 
 const model: Model = bareModel('m');
@@ -322,5 +322,109 @@ describe('a reply through a discount lane’s batch', () => {
 
     provider([], { refusals: [upstream(400, { type: 'error', error: { type: 'invalid_request_error', message: 'bad' } })] });
     expect((await ask(true)).reply).toMatchObject({ state: 'failed', tries: 1, error: { kind: 'provider', status: 400 } });
+  });
+});
+
+describe('Vertex Deferred', () => {
+  const secret = JSON.stringify({ type: 'service_account', project_id: 'test', private_key: 'key', client_email: 'bot@example.test', token_uri: 'https://oauth2.googleapis.com/token' });
+  const connection = { ...openRouter, type: 'vertex', accounts: [{ id: 'key', secret }] };
+  const settings = { discount: 'deferred' as const };
+  const url = 'https://aiplatform.googleapis.com/v1/projects/test/locations/global/interactions';
+
+  it('does not send a standard or Flex reply when Deferred cannot run', async () => {
+    const sent = stubRelay(() => upstream(400, {}));
+    const input = { credentials: new Credentials(), log: testLog(), connection, model, settings, retries: 0, messages: [], call: { id: 'c', key: {}, logged: LOGGED }, signal: new AbortController().signal, onText: gather() };
+    expect((await generate({ ...input, webSearch: true })).error).toEqual({ kind: 'refused', code: 'deferred-tools' });
+    const batching = { waiting: () => {}, cancel: new AbortController().signal };
+    expect((await generate({ ...input, connection: { ...connection, location: 'us' }, batching })).error).toEqual({ kind: 'refused', code: 'deferred-region' });
+    expect((await generate({ ...input, messages: [{ role: 'assistant', content: 'prefill' }], batching })).error).toEqual({ kind: 'refused', code: 'deferred-last-user' });
+    expect(sent).toHaveLength(0);
+  });
+
+  it('rechecks the credential while waiting and reads the final check without another download', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const credentials = new Credentials();
+      vi.spyOn(credentials, 'get').mockResolvedValueOnce({ ok: true, credential: 'first' }).mockResolvedValue({ ok: true, credential: 'renewed' });
+      const sent = stubRelay(inTurn([
+        upstream(200, { id: 'job', status: 'queued' }),
+        upstream(200, { id: 'job', status: 'in_progress' }),
+        upstream(200, { id: 'job', status: 'completed', service_tier: 'deferred', steps: [{ type: 'user_input' }, { type: 'model_output', content: [{ type: 'text', text: '반가워요' }] }] }),
+      ]));
+      const onText = gather();
+      const replying = generate({
+        credentials, log: testLog(), connection, model, settings: { ...settings, streaming: false }, retries: 0, messages: [{ role: 'user', content: '안녕' }],
+        call: { id: 'c', key: {}, logged: LOGGED }, signal: new AbortController().signal, onText, batching: { waiting: () => {}, cancel: new AbortController().signal },
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await replying).toMatchObject({ state: 'done', discount: 'deferred', request: { url } });
+      expect(onText.value()).toBe('반가워요');
+      expect(sent.map(({ sent }) => [sent.url, sent.headers.authorization])).toEqual([[url, 'Bearer first'], [url + '/job', 'Bearer renewed'], [url + '/job', 'Bearer renewed']]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  const delta = (event_id: string, text: string) => ({ event_type: 'step.delta', event_id, delta: { type: 'text', text } });
+  const events = (...items: unknown[]) => new Response(items.map((item) => 'data: ' + JSON.stringify(item) + '\n\n').join(''), { headers: { 'x-relay': 'upstream', 'content-type': 'text/event-stream' } });
+  const done = { id: 'job', status: 'completed', service_tier: 'deferred', usage: { total_input_tokens: 3, total_output_tokens: 4, total_thought_tokens: 2 } };
+  const completed = (text: string) => upstream(200, { ...done, steps: [{ type: 'user_input' }, { type: 'model_output', content: [{ type: 'text', text }] }] });
+
+  async function follow(answers: (Response | null)[], stop = false) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const credentials = new Credentials();
+      vi.spyOn(credentials, 'get').mockResolvedValue({ ok: true, credential: 'token' });
+      const sent = stubRelay(inTurn([
+        upstream(200, { id: 'job', status: 'queued' }),
+        upstream(200, { id: 'job', status: 'queued' }),
+        upstream(200, { id: 'job', status: 'in_progress' }),
+        ...answers,
+      ]));
+      const stages: string[] = [];
+      const visible: string[] = [];
+      const cancel = new AbortController();
+      const onText = gather((text) => {
+        visible.push(text);
+        if (stop) cancel.abort();
+      });
+      const replying = generate({
+        credentials, log: testLog(), connection, model, settings, retries: 0, messages: [{ role: 'user', content: '안녕' }],
+        call: { id: 'c', key: {}, logged: LOGGED }, signal: new AbortController().signal, onText,
+        batching: { waiting: (stage) => stages.push(stage), cancel: cancel.signal },
+      });
+      await vi.advanceTimersByTimeAsync(30_000);
+      return { reply: await replying, stages, visible, urls: sent.map(({ sent }) => sent.url) };
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it('attaches only while running, resumes from the escaped event id and ignores replay across a split thought tag', async () => {
+    const first = delta('a+/=', '안녕<th');
+    const { reply, visible, stages, urls } = await follow([
+      events({ event_type: 'interaction.created', interaction: { id: 'job', service_tier: 'deferred' } }, first),
+      events(first, delta('b', 'ink>생각</think>하세요'), { event_type: 'interaction.completed', interaction: { ...done, service_tier: undefined } }),
+    ]);
+    expect(urls).toEqual([url, url + '/job', url + '/job', url + '/job?stream=true', url + '/job?stream=true&last_event_id=a%2B%2F%3D']);
+    expect(stages).toEqual(['submitting', 'queued', 'streaming']);
+    expect(visible).toEqual(['안녕', '안녕하세요']);
+    expect(reply).toMatchObject({ state: 'done', discount: 'deferred', firstTextMs: expect.any(Number), usage: { inputTokens: 3, outputTokens: 6, reasoningTokens: 2 } });
+  });
+
+  it('keeps the visible prefix and fills just the missing suffix from the stored result after the reconnect fails', async () => {
+    const { reply, visible, stages, urls } = await follow([events(delta('a', '안녕')), null, completed('안녕하세요')]);
+    expect(visible).toEqual(['안녕', '안녕하세요']);
+    expect(stages.at(-1)).toBe('whole');
+    expect(urls.at(-1)).toBe(url + '/job');
+    expect(urls.filter((each) => each === url)).toHaveLength(1);
+    expect(reply).toMatchObject({ state: 'done', discount: 'deferred' });
+  });
+
+  it('cancels the same interaction after partial text and preserves the part already seen', async () => {
+    const { reply, visible, urls } = await follow([events(delta('a', '안녕')), upstream(200, {}), upstream(200, { status: 'cancelled' })], true);
+    expect(urls.slice(-2)).toEqual([url + '/job/cancel', url + '/job']);
+    expect(visible).toEqual(['안녕']);
+    expect(reply).toMatchObject({ state: 'cut', cut: 'stopped' });
   });
 });
