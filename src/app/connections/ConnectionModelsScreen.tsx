@@ -1,12 +1,12 @@
 import { KeyRound, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { bareModel } from '../../connectors/chat-completions';
 import { modelSettings, resolveConnection, RETRIES } from '../../connectors/registry';
 import { fitsRole, refOf, sameModelRef } from '../../connectors/assignment';
 import { entriesOf, entryKey, entryName, entryTerms, type Model, type Starred } from '../../connectors/types';
 import type { Stored } from '../../model/kinds';
-import { catalogKey, type CatalogResult } from '../../runtime/models/catalog';
-import { addCopy, addModel, putModelBack, refreshStarred, removeConnection, removeModel, renameConnection, restoreConnection, setLocation, setLongContext, setRetries } from '../../runtime/models/connections';
+import { useCatalog } from '../common/ModelPick';
+import { addCopy, addModel, putModelBack, removeConnection, removeModel, renameConnection, restoreConnection, setLocation, setLongContext, setRetries } from '../../runtime/models/connections';
 import { modelProfile } from '../../runtime/models/profiles';
 import { ACTS, addOf } from '../common/acts';
 import { describeCatalogFailure } from '../common/failure';
@@ -48,13 +48,12 @@ function tags(model: Model): string[] {
 }
 
 export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'connection'>; back: Back }) {
-  const { store, catalogs } = useSession();
+  const { store } = useSession();
   const { retries: shared, profile: defaultProfile, models } = useSettings();
   const toast = useToast();
   const removal = useRemoval();
   const { id, value: connection } = stored;
-  const [catalog, setCatalog] = useState<CatalogResult | null>(null);
-  const [attempt, setAttempt] = useState(0);
+  const { catalog, retry } = useCatalog(stored);
   const [filter, setFilter] = useState<Filter>('all');
   const [adding, setAdding] = useState(false);
   const [copying, setCopying] = useState<Model | null>(null);
@@ -62,20 +61,6 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
   const naming = useAutosave<{ label: string }>(`connection:${id}`, ({ label }) => renameConnection(store, id, label!.trim()));
   const label = naming.unsaved.label ?? connection.label;
   const rename = { label: '연결 이름', placeholder: label, onChange: (next: string) => naming.change({ label: next }) };
-
-  const key = catalogKey(connection);
-  useEffect(() => {
-    let current = true;
-    setCatalog(null);
-    void catalogs.load(connection, { fresh: attempt > 0 }).then((result) => {
-      if (result.ok) void refreshStarred(store, id, result.models);
-      if (current) setCatalog(result);
-    });
-    return () => {
-      current = false;
-    };
-    // The stored object is replaced on every sync; only a change to its endpoint or key means a new list.
-  }, [key, attempt]);
 
   const entries = connection.starred;
   const listedIds = useMemo(() => (catalog?.ok ? new Set(catalog.models.map((model) => model.id)) : null), [catalog]);
@@ -206,7 +191,7 @@ export function ConnectionModelsScreen({ stored, back }: { stored: Stored<'conne
             {known && <ChoiceGroup label="모델 필터" options={FILTER_CHOICES} value={filter} onChange={setFilter} />}
           </Row>
           {catalog && !catalog.ok && (
-            <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: () => setAttempt((count) => count + 1) }}>
+            <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: retry }}>
               {describeCatalogFailure(catalog.failure)}
             </Callout>
           )}

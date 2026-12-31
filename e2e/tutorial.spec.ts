@@ -43,6 +43,7 @@ test('the tutorial points at each control in turn and ends on the chat screen', 
   await expect(finish).toContainText('튜토리얼 완료');
   await finish.getByRole('button', { name: '완료', exact: true }).click();
   await expect(finish).toBeHidden();
+  await expect(page.getByText('저는 아린이에요')).toBeVisible();
   await page.goto('/');
   await expect(page.getByRole('button', { name: /^Risu에서 이사/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^튜토리얼 보기/ })).toHaveCount(0);

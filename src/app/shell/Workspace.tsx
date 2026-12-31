@@ -35,7 +35,8 @@ import { BotNotes } from './BotNotes';
 import { Layout } from './Layout';
 import { PreparePage } from './Page';
 import { navigate, useRoute } from './router';
-import { reportedPlace, type Route } from './routes';
+import { address } from './router/history';
+import { HOME, href, parseAddress, reportedPlace, type Route } from './routes';
 
 const RECONNECTING: Standing = { message: '연결이 불안정해요', detail: '다시 연결되면 이어서 읽고 저장해요.' };
 const SUSPENDED: Standing = {
@@ -264,6 +265,9 @@ export function Workspace({ accountId, vaultKey, username, ...account }: Unlocke
       if (!result.ok) return setFailure(describeFailure(result));
       opened = result.data;
       carryDeviceValues(opened.store, DEVICE);
+      if (opened.addedStarter && location.pathname === href(HOME) && parseAddress(address()).route.kind === 'home') {
+        navigate({ kind: 'new-chat', character: opened.addedStarter });
+      }
       setSession(opened);
     });
     return () => {

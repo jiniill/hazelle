@@ -39,10 +39,9 @@ export function TrialEntry({ enter, onStep, onReplied }: { enter: (() => void) |
       onType={setTyped}
       refused={refused}
       privacy={enter ? trial.privacy : START_AGAIN.privacy}
-      grant={enter !== null}
-      onGrant={countFirstPage}
+      grant={enter && { onStart: () => countFirstPage('asked'), onGranted: () => countFirstPage('granted') }}
       more={enter && <Button variant="ghost" onClick={enter}>{trial.skip}</Button>}
-      foot={<WalkOnHint>{trial.walkOn}</WalkOnHint>}
+      foot={() => <WalkOnHint>{trial.walkOn}</WalkOnHint>}
       onEnter={(type, secret) => {
         if (enter) countFirstPage('keyed');
         setRefused(null);
