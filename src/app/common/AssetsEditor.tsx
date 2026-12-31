@@ -131,7 +131,7 @@ export function AssetsEditor({ owner, shelves = false }: { owner: string; shelve
         )}
         <Row kind="toolbar">
           {search.field}
-          {assets.length > 0 && selection.button(ACTS.remove.icon, '선택 삭제')}
+          {assets.length > 0 && selection.button(ACTS.pick.icon, ACTS.pick.label)}
           <FileButton accept={keeps.accept} multiple size="sm" icon={ACTS.create.icon} busy={adding} onFiles={(dropped) => void add(dropped)}>
             {addOf(label)}
           </FileButton>

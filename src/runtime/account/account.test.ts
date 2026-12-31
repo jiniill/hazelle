@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { AccountFacts, deleteAccount, loadSession } from './account';
+import { AccountFacts, credentialFor, deleteAccount, loadSession } from './account';
 import { setService } from '../service/admin';
 import { api, holdAccount } from '../api';
 import { testServer } from '../testing';
@@ -14,6 +14,10 @@ it('deletes the account only with its password proof, after which the session is
   expect(await deleteAccount({ method: 'recovery', proof: server.passwordProof.proof })).toEqual({ ok: false, error: 'wrong-login' });
   expect(await deleteAccount(server.passwordProof)).toEqual({ ok: true, data: undefined });
   expect(await loadSession()).toEqual({ ok: true, data: { session: null, door: { kind: 'open' } } });
+});
+
+it('makes no credential of an empty password, whose key nothing could derive', async () => {
+  expect(await credentialFor('other', 'password', '')).toBeNull();
 });
 
 it('holds a restore under way from the session or a 503, until the store answers with its bytes', async () => {

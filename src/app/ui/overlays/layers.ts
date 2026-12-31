@@ -199,7 +199,7 @@ const stopBy = (find: (selector: string) => HTMLElement | null, fine: boolean) =
 
 export function openingStop(box: HTMLElement, fine: boolean) {
   const stop = stopBy((selector) => box.querySelector<HTMLElement>(selector), fine);
-  return stop?.closest('[data-dialog-close]') ? box : stop;
+  return !stop || stop.closest('[data-dialog-close]') ? box : stop;
 }
 
 // React 19.3 has it on a fragment's instance; @types/react-dom does not list it yet.

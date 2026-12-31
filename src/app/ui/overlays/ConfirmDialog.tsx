@@ -2,6 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../controls/Button';
 import { Text } from '../foundation/Text';
+import { Stack } from '../layout/Stack';
 import { Dialog } from './Dialog';
 
 type Props = {
@@ -32,8 +33,10 @@ export function ConfirmDialog({ title, confirm, icon, busy = false, onConfirm, o
         </>
       }
     >
-      <Text>{children}</Text>
-      {field}
+      <Stack gap="group">
+        <Text>{children}</Text>
+        {field}
+      </Stack>
     </Dialog>
   );
 }

@@ -36,6 +36,8 @@ it('opens on the dialog instead of its close button, after marked controls and f
   expect(openingStop(dialog, false)).toBe(dialog);
   const plain = box({ button: close });
   expect(openingStop(plain, true)).toBe(plain);
+  const reading = box({});
+  expect(openingStop(reading, true)).toBe(reading);
   expect(openingStop(box({ button: control }), true)).toBe(control);
   expect(openingField(false)).toContain('[type="search"]');
 });

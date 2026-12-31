@@ -30,6 +30,11 @@
   font-size: var(--text-sm);
 }
 
+/* Names, not strings whose every space counts. */
+.labelled .chip {
+  font-family: inherit;
+}
+
 .text {
   white-space: pre;
 }
