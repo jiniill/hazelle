@@ -36,7 +36,7 @@ function editor() {
     close: () => act(() => root.unmount()),
     get editing() { return edit.editing; },
     get actions() { return edit.actions; },
-    get removals() { return edit.removals; },
+    get focusRequests() { return edit.focusRequests; },
     edited,
   };
 }
@@ -215,8 +215,12 @@ it('names what the delete removed and offers the undo paired with that write', a
     for (const version of [true, false]) {
       const undo = vi.fn();
       vi.mocked(deleteMessage).mockReturnValueOnce({ version, saved: Promise.resolve({ ok: true, data: null }), undo });
-      view.actions.remove(reply);
-      expect(undoable).toHaveBeenLastCalledWith(version ? '이 버전을 삭제했어요.' : '메시지를 삭제했어요.', undo);
+      await act(async () => view.actions.remove(reply));
+      expect(undoable).toHaveBeenLastCalledWith(version ? '이 버전을 삭제했어요.' : '메시지를 삭제했어요.', expect.any(Function));
+      const before = view.focusRequests;
+      await act(() => undoable.mock.lastCall![1]());
+      expect(undo).toHaveBeenCalledOnce();
+      expect(view.focusRequests).toBe(before + 1);
     }
   } finally {
     await view.close();
@@ -232,19 +236,19 @@ it('signals a local deletion once what was deleted leaves the display: a message
     await view.render(first, redone);
     removing();
     await act(async () => view.actions.remove(redone));
-    expect(view.removals).toBe(0);
+    expect(view.focusRequests).toBe(0);
     await view.render(first, last);
-    expect(view.removals).toBe(1);
+    expect(view.focusRequests).toBe(1);
     removing();
     await act(async () => view.actions.remove(last));
     await view.render(first);
-    expect(view.removals).toBe(2);
+    expect(view.focusRequests).toBe(2);
     await act(async () => view.actions.removeFrom(first));
     await view.render(message('other'));
-    expect(view.removals).toBe(3);
+    expect(view.focusRequests).toBe(3);
     await view.render(first);
     await view.render(message('other'));
-    expect(view.removals).toBe(3);
+    expect(view.focusRequests).toBe(3);
   } finally {
     await view.close();
   }

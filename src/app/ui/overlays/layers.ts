@@ -56,7 +56,7 @@ function key(event: KeyboardEvent) {
   } else if (top.scroll?.current) scrollDialog(top.scroll.current, event);
 }
 
-// The opening × and the footer stand outside the scroll. A press on text can also leave focus on BODY.
+// The dialog itself and the footer stand outside the scroll. A press on text can also leave focus on BODY.
 function scrollDialog(body: HTMLElement, event: KeyboardEvent) {
   const target = event.target as Element;
   if (target.closest('textarea, select, video, audio, [contenteditable="true"], [role="slider"]')) return;
@@ -197,7 +197,10 @@ export const openingField = (fine: boolean) => `input:not(:disabled, [type="chec
 
 const stopBy = (find: (selector: string) => HTMLElement | null, fine: boolean) => find('[data-autofocus]') ?? find(openingField(fine)) ?? find('button');
 
-export const openingStop = (box: ParentNode, fine: boolean) => stopBy((selector) => box.querySelector<HTMLElement>(selector), fine);
+export function openingStop(box: HTMLElement, fine: boolean) {
+  const stop = stopBy((selector) => box.querySelector<HTMLElement>(selector), fine);
+  return stop?.closest('[data-dialog-close]') ? box : stop;
+}
 
 // React 19.3 has it on a fragment's instance; @types/react-dom does not list it yet.
 declare module 'react' {

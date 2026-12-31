@@ -84,18 +84,18 @@ function speechPlayer({ messages, texts, names: { character }, flipped, heard, a
   };
 }
 
-export function useComposerFocus(removals: number, occupied: boolean) {
+export function useComposerFocus(focusRequests: number, occupied: boolean) {
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (occupied || !hasFinePointer()) return;
     const active = document.activeElement;
     // The sidebar and its opening control can survive the change of chat.
     if (active && active !== document.body) {
-      if (removals || !active.matches('aside a[aria-current], aside button')) return;
+      if (focusRequests || !active.matches('aside a[aria-current], aside button')) return;
       if (active.closest('[data-side-panel], [role="dialog"], [role="menu"]')) return;
     }
     input.current?.focus({ preventScroll: true });
-  }, [removals]);
+  }, [focusRequests]);
   return input;
 }
 
@@ -143,7 +143,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
       onOpen: actions.tool,
     })),
   ];
-  const input = useComposerFocus(chat.removals, !!(chat.search || chat.dialog || chat.editing || chat.reshaping));
+  const input = useComposerFocus(chat.focusRequests, !!(chat.search || chat.dialog || chat.editing || chat.reshaping));
   const remembering = useRemembering();
   const indexing = chat.features.memory && chat.id !== null ? remembering.indexing.get(chat.id) : undefined;
   const { enterSends } = useDisplay().display;

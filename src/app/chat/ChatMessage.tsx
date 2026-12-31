@@ -65,7 +65,10 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const { character, me, modelName } = row.speakers.value;
   const { editing, replyNext } = row.edit.value;
   const { bookmarked } = row.bookmark.value;  const { found, marked, term } = row.search.value;
-  const otherModel = useMenuOpener(modelMenu, () => actions.retry(message));
+  const otherModel = useMenuOpener(modelMenu, () => {
+    actions.focusAfter(message);
+    actions.retry(message);
+  });
   const wide = useWide();
   const version = shown(message);
   const { text: translatingText, failed: untranslated, awaited: queued } = useTranslatingVersion(version.id);
@@ -166,7 +169,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
           actions={
             <>
               {connection && (
-                <Button size="sm" place onClick={() => navigate({ kind: 'connection', id: connection.id })}>
+                <Button size="sm" place onClick={() => navigate({ kind: 'connection', id: connection.id, credentials: true })}>
                   {resolveConnection(connection.value)?.type?.signIn ? SIGN_IN_AGAIN : '키 바꾸기'}
                 </Button>
               )}

@@ -63,6 +63,12 @@
   align-items: center;
 }
 
+.action {
+  display: flex;
+  align-items: center;
+  margin-inline-start: var(--space-8);
+}
+
 .leading {
   display: flex;
   margin-right: var(--space-8);

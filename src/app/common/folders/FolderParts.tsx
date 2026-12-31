@@ -5,7 +5,6 @@ import { Button, Divider, FolderCard, IconButton, Menu, MenuItem, MoreMenu, Path
 import { ACTS, newOf } from '../acts';
 import { NameDialog } from '../NameDialog';
 import { useSelection } from '../useSelection';
-import { withParticle } from '../particles';
 import { THINGS } from '../words';
 import { filedCount, folderNote } from './filing';
 import { useFolderActions } from './useFolderActions';
@@ -188,7 +187,7 @@ export function useMoving<T>(set: FolderSet, index: FolderIndex<T>, folderOf: (i
   const foldered = index.folders.length > 0;
   // Beside a delete, the move shows once a folder exists; alone, it stays disabled and the bar says why.
   const bar = !off && selection.bar(
-    { counted: (count) => filedCount(kind, count), ask: `${remove ? '' : '옮길 '}${withParticle(THINGS[kind].noun, '을/를')} 선택해 주세요`, why: remove || foldered ? undefined : NO_FOLDER },
+    { counted: (count) => filedCount(kind, count), why: remove || foldered ? undefined : NO_FOLDER },
     <>
       {(!remove || foldered) && (
         <Menu

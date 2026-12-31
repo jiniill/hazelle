@@ -30,6 +30,8 @@ it('names the chat model and prompt only when they override shared picks', () =>
     talk: { prompt: { kind: 'prompt', own: true, prompt: { value: { name: 'Story' } } } },
   } as Overview;
   expect(replyOverrides(local)).toEqual({ model: '이 채팅 · Model', prompt: '이 채팅 · Story' });
+  renderToStaticMarkup(<ReplySettings overview={overview} behind={local} current={null} />);
+  expect(rows.get('대화 프롬프트')?.description).toBe('이 채팅 · Story');
 });
 
 it('marks the quick length picker shared and names the chats affected in its editor', () => {

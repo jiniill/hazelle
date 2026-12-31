@@ -257,7 +257,7 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
         ))}
         {picked &&
           selection.bar(
-            { counted: (count) => `${count}개`, ask: '항목을 선택해 주세요', every: search.found.map(({ id }) => id) },
+            { counted: (count) => `${count}개`, every: search.found.map(({ id }) => id) },
             <>
               <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
                 {SWITCHINGS.map((switching) => (

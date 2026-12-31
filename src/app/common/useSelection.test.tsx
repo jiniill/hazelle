@@ -12,9 +12,12 @@ it('starts a pick with a toggle, picks every id given, and ends with no pick or 
   const root = probeRoot();
   try {
     await act(() => root.render(<Probe />));
-    const bar = () => selection!.bar({ counted: (count) => `${count}개`, ask: '선택해 주세요' }, null);
+    const bar = () => selection!.bar({ counted: (count) => `${count}개` }, null);
     expect(bar()).toBeFalsy();
+    await act(() => selection!.start());
+    expect(bar()?.props.label).toBe('0개 선택됨');
     await act(() => selection!.toggle('a'));
+    expect(bar()?.props.label).toBe('1개 선택됨');
     await act(() => selection!.toggle('b'));
     await act(() => selection!.toggle('a'));
     expect([...selection!.picked!]).toEqual(['b']);

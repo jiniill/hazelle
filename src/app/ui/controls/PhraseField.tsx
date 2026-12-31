@@ -1,14 +1,15 @@
 import { X } from 'lucide-react';
-import { useEffectEvent, useLayoutEffect, useRef } from 'react';
+import { useEffectEvent, useId, useLayoutEffect, useRef } from 'react';
 import { Icon } from '../foundation/Icon';
 import { enterActs } from '../foundation/keys';
 import { NO_AUTOFILL } from '../foundation/noAutofill';
 import styles from './PhraseField.module.css';
 
-type Props = { label: string; phrases: string[]; onChange: (phrases: string[]) => void };
+type Props = { label: string; showLabel?: boolean; phrases: string[]; onChange: (phrases: string[]) => void };
 
 // A phrase is kept exactly as typed: a stop phrase's spaces are part of it.
-export function PhraseField({ label, phrases, onChange }: Props) {
+export function PhraseField({ label, showLabel = false, phrases, onChange }: Props) {
+  const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const commit = () => {
     const field = input.current!;
@@ -20,7 +21,7 @@ export function PhraseField({ label, phrases, onChange }: Props) {
   // Run before the owning editor flushes its save queue in passive cleanup, even when removal skips blur.
   const onExit = useEffectEvent(commit);
   useLayoutEffect(() => () => onExit(), []);
-  return (
+  const field = (
     <div className={styles.field} role="group" aria-label={label}>
       {phrases.map((phrase) => (
         <span key={phrase} className={styles.chip}>
@@ -31,6 +32,7 @@ export function PhraseField({ label, phrases, onChange }: Props) {
         </span>
       ))}
       <input
+        id={showLabel ? id : undefined}
         className={styles.input}
         type="text"
         {...NO_AUTOFILL}
@@ -42,4 +44,10 @@ export function PhraseField({ label, phrases, onChange }: Props) {
       />
     </div>
   );
+  return showLabel ? (
+    <div className={styles.labelled}>
+      <label className={styles.label} htmlFor={id}>{label}</label>
+      {field}
+    </div>
+  ) : field;
 }

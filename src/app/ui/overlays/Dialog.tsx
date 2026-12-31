@@ -54,7 +54,7 @@ export function Dialog({ title, note, onClose, onSubmit, actions, actionsLayout 
   return createPortal(
     <ButtonSlot value={null}>
     <div ref={useLeaves(scrim)} className={size === 'normal' ? styles.scrim : `${styles.scrim} ${size === 'wide' ? styles.sheet : styles.bare}`}>
-      <div ref={box} className={classNames(styles.dialog, size !== 'normal' && styles[size], picture !== undefined && styles.pictured)} role="dialog" aria-modal="true" aria-label={title} onKeyDown={(event) => { trap(event); stepByKey(paged, event); }} {...swipe}>
+      <div ref={box} className={classNames(styles.dialog, size !== 'normal' && styles[size], picture !== undefined && styles.pictured)} role="dialog" tabIndex={-1} aria-modal="true" aria-label={title} onKeyDown={(event) => { trap(event); stepByKey(paged, event); }} {...swipe}>
         {picture !== undefined && <div className={styles.picture}>{picture}</div>}
         <div className={styles.head}>
           <h2 className={styles.title}>{title}</h2>
@@ -66,7 +66,7 @@ export function Dialog({ title, note, onClose, onSubmit, actions, actionsLayout 
             />
           )}
           {onClose && (
-            <span className={styles.close}>
+            <span className={styles.close} data-dialog-close>
               <IconButton icon={X} label="닫기" size="sm" onClick={onClose} />
             </span>
           )}

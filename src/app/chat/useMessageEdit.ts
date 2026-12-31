@@ -52,9 +52,11 @@ function resumed({ initial, revision }: OpenEdit, line: string): Editing {
 export function useMessageEdit(id: string | null, messages: Shown[], regenerate: (message: Shown) => void, edited: (from: string, to: string) => void) {
   const session = useSession();
   const toast = useToast();
-  // pending: the version taken off the story. The display may still hold it and its focused button after the write succeeds.
-  const [removal, setRemoval] = useState<{ pending: string | null; count: number }>({ pending: null, count: 0 });
-  if (removal.pending !== null && !messages.some((message) => shown(message).id === removal.pending)) setRemoval({ pending: null, count: removal.count + 1 });
+  // The display may still hold a removed or retried version and its focused button after the write succeeds.
+  const [focus, setFocus] = useState<{ pending: string | null; count: number }>({ pending: null, count: 0 });
+  const focusAfter = (message: Shown) => setFocus(({ count }) => ({ pending: shown(message).id, count }));
+  const focusComposer = () => setFocus(({ count }) => ({ pending: null, count: count + 1 }));
+  if (focus.pending !== null && !messages.some((message) => shown(message).id === focus.pending)) focusComposer();
   const [open, setOpen] = useState<OpenEdit | null>(null);
   const draft = useDraft(open?.key ?? null);
   const line = lastDraftLine(draft.text);
@@ -106,15 +108,22 @@ export function useMessageEdit(id: string | null, messages: Shown[], regenerate:
 
   async function reportRemoval(message: Shown, write: Promise<ApiResult<unknown>>) {
     const result = await write;
-    if (result.ok) setRemoval(({ count }) => ({ pending: shown(message).id, count }));
+    if (result.ok) focusAfter(message);
     else toast.failed(result);
+  }
+
+  function offerUndo(label: string, undo: ReturnType<typeof deleteMessage>['undo']) {
+    toast.undoable(label, () => {
+      focusComposer();
+      return undo();
+    });
   }
 
   function remove(message: Shown) {
     if (!id) return;
     const removed = deleteMessage(session, id, message);
     void reportRemoval(message, removed.saved);
-    toast.undoable(removed.version ? '이 버전을 삭제했어요.' : '메시지를 삭제했어요.', removed.undo);
+    offerUndo(removed.version ? '이 버전을 삭제했어요.' : '메시지를 삭제했어요.', removed.undo);
   }
 
   // The message and every one after it.
@@ -124,13 +133,14 @@ export function useMessageEdit(id: string | null, messages: Shown[], regenerate:
     if (from === -1) return;
     const gone = messages.slice(from);
     void reportRemoval(message, deleteMessages(session, id, gone));
-    toast.undoable(`메시지 ${gone.length}개를 삭제했어요.`, () => undeleteMessages(session, id, gone));
+    offerUndo(`메시지 ${gone.length}개를 삭제했어요.`, () => undeleteMessages(session, id, gone));
   }
 
   return {
     editing,
-    removals: removal.count,
+    focusRequests: focus.count,
     actions: {
+      focusAfter,
       edit,
       changeEdit: (change: { text: string } | { translation: string }) => {
         if (!open || !editing) return;

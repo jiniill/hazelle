@@ -13,11 +13,14 @@ vi.mock('../ui/overlays/Menu', async (original) => ({ ...await original<typeof i
 vi.mock('../ui/overlays/Hint', () => ({ Hint: () => null }));
 vi.mock('../ui', async (original) => ({ ...await original<typeof import('../ui')>(), Dialog: ({ children }: { children: ReactNode }) => children }));
 
-it('marks device choices and switches the preset tag when a character holds it', () => {
-  const read = (look?: string) => renderToStaticMarkup(<ReadingDialog character={{ id: 'a', look }} onClose={() => {}} />).replace(/<[^>]*>/g, '');
-  const text = read();
-  for (const row of ['프리셋', '이미지 가리기', '글꼴', '글자 크기', '줄 간격', '읽기 폭', '응답 수신 시', '자동으로 천천히 내려가기', '내려가는 속도']) expect(text).toContain(row + '이 기기');
-  expect(text).toContain('이 기기기본값으로 되돌리기');
-  expect(read('held')).toContain('프리셋이 캐릭터');
-  expect(read('held')).not.toContain('글꼴');
+it('states device scope once and marks only a held character preset', () => {
+  const read = (look?: string) => renderToStaticMarkup(<ReadingDialog character={{ id: 'a', look }} onClose={() => {}} />);
+  const local = read();
+  expect(local.match(/>이 기기</g)).toHaveLength(1);
+  expect(local).toMatch(/>이 기기<.*>프리셋</);
+  expect(local).not.toContain('>이 캐릭터<');
+  expect(local).toContain('>글꼴<');
+  const held = read('held');
+  expect(held).toMatch(/>이 기기<.*>프리셋<.*>이 캐릭터</);
+  expect(held).not.toContain('>글꼴<');
 });

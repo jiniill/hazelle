@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Stored } from '../../model/kinds';
 import { OPENING_MESSAGES } from '../../model/chat';
 import { entryOf } from '../../connectors/types';
@@ -387,7 +387,10 @@ function DraftPage({ id, back }: { id: string; back: Back }) {
 
 function ConnectionPage({ at, back }: { at: At<'connection'>; back: Back }) {
   const stored = useStored('connection', at.id);
-  return stored ? <ConnectionModelsScreen key={stored.id} stored={stored} back={back} /> : <Missing what="connection" back={back} />;
+  // A cached screen can mount with the settings window. Its dialog must join the focus and Escape stack last.
+  const [ready, setReady] = useState(!at.credentials);
+  useEffect(() => setReady(true), []);
+  return stored ? <ConnectionModelsScreen key={stored.id} stored={stored} credentials={ready && at.credentials} back={back} /> : <Missing what="connection" back={back} />;
 }
 
 function ModelPage({ at, back }: { at: At<'model'>; back: Back }) {

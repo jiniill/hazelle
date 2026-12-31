@@ -72,7 +72,7 @@ export function SettingRow({ label, icon, folder = false, sentence, changed = fa
             </label>
           )}
           {help && <Hint label={label}>{help}</Hint>}
-          {action}
+          {action && <span className={styles.action}>{action}</span>}
         </span>
         {description && <span className={styles.facts}>{description}</span>}
         {preview?.map((line, at) => (

@@ -1,4 +1,5 @@
 import { act, useEffect, type RefObject } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, expect, it, vi } from 'vitest';
 import { probeRoot } from '../probe';
 import { PhraseField } from './PhraseField';
@@ -51,4 +52,10 @@ it('adds to the latest phrases before the editor flushes when the panel disappea
   p.close();
   expect(p.change).toHaveBeenCalledExactlyOnceWith(['a', 'c', 'b']);
   expect(p.change).toHaveBeenCalledBefore(p.flush);
+});
+
+it('labels the add input before the chips only when standing as a field', () => {
+  const draw = (showLabel: boolean) => renderToStaticMarkup(<PhraseField label="태그" showLabel={showLabel} phrases={['판타지']} onChange={vi.fn()} />);
+  expect(draw(true)).toMatch(/<label[^>]*for="([^"]+)">태그<\/label>.*판타지.*<input[^>]*id="\1"/);
+  expect(draw(false)).not.toContain('<label');
 });

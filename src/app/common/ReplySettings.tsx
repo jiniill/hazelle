@@ -45,14 +45,15 @@ export function ReplySettings({ overview, current, behind = null, quick = false 
     if ('kind' in runs) return null;
     return { route: runs, profile: modelProfile(store, runs.model), length: routeLimits(store, runs).reply };
   }, [runs]);
+  const model = reply?.route.model;
   const pinned = from?.layer === 'prompt';
   const own = current ? current.chat.models.main : models.main;
   const inherited = prompt.kind === 'prompt' && prompt.prompt.value.models.main ? TALK_PROMPT : SCOPE.default;
   const overrides = replyOverrides(behind);
+  const promptScope = pinned && model ? `${MODEL_PINNED} · ${entryName(model)}` : current && !out ? (prompt.own ? SCOPE.chat : SCOPE.default) : undefined;
   const close = () => setOpen(null);
   const link = () => navigate({ kind: 'add-connection' });
   const edit = (id: string | null) => navigate(id ? { kind: 'prompt', id, pane: null } : { kind: 'prompts', place: null, sort: 'conversation' });
-  const model = reply?.route.model;
   const profile = reply?.profile;
   const limit = NUMBER.maxOutput.label;
   const length = reply?.length == null ? UNSET : `${count(reply.length)} 토큰`;
@@ -87,8 +88,7 @@ export function ReplySettings({ overview, current, behind = null, quick = false 
           <SettingRow
             icon={FileText}
             label={TALK_PROMPT}
-            description={pinned && model ? `${MODEL_PINNED} · ${entryName(model)}` : current && !out ? (prompt.own ? SCOPE.chat : SCOPE.default) : undefined}
-            note={overrides.prompt}
+            description={[promptScope, overrides.prompt].filter(Boolean).join(' · ')}
             control={out && current?.chat.character ? <Text variant="note">{NOT_USED}</Text> : <ChipButton variant="value" title={TALK_PROMPT} label={conversationName(prompt, out)} popup="dialog" expanded={open === 'prompt'} ref={null} onClick={() => setOpen('prompt')} />}
           />
         )}

@@ -4,10 +4,6 @@
   contain: layout paint;
 }
 
-.story:has(> :not([data-fits])) {
-  background-color: color-mix(in srgb, var(--color-bg) var(--story-ground-share, 0%), transparent);
-}
-
 /* The frame's lengths that move while the page stands (ChatFrame: the composer's height on each frame of its fold and
    each line it grows, what is pinned). Nothing in a story reads them, and inherited on, each change of one restyles
    every element of every story's shadow, the bulk of a chat's elements. Set back here, the change stops at the
