@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { probeRoot } from '../ui/probe';
 import { useChatPanels } from './useChatPanels';
 
+vi.mock('../../runtime/account/grant', () => ({ grantReturn: () => null }));
 vi.mock('../session', () => ({ useToolFrames: () => new Map() }));
 vi.mock('../ui', () => ({ usePanelsBeside: () => false }));
 

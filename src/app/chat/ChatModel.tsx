@@ -10,5 +10,5 @@ export function ChatModel({ chat, opens }: { chat: OpenChat; opens?: 'above-end'
   const { place, route, modelMenu, actions } = chat;
   const pin = pinnedBy(place, chat.prompt);
   const presets = useChatPresets(chat);
-  return <ModelMenu handle={modelMenu} place={opens} route={route} named={presets.current?.name} head={<ChatPresetItems presets={presets} onManage={() => actions.openDialog('presets')} />} pin={pin && { name: promptName(pin.value.name), open: () => actions.side({ kind: 'prompts', id: pin.id, pane: 'model' }) }} onPick={actions.pickModel} />;
+  return <ModelMenu onConnect={() => actions.openDialog('first-key')} handle={modelMenu} place={opens} route={route} named={presets.current?.name} head={<ChatPresetItems presets={presets} onManage={() => actions.openDialog('presets')} />} pin={pin && { name: promptName(pin.value.name), open: () => actions.side({ kind: 'prompts', id: pin.id, pane: 'model' }) }} onPick={actions.pickModel} />;
 }

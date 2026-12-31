@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { grantReturn } from '../../runtime/account/grant';
 import type { Shown } from '../../runtime/chat/talk';
 import type { ToolMenu } from '../../runtime/tools/facade';
 import { useToolFrames } from '../session';
@@ -6,11 +7,11 @@ import { usePanelsBeside } from '../ui';
 import { pickStarted } from './infoReply';
 import { inspectShown, NO_PANELS, opened, takeCarried, type InfoTab, type InspectTab, type Panel, type Panels } from './panels';
 
-type Dialog = 'rename' | 'reading' | 'persona' | 'prompt' | 'presets' | 'export' | 'carry' | 'onboarding' | 'notices';
+type Dialog = 'first-key' | 'rename' | 'reading' | 'persona' | 'prompt' | 'presets' | 'export' | 'carry' | 'onboarding' | 'notices';
 
 // onboarding: the chat opens with that dialog. replyTarget: the message a reply is being written into.
 export function useChatPanels(chatId: string, id: string | null, tools: ToolMenu[], onboarding: boolean, memory: boolean, messages: Shown[], replyTarget: string | null) {
-  const [dialog, setDialog] = useState<Dialog | null>(() => (onboarding ? 'onboarding' : null));
+  const [dialog, setDialog] = useState<Dialog | null>(() => (grantReturn() ? 'first-key' : onboarding ? 'onboarding' : null));
   const pairs = usePanelsBeside();
   const frames = useToolFrames();
   const [panels, setPanels] = useState<Panels>(NO_PANELS);

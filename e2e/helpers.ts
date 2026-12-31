@@ -212,23 +212,31 @@ const saveRecoveryKey = async (page: Page) => {
   await page.getByRole('button', { name: '시작하기', exact: true }).click();
 };
 
+async function backFromStarter(page: Page) {
+  await expect(page.getByText('저는 아린이에요')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: '어떻게 시작할까요?', exact: true })).toBeVisible();
+}
+
 // An installation that admits more than one account opens as a guest (design F1); its home card holds both doors, and
 // 계정 만들기 turns that guest into an account.
 export async function openAsGuest(page: Page) {
   await page.getByRole('button', { name: '바로 시작하기', exact: true }).click();
+  await backFromStarter(page);
 }
 
 export async function signUpAsGuest(page: Page, username: string, password: string) {
   const start = page.getByRole('button', { name: '바로 시작하기', exact: true });
   const signUp = page.getByRole('button', { name: '계정 만들기', exact: true });
   await start.or(signUp).first().waitFor();
-  if (await start.isVisible()) await start.click();
+  if (await start.isVisible()) await openAsGuest(page);
   await page.getByRole('button', { name: '계정 만들기', exact: true }).click();
   await page.getByLabel('아이디', { exact: true }).fill(username);
   await page.getByLabel('비밀번호', { exact: true }).fill(password);
   await page.getByLabel('비밀번호 확인', { exact: true }).fill(password);
   await page.getByRole('button', { name: '다음', exact: true }).click();
   await saveRecoveryKey(page);
+  await expect(page.getByRole('heading', { name: '어떻게 시작할까요?', exact: true })).toBeVisible();
 }
 
 // The suite's servers keep the default cap of one, which makes them one person's: the first visit sets the password, and
@@ -239,6 +247,7 @@ export async function setUp(page: Page, password: string) {
   await page.getByLabel('비밀번호 확인', { exact: true }).fill(password);
   await page.getByRole('button', { name: '다음', exact: true }).click();
   await saveRecoveryKey(page);
+  await backFromStarter(page);
 }
 
 // true when it set the installation up.
@@ -255,7 +264,6 @@ export async function enter(page: Page, password = E2E_PASSWORD): Promise<boolea
     return false;
   }
   await setUp(page, password);
-  await expect(page.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
   return true;
 }
 

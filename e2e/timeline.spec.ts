@@ -151,7 +151,6 @@ async function served(context: BrowserContext): Promise<FakeServer> {
 async function signUp(page: Page) {
   await page.goto('/');
   await signUpAsGuest(page, 'e2e', PASSWORD);
-  await expect(empty(page)).toBeVisible();
 }
 
 async function importCard(page: Page) {
@@ -164,7 +163,7 @@ async function importCard(page: Page) {
   await expect(mira(page)).toBeVisible();
 }
 
-const empty = (page: Page) => page.getByRole('heading', { name: '비어 있어요', exact: true });
+const empty = (page: Page) => page.getByRole('heading', { name: '어떻게 시작할까요?', exact: true });
 const mira = (page: Page) => page.getByText('Mira', { exact: true }).first();
 // keepSynced pulls when the window gains focus. Page code is passed as text: e2e/ compiles without the DOM types.
 const focus = (page: Page) => page.evaluate("window.dispatchEvent(new Event('focus'))");

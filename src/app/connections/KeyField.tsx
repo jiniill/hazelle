@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { detect } from '../../connectors/registry';
 import type { ConnectionType, KeyParts } from '../../connectors/types';
 import { ACTS, importOf, newOf } from '../common/acts';
-import { Callout, Disclosure, FileButton, Link, Stack, TextField } from '../ui';
+import { Callout, Disclosure, FileButton, Stack, TextField } from '../ui';
+import { KeyPage } from '../common/KeyForm';
 import { KEY_KEPT } from '../common/words';
 import { KEY_OPTIONAL } from './connect';
 
@@ -31,7 +32,7 @@ export function KeyField({ type, value, onChange }: { type: ConnectionType | nul
         }
       />
       {form?.parts && <PartFields parts={form.parts} onChange={onChange} />}
-      {type?.keyPage && <Link href={type.keyPage}>{new URL(type.keyPage).host}에서 키 만들기</Link>}
+      <KeyPage type={type} />
       {elsewhere && <Callout tone="warn">{elsewhere.label} 키 같아요. {newOf('연결')}에서 다시 선택해 주세요.</Callout>}
     </Stack>
   );

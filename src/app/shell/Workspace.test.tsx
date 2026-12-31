@@ -5,6 +5,7 @@ import { ChangeSignal } from '../../change-signal';
 import { AccountFacts } from '../../runtime/account/account';
 import { randomBytes } from '../../vault/aead';
 import { probeRoot } from '../ui/probe';
+import { navigate } from './router';
 import { Workspace } from './Workspace';
 
 const { passing } = vi.hoisted(() => ({ passing: ({ children }: { children: unknown }) => children }));
@@ -22,7 +23,7 @@ vi.mock('../display', () => ({ DisplayProvider: passing, useDisplay: () => ({ di
 vi.mock('../common/Tutorial', () => ({ TutorialProvider: passing, useTutorials: () => ({}) }));
 vi.mock('../common/Offer', () => ({ Offers: () => null }));
 vi.mock('../library/ImportFlow', () => ({ ImportProvider: passing }));
-vi.mock('./router', () => ({ useRoute: () => ({ kind: 'home' }), navigate: () => {} }));
+vi.mock('./router', () => ({ useRoute: () => ({ kind: 'home' }), navigate: vi.fn() }));
 vi.mock('./PasteReader', () => ({ PasteReader: () => null }));
 vi.mock('./Arrivals', () => ({ Arrivals: passing }));
 vi.mock('./BotNotes', () => ({ BotNotes: () => null }));
@@ -46,6 +47,11 @@ vi.mock('../ui', async (original) => {
   };
 });
 
+function idleSession() {
+  const none = () => () => {};
+  return { store: { subscribeWaiting: none, waiting: () => false, subscribeRewound: none }, startBackground: () => {}, close: () => {}, talk: { subscribe: none }, transport: {}, cues: { subscribe: none } };
+}
+
 const facts = () => new AccountFacts({ suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0 });
 const workspace = (held: AccountFacts) => <Workspace accountId="account" vaultKey={randomBytes(32)} username="jin" admin={false} localProviders={[]} proxy={false} guest={null} facts={held} onLock={() => {}} onLogout={async () => null} />;
 
@@ -59,6 +65,7 @@ it('puts up and takes down the standing notice without drawing the workspace aga
   let waiting = false;
   const none = () => () => {};
   session = { store: { subscribeWaiting: connection.subscribe, waiting: () => waiting, subscribeRewound: none }, startBackground: () => {}, close: () => {}, talk: { subscribe: none }, transport: {}, cues: { subscribe: none } };
+  layouts = 0;
   const held = facts();
   vi.stubGlobal('addEventListener', () => {});
   vi.stubGlobal('removeEventListener', () => {});
@@ -86,8 +93,7 @@ it('puts up and takes down the standing notice without drawing the workspace aga
 });
 
 it('asks the server for its build when the browser brings the page back whole', async () => {
-  const none = () => () => {};
-  session = { store: { subscribeWaiting: none, waiting: () => false, subscribeRewound: none }, startBackground: () => {}, close: () => {}, talk: { subscribe: none }, transport: {}, cues: { subscribe: none } };
+  session = idleSession();
   const page = new EventTarget();
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
   vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
@@ -100,6 +106,22 @@ it('asks the server for its build when the browser brings the page back whole', 
     expect(readRelease).not.toHaveBeenCalled();
     shown(true);
     expect(readRelease).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([['/', 'arin', true], ['/', null, false], ['/chats/new', 'arin', false], ['/#/settings', 'arin', false]])('opens a starter chat only on a fresh home request (%s, %s)', async (path, addedStarter, redirects) => {
+  session = { ...idleSession(), addedStarter };
+  vi.stubGlobal('addEventListener', () => {});
+  vi.stubGlobal('removeEventListener', () => {});
+  vi.stubGlobal('location', new URL(path, 'https://example.org'));
+  vi.mocked(navigate).mockClear();
+  const root = probeRoot();
+  try {
+    await act(async () => root.render(workspace(facts())));
+    expect(vi.mocked(navigate).mock.calls).toEqual(redirects ? [[{ kind: 'new-chat', character: 'arin' }]] : []);
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

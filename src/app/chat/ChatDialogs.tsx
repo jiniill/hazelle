@@ -3,6 +3,7 @@ import type { Writes } from '../../model/chat';
 import { ChatOnboarding } from './ChatOnboarding';
 import { ChatCarry } from './ChatCarry';
 import { ChatNameDialog } from './ChatEdits';
+import { ChatFirstKey } from './ChatFirstKey';
 import { ChatExport } from './ChatExport';
 import { ChatPresetsDialog } from './ChatPresets';
 import { PersonaDialog } from './ChatPersonaPicker';
@@ -16,6 +17,7 @@ import type { OpenChat } from './useChat';
 export function ChatDialogs({ chat }: { chat: OpenChat }) {
   const { dialog, item, reshaping, pictureSizes, actions } = chat;
   if (reshaping) return <SceneDialog reshaping={reshaping} sizes={pictureSizes} onDraw={actions.draw} onClose={() => actions.reshape(null)} />;
+  if (dialog === 'first-key') return <ChatFirstKey onClose={actions.closeDialog} />;
   if (dialog === 'persona') return (
     <PersonaDialog
       persona={chat.persona}
