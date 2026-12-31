@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest';
 import { ThemeContext } from '../foundation/theme';
 import { THEMES } from '../themes';
 import { BubblesContext } from '../foundation/quotes';
-import { StoryMessage, ToolsFollowContext } from './StoryMessage';
+import { ReplyStatus, StoryMessage, ToolsFollowContext } from './StoryMessage';
 import styles from './StoryMessage.module.css';
 
 vi.mock('../foundation/media', async (actual) => ({ ...(await actual()), useHover: () => true }));
@@ -50,4 +50,14 @@ test('a page message draws no face and no name but still says who spoke, with th
   expect(drawn(THEMES.kakaotalk, false)).toContain('얼굴');
   expect(drawn(THEMES.kakaotalk, true)).toContain(styles.unseen);
   expect(drawn(THEMES.base, true)).toContain('얼굴');
+});
+
+test('keeps a visually hidden polite status mounted between replies', () => {
+  for (const words of ['', '응답이 도착했어요.']) {
+    const markup = renderToStaticMarkup(<ReplyStatus>{words}</ReplyStatus>);
+    expect(markup).toContain(styles.unseen);
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain('aria-live="polite"');
+    expect(markup).toContain(`>${words}</span>`);
+  }
 });

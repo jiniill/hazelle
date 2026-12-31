@@ -523,6 +523,7 @@ export const SAME_AS_DIALOGUE = `${SPEECH_PART_NAMES.dialogue}와 같음`;
 export const READ_TEXT = '읽을 텍스트';
 export const CHANGE_PASSWORD = '비밀번호 변경';
 export const KEY_VIEW = '키 보기·변경';
+export const SIGN_IN_AGAIN = '다시 로그인';
 export const TOKEN_VIEW = '토큰 보기';
 // A table's column of where a thing is used.
 export const USED_IN = '사용처';

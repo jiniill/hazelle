@@ -37,6 +37,7 @@ vi.mock('../ui', async (original) => ({
   SendButton: ({ onClick }: { onClick: typeof click }) => { click = onClick; return null; },
   Callout: ({ action, children }: { action: { onClick: typeof click }; children: ReactNode }) => { callout = action.onClick; return children; },
   Menu: ({ children }: { children: ReactNode }) => children,
+  Divider: () => null,
   MenuItem: ({ label, onClick }: { label: string; onClick: typeof click }) => { if (label === '모델 선택') menu = onClick; return null; },
 }));
 
@@ -54,14 +55,17 @@ it('offers a free start and routes both sends to the key dialog without consumin
   expect(drafts.text('new')).toBe('hello');
 });
 
-it('opens the same dialog from the callout and empty menu with a connection and no model', () => {
+it('opens the same dialog from the callout and empty menu with a connection and no model', async () => {
   connected = true;
   openDialog.mockClear();
   draw();
   callout();
   click();
-  renderToStaticMarkup(<ChatModel chat={chat} />);
+  const closed = { open: false, from: null };
+  const root = probeRoot();
+  await act(() => root.render(<ChatModel chat={{ ...chat, modelMenu: { read: () => closed, subscribe: () => () => {}, set: () => {} } }} />));
   menu();
+  await act(() => root.unmount());
   expect(openDialog.mock.calls).toEqual([['first-key'], ['first-key'], ['first-key']]);
 });
 

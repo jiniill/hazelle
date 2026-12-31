@@ -9,7 +9,7 @@ import { scopeOf } from './chat-context';
 import { memoryId, type MemoryRecord } from '../../model/memory';
 import { chatPrint } from '../diagnostics/cache';
 import { chatFile, readChatFile } from '../export/chat-file';
-import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, carryChat, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, removeMessage, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setRoomShown, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
+import { appendCost, appendReply, appendScripted, appendTranslation, appendUserMessage, carryChat, copyChat, copyShown, editMessage, forgetOrigin, importChat, nameBookmark, replyMessage, removeMessages, restoreMessages, selectVersion, setBookmark, setCast, setChatOwn, setStatusByHand, setRoomShown, setVariableByHand, setWebSearch, starChat, startChat, withOwn } from './chat-log';
 import { setChatModel, withMainModel } from '../models/assignment';
 import type { Files } from '../files/files';
 import { summaryId } from '../store/summary';
@@ -196,7 +196,7 @@ describe('bookmarks', () => {
     await nameBookmark(store, id, first!, '시작');
     await setBookmark(store, id, second!, true);
     await setBookmark(store, id, third!, true);
-    await removeMessage(store, id, second!);
+    await removeMessages(store, id, [second!]);
     const shownTexts = (chat: string) => {
       const bookmarks = store.get('chat', chat)!.value.bookmarks!;
       const messages = fold(store.children('entry', chat));
@@ -430,7 +430,7 @@ describe('copyChat', () => {
     await appendCost(store, source, pending, { unit: 'usd', amount: 0.01, source: 'reported' });
     await appendTranslation(store, source, continued, { text: 'A reply', receipt: pending, at: 3 }, crypto.randomUUID());
     await appendUserMessage(store, source, { id: deleted, text: '지울 말' });
-    await removeMessage(store, source, deleted);
+    await removeMessages(store, source, [deleted]);
     await store.batch(
       Array.from({ length: BATCH_LIMITS.items + 1 }, (_, index) => ({
         type: 'create' as const,

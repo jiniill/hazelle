@@ -1,5 +1,6 @@
 import { Bookmark, Bot, Info, Languages, Pin, PinOff, Square, SquarePen } from 'lucide-react';
 import { memo, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { resolveConnection } from '../../connectors/registry';
 import { resolveAssets, type PictureUrl } from '../../engine/assets';
 import { storyHtml } from '../../engine/story-html';
 import { firstLine, handEdited, shown, translationOutdated, type Message } from '../../model/chat';
@@ -8,13 +9,14 @@ import type { Stored } from '../../model/kinds';
 import { runs } from '../../runtime/tasks/illustrate';
 import { ACTS, newOf } from '../common/acts';
 import { MASCOT_PICTURES } from '../common/mascots';
-import { BOOKMARK, TURN_FAILED, REPLY_INFO, RETRANSLATE, ROOM_FOLD, ROOM_SHOWN, STOP, TRANSLATE_FAILED } from '../common/words';
-import { describeFailedReply, describeTranslateFailure } from '../common/failure';
+import { BOOKMARK, TURN_FAILED, REPLY_INFO, RETRANSLATE, ROOM_FOLD, ROOM_SHOWN, SIGN_IN_AGAIN, STOP, TRANSLATE_FAILED } from '../common/words';
+import { credentialFailure, describeFailedReply, describeTranslateFailure } from '../common/failure';
 import { languageLabel } from '../common/languages';
 import { withParticle } from '../common/particles';
 import { toolLine, usageFacts, usageLine, writtenSoFar } from '../common/receipt';
 import { useTokens } from '../common/useTokens';
-import { useTranslatingVersion } from '../session';
+import { useStored, useTranslatingVersion } from '../session';
+import { navigate } from '../shell/router';
 import { useFocusReturn } from '../ui';
 import { timeOfDay } from '../common/time';
 import { agentsWaiting, DISCOUNT_STOPPING, DISCOUNT_WAITING, polishingNow, PRE_READ_RETRYING, HELD_DRAWING, PRE_READ_WAITING, RETRYING, toolFinishing, toolWaiting } from '../common/words';
@@ -106,14 +108,15 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
     node: <ChatPicture key={place.paragraph ?? 'run'} place={place} message={message} running={running} draws={canIllustrate} holder={holder} sizes={pictureSizes} onDraw={actions.draw} onDismiss={actions.dismissIllustration} onReshape={actions.reshape} onDrop={actions.dropPicture} />,
   }));
   const failed = receipt?.state === 'failed';
+  const connection = useStored('connection', failed && credentialFailure(receipt.error) ? receipt.connection : null);
   const empty = original === '';
   // An edited reply is the user's text now; its cut no longer applies.
   const cut = !live && !handEdited(version) && receipt?.state === 'cut' ? receipt.cut : null;
 
   const editKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (pressed(event, SHORTCUTS.cancelEdit.keys)) {
+    if (pressed(event, SHORTCUTS.closeEdit.keys)) {
       event.preventDefault();
-      actions.cancelEdit();
+      actions.closeEdit();
     } else if (pressed(event, SHORTCUTS.saveEdit.keys)) {
       event.preventDefault();
       actions.saveEdit(message, false);
@@ -162,7 +165,12 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
           title={TURN_FAILED}
           actions={
             <>
-              <Button size="sm" disabled={busy} onClick={() => actions.retry(message)}>
+              {connection && (
+                <Button size="sm" place onClick={() => navigate({ kind: 'connection', id: connection.id })}>
+                  {resolveConnection(connection.value)?.type?.signIn ? SIGN_IN_AGAIN : '키 바꾸기'}
+                </Button>
+              )}
+              <Button variant={connection ? 'secondary' : 'primary'} size="sm" disabled={busy} onClick={() => actions.retry(message)}>
                 {ACTS.retry.label}
               </Button>
               {!empty && !receipt.continues && (
@@ -382,7 +390,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
         <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} onClick={() => actions.remove(message)} />
       ) : (
         <Menu place="end" label="메시지 삭제" trigger={(opener) => <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} {...opener} />}>
-          <MenuItem label="이 메시지만 삭제" tone="warn" onClick={() => actions.remove(message)} />
+          <MenuItem label={count > 1 ? '이 버전만 삭제' : '이 메시지만 삭제'} tone="warn" onClick={() => actions.remove(message)} />
           <MenuItem label="여기부터 끝까지 삭제" tone="warn" onClick={() => actions.removeFrom(message)} />
         </Menu>
       )}

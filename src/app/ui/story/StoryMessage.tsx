@@ -191,6 +191,10 @@ export function Speech({ name, mine, named = true, words, head, beside, children
   );
 }
 
+export function ReplyStatus({ children }: { children: string }) {
+  return <span className={styles.unseen} role="status" aria-live="polite">{children}</span>;
+}
+
 export function Waiting({ note }: { note: string }) {
   return (
     <>

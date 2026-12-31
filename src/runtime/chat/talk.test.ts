@@ -62,6 +62,13 @@ describe('withTurn', () => {
     expect(withTurn([stored], turn, 'c')[0]!.unstored).toBeUndefined();
   });
 
+  it('does not append a live retry whose target another device removed', () => {
+    const version = { id: 'kept', seed: 'kept', text: 'shown', receipt: null, edited: false, at: 0 };
+    const message = { id: 'm', role: 'assistant' as const, at: 0, versions: [version], selected: 0 };
+    const reply = { id: 'retry', message: 'm', replaces: 'removed', continues: null, by: null };
+    expect(withTurn([message], { chat: 'c', said: null, reply, text: 'partial', reasoning: '' }, 'c')).toEqual([{ ...message, live: null }]);
+  });
+
   it('has a continuation being written stand for the version it continues, and no other reply in a version’s place', () => {
     const version = { id: 'cut', seed: 'cut', text: 'One.', receipt: null, edited: false, at: 0, earlier: ['first'] };
     const stored = { id: 'm', role: 'assistant' as const, at: 0, versions: [version], selected: 0 };
