@@ -326,6 +326,7 @@ export const CHARACTER_EDIT = `${THINGS.character.noun} 편집`;
 export const makeFailed = (kind: Removable) => `${withParticle(THINGS[kind].noun, '을/를')} 만들지 못했어요.`;
 
 // Always name message direction: operator → account, account → operator, or operator sending.
+export const ARRIVAL_ALERT = '새 응답 알림';
 export const NOTICES = { from: '운영자가 보낸 알림', received: '신고', send: '알림 보내기' };
 // 알림함: the notices that hold until closed, over the ones filed with no toast.
 export const NOTICE_BOX = { title: '알림', needs: '확인이 필요해요', past: '지난 알림', close: '확인', clear: '모두 삭제', empty: '알림이 없어요.' };
@@ -590,10 +591,10 @@ export const UNSET = `모델 ${ORIGINAL}`;
 export const DISCOUNT = '할인 받기';
 export const DEFERRED = 'Deferred';
 export const DISCOUNT_WAITING = {
-  submitting: '할인 요청을 접수하고 있어요. 접수가 끝날 때까지 탭을 열어 두세요.',
+  submitting: '할인 요청을 접수하는 중이에요. 끝날 때까지 탭을 열어 두세요.',
   queued: '할인 요청 대기 중',
   streaming: null,
-  whole: '할인 요청으로 생성 중이에요. 응답이 완성되면 한 번에 표시돼요.',
+  whole: '할인 요청으로 생성 중이에요. 응답이 완성되면 한 번에 보여요.',
 };
 export const DISCOUNT_STOPPING = '멈추는 중이에요. 그사이에 응답이 다 만들어지면 완성된 응답을 보여 줘요.';
 export const PDF_SEND = 'PDF로 보내기';

@@ -78,7 +78,7 @@ test('a background reply waits in the list across a reload and the optional toas
   const chat = page.url();
 
   await page.goto('/settings/sounds');
-  const alerts = page.getByRole('switch', { name: '응답 도착 알림' });
+  const alerts = page.getByRole('switch', { name: '새 응답 알림' });
   await expect(alerts).not.toBeChecked();
   await alerts.click();
   await expect(page.getByRole('switch', { name: '알림음' })).not.toBeChecked();

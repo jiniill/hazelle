@@ -220,7 +220,7 @@ export function useProfileEditor(stored: Stored<'profile'>, { model, retries }: 
     <SettingRow
       key="discount"
       label={DISCOUNT}
-      help={deferred ? 'Vertex AI 글로벌에서 Deferred를 고르면 대화 응답을 반값에 받아요. 24시간 이내 완료가 목표예요. 웹 검색이나 도구와 함께 쓸 수 없어요. 번역 등 보조 작업에는 적용되지 않아요.' : '요금이 절반으로 줄어드는 대신 응답이 느려질 수 있어요. 번역 등 보조 작업은 할인되지 않아요.'}
+      help={deferred ? 'Vertex AI 글로벌에서 Deferred를 고르면 대화 응답을 반값에 받아요. 24시간 안에 완료되는 게 목표지만 보장되진 않아요. 웹 검색과 도구는 같이 쓸 수 없고, 번역 같은 보조 작업엔 적용되지 않아요.' : '요금이 절반으로 줄어드는 대신 응답이 느려질 수 있어요. 번역 등 보조 작업은 할인되지 않아요.'}
       description={shown.discount === 'deferred' ? 'Google이 요청과 응답을 7일간 보관해요.' : undefined}
       changed={shown.discount !== undefined}
       note={noteFor('discount')}

@@ -29,7 +29,7 @@ const outcomeFacts = (receipt: Receipt) => [
   finish(receipt),
   { label: '첫 토큰까지', value: seconds(receipt.firstTextMs) },
   { label: '속도', value: speed(receipt.usage?.outputTokens ?? null, streaming(receipt)) },
-  ...(receipt.discount ? [{ label: DISCOUNT, value: receipt.discount === 'deferred' ? DEFERRED : '받음' }] : []),
+  ...(receipt.discount ? [{ label: DISCOUNT, value: receipt.discount === 'deferred' ? DEFERRED : '적용됨' }] : []),
   // The whole request's words by o200k, close to Gemini's own count: what 입력 would read had it gone as text.
   ...(receipt.pdf ? [{ label: PDF_SEND, value: receipt.calibration?.measurement.kind === 'measured' ? `원문 약 ${tokens(receipt.calibration.measurement.o200k)}` : '보냄' }] : []),
   ...(receipt.tries ? [{ label: '보낸 횟수', value: `${receipt.tries}번` }] : []),

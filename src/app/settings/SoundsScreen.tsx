@@ -2,6 +2,7 @@ import type { Cue } from '../../runtime/chat/cues';
 import { DetailFold } from '../common/DetailFold';
 import { choices } from '../common/reading';
 import { CHIMES, playSound } from '../common/sounds';
+import { ARRIVAL_ALERT } from '../common/words';
 import { useDisplay } from '../display';
 import { useToast } from '../toast';
 import { DeviceSettings } from './DeviceSettings';
@@ -24,9 +25,9 @@ export function SoundsScreen({ back }: { back: Back | null }) {
       <Section title="화면 알림">
         <SettingGroup label="화면 알림">
           <SettingRow
-            label="응답 도착 알림"
-            help="다른 채팅에 응답이 오면 목록에 점을 표시해요. 켜면 바로 갈 수 있는 알림도 띄워요."
-            control={<Switch label="응답 도착 알림" checked={display.arrivalToast} onChange={(arrivalToast) => changeDisplay({ arrivalToast })} />}
+            label={ARRIVAL_ALERT}
+            help="다른 채팅에 새 응답이 오면 목록에 점을 표시해요. 켜면 바로 이동하는 알림도 띄워요."
+            control={<Switch label={ARRIVAL_ALERT} checked={display.arrivalToast} onChange={(arrivalToast) => changeDisplay({ arrivalToast })} />}
           />
         </SettingGroup>
       </Section>
