@@ -8,7 +8,6 @@ import {
   deleteComment,
   deletePost,
   editComment,
-  readPost,
   reportComment,
   reportPost,
   setCommentHidden,
@@ -29,7 +28,7 @@ import { counted, TextDialog } from '../common/TextDialog';
 import { moment } from '../common/time';
 import { count, readCount } from '../common/typedNumber';
 import { useAttempt } from '../common/useAttempt';
-import { useLoaded } from '../common/useLoaded';
+import { usePost } from './parts';
 import { BOARD, REMOVE_FAILED, CHANGE_FAILED, DIAGNOSIS, SAVE } from '../common/words';
 import { useAccount } from '../session';
 import { useSendKeys } from '../shortcuts';
@@ -63,7 +62,8 @@ const written = (at: number, editedAt: number | null) => (editedAt === null ? mo
 const hiddenLine = (what: string, { reason, until }: Hidden) => `운영자가 가린 ${what}이에요. 이유: ${reason}${until === null ? '' : ` · ${moment(until)}까지`}`;
 
 export function PostScreen({ id, back }: { id: number; back: Back }) {
-  const loaded = useLoaded(() => readPost(id), [id]);
+  const loaded = usePost(id);
+  if (loaded.missing) return loaded.missing;
   const post = loaded.data?.post;
   // A reload that failed shows its failure, not the post as it was: the post may be gone (its last comment deleted).
   if (!post || loaded.failure) return (

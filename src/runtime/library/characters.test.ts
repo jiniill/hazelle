@@ -219,13 +219,13 @@ describe('addStarter', () => {
     const { store, files } = await server.account();
     const bytes = png();
     const starter = { name: '아린', description: '숲지기', greeting: '살폈다.', picture: async () => bytes };
-    expect(await addStarter(store, files, starter)).toEqual({ ok: true, data: STARTER_CHARACTER_ID });
+    expect(await addStarter(store, files, starter)).toEqual({ ok: true, data: { id: STARTER_CHARACTER_ID, created: true } });
     expect(store.get('character', STARTER_CHARACTER_ID)!.value.card).toMatchObject({ name: '아린', description: '숲지기', greetings: ['살폈다.'] });
     await vi.waitFor(() => expect(store.get('avatar', STARTER_AVATAR_ID)?.parent).toBe(STARTER_CHARACTER_ID));
     expect(await files.read(store.get('avatar', STARTER_AVATAR_ID)!.value.file)).toEqual({ ok: true, data: bytes });
 
     await markDeleted(store, 'character', STARTER_CHARACTER_ID, Date.now());
-    expect(await addStarter(store, files, { ...starter, name: '다른 이름' })).toEqual({ ok: true, data: STARTER_CHARACTER_ID });
+    expect(await addStarter(store, files, { ...starter, name: '다른 이름' })).toEqual({ ok: true, data: { id: STARTER_CHARACTER_ID, created: false } });
     expect(store.get('character', STARTER_CHARACTER_ID)!.value).toMatchObject({ card: { name: '아린' }, deleted: expect.any(Number) });
   });
 

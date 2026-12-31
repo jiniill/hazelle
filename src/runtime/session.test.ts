@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { resolveConnection } from '../connectors/registry';
 import type { Connection } from '../connectors/types';
+import { STARTER_CHARACTER_ID } from '../model/library';
+import { openSession } from './session';
 import { firstTurns } from '../model/turns';
 import { appendUserMessage, startChat } from './chat/chat-log';
 import { fetchApi } from './api';
@@ -8,7 +10,7 @@ import { accountSettings } from './account-settings';
 import { editPersona } from './library/personas';
 import { autoDiagnose, setDiagnosisSharing } from './diagnostics/auto-diagnosis';
 import { setPulseSharing } from './service/pulse';
-import { answerable, saying, stubBrowser, stubRelay, testServer, upstream } from './testing';
+import { answerable, saying, stubBrowser, stubPage, stubRelay, testServer, upstream } from './testing';
 import { fold, shown } from '../model/chat';
 import { takeTurn } from './chat/turn';
 import { setCallRoute } from './models/relay';
@@ -40,6 +42,23 @@ describe('session', () => {
       expect(await session.catalogs.load(copilot)).toEqual(stopped);
       expect(log.map((call) => call.sent.url)).toEqual([EXCHANGE, USER, MODELS, EXCHANGE]);
     }));
+
+  it('reports the starter only to the open that added her', async () => {
+    vi.stubGlobal('window', new EventTarget());
+    stubPage('hidden');
+    const { accountId, vaultKey } = await server.account();
+    const starter = { name: '아린', description: '', greeting: '안녕', picture: async () => new Uint8Array() };
+    for (const expected of [STARTER_CHARACTER_ID, null]) {
+      const opened = await openSession(accountId, vaultKey, 'jin', new AbortController().signal, undefined, undefined, { starter });
+      if (!opened.ok) throw new Error(opened.error);
+      try {
+        expect(opened.data.addedStarter).toBe(expected);
+        expect(opened.data.store.get('character', STARTER_CHARACTER_ID)?.value.card.name).toBe('아린');
+      } finally {
+        opened.data.close();
+      }
+    }
+  });
 
   it('begins a new account with every offer’s switch on and none left to answer', () =>
     server.withSession(async (session) => {

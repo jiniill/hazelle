@@ -6,24 +6,23 @@ import { accountSettings } from '../../runtime/account-settings';
 import { useLibrary, usePrompts, useSettings, useStore } from '../session';
 import { useToast } from '../toast';
 import { ChoiceGroup, Section, SettingGroup, SettingRow } from '../ui';
-import { FEATURE_NAMES, FEATURES_TITLE, follows, HERE, LAYERS, onOff, SAVE_FAILED, scopeTag, ONLY_THIS_CHAT } from './words';
+import { FEATURE_NAMES, FEATURES_TITLE, follows, SCOPE, LAYERS, availability, characterChats, SAVE_FAILED, scopeTag, ONLY_THIS_CHAT } from './words';
 
 type Choice = 'default' | 'on' | 'off';
 
 const WORKS: Record<FeatureLayer['kind'], string> = {
   prompt: '이 프롬프트를 쓰는 채팅에 적용돼요.',
-  character: '이 캐릭터의 모든 채팅에 적용돼요.',
+  character: characterChats(SCOPE.character),
   chat: ONLY_THIS_CHAT,
 };
 
 // Not 공용 for every layer: a character's follows the prompt, a chat's its character.
 const followsAbove = (owner: FeatureLayer) => follows(LAYERS[above(owner)]);
 
-// A layer's line in a list of parts: what it follows while it sets nothing shown, else what it sets, 번역 끔 · 삽화 켬.
+// A layer's line in a list of parts: what it follows while it sets nothing shown, else what it sets.
 export const featureHolds = (store: ObjectStore, owner: FeatureLayer, own: Switches | undefined) =>
-  availableFeatures(accountSettings(store)).flatMap((feature) => (own?.[feature] === undefined ? [] : [`${FEATURE_NAMES[feature]} ${onOff(own[feature])}`])).join(' · ') || followsAbove(owner);
+  availableFeatures(accountSettings(store)).flatMap((feature) => (own?.[feature] === undefined ? [] : [`${FEATURE_NAMES[feature]} ${availability(own[feature])}`])).join(' · ') || followsAbove(owner);
 
-const USE_HERE = `${HERE}에서 쓰기`;
 const choiceOf = (value: boolean | undefined): Choice => (value === undefined ? 'default' : value ? 'on' : 'off');
 
 // own: the owner's features as stored; onChange writes one, null following the layer above again. 공용's own switches
@@ -49,15 +48,15 @@ export function FeatureSwitches({ owner, own, onChange, only }: { only?: Feature
       {(only ? [only] : availableFeatures(settings)).map((feature) => (
         <SettingRow
           key={feature}
-          label={only ? USE_HERE : FEATURE_NAMES[feature]}
+          label={only ? SCOPE.chat : FEATURE_NAMES[feature]}
           control={
             <ChoiceGroup
               layout="fit"
-              label={only ? USE_HERE : FEATURE_NAMES[feature]}
+              label={only ? SCOPE.chat : FEATURE_NAMES[feature]}
               options={[
-                { value: 'default', label: `${fallback} (${from[feature] ? '켜짐' : '꺼짐'})` },
-                { value: 'on', label: '켜기' },
-                { value: 'off', label: '끄기' },
+                { value: 'default', label: `${fallback} (${availability(from[feature])})` },
+                { value: 'on', label: availability(true) },
+                { value: 'off', label: availability(false) },
               ]}
               value={choiceOf(own?.[feature])}
               onChange={(choice) => void change(feature, choice)}

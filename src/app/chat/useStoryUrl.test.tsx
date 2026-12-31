@@ -12,7 +12,7 @@ import { probeRoot } from '../ui/probe';
 import { useStoryUrl } from './useStoryUrl';
 
 const facts = new AccountFacts({ suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0 });
-const account: Account = { admin: false, localProviders: [], proxy: false, facts, guest: null, onLock() {}, onLogout: async () => null };
+const account: Account = { admin: false, localProviders: [], proxy: false, facts, guest: null, onChangePassword: async () => null, onLock() {}, onLogout: async () => null };
 const REF = 'asset:00000000-0000-4000-8000-000000000001';
 const UNREAD = 'data:,#' + REF;
 

@@ -1,5 +1,6 @@
 import { Bookmark, Bot, Info, Languages, Pin, PinOff, Square, SquarePen } from 'lucide-react';
 import { memo, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { resolveConnection } from '../../connectors/registry';
 import { resolveAssets, type PictureUrl } from '../../engine/assets';
 import { storyHtml } from '../../engine/story-html';
 import { firstLine, handEdited, shown, translationOutdated, type Message } from '../../model/chat';
@@ -8,13 +9,14 @@ import type { Stored } from '../../model/kinds';
 import { runs } from '../../runtime/tasks/illustrate';
 import { ACTS, newOf } from '../common/acts';
 import { MASCOT_PICTURES } from '../common/mascots';
-import { BOOKMARK, TURN_FAILED, REPLY_INFO, RETRANSLATE, ROOM_FOLD, ROOM_SHOWN, STOP, TRANSLATE_FAILED } from '../common/words';
-import { describeFailedReply, describeTranslateFailure } from '../common/failure';
+import { BOOKMARK, TURN_FAILED, REPLY_INFO, RETRANSLATE, ROOM_FOLD, ROOM_SHOWN, SIGN_IN_AGAIN, STOP, TRANSLATE_FAILED } from '../common/words';
+import { credentialFailure, describeFailedReply, describeTranslateFailure } from '../common/failure';
 import { languageLabel } from '../common/languages';
 import { withParticle } from '../common/particles';
 import { toolLine, usageFacts, usageLine, writtenSoFar } from '../common/receipt';
 import { useTokens } from '../common/useTokens';
-import { useTranslatingVersion } from '../session';
+import { useStored, useTranslatingVersion } from '../session';
+import { navigate } from '../shell/router';
 import { useFocusReturn } from '../ui';
 import { timeOfDay } from '../common/time';
 import { agentsWaiting, DISCOUNT_STOPPING, DISCOUNT_WAITING, polishingNow, PRE_READ_RETRYING, HELD_DRAWING, PRE_READ_WAITING, RETRYING, toolFinishing, toolWaiting } from '../common/words';
@@ -63,7 +65,10 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const { character, me, modelName } = row.speakers.value;
   const { editing, replyNext } = row.edit.value;
   const { bookmarked } = row.bookmark.value;  const { found, marked, term } = row.search.value;
-  const otherModel = useMenuOpener(modelMenu);
+  const otherModel = useMenuOpener(modelMenu, () => {
+    actions.focusAfter(message);
+    actions.retry(message);
+  });
   const wide = useWide();
   const version = shown(message);
   const { text: translatingText, failed: untranslated, awaited: queued } = useTranslatingVersion(version.id);
@@ -106,14 +111,15 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
     node: <ChatPicture key={place.paragraph ?? 'run'} place={place} message={message} running={running} draws={canIllustrate} holder={holder} sizes={pictureSizes} onDraw={actions.draw} onDismiss={actions.dismissIllustration} onReshape={actions.reshape} onDrop={actions.dropPicture} />,
   }));
   const failed = receipt?.state === 'failed';
+  const connection = useStored('connection', failed && credentialFailure(receipt.error) ? receipt.connection : null);
   const empty = original === '';
   // An edited reply is the user's text now; its cut no longer applies.
   const cut = !live && !handEdited(version) && receipt?.state === 'cut' ? receipt.cut : null;
 
   const editKeys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (pressed(event, SHORTCUTS.cancelEdit.keys)) {
+    if (pressed(event, SHORTCUTS.closeEdit.keys)) {
       event.preventDefault();
-      actions.cancelEdit();
+      actions.closeEdit();
     } else if (pressed(event, SHORTCUTS.saveEdit.keys)) {
       event.preventDefault();
       actions.saveEdit(message, false);
@@ -162,7 +168,12 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
           title={TURN_FAILED}
           actions={
             <>
-              <Button size="sm" disabled={busy} onClick={() => actions.retry(message)}>
+              {connection && (
+                <Button size="sm" place onClick={() => navigate({ kind: 'connection', id: connection.id, credentials: true })}>
+                  {resolveConnection(connection.value)?.type?.signIn ? SIGN_IN_AGAIN : '키 바꾸기'}
+                </Button>
+              )}
+              <Button variant={connection ? 'secondary' : 'primary'} size="sm" disabled={busy} onClick={() => actions.retry(message)}>
                 {ACTS.retry.label}
               </Button>
               {!empty && !receipt.continues && (
@@ -170,7 +181,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
                   이어 쓰기
                 </Button>
               )}
-              <Button variant="secondary" size="sm" {...otherModel}>
+              <Button variant="secondary" size="sm" disabled={busy} {...otherModel}>
                 다른 모델로
               </Button>
             </>
@@ -244,6 +255,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const mark = !translation || editing !== null ? undefined : sentTranslated ? `${withParticle(languageLabel(translation.sentIn!), '으로/로')} 보냄` : flipped ? '원문' : '번역';
 
   const count = message.versions.length;
+  const remove = { disabled: busy && count > 1, onClick: () => actions.remove(message) };
   // No call writes a greeting: its versions go round.
   const greeting = opening || version.greeting !== undefined;
   // Only then would 다시 생성 use notes again (runtime/tasks/agents preAgents).
@@ -379,10 +391,10 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
       )}
       <Divider variant="tools" />
       {last ? (
-        <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} onClick={() => actions.remove(message)} />
+        <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} {...remove} />
       ) : (
         <Menu place="end" label="메시지 삭제" trigger={(opener) => <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} {...opener} />}>
-          <MenuItem label="이 메시지만 삭제" tone="warn" onClick={() => actions.remove(message)} />
+          <MenuItem label={count > 1 ? '이 버전만 삭제' : '이 메시지만 삭제'} tone="warn" {...remove} />
           <MenuItem label="여기부터 끝까지 삭제" tone="warn" onClick={() => actions.removeFrom(message)} />
         </Menu>
       )}

@@ -194,7 +194,8 @@ export type Entry =
   // replaces null appends a version; otherwise replace the same slot without growing the count.
   // Edits retain the replaced reply's receipt.
   | { type: 'version'; message: string; replaces: string | null; edit: boolean; at: number; text: string; receipt: Receipt | null; seed?: string; translation?: Translation; staged?: true; before?: Writes; reasoning?: string; greeting?: number; raw?: string; direction?: string }
-  | { type: 'select'; message: string; version: string; at: number }
+  // hides: the version deleted for its neighbour here, which older tabs see as a plain switch. Never extend 'delete' for this.
+  | { type: 'select'; message: string; version: string; at: number; hides?: string }
   | { type: 'delete'; message: string; at: number }
   | { type: 'restore'; message: string; at: number }
   // A cost the provider booked after the reply, for every receipt with this replyId, those a continued reply
@@ -264,39 +265,45 @@ function besides(writes: readonly StatusWrite[], of: readonly string[]): StatusW
   });
 }
 
-// Skip references not yet seen in replay, even if they arrive later. places preserves historical ids;
-// founded tracks slot creation order, never replacement order.
-function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set<string>; places: Map<string, number>; founded: Map<string, Order[]> } {
-  const messages = new Map<string, Message>();
-  const deleted = new Set<string>();
+// All ids ever used by a slot share its founding order. A hidden slot keeps its links with index -1, or its
+// continuations would become roots. Only the projected versions are numbered again.
+type Slot = Order & { index: number };
+
+// One message group, in log order. Skip references not yet seen in replay, even if they arrive later.
+function replay(entries: Stored<'entry'>[]): Pick<FoldedMessage, 'message' | 'deleted' | 'places'> {
+  let message: Message | null = null;
+  let deleted = false;
+  const hidden = new Set<Slot>();
+  const places = new Map<string, Slot>();
+  const select = (message: Message, slot: Slot, hides?: string) => {
+    if (hides === undefined) {
+      // An undo's switch back, an older tab's pick, or a continuation or edit that finished after the deletion.
+      hidden.delete(slot);
+    } else {
+      const target = places.get(hides);
+      // Two devices may remove opposite versions. A deletion never revives its neighbour or takes the last slot.
+      if (target && target !== slot && message.versions.length - hidden.size > 1) hidden.add(target);
+      if (hidden.has(slot)) return;
+    }
+    message.selected = slot.index;
+  };
   // By a version's own id only: a translation of a replaced version is not its replacement's.
   const own = new Map<string, Version>();
-  // Replaced ids keep pointing to the same slot, regardless of how many replacements follow.
-  const places = new Map<string, number>();
   const edits = new Map<string, Version>();
   const ids = new Map<Version, string[]>();
-  const home = new Map<Version, Message>();
   const stand = (id: string, version: Version, earlier: string[] = []) => {
     ids.set(version, [...earlier, id]);
     for (const each of ids.get(version)!) edits.set(each, version);
   };
   const costs = new Map<string, Cost | null>();
-  const founded = new Map<string, Order[]>();
-  const locate = (message: Message, id: string) => {
-    const version = own.get(id);
-    return version && home.get(version) === message ? places.get(id)! : -1;
-  };
 
   for (const { id, value: entry, rev, pending } of [...entries].sort(entryOrder)) {
     if (entry.type === 'message') {
       const version = versionOf(id, entry, false, entry.staged === true);
       own.set(id, version);
-      places.set(id, 0);
-      founded.set(id, [{ rev, pending }]);
+      places.set(id, { rev, pending, index: 0 });
       stand(id, version);
-      const message: Message = { id, role: entry.role, at: entry.at, versions: [version], selected: 0 };
-      messages.set(id, message);
-      home.set(version, message);
+      message = { id, role: entry.role, at: entry.at, versions: [version], selected: 0 };
       continue;
     }
     if (entry.type === 'vars') {
@@ -305,7 +312,7 @@ function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set
         if (version) version.byHand = [...(version.byHand ?? []), ...entry.set];
         continue;
       }
-      const holder = entry.stays ? version && home.get(version) : version;
+      const holder = entry.stays ? version && message : version;
       if (holder) holder.after = [...(holder.after ?? []), ...entry.set];
       continue;
     }
@@ -338,11 +345,10 @@ function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set
       if (version) version.translation = { text: entry.text, receipt: entry.receipt, at: entry.at, ...(entry.of && { of: entry.of }) };
       continue;
     }
-    const message = messages.get(entry.message);
-    if (!message) continue;
+    if (!message || entry.message !== message.id) continue;
     if (entry.type === 'version') {
-      const slot = entry.replaces === null ? -1 : locate(message, entry.replaces);
-      const edited = entry.edit ? message.versions[slot] : undefined;
+      const slot = (entry.replaces === null ? undefined : places.get(entry.replaces)) ?? { rev, pending, index: message.versions.length };
+      const edited = entry.edit ? message.versions[slot.index] : undefined;
       const version = versionOf(id, entry, entry.edit, entry.staged === true || edited?.staged === true);
       if (edited) {
         if (edited.before) version.before = [...edited.before, ...(entry.before ?? [])];
@@ -361,22 +367,31 @@ function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set
         version.earlier = ids.get(edited)!;
       }
       own.set(id, version);
-      home.set(version, message);
       stand(id, version, edited && ids.get(edited));
-      if (slot === -1) {
-        message.versions.push(version);
-        founded.get(message.id)!.push({ rev, pending });
-      } else message.versions[slot] = version;
-      message.selected = slot === -1 ? message.versions.length - 1 : slot;
-      places.set(id, message.selected);
+      message.versions[slot.index] = version;
+      places.set(id, slot);
+      select(message, slot);
     } else if (entry.type === 'select') {
-      const slot = locate(message, entry.version);
-      if (slot !== -1) message.selected = slot;
+      const slot = places.get(entry.version);
+      if (slot) select(message, slot, entry.hides);
     } else if (entry.type === 'delete') {
-      deleted.add(message.id);
+      deleted = true;
     } else if (entry.type === 'restore') {
-      deleted.delete(message.id);
+      deleted = false;
     }
+  }
+
+  if (!message) return { message, deleted, places };
+  if (hidden.size) {
+    const kept: Version[] = [];
+    for (const [index, version] of message.versions.entries()) {
+      const slot = places.get(version.id)!;
+      slot.index = hidden.has(slot) ? -1 : kept.length;
+      if (slot.index !== -1) kept.push(version);
+      // A concurrently removed neighbour leaves the closest earlier version, or the first remaining one.
+      if (index === message.selected) message.selected = Math.max(0, kept.length - 1);
+    }
+    message.versions = kept;
   }
 
   const settled = (receipt: Receipt): Receipt => {
@@ -384,24 +399,21 @@ function replay(entries: Stored<'entry'>[]): { messages: Message[]; deleted: Set
     const own = receipt.cost === 'pending' && receipt.replyId && costs.has(receipt.replyId) ? { ...receipt, cost: costs.get(receipt.replyId)! } : receipt;
     return earlier === receipt.continues ? own : { ...own, continues: earlier };
   };
-  return { deleted, places, founded, messages: [...messages.values()]
-    .map((message) => ({
-      ...message,
-      versions: message.versions.map((version) => {
-        const receipt = version.receipt && settled(version.receipt);
-        const translated = version.translation?.receipt && settled(version.translation.receipt);
-        const made = version.calls?.map((call) => ({ ...call, receipt: settled(call.receipt) }));
-        const written = version.status?.map((write) => (write.receipt ? { ...write, receipt: settled(write.receipt) } : write));
-        const same = <T extends { receipt: Receipt | null }>(now: T[] | undefined, was: T[] | undefined) => !now?.some((each, index) => each.receipt !== was![index]!.receipt);
-        if (receipt === version.receipt && translated === version.translation?.receipt && same(made, version.calls) && same(written, version.status)) return version;
-        return { ...version, receipt, ...(version.translation && { translation: { ...version.translation, receipt: translated ?? null } }), ...(made && { calls: made }), ...(written && { status: written }) };
-      }),
-    })) };
+  message.versions = message.versions.map((version) => {
+    const receipt = version.receipt && settled(version.receipt);
+    const translated = version.translation?.receipt && settled(version.translation.receipt);
+    const made = version.calls?.map((call) => ({ ...call, receipt: settled(call.receipt) }));
+    const written = version.status?.map((write) => (write.receipt ? { ...write, receipt: settled(write.receipt) } : write));
+    const same = <T extends { receipt: Receipt | null }>(now: T[] | undefined, was: T[] | undefined) => !now?.some((each, index) => each.receipt !== was![index]!.receipt);
+    if (receipt === version.receipt && translated === version.translation?.receipt && same(made, version.calls) && same(written, version.status)) return version;
+    return { ...version, receipt, ...(version.translation && { translation: { ...version.translation, receipt: translated ?? null } }), ...(made && { calls: made }), ...(written && { status: written }) };
+  });
+  return { message, deleted, places };
 }
 
 type EntryIndex = { group: string | null; reference?: string; cost?: string; rev: number; pending?: number; at: number };
 // moved: the order of the follow entry that set follows; null when the message's own entry did.
-type FoldedMessage = { entries: Set<string>; costs: Set<string>; message: Message | null; deleted: boolean; places: Map<string, number>; founded: Order[]; follows: string | null | undefined; moved: Order | null };
+type FoldedMessage = { entries: Set<string>; costs: Set<string>; message: Message | null; deleted: boolean; places: Map<string, Slot>; follows: string | null | undefined; moved: Order | null };
 // slot: the one of from's versions it continues; null for a message saved before follows (Entry).
 type Edge = { group: FoldedMessage; slot: number | null };
 export const entryOrder = (a: { rev: number; pending?: number }, b: { rev: number; pending?: number }) => (a.pending ?? 0) - (b.pending ?? 0) || a.rev - b.rev;
@@ -448,7 +460,7 @@ export class ChatFold {
       if (cost) { this.add(this.costs, cost, id); costs.add(cost); }
       if (group !== null) {
         let held = this.groups.get(group);
-        if (!held) this.groups.set(group, (held = { entries: new Set(), costs: new Set(), message: null, deleted: false, places: new Map(), founded: [], follows: undefined, moved: null }));
+        if (!held) this.groups.set(group, (held = { entries: new Set(), costs: new Set(), message: null, deleted: false, places: new Map(), follows: undefined, moved: null }));
         held.entries.add(id);
         touched.add(group);
       }
@@ -470,11 +482,7 @@ export class ChatFold {
         this.add(this.costUsers, cost, id);
         for (const entry of this.costs.get(cost) ?? []) entries.push(this.read(entry)!);
       }
-      const folded = replay(entries);
-      group.message = folded.messages[0] ?? null;
-      group.deleted = folded.deleted.has(id);
-      group.places = folded.places;
-      group.founded = folded.founded.get(id) ?? [];
+      Object.assign(group, replay(entries));
       const head = entries.find((entry) => entry.id === id)?.value;
       const moved = entries.filter(({ value }) => value.type === 'follow').sort(entryOrder).at(-1);
       group.follows = moved ? (moved.value as Extract<Entry, { type: 'follow' }>).follows : head?.type === 'message' ? head.follows : undefined;
@@ -531,9 +539,9 @@ export class ChatFold {
     for (const group of ordered) {
       const named = group.follows ? owner.get(group.follows) : undefined;
       const slot = named && named.places.get(group.follows!)!;
-      const saved = named && entryOrder(named.founded[slot!]!, group.moved ?? this.entries.get(group.message!.id)!) < 0;
+      const saved = slot && entryOrder(slot, group.moved ?? this.entries.get(group.message!.id)!) < 0;
       const parent = group.follows === undefined ? previous : saved ? named : undefined;
-      if (parent) parents.set(group, { group, slot: group.follows ? slot! : null, parent });
+      if (parent) parents.set(group, { group, slot: slot?.index ?? null, parent });
       previous = group;
     }
     const seen = new Map<FoldedMessage, 'path' | 'done'>();
@@ -578,9 +586,9 @@ export class ChatFold {
       const { versions, selected } = group.message!;
       const kids = (edges.get(group) ?? []).flatMap(({ group: kid, slot }) => {
         const order = this.entries.get(kid.message!.id)!;
-        const before = (index: number) => entryOrder(group.founded[index]!, order) < 0;
-        const continued = slot ?? (before(selected) ? selected : group.founded.findLastIndex((_, index) => before(index)));
-        if (continued !== selected && (!every || group.deleted)) return [];
+        const before = (version: Version) => entryOrder(group.places.get(version.id)!, order) < 0;
+        const continued = slot ?? (before(versions[selected]!) ? selected : versions.findLastIndex(before));
+        if (continued === -1 || (continued !== selected && (!every || group.deleted))) return [];
         return [{ group: kid, follows: group.deleted ? next.follows : versions[continued]!.id }];
       });
       stack.push(...kids.reverse());
@@ -628,6 +636,9 @@ export const statusChanges = (chat: Pick<Chat, 'status'>, messages: readonly Mes
 // Resolve historical ids to current versions so attached data (e.g. illustrations) follows edits.
 export const standing = (messages: readonly Message[]): Map<string, string> =>
   new Map(messages.flatMap(({ versions }) => versions.flatMap(({ id, earlier = [] }) => [...earlier, id].map((each): [string, string] => [each, id]))));
+
+// Whether a version is the one an id named or an edit of it.
+export const standsFor = ({ id, earlier }: Version, named: string) => id === named || earlier?.includes(named) === true;
 
 // Agent polish is saved as an edit but retains raw; neither it nor a later user retouch counts as user-authored here.
 export const handEdited = (version: Version) => version.edited && version.raw === undefined;

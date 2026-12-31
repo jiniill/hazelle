@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { probeRoot } from '../ui/probe';
-import { useMaking } from './useMaking';
+import { useJustMade, useMaking } from './useMaking';
 import { COPY_SAID } from './words';
 
 const toast = { failed: vi.fn(), settled: vi.fn(), show: vi.fn() };
@@ -68,4 +68,19 @@ it('copies only once the edits are stored, opening the copy before the server an
   await failed;
   expect(toast.failed).toHaveBeenCalledWith({ ok: false, error: 'gone' }, COPY_SAID.failed);
   act(() => root.unmount());
+});
+
+it.each(['character', 'module', 'prompt', 'persona'] as const)('targets only the first opening of a new %s name', (kind) => {
+  const { making, root } = probe();
+  const opening: boolean[] = [];
+  function Editor({ id }: { id: string }) {
+    opening.push(useJustMade(id));
+    return null;
+  }
+  making().create(kind, async () => ({ ok: true, data: null }), (id) => {
+    for (const shown of ['old', id, 'old', id]) act(() => root.render(<Editor id={shown} />));
+  });
+  expect(opening).toEqual([false, true, false, false]);
+  act(() => root.unmount());
+  vi.unstubAllGlobals();
 });

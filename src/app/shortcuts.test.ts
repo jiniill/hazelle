@@ -1,6 +1,6 @@
 import { act, createElement, Fragment } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { keysOf, Quiet, runShortcut, SHORTCUT_GROUPS, SHORTCUTS, useShortcut } from './shortcuts';
+import { keysOf, Quiet, runShortcut, SHORTCUT_GROUPS, SHORTCUTS, typing, typingForShortcut, useShortcut } from './shortcuts';
 import { titled } from './ui';
 import { probeRoot } from './ui/probe';
 
@@ -38,4 +38,26 @@ describe('shortcuts', () => {
       vi.unstubAllGlobals();
     }
   });
+});
+
+it('lets story keys and toast undo through only on the empty composer and keeps paste in the field', () => {
+  class Area {
+    value = '';
+    composer = true;
+    hasAttribute(name: string) { return name === 'data-composer' && this.composer; }
+  }
+  vi.stubGlobal('HTMLTextAreaElement', Area);
+  const target = new Area();
+  const event = { target } as unknown as KeyboardEvent;
+  try {
+    expect(typing(event)).toBe(true);
+    expect(typingForShortcut(event)).toBe(false);
+    target.value = 'a';
+    expect(typingForShortcut(event)).toBe(true);
+    target.value = '';
+    target.composer = false;
+    expect(typingForShortcut(event)).toBe(true);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

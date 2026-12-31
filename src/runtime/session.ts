@@ -65,6 +65,7 @@ import { accountTransport, callRoute, countGuest, directTransport, holdTransport
 import { guestAccount, dropGuestStore, guestBackend, throwawayGuest } from './account/guest-store';
 
 export type Session = {
+  addedStarter: string | null;
   transport: Transport;
   username: string;
   store: ObjectStore;
@@ -136,7 +137,12 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   // one begun now (model/settings begun), and a failed write is not tried again, since the next open cannot tell this
   // account from an older one.
   const fresh = !store.cached && !store.get('settings', SETTINGS_ID);
-  if (!store.cached) await Promise.all([defaults(), fresh && bindings.starter && addStarter(store, files, bindings.starter)]);
+  let addedStarter: string | null = null;
+  if (!store.cached) {
+    const starter = fresh && bindings.starter;
+    const [, added] = await Promise.all([defaults(), starter && addStarter(store, files, starter)]);
+    if (added && added.ok && added.data.created) addedStarter = added.data.id;
+  }
   // After the defaults, so the two never write the settings at once.
   if (fresh) await changeSettings(store, begun);
   if (signal.aborted) {
@@ -302,7 +308,7 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
     assets.close();
     store.close();
   };
-  const session: Session = { transport, tools, localServices, username, store, files, pictures, assets, unfound, talk, log, costs, usage, tokens, translator, cues, memory, illustrator, speaker, likenesses, commentator, statusWriter, polisher, briefs, additions, drafts, streams, scriptInteractions, scriptJournal, scriptTurns, scriptPreview, scriptCommands, scriptPages, credentials, catalogs, read, display, finder, close, startBackground };
+  const session: Session = { addedStarter, transport, tools, localServices, username, store, files, pictures, assets, unfound, talk, log, costs, usage, tokens, translator, cues, memory, illustrator, speaker, likenesses, commentator, statusWriter, polisher, briefs, additions, drafts, streams, scriptInteractions, scriptJournal, scriptTurns, scriptPreview, scriptCommands, scriptPages, credentials, catalogs, read, display, finder, close, startBackground };
   return { ok: true, data: session };
 }
 

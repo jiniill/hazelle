@@ -2,7 +2,7 @@ import { ArrowUpDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import type { ChatSummary } from '../../../model/chat';
 import type { Stored } from '../../../model/kinds';
-import { characterTexts, KEEP_DAYS, type CharacterShelf, type Shelf } from '../../../model/library';
+import { characterTexts, isLive, KEEP_DAYS, type CharacterShelf, type Shelf } from '../../../model/library';
 import { placeIn, whereIs } from '../../common/folders/filing';
 import { FolderPath, FolderTile, useMoving, useNaming, type Ordering } from '../../common/folders/FolderParts';
 import { useFolderActions } from '../../common/folders/useFolderActions';
@@ -48,7 +48,13 @@ export function GalleryScreen({ place, back, lead }: { place: string | null; bac
 
   const binned = place === BIN_PLACE;
   // 휴지통 cannot be moved: there no pick shows and no card drags.
-  const moving = useMoving('character', library, (id) => byCharacter.get(id)?.character.folder ?? null, { off: binned || arranging });
+  const moving = useMoving('character', library, (id) => byCharacter.get(id)?.character.folder ?? null, {
+    off: binned || arranging,
+    remove: (ids) => void characterActions.removeMany(ids.filter((id) => {
+      const shelf = byCharacter.get(id);
+      return shelf && isLive(shelf.character);
+    })),
+  });
   const candidates = binned ? deleted : characters;
   // shelve lists only the deleted chats of a character not deleted, or of none.
   const shelfOf = ({ chat }: ChatSummary): Shelf<ChatSummary> => (chat.character === null ? none : byCharacter.get(chat.character)!);

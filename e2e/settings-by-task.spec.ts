@@ -33,9 +33,13 @@ test('chat settings keep an unsaved chat across the phone sheet, full settings a
   await button('전체 설정 열기').click();
   await expect(button('이 채팅')).toHaveAttribute('aria-pressed', 'true');
   await expect(memory).toContainText('기록 안 함');
-  await expect(memory).toContainText('이 채팅만');
+  await expect(memory).toContainText('이 채팅');
+  await settingsPage(page, '화면과 글자');
+  await settingsPage(page, '채팅');
+  await expect(button('이 채팅')).toHaveAttribute('aria-pressed', 'true');
   await button('공용').click();
   await expect(memory).toContainText('자동 기록');
+  await expect(memory).toContainText('이 채팅 · 기록 안 함');
   await button('이 채팅').click();
   await settingsPage(page, '내 구성');
   await expect(page.getByRole('button', { name: /^장기 기억/ })).toContainText('기록 안 함');
@@ -46,7 +50,7 @@ test('chat settings keep an unsaved chat across the phone sheet, full settings a
   await page.getByRole('button', { name: /^응답 최대 길이 ·/ }).click();
   const dialog = page.getByRole('dialog', { name: '모델 설정' });
   await expect(dialog).toContainText(FAKE_MODEL);
-  await expect(dialog).toContainText(/모델 \d+개에 적용/);
+  await expect(dialog).toContainText(/모델 \d+개를 쓰는 모든 채팅에 적용/);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   await page.setViewportSize({ width: 360, height: 740 });
@@ -64,7 +68,7 @@ test('chat settings keep an unsaved chat across the phone sheet, full settings a
   await page.getByRole('menuitem', { name: '채팅 설정', exact: true }).click();
   await expect(panel).toContainText('기록 안 함');
   await panel.getByRole('button', { name: /^번역/ }).click();
-  await expect(panel).toContainText('Mira의 모든 채팅');
+  await expect(panel).toContainText('이 캐릭터');
   expect((await panel.boundingBox())!.y).toBeGreaterThan(0);
   expect(await page.evaluate<number>('document.documentElement.scrollWidth')).toBeLessThanOrEqual(360);
   const translated = await fakeProvider(() => ['등불이 켜졌어요.']);
@@ -96,7 +100,7 @@ test('chat settings keep an unsaved chat across the phone sheet, full settings a
   await cleared;
   await page.goBack();
   await expect(memory).toContainText('자동 기록');
-  await expect(memory).not.toContainText('이 채팅만');
+  await expect(memory).not.toContainText('이 채팅');
   await page.goBack();
   await expect(page).toHaveURL(chat);
   await expect(page.getByRole('article').last()).toContainText('등불이 켜졌어요.');

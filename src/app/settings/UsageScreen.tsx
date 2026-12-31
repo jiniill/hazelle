@@ -52,11 +52,11 @@ export function UsageScreen({ back }: { back: Back | null }) {
         <LedgerWait view={view} retry={retry} failed={`${PAGES.usage}을 불러오지 못했어요.`} />
       ) : (
         <LinkScope>
+          {report!.total.calls > 0 && <Spending report={report!} />}
           <Hero report={report!} present={present!} window={window} now={now} characterName={characterName} />
           {report!.total.calls > 0 && (
             <>
               <Highlights report={report!} now={now} />
-              <Spending report={report!} />
               <Section title="요일과 시간">
                 <HourMap
                   label="요일과 시간별 응답"

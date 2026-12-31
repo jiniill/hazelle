@@ -17,7 +17,6 @@ test.beforeAll(async ({ browser }) => {
   const operator = await context.newPage();
   await operator.goto('/');
   await setUp(operator, 'operator-password');
-  await expect(operator.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
   const { session } = await (await operator.request.get('/api/session')).json();
   await operator.request.put('/api/admin/service', { headers: { 'x-account': session.accountId }, data: { signupCap: 5, accountBytesCap: null, accountFileBytesCap: null } });
   await context.close();
@@ -272,24 +271,27 @@ test('the room lets a visitor without a key open the app, where a chat takes the
     await page.screenshot({ path: `${SHOTS}/room-without-key.png` });
   }
   await page.getByRole('button', { name: '키 없이 둘러보기' }).click();
-  await expect(page.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
-  // A new guest starts with her; with no connection, the chat takes the key and the model where it stands.
-  await page.getByRole('button', { name: /아린과 대화/ }).click();
   await expect(page.getByText('저는 아린이에요')).toBeVisible();
-  await expect(page.getByText('아직 연결한 모델이 없어요.')).toBeVisible();
+  await expect(page.getByText('OpenRouter로 무료로 시작할 수 있어요.')).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-unconnected.png` });
-  await page.getByRole('button', { name: '모델 연결', exact: true }).click();
+  const draft = page.getByPlaceholder('메시지');
+  await draft.fill('안녕하세요');
+  await draft.press('Enter');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-first-key.png` });
   await page.getByRole('button', { name: 'OpenRouter로 무료 시작', exact: true }).click();
   // Back from the sign-in the dialog stands open again, on the models, the free one first.
   const first = page.getByRole('dialog', { name: '모델 연결', exact: true }).getByRole('list', { name: '모델' }).getByRole('button').first();
   await expect(first).toContainText('Gift E2E');
+  const search = page.getByRole('textbox', { name: '모델 검색' });
+  await expect(search).toBeFocused();
+  await search.press('Enter');
+  await expect(first).toBeVisible();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-first-model.png` });
   await first.click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText('저는 아린이에요')).toBeVisible();
-  await page.getByPlaceholder('메시지').fill('안녕하세요');
-  await page.keyboard.press('Enter');
+  await expect(draft).toHaveValue('안녕하세요');
+  await draft.press('Enter');
   await expect(page.getByRole('main').getByText('무료로 온 답이에요.')).toBeVisible();
   expect(seen.said.at(-1)).toContain('maker/gift');
 });
@@ -297,6 +299,7 @@ test('the room lets a visitor without a key open the app, where a chat takes the
 test('someone already using the app can walk it again and try it, uncounted, keeping nothing', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '바로 시작하기' }).click();
+  await expect(page.getByText('저는 아린이에요')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: '내 API 키로 바로 시작하는 AI 캐릭터 챗' })).toHaveCount(0);
   await page.goto('/account');
   const counted: string[] = [];
@@ -324,7 +327,7 @@ test('someone already using the app can walk it again and try it, uncounted, kee
   await expect(again).toHaveURL(/\/$/);
   await expect(heading).toHaveCount(0);
   expect(counted).toEqual([]);
-  await expect(again.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
+  await expect(again.getByRole('heading', { name: '어떻게 시작할까요?', exact: true })).toBeVisible();
 });
 
 test.describe(() => {

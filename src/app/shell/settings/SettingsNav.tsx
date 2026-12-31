@@ -1,3 +1,4 @@
+import { GUIDE_INDEX } from '../../../contracts/guide-links';
 import { Calculator, FileText, FlaskConical, Hand, Languages, Layers, LayoutTemplate, Lock, MessageSquare, Network, Package, Plug, Puzzle, ShieldCheck, Sparkles, SunMoon, User, Volume2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { litIn } from '../../common/search';
@@ -14,7 +15,7 @@ import { Empty, FoundRow, Icon, LayerSidebar, List, ListItem, NavBar, NavGroup, 
 import { failingOf, failsAt } from '../../settings/setup';
 import { navigate, useRoute } from '../router';
 import type { Route, SettingsPage } from '../routes';
-import { hitsOf, hitTexts, subpages, titleOf, type Hit } from './terms';
+import { hitKey, hitsOf, hitTexts, subpages, titleOf, type Hit } from './terms';
 
 // holds: the pages a place lists in its own body, beside the one picked, instead of in the sidebar.
 type Place = { page: SettingsPage; label: string; icon: LucideIcon; route: Route; holds?: Place[] };
@@ -76,7 +77,8 @@ const TOOLBOX: Group = {
 };
 
 function useSettingsNav() {
-  const { admin } = useAccount();
+  const { admin, guest } = useAccount();
+  const connections = useConnections();
   const { overview, available, scope } = useSettingsScope();
   const failing = failingOf(overview, available);
   const groups: Group[] = [
@@ -85,17 +87,17 @@ function useSettingsNav() {
     { title: '기타', places: [...OTHER, ...(admin ? [ADMIN] : [])] },
     HAVE, TOOLBOX,
   ];
-  const holds = useHolds();
-  return { groups, holds, fails: (place: Place) => failsAt(failing, place), search: useSettingsSearch(groups.flatMap(({ places }) => places), holds) };
+  const holds = useHolds(connections);
+  const subs = subpages(useSettings(), useProfiles(), connections, !guest);
+  return { groups, holds, fails: (place: Place) => failsAt(failing, place), search: useSettingsSearch(groups.flatMap(({ places }) => places), holds, subs) };
 }
 
 // What each page holds, at its row's end in the sidebar and the phone list.
-function useHolds(): Record<SettingsPage, string | undefined> {
+function useHolds(connections: ReturnType<typeof useConnections>): Record<SettingsPage, string | undefined> {
   const { overview } = useSettingsScope();
   const prompts = usePrompts();
   const personas = usePersonas();
   const { modules, plugins } = useModulesAndPlugins();
-  const connections = useConnections();
   const { username } = useSession();
   const { reading, display, presets } = useDisplay();
   return {
@@ -123,15 +125,16 @@ function useHolds(): Record<SettingsPage, string | undefined> {
 }
 
 // 설정 검색: a page by its label, or by a title or label shown on it; a hit opens the page at that row and clears the words.
-function useSettingsSearch(places: Place[], holds: ReturnType<typeof useHolds>) {
+function useSettingsSearch(places: Place[], holds: ReturnType<typeof useHolds>, subs: ReturnType<typeof subpages>) {
   const query = useState('');
   const ref = useRef<HTMLInputElement>(null);
   const route = useRoute();
   const focus = route.kind === 'settings' && route.search;
   useEffect(() => { if (focus) ref.current?.focus(); }, [focus]);
-  const hits = hitsOf(places, subpages(useSettings(), useProfiles()));
+  const hits = hitsOf(places, subs);
   const open = (hit: Hit<Place>) => {
     query[1]('');
+    if (hit.to.kind === 'guide') return void window.open(GUIDE_INDEX.path, '_blank', 'noopener');
     navigate(hit.to);
     if (hit.seek) seekRow(hit.seek);
   };
@@ -143,7 +146,7 @@ function Hits({ search }: { search: ReturnType<typeof useSettingsSearch> }) {
   return (
     <List label={`${SETTINGS} ${SEARCH_RESULTS}`}>
       {search.found.map((hit) => (
-        <FoundRow key={`${hit.where}/${hit.term}`} face={<Icon icon={hit.place.icon} size="sm" />} path={[...hit.where, litIn(hit.term, search.words)]} snippet={null} note={hit.to.kind === 'feature' ? search.holds[hit.to.feature] : undefined} onClick={() => search.open(hit)} />
+        <FoundRow key={hitKey(hit)} face={<Icon icon={hit.place.icon} size="sm" />} path={[...hit.where, litIn(hit.term, search.words)]} snippet={null} note={hit.to.kind === 'feature' ? search.holds[hit.to.feature] : undefined} onClick={() => search.open(hit)} />
       ))}
     </List>
   );

@@ -6,7 +6,8 @@ import { setTranslate } from '../library/characters';
 import { appendUserMessage, editMessage, restoreRaw, startChat } from '../chat/chat-log';
 import { addAgent, editPrompt } from '../library/prompts';
 import type { Session } from '../session';
-import { answerable, inTurn, saying, stubRelay, testServer, upstream } from '../testing';
+import { answerable, inTurn, saying, speaking, stubRelay, testServer, upstream } from '../testing';
+import { deleteMessage } from '../chat/message-acts';
 import { polishAgain, takeTurn } from '../chat/turn';
 import { changeSettings } from '../account-settings';
 
@@ -132,6 +133,27 @@ describe('에이전트', () => {
       stubRelay(inTurn([saying('The door, the door, it opens.'), saying('The door opens.'), saying('문이 열린다.')]));
       expect(await takeTurn(session, chat, { kind: 'answer' })).toBeNull();
       await vi.waitFor(() => expect(shown(messages(session, chat)[1]!)).toMatchObject({ text: 'The door opens.', translation: { text: '문이 열린다.' } }), { timeout: 5000 });
+    }));
+
+  it('translates nothing in place of a version deleted while it was rewritten', () =>
+    server.withSession(async (session) => {
+      const chat = await chatted(session);
+      const rewrite = speaking();
+      const log = stubRelay(inTurn([saying('One.'), saying('Two.'), rewrite.response, saying('하나.')]));
+      expect(await takeTurn(session, chat, { kind: 'answer' })).toBeNull();
+      await setTranslate(session.store, null, { replies: true });
+      await setAgentAt(session.store, { kind: 'chat', id: chat }, await agent(session, 'polish', '다듬기'), true);
+      expect(await takeTurn(session, chat, { kind: 'regenerate', message: messages(session, chat)[1]!.id })).toBeNull();
+      await vi.waitFor(() => expect(log).toHaveLength(3));
+      const reply = messages(session, chat)[1]!;
+      const version = shown(reply).id;
+      expect((await deleteMessage(session, chat, reply).saved).ok).toBe(true);
+      rewrite.say('Rewritten.');
+      rewrite.end();
+      await vi.waitFor(() => expect(session.polisher.snapshot().get(version)).toBeUndefined());
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(log).toHaveLength(3);
+      expect(shown(messages(session, chat)[1]!)).toMatchObject({ text: 'One.' });
     }));
 
   it('adds a post agent\'s answer after the reply and gives it its memory on the next reply', () =>

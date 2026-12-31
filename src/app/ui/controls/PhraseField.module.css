@@ -6,6 +6,18 @@
   gap: var(--space-8);
 }
 
+.labelled {
+  composes: field from './TextField.module.css';
+}
+
+.label {
+  composes: fieldLabel from '../foundation/type.module.css';
+}
+
+.labelled .field {
+  justify-content: flex-start;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;
@@ -16,6 +28,11 @@
   background: var(--color-surface-raised);
   font-family: var(--font-mono);
   font-size: var(--text-sm);
+}
+
+/* Names, not strings whose every space counts. */
+.labelled .chip {
+  font-family: inherit;
 }
 
 .text {

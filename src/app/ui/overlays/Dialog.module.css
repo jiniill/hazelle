@@ -17,6 +17,7 @@
   --box-inset: 0px;
   --section-title: initial;
   --section-gap: initial;
+  outline: none;
 
   width: var(--dialog-width);
   max-width: 100%;
@@ -34,6 +35,7 @@
   margin: calc(-1 * var(--focus-ring-reach));
   padding: var(--focus-ring-reach);
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 /* The body and the actions under it stand in the dialog's column, the actions pinned as the footer is. */

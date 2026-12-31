@@ -2,7 +2,7 @@ import { agentNotes, keepsMemory, parseAgentAnswer } from '../../engine/agent';
 import type { RanAway } from '../../engine/pipeline';
 import { restore, type ProtectInvalid } from '../../engine/protect';
 import type { ChatScope } from '../../engine/render';
-import { shown, type AgentRun, type Chat, type Message, type Receipt } from '../../model/chat';
+import { shown, standsFor, type AgentRun, type Chat, type Message, type Receipt } from '../../model/chat';
 import { live } from '../../model/library';
 import type { ApiFailure } from '../api';
 import type { RouteFailure } from '../models/assignment';
@@ -155,7 +155,7 @@ export class Polisher {
       const messages = store.foldedChat(chat).messages;
       const index = messages.findIndex((message) => message.id === id);
       const version = index === -1 ? null : shown(messages[index]!);
-      return version && (version.id === reply || version.earlier?.includes(reply)) ? { messages, index, version } : null;
+      return version && standsFor(version, reply) ? { messages, index, version } : null;
     };
     const start = standing();
     // Again on a polished reply, they work from the text as written, and their calls before stand no more.

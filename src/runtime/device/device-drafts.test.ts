@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { randomBytes } from '../../vault/aead';
 import { draftEncryptionKey, openDraft, sealDraft } from '../../vault/drafts';
 import { draftCache } from './device-cache';
-import { Drafts } from './drafts';
+import { Drafts, lastDraftLine } from './drafts';
 import { stubPage } from '../testing';
 
 let account: string;
@@ -75,6 +75,7 @@ it('merges loaded text before text typed while the read was pending', async () =
   drafts.set('chat', 'Typed meanwhile');
   await loading;
   expect(drafts.text('chat')).toBe('Earlier\nTyped meanwhile');
+  expect(lastDraftLine(drafts.text('chat'))).toBe('Typed meanwhile');
   await drafts.flush();
   expect((await reload()).text('chat')).toBe('Earlier\nTyped meanwhile');
 });

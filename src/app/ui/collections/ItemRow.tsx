@@ -1,6 +1,6 @@
 import { Hash } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
-import { Icon, StarMark } from '../foundation/Icon';
+import { CheckMark, Icon, StarMark } from '../foundation/Icon';
 import { useShape, type Shapes } from '../foundation/theme';
 import { Item } from './Item';
 import { RowControl, type RowMenu } from './RowControl';
@@ -31,6 +31,12 @@ type Props = {
   onClick: (event: MouseEvent<HTMLElement>) => void;
 };
 
+const pick = (current: boolean, selected?: boolean) => ({
+  current: selected === undefined && current,
+  pressed: selected,
+  trailing: selected && <CheckMark />,
+});
+
 const ending = (starred: string | undefined, activity: string | undefined, rest: ReactNode) => (
   <>
     {starred !== undefined && <StarMark label={starred} />}
@@ -49,8 +55,7 @@ export function ItemRow({ avatar, title, time, activity, dot, starred, preview, 
         dot={dot}
         meta={ending(starred, activity, time)}
         preview={preview}
-        current={current}
-        pressed={selected}
+        {...pick(current, selected)}
         href={href}
         onClick={onClick}
       />
@@ -79,8 +84,7 @@ const line =
         dot={dot}
         meta={ending(starred, activity, place)}
         preview={sought ? <span className={styles.line}>{preview}</span> : undefined}
-        current={current}
-        pressed={selected}
+        {...pick(current, selected)}
         href={href}
         onClick={onClick}
       />

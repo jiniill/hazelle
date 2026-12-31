@@ -25,13 +25,20 @@ it('counts only a layer that takes back, and closes the newest as Esc does', asy
   }
 });
 
-it('opens on a marked control, else a place to type before the head\'s ×, and on a search only under a mouse', () => {
-  const box = (found: Record<string, string>) => ({ querySelector: (selector: string) => found[selector] ?? null }) as unknown as ParentNode;
+it('opens on the dialog instead of its close button, after marked controls and fields', () => {
+  const close = { closest: () => true };
+  const control = { closest: () => false };
+  const box = (found: Record<string, unknown>) => ({ querySelector: (selector: string) => found[selector] ?? null }) as unknown as HTMLElement;
   const field = openingField(true);
-  expect(openingStop(box({ '[data-autofocus]': 'editor', [field]: 'name', button: '×' }), true)).toBe('editor');
-  expect(openingStop(box({ [field]: 'name', button: '×' }), true)).toBe('name');
-  expect(openingStop(box({ button: '×' }), true)).toBe('×');
-  expect(openingStop(box({ [field]: 'search', button: '×' }), false)).toBe('×');
+  const dialog = box({ [field]: control, button: close });
+  expect(openingStop(box({ '[data-autofocus]': control, [field]: close }), true)).toBe(control);
+  expect(openingStop(dialog, true)).toBe(control);
+  expect(openingStop(dialog, false)).toBe(dialog);
+  const plain = box({ button: close });
+  expect(openingStop(plain, true)).toBe(plain);
+  const reading = box({});
+  expect(openingStop(reading, true)).toBe(reading);
+  expect(openingStop(box({ button: control }), true)).toBe(control);
   expect(openingField(false)).toContain('[type="search"]');
 });
 
@@ -163,12 +170,13 @@ it('opens a trap by the opening rule, takes the focus back in when its control g
     },
   );
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  type Control = { name: string; isConnected: boolean; matches: () => boolean; focus: () => void };
+  type Control = { name: string; closest: () => null; isConnected: boolean; matches: () => boolean; focus: () => void };
   let focusin: (event: { target: unknown }) => void = () => {};
   const control = (name: string): Control => ({
     name,
     isConnected: true,
     matches: () => false,
+    closest: () => null,
     focus() {
       Object.assign(document, { activeElement: this });
       focusin({ target: this });
@@ -215,6 +223,15 @@ it('opens a trap by the opening rule, takes the focus back in when its control g
     drop();
     await act(async () => root.render(<Probe open={false} />));
     expect(at()).toBe('opener');
+    // A panel normally opens on its own box, but a just-made name has already taken focus.
+    const panelFocus = vi.fn();
+    Object.assign(box, { hasAttribute: () => true, focus: panelFocus });
+    field.focus();
+    await act(async () => root.render(<Probe open />));
+    expect(panelFocus).not.toHaveBeenCalled();
+    await act(async () => root.render(<Probe open={false} />));
+    Object.assign(box, { hasAttribute: () => false });
+    opener.focus();
     // Run twice as it opens (StrictMode): the second run finds the focus inside and keeps the opener.
     await act(async () => root.render(<StrictMode><Probe open /></StrictMode>));
     drop();
@@ -255,6 +272,47 @@ it("lifts a popover once and flips it to the other side of its anchor where it w
     expect(popover.dataset.flipped).toBe('');
     await act(async () => root.unmount());
   } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('keeps scrolling keys inside the top dialog from its opening button or BODY, leaving editing keys alone', async () => {
+  const root = probeRoot();
+  let key!: (event: object) => void;
+  Object.assign(document, { addEventListener: (type: string, listener: typeof key) => { if (type === 'keydown') key = listener; } });
+  vi.stubGlobal('getComputedStyle', () => ({ lineHeight: '24px' }));
+  const body = { scrollTop: 0, scrollHeight: 800, clientHeight: 200 };
+  function Probe() {
+    useLayer(true, { outside: () => false, scroll: { current: body as HTMLElement } });
+    return null;
+  }
+  const press = (name: string, tag = 'button') => {
+    const preventDefault = vi.fn();
+    key({ key: name, target: { closest: (selector: string) => selector.includes(tag) }, preventDefault });
+    return preventDefault;
+  };
+  try {
+    await act(() => root.render(<Probe />));
+    expect(press(' ', 'dialog')).toHaveBeenCalledOnce();
+    expect(body.scrollTop).toBe(200);
+    expect(press(' ')).not.toHaveBeenCalled();
+    expect(press('Enter', 'dialog')).not.toHaveBeenCalled();
+    press('Home');
+    expect(press('ArrowDown')).toHaveBeenCalledOnce();
+    expect(body.scrollTop).toBe(24);
+    press('PageDown', 'body');
+    expect(body.scrollTop).toBe(224);
+    press('PageUp');
+    press('ArrowUp');
+    expect(body.scrollTop).toBe(0);
+    expect(press('End', 'textarea')).not.toHaveBeenCalled();
+    press('End');
+    expect(body.scrollTop).toBe(800);
+    expect(press('End')).toHaveBeenCalledOnce();
+    press('Home');
+    expect(body.scrollTop).toBe(0);
+  } finally {
+    await act(() => root.unmount());
     vi.unstubAllGlobals();
   }
 });

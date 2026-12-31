@@ -22,23 +22,42 @@ export function ownScript(url: string): string | null {
   return url.startsWith(bundle) ? url.slice(bundle.length) : null;
 }
 
-const missed = new Set<string>();
+const missed = new Map<string, { link: HTMLLinkElement; retry?: Promise<void> }>();
 
 export function watchScreenFiles() {
   addEventListener('error', ({ target }) => {
     if (!(target instanceof HTMLLinkElement) || (target.rel !== 'modulepreload' && target.rel !== 'stylesheet')) return;
     const file = ownScript(target.href);
-    if (file && /^[\w.-]+\.(js|css)$/.test(file)) missed.add(target.href);
+    if (file && /^[\w.-]+\.(js|css)$/.test(file)) missed.set(target.href, { link: target });
   }, true);
 }
 
-// Vite waits for a stylesheet only on the first import that asks for it. Share that promise with the screen.
-// A second import after a stylesheet failure would resolve without it, so keep that failure for ScreenLoad.
+// Vite remembers every failed stylesheet as preloaded but reports only the first. Concurrent retries share each link.
+function retryStyles() {
+  const loading: Promise<void>[] = [];
+  for (const [url, file] of missed) {
+    if (file.link.rel !== 'stylesheet') continue;
+    file.retry ??= new Promise<void>((resolve, reject) => {
+      const next = file.link.cloneNode() as HTMLLinkElement;
+      next.onload = () => {
+        missed.delete(url);
+        resolve();
+      };
+      next.onerror = () => reject(new Error(`Unable to preload CSS for ${url}`));
+      file.link.replaceWith(next);
+    });
+    loading.push(file.retry);
+  }
+  return Promise.all(loading);
+}
+
 export function screenImport<M>(load: () => Promise<M>) {
   let pending: Promise<M> | undefined;
-  return () => pending ??= load().catch((error: unknown) => {
-    const missingStyle = error instanceof Error && [...missed].some((url) => url.endsWith('.css') && error.message.includes(url));
-    if (!missingStyle) pending = undefined;
+  let retry = false;
+  // A sheet still missing holds back only the retry: the fonts' would hold back every screen.
+  return () => pending ??= (retry ? retryStyles() : retryStyles().catch(() => {})).then(load).catch((error: unknown) => {
+    retry = true;
+    pending = undefined;
     throw error;
   });
 }
@@ -48,7 +67,7 @@ export function screenImport<M>(load: () => Promise<M>) {
 export async function reloadScreen() {
   if (missed.size) {
     const signal = AbortSignal.timeout(2000);
-    await Promise.allSettled([...missed].map((url) => fetch(url, { method: 'HEAD', cache: 'reload', redirect: 'error', signal })));
+    await Promise.allSettled([...missed.keys()].map((url) => fetch(url, { method: 'HEAD', cache: 'reload', redirect: 'error', signal })));
   }
   location.reload();
 }

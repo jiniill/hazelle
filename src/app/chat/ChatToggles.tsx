@@ -8,7 +8,7 @@ import { ToggleFlip } from '../common/ToggleChoice';
 import { ToggleList } from '../common/ToggleList';
 import { useAutosave } from '../common/useAutosave';
 import { useSearch } from '../common/useSearch';
-import { onOff, PAGES, RESET, EMPTY_VALUE, searchOf } from '../common/words';
+import { onOff, SCOPE, characterChats, NO_CHARACTER, PAGES, RESET, EMPTY_VALUE, searchOf } from '../common/words';
 import { useSettings, useStore } from '../session';
 import { ChoiceGroup, Empty, IconButton, MenuItem, MoreMenu, Section, SettingRow, SidePanel, Stack, TextField } from '../ui';
 import { TogglePresets } from './TogglePresets';
@@ -75,7 +75,11 @@ export function ChatToggles({ card, toggles, toggleOwner, onFlip, onWrite, onRes
   return (
     <SidePanel
       title="토글"
-      description={all.length > 0 ? (card ? `${card.name}의 모든 채팅에 적용` : '캐릭터 없이 대화하는 모든 채팅에 적용') : undefined}
+      nav={all.length > 0 ? {
+        title: '토글',
+        description: card ? SCOPE.character : NO_CHARACTER,
+        help: card ? characterChats(card.name) : '캐릭터 없이 대화하는 모든 채팅에 적용돼요.',
+      } : undefined}
       actions={
         toggles.changed > 0 && (
           <MoreMenu of="토글">

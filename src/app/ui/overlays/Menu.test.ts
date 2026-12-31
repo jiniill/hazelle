@@ -61,3 +61,21 @@ it('opens a menu of rows on the search over them, else on the one picked, else o
   expect(firstStop(panel({ [picked]: 'picked', button: 'door' }), 'menu', true)).toBe('picked');
   expect(firstStop(panel({ button: 'door' }), 'menu', true)).toBe('door');
 });
+
+it('opens a folded group with → and returns to its button with ← from a child', () => {
+  const panel = {} as HTMLElement;
+  const button = { ariaExpanded: 'false', focus: vi.fn(), click: vi.fn(), closest: (selector: string): unknown => selector === '[role="menu"]' ? panel : group };
+  const group = { querySelector: () => button };
+  const child = { closest: () => group };
+  const press = (key: string, target: typeof button | typeof child) => {
+    const event = { key, target: Object.assign(target, { matches: () => false }), preventDefault: vi.fn(), nativeEvent: {} };
+    moveByKey(panel, event as unknown as KeyboardEvent);
+    return event.preventDefault;
+  };
+  expect(press('ArrowRight', button)).toHaveBeenCalledOnce();
+  button.ariaExpanded = 'true';
+  expect(press('ArrowRight', child)).not.toHaveBeenCalled();
+  expect(press('ArrowLeft', child)).toHaveBeenCalledOnce();
+  expect(button.click).toHaveBeenCalledTimes(2);
+  expect(button.focus).toHaveBeenCalledTimes(2);
+});

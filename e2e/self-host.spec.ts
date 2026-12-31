@@ -19,7 +19,6 @@ test("a self-host opens 게시판 and 헤이젤 나우 on hazelle.app and lists 
   await context.route('https://hazelle.app/**', (route) => route.fulfill({ contentType: 'text/html', body: 'hazelle.app' }));
   await page.goto('/');
   await setUp(page, 'self-host-password');
-  await expect(page.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
 
   const board = context.waitForEvent('page');
   await page.getByRole('button', { name: '게시판', exact: true }).click();

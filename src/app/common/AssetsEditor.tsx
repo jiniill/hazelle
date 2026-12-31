@@ -131,7 +131,7 @@ export function AssetsEditor({ owner, shelves = false }: { owner: string; shelve
         )}
         <Row kind="toolbar">
           {search.field}
-          {assets.length > 0 && selection.button(ACTS.remove.icon, '선택 삭제')}
+          {assets.length > 0 && selection.button(ACTS.pick.icon, ACTS.pick.label)}
           <FileButton accept={keeps.accept} multiple size="sm" icon={ACTS.create.icon} busy={adding} onFiles={(dropped) => void add(dropped)}>
             {addOf(label)}
           </FileButton>
@@ -148,7 +148,7 @@ export function AssetsEditor({ owner, shelves = false }: { owner: string; shelve
         )}
         {picked &&
           selection.bar(
-            { counted: (count) => `${count}개`, ask: `삭제할 ${label}을 선택해 주세요`, every: search.found.map(({ id }) => id) },
+            { counted: (count) => `${count}개`, every: search.found.map(({ id }) => id) },
             <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={() => { selection.clear(); void remove([...picked]); }}>
               {ACTS.remove.label}
             </Button>,

@@ -592,11 +592,8 @@ export const savedElsewhere = (store: ObjectStore, chat: string, id: string, fai
 
 // The user's own acts go through runtime/chat/message-acts, which tells the chat's tools once they are saved; editMessage
 // and copyChat above are its writes too.
-export const selectVersion = (store: ObjectStore, chat: string, message: string, version: string) => append(store, chat, { type: 'select', message, version, at: Date.now() });
-
-export const removeMessage = (store: ObjectStore, chat: string, message: string) => append(store, chat, { type: 'delete', message, at: Date.now() });
-
-export const restoreMessage = (store: ObjectStore, chat: string, message: string) => append(store, chat, { type: 'restore', message, at: Date.now() });
+export const selectVersion = (store: ObjectStore, chat: string, message: string, version: string, hides?: string) =>
+  append(store, chat, { type: 'select', message, version, at: Date.now(), ...(hides && { hides }) });
 
 // A run of messages deleted or restored as one act, in one batch, so a 되돌리기 brings back all of them or none.
 const markAll = (store: ObjectStore, chat: string, messages: string[], type: 'delete' | 'restore') => {

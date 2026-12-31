@@ -32,7 +32,7 @@ const EXAMPLES = {
     { kind: 'connect-direct', address: '' },
     { kind: 'connect-direct', address: 'https://llm.example.com/v1?key=a b&x=1+2#top' },
   ],
-  connection: [{ kind: 'connection', id: CHAT }],
+  connection: [{ kind: 'connection', id: CHAT }, { kind: 'connection', id: CHAT, credentials: true }],
   prompts: [
     { kind: 'prompts', place: null, sort: null },
     { kind: 'prompts', place: CHAT, sort: null },

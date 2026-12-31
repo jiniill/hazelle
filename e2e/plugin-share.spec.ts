@@ -26,7 +26,6 @@ async function account(browser: Browser, username: string): Promise<Page> {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
   await signUpAsGuest(page, username, `${username}-password`);
-  await expect(page.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
   return page;
 }
 
@@ -69,7 +68,6 @@ test('a plugin published by one account is taken by another, updated, taken back
   const snap = (shown: Page, name: string) => shown.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true });
   await page.goto('/');
   await setUp(page, 'operator-password');
-  await expect(page.getByRole('heading', { name: '비어 있어요', exact: true })).toBeVisible();
   const { session } = await (await page.request.get('/api/session')).json();
   const admin = { 'x-account': session.accountId };
   expect((await page.request.put('/api/admin/service', { headers: admin, data: { signupCap: 3, accountBytesCap: null, accountFileBytesCap: null } })).status()).toBe(204);

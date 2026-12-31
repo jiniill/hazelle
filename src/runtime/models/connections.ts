@@ -7,7 +7,7 @@ import type { Stored } from '../../model/kinds';
 import { without } from '../../model/fields';
 import { firstTurns, groupOf, putBack, removeAccount as withoutAccount, signedIn } from '../../model/turns';
 import type { ApiFailure, ApiResult } from '../api';
-import { imageOnly, setDefaultModel, type Route } from './assignment';
+import { imageOnly, sharedModel, type Route } from './assignment';
 import { modelProfile, ownProfile } from './profiles';
 import type { CatalogFailure } from './catalog';
 import type { GenerateInput } from './generate';
@@ -76,13 +76,18 @@ function freeLabel(label: string, connections: readonly Stored<'connection'>[]):
 export const renameConnection = (store: ObjectStore, id: string, label: string) => store.update('connection', id, (current) => ({ ...current, label }));
 
 // The model id restores existing references; copies use addCopy's key. Deduplicate by key because lost responses retry.
-// The first chat-capable model fills an unset 대화 모델 so chats can send immediately.
+// A default can still name a removed model. Adding that model back already restores the route.
 export async function addModel(store: ObjectStore, id: string, model: Model, own: Pick<Starred, 'label' | 'profile' | 'entry' | 'pictures'> = {}): Promise<ApiResult<string>> {
   const key = own.entry ?? model.id;
   const saved = await store.update('connection', id, (current) =>
     current.starred.some((each) => entryKey(each) === key) ? current : { ...current, starred: [...current.starred, { ...snapshotOf(model), ...own }] });
   if (!saved.ok) return saved;
-  if (fitsRole(model, 'main') && !accountSettings(store).models.main) await setDefaultModel(store, 'main', { connection: id, model: key });
+  if (fitsRole(model, 'main') && 'kind' in sharedModel(store, 'main')) {
+    // One picked on another device can arrive while this is written, and stands.
+    const assigned = await changeSettings(store, (current) =>
+      'kind' in sharedModel(store, 'main', null, current.models) ? { ...current, models: { ...current.models, main: { connection: id, model: key } } } : current);
+    if (!assigned.ok) return assigned;
+  }
   return { ok: true, data: key };
 }
 

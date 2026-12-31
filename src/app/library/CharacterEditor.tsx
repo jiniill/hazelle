@@ -55,9 +55,10 @@ import { navigate } from '../shell/router';
 import { characterPage, HOME, type CharacterPart } from '../shell/routes';
 import { SHORTCUTS } from '../shortcuts';
 import { useToast } from '../toast';
-import { Button, Callout, ChoiceGroup, Disclosure, List, ListItem, MenuItem, NavGroup, NavRow, NumberInput, Portrait, Row, Section, SettingGroup, SettingRow, Story, Switch, Tag, Text, TextField, useWide, type EditorLayout, type Help } from '../ui';
+import { Button, Callout, ChoiceGroup, Disclosure, List, ListItem, MenuItem, NavGroup, NavRow, NumberInput, PhraseField, Portrait, Row, Section, SettingGroup, SettingRow, Story, Switch, Text, TextField, useWide, type EditorLayout, type Help } from '../ui';
 import { useCardTranslation } from './useCardTranslation';
-import { useCharacterActions, useJustMade } from './useCharacterActions';
+import { useJustMade } from '../common/useMaking';
+import { useCharacterActions } from './useCharacterActions';
 import { useNoteDraft } from './useNoteDraft';
 import { addOf } from '../common/acts';
 
@@ -219,18 +220,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
   const notUsed = describeUnused(unused(card));
   const notesTranslated = translation.translationOf(card.creatorNotes);
   const split = layout === 'split';
-  const lead = (
-    <>
-      {card.tags.length > 0 && (
-        <Row kind="tags">
-          {card.tags.map((tag) => (
-            <Tag key={tag}>{tag}</Tag>
-          ))}
-        </Row>
-      )}
-      {notUsed && <Callout tone="warn">{notUsed}</Callout>}
-    </>
-  );
+  const lead = notUsed && <Callout tone="warn">{notUsed}</Callout>;
   const scripts = scriptsPage({ owner: { kind: 'character', id }, pack: card, drill: !split, open: script, onOpen: onScript, status: character.statusScripts, variables: card.variables });
   const pages: Record<CharacterPart, ReactNode> = {
     profile: (
@@ -245,19 +235,19 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
             onChange={(value) => change({ nickname: value === '' ? null : value })}
             help="채팅에서 {{char}} 자리에 캐릭터 이름 대신 들어가요."
           />
+          <TextField label="제작자" value={text.creator} onChange={(creator) => change({ creator })} />
+          <PhraseField label="태그" showLabel phrases={text.tags} onChange={(tags) => change({ tags })} />
         </Section>
-        {card.creatorNotes.trim() && (
-          <Section title="소개" action={readingSwitch([card.creatorNotes])}>
-            {translatorMissing}
-            {!translated ? (
-              <Story html={storyHtml(card.creatorNotes, true)} />
-            ) : notesTranslated !== undefined ? (
-              <Story html={storyHtml(notesTranslated, true)} />
-            ) : (
-              <Text variant="note">{untranslated(card.creatorNotes)}</Text>
-            )}
-          </Section>
-        )}
+        <Section title="소개" action={readingSwitch([card.creatorNotes])}>
+          {translatorMissing}
+          {!translated ? (
+            <TextField label="소개" showLabel={false} lines={6} expand={SHORTCUTS.bigEdit.keys} value={text.creatorNotes} onChange={(creatorNotes) => change({ creatorNotes })} />
+          ) : notesTranslated !== undefined ? (
+            <Story html={storyHtml(notesTranslated, true)} />
+          ) : (
+            <Text variant="note">{untranslated(card.creatorNotes)}</Text>
+          )}
+        </Section>
       </>
     ),
     character: (
@@ -435,7 +425,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
   // A part with nothing to show is left out: 모듈 lists the account's modules, and there may be none; 상태 is its
   // 실험실 switch's.
   const groups = GROUPS.map((group) => group.filter((each) => (each !== 'modules' || modules.length > 0) && (each !== 'status' || statusLab)));
-  const subtitle = [card.creator && `제작자 ${card.creator}`, origin && copyOf(origin.name)].filter(Boolean).join(' · ') || undefined;
+  const subtitle = [text.creator && `제작자 ${text.creator}`, origin && copyOf(origin.name)].filter(Boolean).join(' · ') || undefined;
   const working = busy?.id === id ? busy.label : null;
   const menu = {
     of: THINGS.character.noun,

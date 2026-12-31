@@ -12,16 +12,15 @@ import { FeatureSwitches } from './FeatureSwitches';
 import { IllustrateHolder, IllustrateRows } from './IllustrateRows';
 import { useMemoryEditor } from './MemoryFields';
 import type { ChatTarget } from './ReplySettings';
+import { ScopeTag } from './ScopeTag';
 import { SpeechRows } from './SpeechRows';
 import { FollowShared, type PromptDoor } from './TaskPrompt';
 import { TranslateRows } from './TranslateRows';
 import { taskState } from './taskState';
-import { characterChats, FEATURE_NAMES, SCOPE, SETTINGS, TALK_PROMPT, TOOL, heldBy, opens } from './words';
+import { characterChats, ONLY_THIS_CHAT, FEATURE_NAMES, SCOPE, SETTINGS, TALK_PROMPT, TOOL, heldBy, opens } from './words';
 
 type Props = { current: ChatTarget; overview: Overview; feature: Feature; quick?: boolean };
 type CharacterFeature = 'translate' | 'illustrate' | 'speech';
-
-const target = (name: string) => `적용 대상 · ${name}`;
 
 export function MemoryPromptNotice({ overview }: { overview: Overview }) {
   const { issue } = taskState(overview, 'memory');
@@ -78,7 +77,10 @@ function MemoryEditor({ current }: { current: ChatTarget }) {
   const { fields, reset, words } = useMemoryEditor(current.id, current.chat);
   return (
     <>
-      <Text variant="note">{[target(SCOPE.chat), words].filter(Boolean).join(' · ')}</Text>
+      <Row kind="tags">
+        <ScopeTag scope="chat" help={ONLY_THIS_CHAT} />
+        {words && <Text variant="note">{words}</Text>}
+      </Row>
       {fields}
       {reset && <Row kind="actions">{reset}</Row>}
     </>
@@ -101,7 +103,9 @@ function CharacterEditor({ current, feature, quick }: { current: ChatTarget; fea
   const editPrompt = (door: PromptDoor) => navigate(door ? { kind: 'prompt', ...door } : { kind: 'prompts', place: null, sort: feature === 'illustrate' ? 'illustrate' : 'translate' });
   return (
     <>
-      <Text variant="note">{target(card ? characterChats(name) : SCOPE.default)}</Text>
+      <Row kind="tags">
+        <ScopeTag scope={card ? 'character' : 'default'} help={card ? characterChats(name) : '따로 설정하지 않은 캐릭터의 채팅에 적용돼요.'} />
+      </Row>
       {task.feature === 'translate' ? (
         <TranslateRows
           quick={quick}

@@ -36,15 +36,16 @@ type Props = {
 
 export function Dialog({ title, note, onClose, onSubmit, actions, actionsLayout = 'row', size = 'normal', picture, toolbar, footer, pages, children }: Props) {
   const scrim = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   // Only the scrim itself is outside: the toast sits above the dialog and stays pressable while it is open.
-  useLayer(true, { outside: (target) => target === scrim.current, close: onClose, takesBack: true });
+  useLayer(true, { outside: (target) => target === scrim.current, close: onClose, takesBack: true, scroll });
   const trap = useFocusTrap(box);
   const paged = stepping(pages);
   const swipe = useSwipe(paged);
   const body = (
     <>
-      <div className={styles.body}>{children}</div>
+      <div ref={scroll} className={styles.body}>{children}</div>
       {actions && <ButtonSlot value="md">{actionsLayout === 'full' ? actions : <Row kind="actions">{actions}</Row>}</ButtonSlot>}
     </>
   );
@@ -53,7 +54,7 @@ export function Dialog({ title, note, onClose, onSubmit, actions, actionsLayout 
   return createPortal(
     <ButtonSlot value={null}>
     <div ref={useLeaves(scrim)} className={size === 'normal' ? styles.scrim : `${styles.scrim} ${size === 'wide' ? styles.sheet : styles.bare}`}>
-      <div ref={box} className={classNames(styles.dialog, size !== 'normal' && styles[size], picture !== undefined && styles.pictured)} role="dialog" aria-modal="true" aria-label={title} onKeyDown={(event) => { trap(event); stepByKey(paged, event); }} {...swipe}>
+      <div ref={box} className={classNames(styles.dialog, size !== 'normal' && styles[size], picture !== undefined && styles.pictured)} role="dialog" tabIndex={-1} aria-modal="true" aria-label={title} onKeyDown={(event) => { trap(event); stepByKey(paged, event); }} {...swipe}>
         {picture !== undefined && <div className={styles.picture}>{picture}</div>}
         <div className={styles.head}>
           <h2 className={styles.title}>{title}</h2>
@@ -65,7 +66,7 @@ export function Dialog({ title, note, onClose, onSubmit, actions, actionsLayout 
             />
           )}
           {onClose && (
-            <span className={styles.close}>
+            <span className={styles.close} data-dialog-close>
               <IconButton icon={X} label="닫기" size="sm" onClick={onClose} />
             </span>
           )}

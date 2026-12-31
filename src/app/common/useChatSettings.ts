@@ -34,8 +34,10 @@ export function useChatSettings(id: string | null, saved: Chat | null, character
     return { ok: true };
   }
 
-  function pickModel(ref: ModelRef | null) {
-    toast.settled(change((current) => withMainModel(current, ref), (id) => setChatModel(store, id, ref)));
+  async function pickModel(ref: ModelRef | null, afterPick?: () => void) {
+    const result = await change((current) => withMainModel(current, ref), (id) => setChatModel(store, id, ref));
+    if (!result.ok) return toast.failed(result);
+    afterPick?.();
   }
 
   // null: follow the default again. A new chat holds it until its first send. The caller reports a failure.

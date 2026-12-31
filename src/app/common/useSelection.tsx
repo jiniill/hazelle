@@ -2,9 +2,9 @@ import type { LucideIcon } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton, SelectionBar, useFocusReturn } from '../ui';
 
-// counted: a count of picked things as the screen says it (3개, 캐릭터 3명). ask: the bar's words while none is picked.
+// counted: a count of picked things as the screen says it (3개, 캐릭터 3명).
 // every: the ids 모두 선택 picks, where the screen offers it. why: after those words, why an act on the bar is disabled.
-type Bar = { counted: (count: number) => string; ask: string; every?: readonly string[]; why?: string };
+type Bar = { counted: (count: number) => string; every?: readonly string[]; why?: string };
 
 // Picking several things on a screen: null while not picking. A plain press on a thing toggles it only while picking;
 // toggle and range start a pick (Ctrl and Shift).
@@ -52,10 +52,9 @@ export function useSelection() {
         </Button>
       ),
     // actions: what is done to the pick, after 취소.
-    bar: ({ counted, ask, every, why }: Bar, actions: ReactNode) =>
+    bar: ({ counted, every, why }: Bar, actions: ReactNode) =>
       picked && (
-        <SelectionBar>
-          <span>{[picked.size ? `${counted(picked.size)} 선택됨` : ask, why].filter(Boolean).join(' · ')}</span>
+        <SelectionBar label={[`${counted(picked.size)} 선택됨`, why].filter(Boolean).join(' · ')}>
           {every && (
             <Button variant="secondary" size="sm" onClick={() => all(every)}>
               모두 선택

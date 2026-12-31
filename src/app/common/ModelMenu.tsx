@@ -9,7 +9,7 @@ import { modelProfile } from '../../runtime/models/profiles';
 import { ModelChoices } from './ModelChoices';
 import { starredModels } from './RolePicker';
 import { profileLine } from './settingWords';
-import { MODEL_PINNED, MODEL_SETTINGS, PICK_MODEL } from './words';
+import { MODEL_PINNED, MODEL_SETTINGS, NO_CHAT_MODELS, PICK_MODEL } from './words';
 import { useCaptured, useSummaries, useConnections, useSettings } from '../session';
 import { navigate } from '../shell/router';
 import { ChipButton, Divider, Icon, Menu, MenuItem, Tag, type MenuHandle } from '../ui';
@@ -18,6 +18,7 @@ type Props = {
   current: ModelRef | null;
   onPick: (ref: ModelRef) => void;
   handle?: MenuHandle;
+  onConnect?: () => void;
 };
 
 const RECENT = 3;
@@ -26,7 +27,7 @@ const RECENT = 3;
 // (runtime/models/assignment pinnedBy), marked on the button and opened from the menu's head.
 // place: the side it opens to, for a button at a screen's foot. head: its owner's rows over the models, such as a
 // chat's presets. named: what its owner calls what is in use, shown on the button in the model's place.
-export function ModelMenu({ route, pin, head, named, onPick, handle, place = 'below-end' }: Pick<Props, 'onPick' | 'handle'> & { route: Route | RouteFailure; pin?: { name: string; open: () => void } | null; head?: ReactNode; named?: string; place?: 'below-end' | 'above-end' }) {
+export function ModelMenu({ route, pin, head, named, onPick, onConnect, handle, phone = 'icon', place = 'below-end' }: Pick<Props, 'onPick' | 'onConnect' | 'handle'> & { route: Route | RouteFailure; pin?: { name: string; open: () => void } | null; head?: ReactNode; named?: string; phone?: 'full' | 'icon'; place?: 'below-end' | 'above-end' }) {
   const current = 'kind' in route ? null : refOf(route.connection.id, route.model);
   const model = 'kind' in route ? PICK_MODEL : entryName(route.model);
   const title = ['모델 바꾸기', named && model, pin && MODEL_PINNED].filter(Boolean).join(' · ');
@@ -37,7 +38,7 @@ export function ModelMenu({ route, pin, head, named, onPick, handle, place = 'be
       place={place}
       size="lg"
       label="모델"
-      trigger={(opener) => <ChipButton label={named ?? model} title={title} leading={<Icon icon={pin ? Pin : Layers} size="sm" />} phone="icon" {...opener} />}
+      trigger={(opener) => <ChipButton label={named ?? model} title={title} leading={<Icon icon={pin ? Pin : Layers} size="sm" />} phone={phone} {...opener} />}
     >
       {head}
       {pin && (
@@ -46,7 +47,7 @@ export function ModelMenu({ route, pin, head, named, onPick, handle, place = 'be
           <Divider variant="menu" />
         </>
       )}
-      <RecentFirst current={current} onPick={onPick} />
+      <RecentFirst current={current} onPick={onPick} onConnect={connected ? onConnect : undefined} />
       <Divider variant="menu" />
       {current && <ProfileItem current={current} />}
       {connected ? <MenuItem tone="muted" label="추가한 모델 관리" onClick={() => navigate({ kind: 'connections' })} /> : <MenuItem icon={Plug} label={newOf('연결')} onClick={() => navigate({ kind: 'add-connection' })} />}
@@ -65,11 +66,12 @@ function ProfileItem({ current }: { current: ModelRef }) {
 }
 
 // Its own component, so the chats' recent models are read only while the menu is open.
-function RecentFirst({ current, onPick }: Pick<Props, 'current' | 'onPick'>) {
+function RecentFirst({ current, onPick, onConnect }: Pick<Props, 'current' | 'onPick' | 'onConnect'>) {
   const routes = starredModels(useConnections(), 'main');
   const recent = recentModels(
     useSummaries().map(({ value }) => value.recent),
     RECENT,
   ).flatMap((ref) => routes.filter((route) => sameModelRef(refOf(route.connection.id, route.model), ref)));
+  if (!routes.length && onConnect) return <MenuItem icon={Plug} label={PICK_MODEL} description={NO_CHAT_MODELS} onClick={onConnect} />;
   return <ModelChoices routes={routes} recent={recent} current={current} onPick={onPick} />;
 }

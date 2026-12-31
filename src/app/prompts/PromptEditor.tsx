@@ -63,6 +63,7 @@ import { StatusPane } from '../common/StatusPane';
 import { TogglePane } from '../common/TogglePane';
 import { withParticle } from '../common/particles';
 import { lineTitle } from '../common/toggleWords';
+import { useJustMade } from '../common/useMaking';
 import { EMPTY_USE, promptUseWords, usePromptUse } from '../common/usePromptUse';
 
 const MODEL = 'model' satisfies PromptPane;
@@ -117,6 +118,7 @@ export function PromptEditor({ stored, layout, at: { pane, block: named }, onAt,
   const statusLab = labOn(settings, 'status');
   const connections = useConnections();
   const prompts = usePrompts();
+  const focus = useJustMade(stored.id);
   const uses = usePromptUse().get(stored.id) ?? EMPTY_USE;
   const split = layout === 'split';
   const hover = useHover();
@@ -502,7 +504,7 @@ export function PromptEditor({ stored, layout, at: { pane, block: named }, onAt,
   const siblings = prompts.filter((each) => ofSort(each, sort)).toSorted(byPromptName);
   const head: NavBarProps = {
     title: draft.name,
-    rename: { label: `${THINGS.prompt.noun} 이름`, placeholder: promptName(draft.name), onChange: (name) => update(() => ({ name })) },
+    rename: { focus, label: `${THINGS.prompt.noun} 이름`, placeholder: promptName(draft.name), onChange: (name) => update(() => ({ name })) },
     description: subtitle,
     ...(shownPane === TOGGLES && paneBack ? { onBack: paneBack.onBack, backLabel: paneBack.label } : { onBack, backLabel }),
     others: siblings.length > 1 ? { label: `다른 ${THINGS.prompt.noun}`, items: siblings.map((each) => <MenuItem key={each.id} label={promptName(each.value.name)} checked={each.id === stored.id} onClick={() => each.id !== stored.id && onOpen(each.id)} />) } : undefined,

@@ -26,6 +26,7 @@ import { SLOT } from './prompt-words';
 import { typedText, useTypedNumber } from './typed';
 import { count, readCount, readOptional, reader } from './typedNumber';
 import { useAutosave } from './useAutosave';
+import { removePicked } from './useRemoval';
 import { useSearch } from './useSearch';
 import { useSelection } from './useSelection';
 import { firstOf, follows, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
@@ -173,6 +174,12 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
   const selection = useSelection();
   const { picked } = selection;
 
+  function deletePicked() {
+    const ids = [...picked!];
+    selection.clear();
+    void removePicked(toast, ids, (id) => saves.remove(entryKey(id), () => removeLore(store, id)), (entry) => restoreLore(store, entry), (count) => `항목 ${count}개를`);
+  }
+
   // A row's edit still waiting is written first, so it never lands over the switch.
   async function switchPicked({ field, on, done }: Switching) {
     const ids = [...picked!];
@@ -250,12 +257,15 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
         ))}
         {picked &&
           selection.bar(
-            { counted: (count) => `${count}개`, ask: '바꿀 항목을 선택해 주세요', every: search.found.map(({ id }) => id) },
-            <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
-              {SWITCHINGS.map((switching) => (
-                <MenuItem key={switching.label} label={switching.label} disabled={!entries.some(({ id, value }) => picked.has(id) && value[switching.field] !== switching.on)} onClick={() => void switchPicked(switching)} />
-              ))}
-            </Menu>,
+            { counted: (count) => `${count}개`, every: search.found.map(({ id }) => id) },
+            <>
+              <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
+                {SWITCHINGS.map((switching) => (
+                  <MenuItem key={switching.label} label={switching.label} disabled={!entries.some(({ id, value }) => picked.has(id) && value[switching.field] !== switching.on)} onClick={() => void switchPicked(switching)} />
+                ))}
+              </Menu>
+              <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={deletePicked}>{ACTS.remove.label}</Button>
+            </>,
           )}
       </Stack>
       {naming.dialog}

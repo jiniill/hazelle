@@ -3,6 +3,7 @@ import { NO_AUTOFILL } from '../foundation/noAutofill';
 import styles from './TitleField.module.css';
 
 type Props = {
+  focus?: boolean;
   label: string;
   value: string;
   placeholder: string;
@@ -19,11 +20,13 @@ type Props = {
 
 // Without blank, never emit empty names; restore value on blur (user ruling).
 // Keep focused draft text untouched by caller trimming to avoid moving the caret.
-export function TitleField({ label, value, placeholder, blank, onChange, place, actions, ref }: Props) {
+export function TitleField({ focus, label, value, placeholder, blank, onChange, place, actions, ref }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const field = (
     <input
       ref={ref}
+      autoFocus={focus}
+      data-autofocus={focus || undefined}
       className={place ? `${styles.field} ${styles[place]}` : styles.field}
       aria-label={label}
       value={draft ?? value}
@@ -31,7 +34,10 @@ export function TitleField({ label, value, placeholder, blank, onChange, place, 
       title={blank}
       {...NO_AUTOFILL}
       spellCheck={false}
-      onFocus={() => setDraft(value)}
+      onFocus={(event) => {
+        setDraft(value);
+        if (focus) event.currentTarget.select();
+      }}
       onBlur={() => setDraft(null)}
       onChange={(event) => {
         setDraft(event.target.value);

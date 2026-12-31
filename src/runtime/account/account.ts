@@ -11,9 +11,11 @@ import type { GuestTransferOptions } from './guest-transfer';
 export { loadSession, type SignedIn } from './boot';
 export type Signup = { accountId: string; username: string; passwordProof: string; passwordWrap: string; recoveryProof: string; recoveryWrap: string };
 
-// null: a recovery key that is not one, so nothing was sent.
-export const credentialFor = (username: string, method: Method, secret: string): Promise<Credential | null> =>
-  method === 'password' ? passwordCredentialFor(username, secret) : recoveryCredential(secret);
+// null: no password, or a recovery key that is not one, so nothing was sent.
+export const credentialFor = async (username: string, method: Method, secret: string): Promise<Credential | null> => {
+  if (method === 'recovery') return recoveryCredential(secret);
+  return secret ? passwordCredentialFor(username, secret) : null;
+};
 
 export const passwordCredentialFor = (username: string, password: string) => passwordCredential(username, password, stretchInWorker);
 

@@ -55,6 +55,28 @@ describe('incremental chat projection', () => {
     expect(shown(apply({ ...edit, rev: translation.rev - 1, pending: undefined })[1]!).translation?.text).toBe('translated');
   });
 
+  it('keeps historical links out of both walks while hidden, through a pending rollback and restore', () => {
+    const rows = new Map<string, Stored<'entry'>>();
+    const projection = new ChatFold((id) => rows.get(id) ?? null);
+    const apply = (...changes: Stored<'entry'>[]) => {
+      for (const row of changes) { rows.set(row.id, row); projection.changed(row.id); }
+      return projection.snapshot().messages;
+    };
+    const next = (id: string, follows: string) => entry(id, { type: 'message', role: 'user', text: id, follows, at: rev, receipt: null });
+    const before = apply(bot('m', 'one'), next('a', 'm'), version('v2', 'm', 'two'), next('b', 'v2'), version('edit', 'm', 'changed', 'v2'));
+    const hide = entry('hide', { type: 'select', message: 'm', version: 'm', hides: 'edit', at: 1 });
+    const visible = apply({ ...hide, rev: 0, pending: 1 });
+    expect(visible.map((message) => shown(message).text)).toEqual(['one', 'a']);
+    expect(visible[0]!.versions).toHaveLength(1);
+    expect(projection.tree().map(({ message }) => message.id)).toEqual(['m', 'a']);
+    rows.delete(hide.id);
+    projection.changed(hide.id);
+    expect(projection.snapshot().messages).toEqual(before);
+    expect(apply(hide)).toEqual(visible);
+    expect(apply(entry('undo', { type: 'select', message: 'm', version: 'edit', at: 2 }))).toEqual(before);
+    expect(projection.tree().map(({ follows }) => follows)).toEqual([null, 'm', 'edit']);
+  });
+
   it('invalidates shared receipt costs and carries deleted-message variables without mutating old snapshots', () => {
     const rows = new Map<string, Stored<'entry'>>();
     const projection = new ChatFold((id) => rows.get(id) ?? null);
@@ -140,6 +162,43 @@ describe('fold', () => {
     entries.push(entry('s1', { type: 'select', message: 'b1', version: 'b1', at: 0 }));
     expect(ids(entries)).toEqual(['u1', 'b1', 'u2', 'b2']);
     expect(foldTree(entries).map(({ message, follows }) => [message.id, follows])).toEqual([['u1', null], ['b1', 'u1'], ['u2', 'b1'], ['b2', 'u2'], ['u3', 'b1v2']]);
+  });
+
+  it('renumbers later versions without moving their links or making a hidden continuation a root', () => {
+    const entries = [bot('m', 'one'), version('v2', 'm', 'two'), version('v3', 'm', 'three'),
+      entry('b', { type: 'message', role: 'user', text: 'b', receipt: null, at: 0, follows: 'v2' }),
+      entry('c', { type: 'message', role: 'user', text: 'c', receipt: null, at: 0, follows: 'v3' }),
+      entry('hide', { type: 'select', message: 'm', version: 'm', hides: 'v2', at: 0 }),
+      entry('show', { type: 'select', message: 'm', version: 'v3', at: 0 })];
+    expect(foldTree(entries).map(({ message, follows }) => [message.id, follows])).toEqual([['m', null], ['c', 'v3']]);
+    const visible = fold(entries);
+    expect(visible.map((message) => shown(message).text)).toEqual(['three', 'c']);
+    expect(visible[0]!.selected).toBe(1);
+  });
+
+  it('keeps the last surviving slot when two devices remove opposite versions', () => {
+    const entries = [bot('m', 'one'), user('legacy', 'early'), version('v2', 'm', 'two'),
+      entry('first', { type: 'select', message: 'm', version: 'v2', hides: 'm', at: 2 }),
+      entry('second', { type: 'select', message: 'm', version: 'm', hides: 'v2', at: 1 })];
+    expect(foldTree(entries.toReversed()).map(({ message }) => message.versions.map(({ text }) => text))).toEqual([['two']]);
+  });
+
+  it('shows the conversation written by an older tab after it selects a hidden version', () => {
+    const entries = [bot('m', 'one'), version('v2', 'm', 'two'),
+      entry('hide', { type: 'select', message: 'm', version: 'm', hides: 'v2', at: 1 }),
+      entry('pick', { type: 'select', message: 'm', version: 'v2', at: 2 }),
+      entry('next', { type: 'message', role: 'user', text: 'next', receipt: null, follows: 'v2', at: 3 })];
+    expect(fold(entries).map((message) => shown(message).id)).toEqual(['v2', 'next']);
+    expect(foldTree(entries).map(({ message }) => message.id)).toEqual(['m', 'next']);
+  });
+
+  it.each([false, true])('shows a replacement completed after its slot was hidden (edit %s)', (edit) => {
+    const entries = [bot('m', 'one'), user('legacy', 'early'), version('v2', 'm', 'two'),
+      entry('hide', { type: 'select', message: 'm', version: 'v2', hides: 'm', at: 1 }),
+      entry('done', { type: 'version', message: 'm', replaces: 'm', edit, at: 2, text: 'one again', receipt: receipt() })];
+    const restored = fold(entries);
+    expect(restored.map((message) => shown(message).id)).toEqual(['done', 'legacy']);
+    expect(restored[0]!.versions).toHaveLength(2);
   });
 
   it('starts a separate line when follows names an unknown version or a message saved later', () => {

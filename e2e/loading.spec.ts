@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { importFile, pickBot } from './helpers';
+import { importFile, openAsGuest, pickBot } from './helpers';
 
 test('the first session check and the right screen start before the main script arrives', async ({ page }) => {
   const requests: string[] = [];
@@ -49,6 +49,7 @@ test('the first screen waits for its preloaded stylesheet', async ({ page }) => 
   await expect(enter).toBeVisible();
 });
 
+// A retried script is asked for under a query of its own (scripts/retry-imports).
 for (const file of ['StartPage-*.css', 'ChatScreen-*.js']) {
   test(`a missing ${file} stops its screen until a manual reload rechecks just that file`, async ({ page }) => {
     const first = file.startsWith('StartPage');
@@ -60,9 +61,9 @@ for (const file of ['StartPage-*.css', 'ChatScreen-*.js']) {
       if (request.method() === 'HEAD') checked.push(request.url());
     });
     await page.route('**/api/session', (route) => route.fulfill({ json: { session: null, door: { kind: 'open' } } }));
-    await page.route(`**/assets/${file}`, (route) => {
+    await page.route(`**/assets/${file}*`, (route) => {
       if (!missing) return route.continue();
-      url = route.request().url();
+      url ||= route.request().url();
       return route.fulfill({ status: 404, body: '' });
     });
     await page.goto(first ? '/' : '/chats/new');
@@ -113,18 +114,15 @@ test('a first visit stays small and loads the workspace, chat and its tools only
   expect(assets.length).toBeLessThanOrEqual(12);
 
   await page.getByRole('button', { name: '바로 시작하기', exact: true }).click();
-  const chat = page.getByRole('button', { name: /아린과 대화/ }).first();
-  await expect(chat).toBeVisible();
-  expect(assets.filter((path) => /\/(?:ChatScreen|markdown|ImportFlow|ShareArrival)-/.test(path))).toEqual([]);
-  await chat.click();
   await expect(page.getByPlaceholder('메시지', { exact: true })).toBeVisible();
+  expect(assets.filter((path) => /\/(?:ImportFlow|ShareArrival)-/.test(path))).toEqual([]);
   expect(assets.filter((path) => /\/Chat(?:Dialogs|Info|Inspect|Lore|Memory|Phone|StateDetail|ToolPanel)-/.test(path))).toEqual([]);
 });
 
 test('a long saved chat shows its confirmed lines while its display loads and only then allows writing', async ({ page }) => {
   await page.route('**/api/session', (route) => route.fulfill({ json: { session: null, door: { kind: 'open' } } }));
   await page.goto('/');
-  await page.getByRole('button', { name: '바로 시작하기', exact: true }).click();
+  await openAsGuest(page);
   const rows = [
     { user_name: '사용자', character_name: '아린', chat_metadata: {} },
     ...Array.from({ length: 110 }, (_, index) => ({

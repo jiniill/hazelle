@@ -1,11 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { useSession } from '../session';
 
-// Only the composer needs to draw again for each keystroke.
-export function useDraft(key: string) {
+export function useDraft(key: string | null) {
   const { drafts } = useSession();
-  const text = useSyncExternalStore(drafts.subscribe, () => drafts.text(key));
-  return { text, set: (next: string) => drafts.set(key, next) };
+  const text = useSyncExternalStore(drafts.subscribe, () => key === null ? '' : drafts.text(key));
+  return { text, set: (next: string) => { if (key !== null) drafts.set(key, next); } };
 }
 
 // The open threads the draft's send asks its reply to take up (다음 응답에서 다루기), by id, and the way to pick one.

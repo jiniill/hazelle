@@ -6,7 +6,7 @@ import { forecast, prior } from '../diagnostics/cache';
 import { diagnoseCache, needsDiagnosis } from '../diagnostics/cache-diagnosis';
 import type { RanAway } from '../../engine/pipeline';
 import type { TooLong } from '../../engine/prompt-budget';
-import { shown, type Chat } from '../../model/chat';
+import { shown, standsFor, type Chat } from '../../model/chat';
 import { live } from '../../model/library';
 import type { Stored } from '../../model/kinds';
 import { chatIllustrate, chatSpeech, chatTranslate, featuresOf } from '../tasks/features';
@@ -48,7 +48,7 @@ export const turnHalted = (failure: TurnFailure) => failure.kind === 'unsent' &&
 
 // Auto-translate only replies received here, never existing messages, greetings or version/switch changes (user, 2026-10-04).
 // Re-read after onOutput, which may edit/delete the saved message. Keep the chat loaded until this returns.
-async function translateReceived(session: Pick<Session, 'store' | 'read' | 'translator'>, chat: string, message: string) {
+async function translateReceived(session: Pick<Session, 'store' | 'read' | 'translator'>, chat: string, message: string, reply: string) {
   const view = await displayed(session, chat);
   if (!view) return;
   const switches = chatTranslate(session.store, view.chat);
@@ -56,8 +56,8 @@ async function translateReceived(session: Pick<Session, 'store' | 'read' | 'tran
   const index = view.messages.findIndex(({ id }) => id === message);
   if (index === -1) return;
   const version = shown(view.messages[index]!);
-  // Another version, already translated, may have been switched to while onOutput ran.
-  if (version.translation || !translatable(madeOf(switches), version, view.display.texts[index]!)) return;
+  // Another version may have been switched to while onOutput or the agents ran, or this one deleted.
+  if (!standsFor(version, reply) || version.translation || !translatable(madeOf(switches), version, view.display.texts[index]!)) return;
   const done = session.translator.translate(chat, version, { ...translationInput(session, chat, view.chat, view.messages, { kind: 'message', index }), lane: { asker: 'auto-translation', chat } });
   return { version: version.id, done };
 }
@@ -74,16 +74,6 @@ export function autoContinue({ text, receipt }: Pick<Written, 'text' | 'receipt'
   return receipt.state === 'cut' && (receipt.cut === 'length' || receipt.cut === 'no-terminal') && !receipt.continues && text !== '';
 }
 
-const idle = (talk: Session['talk'], chat: string) =>
-  new Promise<void>((done) => {
-    if (!talk.snapshot(chat)) return done();
-    const stop = talk.subscribe(() => {
-      if (talk.snapshot(chat)) return;
-      stop();
-      done();
-    });
-  });
-
 // Keep the chat loaded: auto-continue the still-latest saved cut, otherwise polish then translate.
 // Never translate both: a continuation's save hook owns its final version. A competing turn can block continuation,
 // leaving the cut untranslated until another action.
@@ -94,7 +84,7 @@ export async function receiveReply(session: Session, chat: string, reply: Writte
   }
   if (autoContinue(reply)) {
     // The reply's own turn still holds its chat in Talk when its save calls the hook.
-    await idle(session.talk, chat);
+    await session.talk.idle(chat);
     const last = (await displayed(session, chat))?.messages.at(-1);
     // An onOutput edit is a version of its own, which is not continued, as 이어 쓰기 is not offered on it.
     if (last?.id === replyMessage(reply) && shown(last).id === reply.id) {
@@ -107,7 +97,7 @@ export async function receiveReply(session: Session, chat: string, reply: Writte
   if (announce) session.cues.emit('reply-received', chat);
   const message = replyMessage(reply);
   const translation = await polished(session, chat, message, reply.id);
-  const received = shownReceived(session, chat, message);
+  const received = shownReceived(session, chat, message, reply.id);
   if (!received) return;
   if (chatIllustrate(session.store, received.chat).auto) session.illustrator.draw(chat, received.message, received.version, { auto: true });
   if (chatSpeech(session.store, received.chat).auto) session.speaker.play(chat, received.message, received.version);
@@ -118,14 +108,14 @@ export async function receiveReply(session: Session, chat: string, reply: Writte
   if (!announce) return;
   if (translation) {
     await translation.done;
-    if (session.translator.replyTranslations.snapshot().get(chat) !== reply.id || shownReceived(session, chat, message)?.version !== translation.version) return;
+    if (session.translator.replyTranslations.snapshot().get(chat) !== reply.id || shownReceived(session, chat, message, reply.id)?.version !== translation.version) return;
   }
   session.cues.emit('reply-ready', chat);
 }
 
 async function polished(session: Session, chat: string, message: string, version: string) {
   await session.polisher.polish(chat, message, version);
-  return translateReceived(session, chat, message);
+  return translateReceived(session, chat, message, version);
 }
 
 // 다시 다듬기 (design §6.16): the post agents again on the version shown, from its text as written, which is then
@@ -144,12 +134,12 @@ export async function polishAgain(session: Session, chat: string, message: strin
 // What 삽화 on auto draws for and the mascot speaks on, as 응답 번역 translates it: the version of a reply received here
 // shown once the bot's onOutput ran, after any continuation, never the cut one it continued. null for a chat gone or a
 // version with no text.
-function shownReceived({ store }: Pick<Session, 'store'>, chat: string, received: string): { chat: Chat; message: string; version: string } | null {
+function shownReceived({ store }: Pick<Session, 'store'>, chat: string, received: string, reply: string): { chat: Chat; message: string; version: string } | null {
   const stored = live(store.get('chat', chat));
   if (!stored) return null;
   const message = store.foldedChat(chat).messages.find(({ id }) => id === received);
   const version = message && shown(message);
-  return version?.text.trim() ? { chat: stored.value, message: message!.id, version: version.id } : null;
+  return version && standsFor(version, reply) && version.text.trim() ? { chat: stored.value, message: message!.id, version: version.id } : null;
 }
 
 // Share the new-chat save with greeting actions; a second create would conflict.

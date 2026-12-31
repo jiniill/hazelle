@@ -22,7 +22,7 @@ import { PasswordScreen, type Stop } from './PasswordScreen';
 import { RecoveryKeyScreen } from './RecoveryKeyScreen';
 import { SignInScreen } from './SignInScreen';
 import { UnreachableScreen } from './UnreachableScreen';
-import { LOADING_TITLE, OPEN_STEPS } from '../common/words';
+import { CHANGE_FAILED, LOADING_TITLE, OPEN_STEPS } from '../common/words';
 
 type State =
   | { kind: 'loading' }
@@ -37,7 +37,7 @@ type State =
   | { kind: 'moving'; moved: Moved }
   | { kind: 'guest-data'; session: SessionFacts; vaultKey: VaultKey; failure: string | null }
   | { kind: 'login'; notice: string | null; username: string; solo: boolean }
-  | { kind: 'locked'; signedIn: SignedIn; notice: string | null }
+  | { kind: 'locked'; session: SessionFacts; notice: string | null }
   | { kind: 'recovered'; session: SessionFacts; vaultKey: VaultKey; current: Credential }
   | { kind: 'unlocked'; session: SessionFacts; vaultKey: VaultKey; facts: AccountFacts };
 
@@ -45,6 +45,18 @@ type State =
 type Loaded = State | { kind: 'landing'; session: SessionFacts; vaultKey: VaultKey };
 
 export type Unlocked = Account & { accountId: string; username: string; vaultKey: VaultKey };
+
+async function replacePassword({ session, vaultKey }: Extract<State, { kind: 'unlocked' | 'recovered' }>, current: Credential | string, password: string) {
+  try {
+    const proof = typeof current === 'string' ? await passwordCredentialFor(session.username, current) : current;
+    const next = await wrapWithPassword(session.accountId, vaultKey, await passwordCredentialFor(session.username, password));
+    const result = await changePassword(proof, next);
+    if (result.ok) return null;
+    return result.error === 'wrong-login' && proof.method === 'password' ? `현재 ${wrongSecret('password', false)}` : describeFailure(result);
+  } catch {
+    return CHANGE_FAILED;
+  }
+}
 
 const ELSEWHERE = '다른 탭에서 다른 계정으로 로그인해서 로그아웃됐어요.';
 const GUEST_NAME = '손님';
@@ -97,7 +109,7 @@ async function loadState(notice: string | null, prefer: 'auto' | 'guest' | 'logi
   }
   const vaultKey = await recallVault(boot.session.accountId);
   if (vaultKey) return { kind: 'landing', session: boot.session, vaultKey };
-  return { kind: 'locked', signedIn: boot, notice };
+  return { kind: 'locked', session: boot.session, notice };
 }
 
 // children renders what is behind it, so account/ never imports the shell.
@@ -121,8 +133,7 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
   function show(next: State) {
     const facts = next.kind === 'unlocked' ? next.facts : null;
     if (next.kind === 'locked' || next.kind === 'recovered' || next.kind === 'unlocked') {
-      const session = next.kind === 'locked' ? next.signedIn.session : next.session;
-      holdAccount(session.accountId, (heard) => (heard.kind === 'elsewhere' ? reload(ELSEWHERE) : facts?.heard(heard)));
+      holdAccount(next.session.accountId, (heard) => (heard.kind === 'elsewhere' ? reload(ELSEWHERE) : facts?.heard(heard)));
     } else if (next.kind !== 'loading' && next.kind !== 'unreachable' && next.kind !== 'moving') holdAccount(null);
     setState(next);
   }
@@ -351,17 +362,26 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
         />
       );
     case 'locked': {
-      const { signedIn } = state;
+      const { session } = state;
       return (
         <SignInScreen
-          account={signedIn.session.username}
+          account={session.username}
           onPrepare={prepareLogin}
           notice={state.notice}
           onSubmit={async (username, method, secret) => {
             const credential = await credentialFor(username, method, secret);
-            return credential ? open(signedIn, credential) : wrongSecret(method, false);
+            if (!credential) return wrongSecret(method, false);
+            // Another tab can change the password without ending this session.
+            const result = await loadSession();
+            if (!result.ok) return describeFailure(result);
+            if (!result.data.session) return describeFailure({ ok: false, error: 'no-session' });
+            if (result.data.session.accountId !== session.accountId) {
+              reload(ELSEWHERE);
+              return null;
+            }
+            return open(result.data, credential);
           }}
-          onLogout={() => void logout(signedIn.session.accountId).then((failure) => failure && show({ kind: 'unreachable', message: failure }))}
+          onLogout={() => void logout(session.accountId).then((failure) => failure && show({ kind: 'unreachable', message: failure }))}
         />
       );
     }
@@ -371,10 +391,9 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
         <PasswordScreen
           mode="reset"
           username={session.username}
-          onDone={async (username, password) => {
-            const next = await wrapWithPassword(session.accountId, vaultKey, await passwordCredentialFor(username, password));
-            const result = await changePassword(current, next);
-            if (!result.ok) return describeFailure(result);
+          onDone={async (_, password) => {
+            const failure = await replacePassword(state, current, password);
+            if (failure) return failure;
             await land(session, vaultKey);
             return null;
           }}
@@ -391,6 +410,7 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
         facts: state.facts,
         vaultKey: state.vaultKey,
         guest: null,
+        onChangePassword: (current, password) => replacePassword(state, current, password),
         onLock: () => void lockVault().then(() => reload()),
         onLogout: () => logout(state.session.accountId),
       });

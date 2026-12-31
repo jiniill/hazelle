@@ -118,6 +118,7 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
   const message = out[index];
   if (!message) return out;
   const slot = reply.replaces === null ? -1 : message.versions.findIndex((existing) => existing.id === reply.replaces);
+  if (reply.replaces !== null && slot === -1) return out;
   // A continuation stands for the version it continues while it is written, so the pictures under that one stay under it.
   const before = message.versions[slot];
   const stood = before && continued({ id: reply.id, replaces: reply.replaces, seed: reply.continues?.seed }) ? { earlier: [...(before.earlier ?? []), before.id] } : {};
@@ -187,6 +188,17 @@ export class Talk {
   readonly snapshot = (chat: string): Turn | null => this.turns.get(chat)?.turn ?? null;
 
   readonly writing = (): ReadonlySet<string> => this.writingChats;
+
+  idle(chat: string): Promise<void> {
+    return new Promise((done) => {
+      if (!this.turns.has(chat)) return done();
+      const stop = this.changes.subscribe(() => {
+        if (this.turns.has(chat)) return;
+        stop();
+        done();
+      });
+    });
+  }
 
   // 멈추기: the call ends on the server too, and the text so far is saved as cut; a batch is canceled at the provider and
   // waited for until it ends. Reading stops first, so the server's end is never read as the stream's own.

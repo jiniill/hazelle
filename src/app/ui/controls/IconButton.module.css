@@ -72,10 +72,6 @@
   color: var(--color-accent-mark);
 }
 
-.button[aria-pressed='true'] svg {
-  fill: currentColor;
-}
-
 .dot {
   composes: dot from '../foundation/surface.module.css';
   position: absolute;

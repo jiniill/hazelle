@@ -11,7 +11,7 @@ import { describeMetersFailure } from '../common/failure';
 import { NameDialog } from '../common/NameDialog';
 import { withParticle } from '../common/particles';
 import { monthDay } from '../common/time';
-import { TOKEN_VIEW } from '../common/words';
+import { SIGN_IN_AGAIN, TOKEN_VIEW } from '../common/words';
 import { readTyped } from '../common/typedNumber';
 import { useSession } from '../session';
 import { useToast } from '../toast';
@@ -26,10 +26,11 @@ import { useDeviceSignIn } from './useDeviceSignIn';
 const HELP =
   '현재 그룹에서 한도가 남은 첫 계정으로 요청을 보내요. 한도를 다 썼을 때 초과 사용 여부는 GitHub 설정을 따라요.';
 
-export function ConnectionAccounts({ id, connection, signIn }: { id: string; connection: Connection & { turns: Turns }; signIn: SignIn }) {
+export function ConnectionAccounts({ id, connection, signIn, onCloseSignIn }: { id: string; connection: Connection & { turns: Turns }; signIn: SignIn; onCloseSignIn?: () => void }) {
   const { store } = useSession();
   const toast = useToast();
   const [signing, setSigning] = useState<{ for: Account | null } | null>(null);
+  const closeSignIn = onCloseSignIn ?? (() => setSigning(null));
   const [renaming, setRenaming] = useState<Group | null>(null);
   const [reading, setReading] = useState<Account | null>(null);
   const now = Date.now();
@@ -46,6 +47,19 @@ export function ConnectionAccounts({ id, connection, signIn }: { id: string; con
     });
   }
 
+  const form = (
+    <AccountSignIn
+      key={signing?.for?.id ?? 'new'}
+      signIn={signIn}
+      onClose={closeSignIn}
+      onApproved={(secret, name) => {
+        const known = connection.accounts.some((account) => account.name === name);
+        void addAccount(store, id, newAccount(secret, name)).then((result) => (result.ok ? toast.show(known ? `${name} 계정에 다시 로그인했어요.` : `${name} 계정을 추가했어요.`) : toast.failed(result)));
+        closeSignIn();
+      }}
+    />
+  );
+
   return (
     <Panel
       title="계정"
@@ -58,18 +72,10 @@ export function ConnectionAccounts({ id, connection, signIn }: { id: string; con
     >
       {next && <Text variant="note">{`${monthDay(next.startsAt)}에 ${next.group.name} 차례`}</Text>}
       <Stack gap="group">
-        {signing && (
-          <AccountSignIn
-            key={signing.for?.id ?? 'new'}
-            signIn={signIn}
-            again={signing.for}
-            onClose={() => setSigning(null)}
-            onApproved={(secret, name) => {
-              const known = connection.accounts.some((account) => account.name === name);
-              void addAccount(store, id, newAccount(secret, name)).then((result) => (result.ok ? toast.show(known ? `${name} 계정에 다시 로그인했어요.` : `${name} 계정을 추가했어요.`) : toast.failed(result)));
-              setSigning(null);
-            }}
-          />
+        {onCloseSignIn ? (
+          <Dialog title={SIGN_IN_AGAIN} onClose={onCloseSignIn}>{form}</Dialog>
+        ) : signing && (
+          <Section level={3} title={signing.for ? `${accountName(signing.for)} ${SIGN_IN_AGAIN}` : `${signIn.site} 계정 추가`}>{form}</Section>
         )}
         {timeline.map(({ group, startsAt, endsAt }, index) => (
           <List key={group.id} label={group.name} box>
@@ -181,7 +187,7 @@ function AccountRow({ connection, account, group, at, turn, waiting, change, onS
           ))}
           <MenuItem icon={ACTS.retry.icon} label="사용량 다시 확인" onClick={retry} />
           <MenuItem icon={KeyRound} label={TOKEN_VIEW} onClick={onRead} />
-          <MenuItem icon={LogIn} label="다시 로그인" onClick={onSignIn} />
+          <MenuItem icon={LogIn} label={SIGN_IN_AGAIN} onClick={onSignIn} />
           <MenuItem icon={UserMinus} label="빼기" tone="warn" disabled={connection.accounts.length === 1} onClick={onRemove} />
         </MoreMenu>
       }
@@ -235,14 +241,13 @@ function DayForm({ day, onSave }: { day: number; onSave: (day: number) => void }
   );
 }
 
-function AccountSignIn({ signIn, again, onClose, onApproved }: { signIn: SignIn; again: Account | null; onClose: () => void; onApproved: (secret: string, name: string) => void }) {
+function AccountSignIn({ signIn, onClose, onApproved }: { signIn: SignIn; onClose: () => void; onApproved: (secret: string, name: string) => void }) {
   const { stage, openSite, retry, paste } = useDeviceSignIn(signIn, async (secret, name) => {
     onApproved(secret, name);
     return null;
   });
-  const title = again ? `${accountName(again)} 다시 로그인` : `${signIn.site} 계정 추가`;
   return (
-    <Section level={3} title={title}>
+    <Stack gap="related">
       {stage.step === 'failed' ? (
         <Callout tone="warn" alert action={{ label: ACTS.retry.label, onClick: retry }}>
           {stage.message}
@@ -263,6 +268,6 @@ function AccountSignIn({ signIn, again, onClose, onApproved }: { signIn: SignIn;
           취소
         </Button>
       </Row>
-    </Section>
+    </Stack>
   );
 }

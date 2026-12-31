@@ -12,6 +12,7 @@ type Layer = {
   close?: (refocus: boolean) => void;
   // Opt-in: a hover peek must write no history, and a sidebar that stands as long as its page is no overlay to back out of.
   takesBack?: true;
+  scroll?: RefObject<HTMLElement | null>;
   // A step back inside the layer under it, named by where it goes back to (a covering panel's head's back): only a back
   // takes it, Esc and presses go to that layer. A new name joins anew, so each step has an entry for its back.
   step?: string;
@@ -48,9 +49,35 @@ function press(event: PointerEvent) {
 // press does one thing.
 function key(event: KeyboardEvent) {
   const top = pressed();
-  if (!top || event.key !== 'Escape' || event.defaultPrevented || isComposing(event)) return;
+  if (!top || event.defaultPrevented || isComposing(event)) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    top.close?.(true);
+  } else if (top.scroll?.current) scrollDialog(top.scroll.current, event);
+}
+
+// The dialog itself and the footer stand outside the scroll. A press on text can also leave focus on BODY.
+function scrollDialog(body: HTMLElement, event: KeyboardEvent) {
+  const target = event.target as Element;
+  if (target.closest('textarea, select, video, audio, [contenteditable="true"], [role="slider"]')) return;
+  const field = target.closest('input');
+  if (field && event.key !== 'PageUp' && event.key !== 'PageDown') return;
+  switch (event.key) {
+    case 'ArrowDown':
+    case 'ArrowUp':
+      body.scrollTop += (event.key === 'ArrowDown' ? 1 : -1) * parseFloat(getComputedStyle(body).lineHeight);
+      break;
+    case 'PageUp': body.scrollTop -= body.clientHeight; break;
+    case 'PageDown': body.scrollTop += body.clientHeight; break;
+    case 'Home': body.scrollTop = 0; break;
+    case 'End': body.scrollTop = body.scrollHeight; break;
+    case ' ':
+      if (target.closest('button, [role="button"]')) return;
+      body.scrollTop += (event.shiftKey ? -1 : 1) * body.clientHeight;
+      break;
+    default: return;
+  }
   event.preventDefault();
-  top.close?.(true);
 }
 
 export function useLayer(active: boolean, layer: Layer) {
@@ -170,7 +197,10 @@ export const openingField = (fine: boolean) => `input:not(:disabled, [type="chec
 
 const stopBy = (find: (selector: string) => HTMLElement | null, fine: boolean) => find('[data-autofocus]') ?? find(openingField(fine)) ?? find('button');
 
-export const openingStop = (box: ParentNode, fine: boolean) => stopBy((selector) => box.querySelector<HTMLElement>(selector), fine);
+export function openingStop(box: HTMLElement, fine: boolean) {
+  const stop = stopBy((selector) => box.querySelector<HTMLElement>(selector), fine);
+  return !stop || stop.closest('[data-dialog-close]') ? box : stop;
+}
 
 // React 19.3 has it on a fragment's instance; @types/react-dom does not list it yet.
 declare module 'react' {
@@ -228,7 +258,8 @@ export function useFocusTrap(box: RefObject<HTMLElement | null>, active = true) 
     const element = box.current;
     if (!active || !element) return;
     const aim = () => (element.hasAttribute('data-autofocus') ? element : openingStop(element, hasFinePointer()))?.focus();
-    aim();
+    // A newly created name may already be focused and selected before the surrounding window opens.
+    if (!element.contains(document.activeElement)) aim();
     // The control the focus was last in going away or turning disabled (a step changed in place) drops the focus to
     // the body, and the opening rule takes it back in. One dropped there by a press on the box's text stays.
     let held = element.contains(document.activeElement) ? document.activeElement : null;

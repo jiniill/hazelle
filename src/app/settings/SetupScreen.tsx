@@ -4,6 +4,7 @@ import type { Role } from '../../connectors/assignment';
 import { setDefaultModel } from '../../runtime/models/assignment';
 import { setIllustrate, setTranslate } from '../../runtime/library/characters';
 import { conversationName } from '../common/ChatPromptPicker';
+import { replyOverrides } from '../common/ReplySettings';
 import { TaskItem } from './TaskItem';
 import { ScopePicker, useSettingsScope } from './SettingsScope';
 import type { TaskRun } from '../../runtime/tasks/overview';
@@ -20,7 +21,8 @@ import { findingsOf, LEGEND, mapOf, usesByModel, type Finding, type Target } fro
 
 export function SetupScreen({ back }: { back: Back | null }) {
   const connections = useConnections();
-  const { current, available, overview, label, scope } = useSettingsScope();
+  const { current, available, overview, behind, label, scope } = useSettingsScope();
+  const overrides = replyOverrides(behind);
   const [picked, setPicked] = useState<string | null>(null);
   const { findings, groups, map } = useMemo(() => {
     const findings = findingsOf(overview, available);
@@ -55,6 +57,7 @@ export function SetupScreen({ back }: { back: Back | null }) {
                 key={feature}
                 leading={<Icon icon={MessageSquare} size="sm" />}
                 title={PAGES.chat}
+                description={[overrides.model, overrides.prompt].filter(Boolean).join(' / ') || undefined}
                 note={conversationName(overview.talk.prompt, overview.talk.out)}
                 onClick={() => navigate({ kind: 'features', ...scope })}
               />

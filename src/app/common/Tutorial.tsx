@@ -1,10 +1,11 @@
 import { Check, GraduationCap, PartyPopper } from 'lucide-react';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { STARTER_CHARACTER_ID } from '../../model/library';
 import { markSeen } from '../../runtime/chat/chat-context';
 import { sharedModel } from '../../runtime/models/assignment';
-import { useCaptured, useConnections, useReplied, useSettings, useStore } from '../session';
+import { useCaptured, useCharacter, useConnections, useReplied, useSettings, useStore } from '../session';
 import { navigate, useRoute } from '../shell/router';
-import { Button, Cheer, Coach, Dialog, guideShown, Intro, List, ListItem, Row, Stack, Tag, Text, useGuideTarget } from '../ui';
+import { Button, Cheer, Coach, Dialog, guideShown, Intro, Row, Stack, Tag, Text, useGuideTarget } from '../ui';
 import { stepAt, TUTORIALS, type Facts, type Tutorial } from './tutorial';
 import { usePersisted } from './usePersisted';
 
@@ -24,10 +25,11 @@ export function useTutorials(): Tutorials {
 function useFacts(): Facts {
   const route = useRoute();
   const connections = useConnections();
+  const starter = useCharacter(STARTER_CHARACTER_ID)?.id ?? null;
   const main = useCaptured((store) => sharedModel(store, 'main', null), []);
   return 'kind' in main
-    ? { route, connection: connections[0]?.id ?? null, added: false }
-    : { route, connection: main.connection.id, added: true };
+    ? { route, starter, connection: connections[0]?.id ?? null, added: false }
+    : { route, starter, connection: main.connection.id, added: true };
 }
 
 // Persist running until stopped/end closed. Mark finished on reaching the end:
@@ -38,7 +40,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   const [runningId, setRunning] = usePersisted('risu-alpha:tutorial', String, '', String);
   const store = useStore();
   const { tutorials: finished = [], welcome: welcomed = false } = useSettings().seen ?? {};
-  const [listing, setListing] = useState(false);
+  const [listing, setListing] = useState<'home' | 'open' | null>(null);
   const offered = replied ? [] : TUTORIALS.filter(({ id }) => !finished.includes(id));
   const running = TUTORIALS.find(({ id }) => id === runningId) ?? null;
   const at = running && stepAt(running, facts);
@@ -48,7 +50,7 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
   }, [ended]);
 
   function close() {
-    setListing(false);
+    setListing(null);
     if (!welcomed) void markSeen(store, { welcome: true });
   }
 
@@ -63,29 +65,33 @@ export function TutorialProvider({ children }: { children: ReactNode }) {
 
   function welcome() {
     if (welcomed) return false;
-    setListing(true);
+    setListing('home');
     return true;
   }
 
-  const tutorials: Tutorials = { offered, listed: offered.map(({ title }) => title).join(' · '), open: () => setListing(true), welcome };
+  const showList = listing === 'open' || (listing === 'home' && !welcomed && facts.route.kind === 'home');
+  const tutorials: Tutorials = { offered, listed: offered.map(({ title }) => title).join(' · '), open: () => setListing('open'), welcome };
   return (
     <TutorialContext.Provider value={tutorials}>
       {children}
-      {listing && (
+      {showList && offered.length > 0 && (
         <Dialog
           title={TUTORIAL.title}
           onClose={close}
           actions={
-            <Button variant="secondary" onClick={close}>
+            <Button variant="ghost" onClick={close}>
               {TUTORIAL.later}
             </Button>
           }
         >
-          <List label={TUTORIAL.title} places>
+          <Stack>
             {offered.map((tutorial) => (
-              <ListItem key={tutorial.id} title={tutorial.title} description={tutorial.description} note={`${tutorial.steps.length}단계`} onClick={() => start(tutorial)} />
+              <Stack key={tutorial.id}>
+                <Button variant="primary" onClick={() => start(tutorial)}>{tutorial.title}</Button>
+                <Text variant="note">{tutorial.steps.length}단계 · {tutorial.description}</Text>
+              </Stack>
             ))}
-          </List>
+          </Stack>
         </Dialog>
       )}
       {running && (ended ? <Finish tutorial={running} onClose={() => setRunning('')} /> : <Running tutorial={running} at={at!} facts={facts} onEnd={() => setRunning('')} />)}
@@ -121,7 +127,7 @@ function Running({ tutorial, at, facts, onEnd }: { tutorial: Tutorial; at: numbe
           </Button>
         ) : (
           step.go && (
-            <Button size="sm" onClick={() => navigate(step.go!.route)}>
+            <Button size="sm" onClick={() => navigate(step.go!.route(facts))}>
               {step.go.label}
             </Button>
           )

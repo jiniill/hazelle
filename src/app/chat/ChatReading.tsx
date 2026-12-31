@@ -1,11 +1,12 @@
 import { setLook } from '../../runtime/library/characters';
+import { ScopeTag } from '../common/ScopeTag';
 import { presetOf } from '../common/reading';
 import { GlideRows, HidePicturesRow, presetChoices, ReadingRows, ReplyRow } from '../common/ReadingRows';
 import { PRESET, PRESET_GONE, PRESET_GONE_CHIP, RESET, SAVE_FAILED, READING_SETTINGS } from '../common/words';
 import { useDisplay } from '../display';
 import { useStore } from '../session';
 import { useToast } from '../toast';
-import { Button, ChoiceGroup, Dialog, Row, SettingRow, Stack, Switch } from '../ui';
+import { Button, ChoiceGroup, Dialog, Row, SettingGroup, SettingRow, Stack, Switch } from '../ui';
 
 type Held = { id: string; look: string | undefined } | null;
 
@@ -15,11 +16,16 @@ export function ReadingDialog({ character, onClose }: { character: Held; onClose
   return (
     <Dialog title={READING_SETTINGS} onClose={onClose}>
       <Stack gap="related">
-        <PresetRow character={character} />
-        <HidePicturesRow />
-        <ReadingRows fontHeld={find(character?.look) !== undefined} />
-        <ReplyRow />
-        <GlideRows />
+        <Row kind="tags">
+          <ScopeTag scope="device" help="이 캐릭터에 고정한 프리셋을 제외하고 이 기기에만 적용돼요." />
+        </Row>
+        <SettingGroup label={READING_SETTINGS}>
+          <PresetRow character={character} />
+          <HidePicturesRow />
+          <ReadingRows fontHeld={find(character?.look) !== undefined} />
+          <ReplyRow />
+          <GlideRows />
+        </SettingGroup>
         <Row kind="actions">
           <Button variant="link" size="sm" onClick={reset}>
             {RESET}
@@ -44,6 +50,7 @@ function PresetRow({ character }: { character: Held }) {
     <>
       <SettingRow
         label={PRESET.noun}
+        action={held && <ScopeTag scope="character" />}
         error={gone ? PRESET_GONE : undefined}
         control={
           <ChoiceGroup

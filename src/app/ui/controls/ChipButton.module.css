@@ -1,5 +1,5 @@
 .chip {
-  composes: fillOpen from '../foundation/hover.module.css';
+  composes: fillOpen reach from '../foundation/hover.module.css';
   display: flex;
   align-items: center;
   gap: var(--space-4);
@@ -13,6 +13,12 @@
   color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
+}
+
+@media (pointer: coarse) {
+  .chip::after {
+    content: var(--chip-reach, none);
+  }
 }
 
 .field {
@@ -84,5 +90,18 @@
 
   .phoneIcon .label {
     display: none;
+  }
+}
+
+@container chat-header (width) {
+  .chip:not(.value) {
+    min-width: 0;
+    max-width: var(--chip-max-width);
+  }
+
+  @media (pointer: coarse) {
+    .chip {
+      height: var(--chat-chip-height, var(--control-md));
+    }
   }
 }

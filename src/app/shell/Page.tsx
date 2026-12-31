@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Stored } from '../../model/kinds';
 import { OPENING_MESSAGES } from '../../model/chat';
 import { entryOf } from '../../connectors/types';
@@ -11,7 +11,7 @@ import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
 import { GuestLine } from '../common/GuestNotice';
 import { Missing, type Absent } from '../common/Missing';
-import { ScreenLoad, screenChunk } from '../common/ScreenLoad';
+import { ScreenLoad, overlayChunk, screenChunk } from '../common/ScreenLoad';
 import { findStarred } from '../common/RolePicker';
 import { NO_CHARACTER, CHAT_LOADING } from '../common/words';
 import { useWorn } from '../display';
@@ -78,7 +78,7 @@ const TranslatorScreen = screenChunk(() => import('../tools/TranslatorScreen'), 
 const SpeakerScreen = screenChunk(() => import('../tools/SpeakerScreen'), (module) => module.SpeakerScreen);
 const CalculatorScreen = screenChunk(() => import('../tools/CalculatorScreen'), (module) => module.CalculatorScreen);
 const SearchScreen = screenChunk(() => import('../search/SearchScreen'), (module) => module.SearchScreen);
-const ChatSide = screenChunk(() => import('./ChatSide'), (module) => module.ChatSide);
+const ChatSide = overlayChunk(() => import('./ChatSide'), (module) => module.ChatSide);
 
 // Start with the requested route, even while Layout is still showing the previous page during a chat's load.
 export function usePreparePage(kind: Route['kind']) {
@@ -387,7 +387,10 @@ function DraftPage({ id, back }: { id: string; back: Back }) {
 
 function ConnectionPage({ at, back }: { at: At<'connection'>; back: Back }) {
   const stored = useStored('connection', at.id);
-  return stored ? <ConnectionModelsScreen key={stored.id} stored={stored} back={back} /> : <Missing what="connection" back={back} />;
+  // A cached screen can mount with the settings window. Its dialog must join the focus and Escape stack last.
+  const [ready, setReady] = useState(!at.credentials);
+  useEffect(() => setReady(true), []);
+  return stored ? <ConnectionModelsScreen key={stored.id} stored={stored} credentials={ready && at.credentials} back={back} /> : <Missing what="connection" back={back} />;
 }
 
 function ModelPage({ at, back }: { at: At<'model'>; back: Back }) {

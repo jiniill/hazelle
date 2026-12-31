@@ -12,7 +12,7 @@ import { choices, SIDE, lookOf, presetOf, type Preset } from '../common/reading'
 import { usePresetActs } from '../common/usePresetActs';
 import { useTypedNumber } from '../common/typed';
 import { reader } from '../common/typedNumber';
-import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, DEVICE_ONLY, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, READING_RAIL, REPLY_INK, SAVE_FAILED } from '../common/words';
+import { MOVE_FAILED, CHAT_LOOK, DETAIL, detailLabel, DEVICE, scopeTag, PICTURE_PLACE, PRESET, PRESET_GONE, PRESET_GONE_CHIP, READING_RAIL, REPLY_INK, SAVE_FAILED } from '../common/words';
 import { useDisplay } from '../display';
 import { useSettings, useStore } from '../session';
 import { DeviceSettings } from './DeviceSettings';
@@ -58,6 +58,17 @@ export function DisplayScreen({ back }: { back: Back | null }) {
     );
   return (
     <DeviceSettings page="display" back={back}>
+      <Section title="텍스트" tag={scopeTag('device')}>
+        <SettingGroup label="텍스트">
+          <ReadingRows />
+          <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />
+          <SettingRow
+            label={READING_RAIL}
+            help="화면보다 긴 메시지를 스크롤할 때 어디쯤인지 왼쪽 세로선으로 보여 줘요."
+            control={<Switch label={READING_RAIL} checked={display.readingRail} onChange={(readingRail) => changeDisplay({ readingRail })} />}
+          />
+        </SettingGroup>
+      </Section>
       <Section
         title={PRESET.noun}
         note={unread > 0 ? `읽지 못한 ${PRESET.noun} ${unread}개` : undefined}
@@ -96,7 +107,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
         </Disclosure>
       </Section>
       {acts.dialog}
-      <Section title="색" tag={{ label: DEVICE_ONLY }}>
+      <Section title="색" tag={scopeTag('device')}>
         <SettingGroup label="색">
           <SettingRow label="모드" control={<ChoiceGroup layout="fit" label="모드" options={choices(MODE)} value={display.mode} onChange={(mode) => changeDisplay({ mode })} />} />
           <SettingRow
@@ -109,7 +120,7 @@ export function DisplayScreen({ back }: { back: Back | null }) {
           <SettingRow label="강조" control={<ChoiceGroup label="강조" options={colorChoices('accent', ACCENT)} value={display.accent} onChange={(accent) => changeDisplay({ accent })} />} />
         </SettingGroup>
       </Section>
-      <Section title="이미지" tag={{ label: DEVICE_ONLY }}>
+      <Section title="이미지" tag={scopeTag('device')}>
         <SettingGroup label="이미지">
           <HidePicturesRow />
           <PictureWidestRow />
@@ -132,17 +143,6 @@ export function DisplayScreen({ back }: { back: Back | null }) {
             label="캐릭터 이미지 크게 보기"
             help={{ text: '넓은 화면에서 채팅 옆에 캐릭터 이미지를 크게 띄워요.', demo: { name: 'portrait' } }}
             control={<Switch label="캐릭터 이미지 크게 보기" checked={display.portrait} onChange={(portrait) => changeDisplay({ portrait })} />}
-          />
-        </SettingGroup>
-      </Section>
-      <Section title="텍스트" tag={{ label: DEVICE_ONLY }}>
-        <SettingGroup label="텍스트">
-          <ReadingRows />
-          <SettingRow label="대사 따옴표" control={<ChoiceGroup layout="fit" label="대사 따옴표" options={choices(QUOTE_SHAPE)} value={display.quotes} onChange={(quotes) => changeDisplay({ quotes })} />} />
-          <SettingRow
-            label={READING_RAIL}
-            help="화면보다 긴 메시지를 스크롤할 때 어디쯤인지 왼쪽 세로선으로 보여 줘요."
-            control={<Switch label={READING_RAIL} checked={display.readingRail} onChange={(readingRail) => changeDisplay({ readingRail })} />}
           />
         </SettingGroup>
       </Section>

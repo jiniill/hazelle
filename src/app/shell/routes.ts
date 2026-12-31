@@ -34,7 +34,7 @@ export type Route =
   | { kind: 'connect'; type: ConnectionType }
   // '' when there was none.
   | { kind: 'connect-direct'; address: string }
-  | { kind: 'connection'; id: string }
+  | { kind: 'connection'; id: string; credentials?: true }
   // pane: the prompt editor's tab that is open, which a door to a prompt's 토글, 모델, 이미지 or 기본 변수 names; null, its blocks.
   // block: the block open in its place, none for the list of blocks.
   // place on a list of things that folders hold: a folder's id, or null for the top.
@@ -156,7 +156,7 @@ export function parseRoute(at: string): Route {
   if (top === 'connections') {
     if (id === undefined) return { kind: 'connections' };
     if (id !== 'new') {
-      return ID.test(id) && sub === undefined ? { kind: 'connection', id } : HOME;
+      return ID.test(id) && sub === undefined ? { kind: 'connection', id, ...(params.get('credentials') === '1' && { credentials: true }) } : HOME;
     }
     if (sub === undefined) return { kind: 'add-connection' };
     if (sub === DIRECT) return { kind: 'connect-direct', address: params.get('address') ?? '' };
@@ -291,7 +291,7 @@ export function href(route: Route): string {
     case 'connect-direct':
       return `/connections/new/${DIRECT}${route.address ? `?address=${encodeURIComponent(route.address)}` : ''}`;
     case 'connection':
-      return `/connections/${route.id}`;
+      return `/connections/${route.id}${route.credentials ? '?credentials=1' : ''}`;
     case 'prompts':
       return route.sort ? `${placed('/prompts', route.place)}${route.place ? '&' : '?'}sort=${route.sort}` : placed('/prompts', route.place);
     case 'prompt':

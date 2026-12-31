@@ -5,13 +5,13 @@ import type { Stored } from '../../model/kinds';
 import type { ApiResult } from '../api';
 import { removeIllustration, restoreIllustration } from '../tasks/illustrate';
 import { branchedOf } from '../tools/hands/events';
-import { carryChat, copyChat, copyShown, editMessage, removeMessage, removeMessages, restoreMessage, restoreMessages, restoreRaw, selectVersion, type Carrying, type Copy } from './chat-log';
+import { carryChat, copyChat, copyShown, editMessage, removeMessages, restoreMessages, restoreRaw, selectVersion, type Carrying, type Copy } from './chat-log';
 import type { Session } from '../session';
 
 // The user's own acts on a chat's messages, each told to the chat's tools once it is saved (Hazelle change and branch
 // events). A script's writes, another device's and 다시 생성 (a reply event) tell nothing here.
 
-type Acting = Pick<Session, 'store' | 'scriptCommands'>;
+type Acting = Pick<Session, 'store' | 'scriptCommands' | 'talk'>;
 
 const told = <T>(saved: ApiResult<T>, tell: () => void): ApiResult<T> => {
   if (saved.ok) tell();
@@ -27,23 +27,33 @@ export async function editShown(session: Acting, chat: string, message: Message,
   return told(await editMessage(session.store, chat, message, text, translation, id), () => tellAt(session, chat, message.id, { kind: 'edit', replaced: shown(message).id }));
 }
 
-export async function pickVersion(session: Acting, chat: string, message: Message, index: number) {
-  return told(await selectVersion(session.store, chat, message.id, message.versions[index]!.id), () => tellAt(session, chat, message.id, { kind: 'select', previous: shown(message).id }));
+async function switchVersion(session: Acting, chat: string, message: string, version: string, previous: string | undefined, hides?: string) {
+  return told(await selectVersion(session.store, chat, message, version, hides), () => tellAt(session, chat, message, { kind: 'select', previous }));
 }
+
+export const pickVersion = (session: Acting, chat: string, message: Message, index: number) =>
+  switchVersion(session, chat, message.id, message.versions[index]!.id, shown(message).id);
 
 // The version shown changes to the copy, so the tools are told of a switch.
 export async function copyVersion(session: Acting, chat: string, message: Message) {
   return told(await copyShown(session.store, chat, message), () => tellAt(session, chat, message.id, { kind: 'select', previous: shown(message).id }));
 }
 
-// The message as it was: read before it goes.
-export async function deleteMessage(session: Acting, chat: string, message: Message) {
-  const at = session.scriptCommands.at(chat, message.id);
-  return told(await removeMessage(session.store, chat, message.id), () => at && session.scriptCommands.changed(chat, { ...at, kind: 'delete' }));
-}
+export function deleteMessage(session: Acting, chat: string, message: Message) {
+  const neighbour = message.versions[message.selected === 0 ? 1 : message.selected - 1];
+  if (!neighbour) return { version: false, saved: deleteMessages(session, chat, [message]), undo: () => undeleteMessages(session, chat, [message]) };
 
-export async function undeleteMessage(session: Acting, chat: string, message: Message) {
-  return told(await restoreMessage(session.store, chat, message.id), () => tellAt(session, chat, message.id, { kind: 'restore' }));
+  // The message remains in the story. Tools see a switch in both directions.
+  const removed = shown(message).id;
+  return {
+    version: true,
+    saved: switchVersion(session, chat, message.id, neighbour.id, removed, removed),
+    // A reply being written stands on the version shown, so the switch back waits for its end.
+    undo: () => session.store.withChat(chat, async () => {
+      await session.talk.idle(chat);
+      return switchVersion(session, chat, message.id, removed, session.scriptCommands.at(chat, message.id)?.version);
+    }),
+  };
 }
 
 // A message and every one after it, as one act. Each is told as its own delete, the last first, so every index told

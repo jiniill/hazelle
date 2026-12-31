@@ -1,5 +1,5 @@
 import { ImageOff, MessageSquareOff } from 'lucide-react';
-import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { useEffect, useRef, type ComponentProps, type KeyboardEvent } from 'react';
 import type { GapCause } from '../../contracts/auto-diagnosis';
 import { refOf } from '../../connectors/assignment';
 import { importable } from '../../engine/import/extensions';
@@ -7,7 +7,6 @@ import { previewLine, shown } from '../../model/chat';
 import { toolId } from '../../model/tool';
 import type { Thread } from '../../model/memory';
 import type { DraftAttachment } from '../../runtime/device/drafts';
-import { grantReturn } from '../../runtime/account/grant';
 import { leavingCauses } from '../../runtime/tasks/memory-view';
 import type { Blocked } from '../../runtime/chat/turn-context';
 import type { Reading } from '../../runtime/tasks/speech';
@@ -16,20 +15,20 @@ import { FEATURE_ICONS } from '../common/featureIcons';
 import { withParticle } from '../common/particles';
 import { ACTS } from '../common/acts';
 import { count } from '../common/typedNumber';
-import { ANSWER, NO_PICTURES, UNKNOWN_PICTURES, PICK_MODEL, MESSAGE_FIELD, REGEX_OFF, TAKE_UP } from '../common/words';
+import { ANSWER, FIRST_KEY, FREE_START, NO_CHAT_MODELS, NO_PICTURES, UNKNOWN_PICTURES, PICK_MODEL, MESSAGE_FIELD, REGEX_OFF, TAKE_UP } from '../common/words';
 import { LEAVING } from './memory';
+import { starredModels } from '../common/RolePicker';
 import type { PromptDoor } from '../common/TaskPrompt';
 import { navigate } from '../shell/router';
-import { SHORTCUTS, typing, useSendKeys, useShortcut } from '../shortcuts';
+import { SHORTCUTS, typingForShortcut, useSendKeys, useShortcut } from '../shortcuts';
 import { useDisplay } from '../display';
 import { useConnections, useRemembering, useSettings, useTools } from '../session';
 import { useImport } from '../common/importing';
-import { Attachments, type Attached, Avatar, Callout, Composer, DropOverlay, Hint, pressed, pressedKey, SendButton, SendNote, titled, useAside, useFileDrop, useMenuOpener } from '../ui';
+import { Attachments, type Attached, Avatar, Callout, Composer, DropOverlay, hasFinePointer, Hint, pressed, pressedKey, SendButton, SendNote, titled, useAside, useFileDrop, useMenuOpener } from '../ui';
 import { ChatAsk } from './ChatAsk';
 import { characterFace } from './ChatMessage';
 import { attachTool } from './ChatAttach';
 import { ChatCache } from './ChatCache';
-import { ChatFirstKey, FIRST_KEY, UNCONNECTED } from './ChatFirstKey';
 import { ChatModel } from './ChatModel';
 import { composerTool } from './ChatComposerTools';
 import { illustrateTool } from './ChatIllustrate';
@@ -85,6 +84,21 @@ function speechPlayer({ messages, texts, names: { character }, flipped, heard, a
   };
 }
 
+export function useComposerFocus(focusRequests: number, occupied: boolean) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (occupied || !hasFinePointer()) return;
+    const active = document.activeElement;
+    // The sidebar and its opening control can survive the change of chat.
+    if (active && active !== document.body) {
+      if (focusRequests || !active.matches('aside a[aria-current], aside button')) return;
+      if (active.closest('[data-side-panel], [role="dialog"], [role="menu"]')) return;
+    }
+    input.current?.focus({ preventScroll: true });
+  }, [focusRequests]);
+  return input;
+}
+
 // fold: ChatScreen's, which the frame's footer measures by, so the two never disagree.
 export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFold }) {
   const { attachments, takenUp, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
@@ -96,10 +110,10 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
     persona: { onClick: () => actions.openDialog('persona') },
     profile: { onClick: () => navigate(profilePage) },
   };
-  // With nothing connected the model menu has nothing to pick, so the chat says so before anything is sent and takes
-  // the first key itself. Open again on the way back from a provider's sign-in, whose key the form inside takes.
-  const [keying, setKeying] = useState(() => grantReturn() !== null);
-  const unconnected = useConnections().length === 0;
+  const connections = useConnections();
+  const unconnected = connections.length === 0;
+  const needsModel = 'kind' in route && !starredModels(connections, 'main').length;
+  const connect = () => actions.openDialog('first-key');
   const editPrompt = (door: PromptDoor) => actions.side(promptEditor(door));
   const storedTools = useTools();
   const aside = useAside();
@@ -129,7 +143,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
       onOpen: actions.tool,
     })),
   ];
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useComposerFocus(chat.focusRequests, !!(chat.search || chat.dialog || chat.editing || chat.reshaping));
   const remembering = useRemembering();
   const indexing = chat.features.memory && chat.id !== null ? remembering.indexing.get(chat.id) : undefined;
   const { enterSends } = useDisplay().display;
@@ -147,9 +161,8 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
 
   return (
     <>
-      {keying && <ChatFirstKey onClose={() => setKeying(false)} />}
-      {unconnected && <Callout tone="tip" action={{ label: FIRST_KEY, onClick: () => setKeying(true) }}>{UNCONNECTED}</Callout>}
-      {problem && !unconnected && (
+      {needsModel && <Callout tone="tip" action={{ label: unconnected ? FIRST_KEY : PICK_MODEL, onClick: connect }}>{unconnected ? FREE_START : NO_CHAT_MODELS}</Callout>}
+      {problem && !needsModel && (
         <Callout tone="warn" action={{ label: FIX[problem.kind].label, onClick: chips[FIX[problem.kind].chip].onClick }}>
           {describeTurnFailure(problem)}
         </Callout>
@@ -168,6 +181,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
       <ChatAsk id={chat.id} onTyped={() => input.current?.focus()} />
       <DraftComposer
         chat={chat}
+        onSend={needsModel ? connect : actions.send}
         inputRef={input}
         compact={fold.folded}
         onOpen={fold.open}
@@ -194,27 +208,24 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
 }
 
 // The tools, menus and notes passed in stay mounted and untouched while the draft changes.
-function DraftComposer({ chat, ...parts }: { chat: OpenChat } & Omit<ComponentProps<typeof Composer>, 'value' | 'onChange' | 'onKeyDown' | 'actions'>) {
+function DraftComposer({ chat, onSend, ...parts }: { chat: OpenChat; onSend: () => void } & Omit<ComponentProps<typeof Composer>, 'value' | 'onChange' | 'onKeyDown' | 'actions'>) {
   const { messages, last, busy, actions } = chat;
-  const input = parts.inputRef;
   const draft = useDraft(chat.draftKey);
   const typed = draft.text.trim() !== '' || chat.attachments.draft.length > 0;
   const sendKeys = useSendKeys();
-  // Moving through the story works where no text is typed: outside a text field, or in this one while it is empty.
-  const free = (event?: globalThis.KeyboardEvent) => !typing(event) || (event!.target === input.current && draft.text === '');
   useShortcut('storyStep', (event) => {
-    if (!free(event)) return false;
+    if (typingForShortcut(event)) return false;
     actions.step(event?.key === 'ArrowDown' ? 'down' : 'up');
   });
   useShortcut('storyEnds', (event) => {
-    if (!free(event)) return false;
+    if (typingForShortcut(event)) return false;
     actions.toEnd(event?.key === 'End' ? 'down' : 'up');
   });
 
   function onKey(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (pressed(event, sendKeys)) {
       event.preventDefault();
-      void actions.send();
+      onSend();
       return;
     }
     if (busy && pressed(event, SHORTCUTS.stop.keys)) {
@@ -246,7 +257,7 @@ function DraftComposer({ chat, ...parts }: { chat: OpenChat } & Omit<ComponentPr
         streaming={busy}
         disabled={!busy && chat.toolInput !== null}
         title={busy ? titled(SHORTCUTS.stop.label, SHORTCUTS.stop.keys) : titled(typed ? SHORTCUTS.send.label : ANSWER, sendKeys)}
-        onClick={() => (busy ? actions.stop() : void actions.send())}
+        onClick={busy ? actions.stop : onSend}
       />
     }
   />;

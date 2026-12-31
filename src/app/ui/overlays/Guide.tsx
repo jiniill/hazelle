@@ -56,8 +56,7 @@ const GAP = 8;
 type Box = { left: number; top: number; right: number; bottom: number };
 type Size = { width: number; height: number };
 
-// Right of the control, else left of it, else under it, or over it first when above (what comes next is under the
-// control): the first spot that stays on the screen by edge and covers nothing kept, or null, docked.
+// A control marked above belongs to a row whose words must stay clear on either side.
 export function coachSpot(at: Box, note: Size, screen: Size, edge: number, above: boolean, covers: (box: Box) => boolean) {
   const within = (value: number, size: number, room: number) => Math.min(Math.max(value, edge), room - size - edge);
   const fits = (start: number, size: number, room: number) => start >= edge && start + size + edge <= room;
@@ -65,7 +64,7 @@ export function coachSpot(at: Box, note: Size, screen: Size, edge: number, above
   const upright = (top: number) => (fits(top, note.height, screen.height) ? { left: within(at.left, note.width, screen.width), top } : null);
   const over = upright(at.top - GAP - note.height);
   const below = upright(at.bottom + GAP);
-  const spots = [beside(at.right + GAP), beside(at.left - GAP - note.width), ...(above ? [over, below] : [below, over])];
+  const spots = above ? [over, below] : [beside(at.right + GAP), beside(at.left - GAP - note.width), below, over];
   return spots.find((spot) => spot !== null && !covers({ ...spot, right: spot.left + note.width, bottom: spot.top + note.height })) ?? null;
 }
 

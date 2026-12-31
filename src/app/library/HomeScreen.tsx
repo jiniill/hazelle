@@ -10,7 +10,7 @@ import { navigate } from '../shell/router';
 import { ActionCard, Button, Columns, GuideMark, Intro, Row, Screen, Stack } from '../ui';
 import { useImport } from '../common/importing';
 import { useNewCharacter } from './useCharacterActions';
-import { LINK_IMPORT, MOVE_IN } from '../common/words';
+import { FREE_START, LINK_IMPORT, MOVE_IN } from '../common/words';
 
 export function Welcome() {
   const connections = useConnections();
@@ -23,7 +23,7 @@ export function Welcome() {
   return (
     <Stack gap="section">
       <Row kind="spread">
-        <Intro title={chats.length ? '어디서 이어 갈까요?' : '비어 있어요'} />
+        <Intro title={chats.length ? '어디서 이어 갈까요?' : '어떻게 시작할까요?'} />
         {tutorials.offered.length > 0 && (
           <Button variant="ghost" size="sm" icon={TUTORIAL.icon} onClick={tutorials.open}>
             {TUTORIAL.open}
@@ -36,7 +36,7 @@ export function Welcome() {
             <ActionCard tone="accent" icon={ACTS.newChat.icon} title={ACTS.newChat.label} description="캐릭터 없이 모델과 바로 대화해요" onClick={() => navigate({ kind: 'new-chat', character: null })} />
           ) : (
             <GuideMark name={MARKS.connectNew}>
-              <ActionCard tone="accent" icon={Plug} title={newOf('연결')} description="제공자를 선택하고 API 키를 입력해요" onClick={() => navigate({ kind: 'add-connection' })} />
+              <ActionCard tone="accent" icon={Plug} title={newOf('연결')} description={FREE_START} onClick={() => navigate({ kind: 'add-connection' })} />
             </GuideMark>
           )}
           <ActionCard icon={PackageOpen} title={MOVE_IN} description="캐릭터와 채팅, 프롬프트를 한 번에 옮겨요" onClick={move} />

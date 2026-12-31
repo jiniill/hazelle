@@ -193,6 +193,7 @@
   position: sticky;
   bottom: var(--space-16);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-8);
   margin-top: var(--space-24);
@@ -203,7 +204,9 @@
 }
 
 .bar > :first-child {
-  flex-grow: 1;
+  flex: 1 0 var(--selection-count-width);
+  font-variant-numeric: tabular-nums;
+  max-width: 100%;
 }
 
 .window { grid-column: 1 / -1; min-width: 0; }
