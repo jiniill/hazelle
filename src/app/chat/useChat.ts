@@ -451,6 +451,8 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     opening,
     last,
     busy,
+    // An automatic continuation belongs to the same reply. A resumed turn already started elsewhere.
+    newReply: replying?.by && replying.by !== 'app' ? replying.id : null,
     sendNotes,
     found,
     search,

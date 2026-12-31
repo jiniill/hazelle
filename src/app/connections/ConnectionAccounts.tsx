@@ -11,7 +11,7 @@ import { describeMetersFailure } from '../common/failure';
 import { NameDialog } from '../common/NameDialog';
 import { withParticle } from '../common/particles';
 import { monthDay } from '../common/time';
-import { TOKEN_VIEW } from '../common/words';
+import { SIGN_IN_AGAIN, TOKEN_VIEW } from '../common/words';
 import { readTyped } from '../common/typedNumber';
 import { useSession } from '../session';
 import { useToast } from '../toast';
@@ -181,7 +181,7 @@ function AccountRow({ connection, account, group, at, turn, waiting, change, onS
           ))}
           <MenuItem icon={ACTS.retry.icon} label="사용량 다시 확인" onClick={retry} />
           <MenuItem icon={KeyRound} label={TOKEN_VIEW} onClick={onRead} />
-          <MenuItem icon={LogIn} label="다시 로그인" onClick={onSignIn} />
+          <MenuItem icon={LogIn} label={SIGN_IN_AGAIN} onClick={onSignIn} />
           <MenuItem icon={UserMinus} label="빼기" tone="warn" disabled={connection.accounts.length === 1} onClick={onRemove} />
         </MoreMenu>
       }
@@ -240,7 +240,7 @@ function AccountSignIn({ signIn, again, onClose, onApproved }: { signIn: SignIn;
     onApproved(secret, name);
     return null;
   });
-  const title = again ? `${accountName(again)} 다시 로그인` : `${signIn.site} 계정 추가`;
+  const title = again ? `${accountName(again)} ${SIGN_IN_AGAIN}` : `${signIn.site} 계정 추가`;
   return (
     <Section level={3} title={title}>
       {stage.step === 'failed' ? (

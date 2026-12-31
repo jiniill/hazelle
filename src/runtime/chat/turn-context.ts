@@ -92,6 +92,7 @@ export function gatherTurn(session: Pick<Session, 'store' | 'read'>, chat: strin
   const at = message === null ? messages.length : messages.findIndex((candidate) => candidate.id === message);
   if (at === -1) return null;
   const index = 'version' in target ? messages[at]!.versions.findIndex((version) => version.id === target.version) : -1;
+  if ('version' in target && index === -1) return null;
   const version = messages[at]?.versions[index];
   // 이어 쓰기 continues the version it names. So does 다시 시도 on a continuation that failed, so that neither the text
   // it continues nor the calls its receipt carries are dropped.

@@ -142,7 +142,7 @@ const text = { at: num, text: str, receipt: orNull(isRecord) };
 const ENTRIES = {
   message: shape({ role: str, ...text }),
   version: shape({ message: str, replaces: orNull(str), edit: bool, ...text }),
-  select: shape({ message: str, version: str, at: num }),
+  select: shape({ message: str, version: str, at: num, visibility: (value) => value === undefined || value === 'restore' || shape({ hide: str })(value) }),
   delete: shape({ message: str, at: num }),
   restore: shape({ message: str, at: num }),
   cost: shape({ replyId: str, cost: orNull(isRecord), at: num }),

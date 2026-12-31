@@ -1,16 +1,27 @@
 import { GitBranch } from 'lucide-react';
-import { Fragment, useLayoutEffect, useMemo, useRef } from 'react';
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ACTS } from '../common/acts';
 import { day } from '../common/time';
 import { carriedOn, deletedChat, FORGET_ORIGIN, LINEAGE, SEE_ORIGINAL, CHAT_LOADING, CHAT_SHOW_FAILED } from '../common/words';
-import { useChatSummary } from '../session';
+import { useChatSummary, useSession } from '../session';
 import { navigate } from '../shell/router';
-import { Callout, Divider, Empty, Progress, Text, TimePinContext, Viewport } from '../ui';
+import { Callout, Divider, Empty, Progress, ReplyStatus, Text, TimePinContext, Viewport } from '../ui';
 import { useChatEdits } from './ChatEdits';
 import { ChatMessage } from './ChatMessage';
 import { ChatState } from './ChatState';
 import { messageRow } from './messageRow';
 import type { OpenChat } from './useChat';
+
+// A turn can end without a reply. Only the receipt cue confirms arrival, once even with automatic continuation.
+const ReplyAnnouncement = memo(function ReplyAnnouncement({ chat, writing }: { chat: string; writing: string | null }) {
+  const { cues } = useSession();
+  const [received, setReceived] = useState(false);
+  useEffect(() => cues.subscribe((moment, id) => {
+    if (id === chat && moment === 'reply-received') setReceived(true);
+  }), [cues, chat]);
+  useEffect(() => { if (writing) setReceived(false); }, [writing]);
+  return <ReplyStatus>{writing ? '응답을 쓰고 있어요.' : received ? '응답이 도착했어요.' : ''}</ReplyStatus>;
+});
 
 export function ChatLog({ chat }: { chat: OpenChat }) {
   const { item, messages, card, notUsed, personaNote, editing, timePin, modelMenu, actions } = chat;
@@ -36,6 +47,7 @@ export function ChatLog({ chat }: { chat: OpenChat }) {
     <Callout tone="warn" action={{ label: ACTS.retry.label, onClick: chat.retryDisplay }}>{CHAT_SHOW_FAILED}</Callout>
   );
   return <>
+    <ReplyAnnouncement chat={chat.chatId} writing={chat.newReply} />
     {notUsed && <Text variant="note" align="center">{notUsed}</Text>}
     {personaNote && <Text variant="note" align="center">{personaNote}</Text>}
     {messages.length === 0 && carried}

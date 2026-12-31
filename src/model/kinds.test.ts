@@ -133,6 +133,14 @@ it('reads a connection’s retry count, location and long context as absent or t
   expect(isValue('connection', { ...connection, longContext: false })).toBe(false);
 });
 
+it('accepts old selects and version removal or undo, rejecting a malformed target', () => {
+  const select = { type: 'select', message: 'm', version: 'v', at: 1 };
+  expect(isValue('entry', select)).toBe(true);
+  expect(isValue('entry', { ...select, visibility: { hide: 'm' } })).toBe(true);
+  expect(isValue('entry', { ...select, visibility: 'restore' })).toBe(true);
+  expect(isValue('entry', { ...select, visibility: { hide: 1 } })).toBe(false);
+});
+
 it('reads a reply\'s tool calls with the plugin each named or, saved before that was kept, without', () => {
   const asked = { id: 'c1', name: 'p1_roll', arguments: '{}', result: null };
   const version = { type: 'version', message: 'm', replaces: null, edit: false, at: 1, text: 'Rolled.', receipt: { tools: [asked] } };

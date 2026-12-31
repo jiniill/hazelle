@@ -118,6 +118,7 @@ export function withTurn(messages: Message[], turn: Turn | null, chat: string): 
   const message = out[index];
   if (!message) return out;
   const slot = reply.replaces === null ? -1 : message.versions.findIndex((existing) => existing.id === reply.replaces);
+  if (reply.replaces !== null && slot === -1) return out;
   // A continuation stands for the version it continues while it is written, so the pictures under that one stay under it.
   const before = message.versions[slot];
   const stood = before && continued({ id: reply.id, replaces: reply.replaces, seed: reply.continues?.seed }) ? { earlier: [...(before.earlier ?? []), before.id] } : {};
