@@ -8,6 +8,16 @@ import { navigate } from '../shell/router';
 import { ChatFirstKey } from './ChatFirstKey';
 
 const model = bareModel('chat');
+const chat = { title: null, character: null, models: {} };
+const pickModel = vi.fn();
+const ref = { connection: 'b', model: model.id };
+const store = {
+  get: (kind: string, id: string) => {
+    if (kind === 'settings') return { value: { models: { main: ref } } };
+    if (kind === 'connection' && id === ref.connection) return { id, value: { starred: [model] } };
+    return null;
+  },
+};
 const load = vi.fn(async () => ({ ok: true, models: [model] }));
 const pick = vi.fn();
 const flush = vi.fn();
@@ -20,7 +30,7 @@ let add: () => void;
 let signIn: () => void;
 let focused: boolean | undefined;
 const pass = ({ children }: { children: ReactNode }) => children;
-vi.mock('../session', () => ({ useConnections: () => connections, useSession: () => ({ store: { get: () => null }, catalogs: { load }, drafts: { flush } }) }));
+vi.mock('../session', () => ({ useConnections: () => connections, useSession: () => ({ store, catalogs: { load }, drafts: { flush } }) }));
 vi.mock('../shell/router', () => ({ navigate: vi.fn() }));
 vi.mock('../../runtime/account/grant', () => ({ grantReturn: () => null, grantPage: async () => 'https://openrouter.ai/auth' }));
 vi.mock('../../runtime/account/trial', async (original) => ({
@@ -49,12 +59,12 @@ afterEach(() => {
 });
 
 it.each([false, true])('focuses model search and adds to the existing connection (choice required %s)', async (multiple) => {
-  pick.mockResolvedValue({ ok: true });
+  pick.mockResolvedValue({ ok: true, data: model.id });
   connections = multiple ? [first, second] : [second];
   const close = vi.fn();
   const root = probeRoot();
   try {
-    await act(async () => root.render(<ChatFirstKey onClose={close} />));
+    await act(async () => root.render(<ChatFirstKey chat={chat} pickModel={pickModel} onClose={close} />));
     if (multiple) {
       expect(load).not.toHaveBeenCalled();
       await act(async () => choose('b'));
@@ -64,6 +74,25 @@ it.each([false, true])('focuses model search and adds to the existing connection
     expect(close).not.toHaveBeenCalled();
     await act(async () => add());
     expect(pick).toHaveBeenCalledWith(expect.anything(), 'b', model);
+    expect(pickModel).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalledOnce();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it('replaces a missing chat override and closes only after pickModel succeeds', async () => {
+  pick.mockResolvedValue({ ok: true, data: model.id });
+  connections = [second];
+  const missing = { ...chat, models: { main: { connection: 'b', model: 'gone' } } };
+  const close = vi.fn();
+  const root = probeRoot();
+  try {
+    await act(async () => root.render(<ChatFirstKey chat={missing} pickModel={pickModel} onClose={close} />));
+    await act(async () => add());
+    expect(pickModel).toHaveBeenCalledExactlyOnceWith(ref, expect.any(Function));
+    expect(close).not.toHaveBeenCalled();
+    pickModel.mock.lastCall![1]();
     expect(close).toHaveBeenCalledOnce();
   } finally {
     act(() => root.unmount());
@@ -73,7 +102,7 @@ it.each([false, true])('focuses model search and adds to the existing connection
 it('links to the key page and closes the dialog to open all providers and direct connections', () => {
   connections = [];
   const close = vi.fn();
-  const html = renderToStaticMarkup(<ChatFirstKey onClose={close} />);
+  const html = renderToStaticMarkup(<ChatFirstKey chat={chat} pickModel={pickModel} onClose={close} />);
   expect(html).toContain(`href="${KEY_PAGES.openai}"`);
   other();
   expect(close).toHaveBeenCalledOnce();
@@ -86,7 +115,7 @@ it('waits for draft persistence before leaving for provider sign-in', async () =
   vi.stubGlobal('location', { origin: 'https://example.org', pathname: '/chats/new', assign });
   let saved!: () => void;
   flush.mockReturnValue(new Promise<void>((resolve) => { saved = resolve; }));
-  renderToStaticMarkup(<ChatFirstKey onClose={vi.fn()} />);
+  renderToStaticMarkup(<ChatFirstKey chat={chat} pickModel={pickModel} onClose={vi.fn()} />);
   signIn();
   await Promise.resolve();
   expect(flush).toHaveBeenCalledOnce();

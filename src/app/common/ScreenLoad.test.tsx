@@ -8,6 +8,7 @@ import { ScreenLoad, overlayChunk, screenChunk } from './ScreenLoad';
 let failures = 0;
 let waits = 0;
 let retry: () => void;
+let refresh: (() => void) | undefined;
 let close: () => void;
 vi.mock('../../runtime/installation', async (actual) => ({ ...(await actual<object>()), releaseMoved: vi.fn(async () => null) }));
 vi.mock('../ui', () => ({
@@ -18,6 +19,7 @@ vi.mock('../ui', () => ({
   },
   Button: ({ children, onClick }: { children: string; onClick: () => void }) => {
     if (children === '다시 시도') retry = onClick;
+    if (children === '새로고침') refresh = onClick;
     return null;
   },
   Dialog: ({ children, onClose }: { children: unknown; onClose: () => void }) => {
@@ -92,7 +94,10 @@ it('shares an in-flight start and draws the latest props as soon as the chunk ar
   await act(() => root.unmount());
 });
 
-it('closes or retries a failed panel without taking down its chat, and reports the error', async () => {
+it('offers reload on a failed panel and lets it close or retry without taking down its chat', async () => {
+  const reload = vi.fn();
+  vi.stubGlobal('location', { reload });
+  refresh = undefined;
   const left = vi.fn();
   function Chat() {
     useEffect(() => left, []);
@@ -109,6 +114,8 @@ it('closes or retries a failed panel without taking down its chat, and reports t
   expect(waits).toBe(0);
   expect(left).not.toHaveBeenCalled();
   expect(recentProblems().some(({ text }) => text.includes('panel offline'))).toBe(true);
+  refresh!();
+  expect(reload).toHaveBeenCalledOnce();
   close();
   expect(dismiss).toHaveBeenCalledOnce();
   await act(() => retry());

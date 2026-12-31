@@ -73,6 +73,62 @@ it('resumes both sides after closing the box and leaving the chat, and clears th
   }
 });
 
+it('reopens a draft after a failed edit save', async () => {
+  const view = editor();
+  vi.mocked(editShown).mockResolvedValueOnce({ ok: false, error: 'storage-full' });
+  try {
+    await view.render(reply);
+    await act(() => view.actions.edit(reply, null));
+    await act(() => view.actions.changeEdit({ text: 'keep me' }));
+    await act(() => view.actions.saveEdit(reply, false));
+    await act(() => view.actions.edit(reply, null));
+    expect(view.editing?.text).toBe('keep me');
+  } finally {
+    await view.close();
+  }
+});
+
+it('keeps newer typing under the same key when a save finishes', async () => {
+  const view = editor();
+  let saved!: () => void;
+  vi.mocked(editShown).mockImplementationOnce(() => new Promise((resolve) => { saved = () => resolve({ ok: true, data: null }); }));
+  try {
+    await view.render(reply);
+    await act(() => view.actions.edit(reply, part));
+    await act(() => view.actions.changePart('first'));
+    await act(() => view.actions.saveEdit(reply, false));
+    await act(() => view.actions.edit(reply, part));
+    expect(view.editing?.part?.value).toBe('first');
+    await act(() => view.actions.changePart('second'));
+    await act(async () => saved());
+    expect(view.editing?.part?.value).toBe('second');
+  } finally {
+    await view.close();
+  }
+});
+
+it('keeps separate drafts when switching versions and cancelling the other edit', async () => {
+  const view = editor();
+  const other = { ...reply, selected: 1, versions: [...reply.versions, { ...reply.versions[0]!, id: 'other' }] };
+  const open = async (message: Shown) => {
+    await view.render(message);
+    await act(() => view.actions.edit(message, null));
+  };
+  try {
+    await open(reply);
+    await act(() => view.actions.changeEdit({ text: 'first' }));
+    await open(other);
+    await act(() => view.actions.changeEdit({ text: 'second' }));
+    await open(reply);
+    expect(view.editing?.text).toBe('first');
+    await act(() => view.actions.cancelEdit());
+    await open(other);
+    expect(view.editing?.text).toBe('second');
+  } finally {
+    await view.close();
+  }
+});
+
 it('keeps a typed or emptied part on the same source lines and uses their current display position', async () => {
   const view = editor();
   try {
@@ -134,14 +190,19 @@ it('ends an edit whose message left the chat from elsewhere', async () => {
   }
 });
 
-it('removes a part as a saved edit that empties its lines on the side it is on', async () => {
+it('removes a part as an edit of its own side without clearing another open draft', async () => {
   const view = editor();
+  const other = message('other');
   vi.stubGlobal('crypto', { randomUUID: () => 'next' });
   try {
-    await view.render(reply);
+    await view.render(other, reply);
+    await act(() => view.actions.edit(other, null));
+    await act(() => view.actions.changeEdit({ text: 'keep me' }));
     await act(() => view.actions.removePart(reply, part));
     expect(vi.mocked(editShown).mock.calls).toEqual([[{ drafts }, 'chat', reply, 'a\nb', '가\n다', 'next']]);
     expect(view.edited).toHaveBeenCalledWith('v', 'next');
+    await act(() => view.actions.edit(other, null));
+    expect(view.editing?.text).toBe('keep me');
   } finally {
     await view.close();
   }

@@ -22,36 +22,40 @@ export function ownScript(url: string): string | null {
   return url.startsWith(bundle) ? url.slice(bundle.length) : null;
 }
 
-const missed = new Map<string, HTMLLinkElement>();
+const missed = new Map<string, { link: HTMLLinkElement; retry?: Promise<void> }>();
 
 export function watchScreenFiles() {
   addEventListener('error', ({ target }) => {
     if (!(target instanceof HTMLLinkElement) || (target.rel !== 'modulepreload' && target.rel !== 'stylesheet')) return;
     const file = ownScript(target.href);
-    if (file && /^[\w.-]+\.(js|css)$/.test(file)) missed.set(target.href, target);
+    if (file && /^[\w.-]+\.(js|css)$/.test(file)) missed.set(target.href, { link: target });
   }, true);
 }
 
-// Vite remembers even a failed stylesheet as preloaded. Replace its link and wait before asking for the script again.
-function retryStyle(url: string) {
-  const link = missed.get(url);
-  if (!link) return Promise.resolve();
-  const next = link.cloneNode() as HTMLLinkElement;
-  return new Promise<void>((resolve, reject) => {
-    next.onload = () => {
-      missed.delete(url);
-      resolve();
-    };
-    next.onerror = () => reject(new Error(`Unable to preload CSS for ${url}`));
-    link.replaceWith(next);
-  });
+// Vite remembers every failed stylesheet as preloaded but reports only the first. Concurrent retries share each link.
+function retryStyles() {
+  const loading: Promise<void>[] = [];
+  for (const [url, file] of missed) {
+    if (file.link.rel !== 'stylesheet') continue;
+    file.retry ??= new Promise<void>((resolve, reject) => {
+      const next = file.link.cloneNode() as HTMLLinkElement;
+      next.onload = () => {
+        missed.delete(url);
+        resolve();
+      };
+      next.onerror = () => reject(new Error(`Unable to preload CSS for ${url}`));
+      file.link.replaceWith(next);
+    });
+    loading.push(file.retry);
+  }
+  return Promise.all(loading);
 }
 
 export function screenImport<M>(load: () => Promise<M>) {
   let pending: Promise<M> | undefined;
-  let sheet: string | undefined;
-  return () => pending ??= (sheet ? retryStyle(sheet).then(load) : load()).catch((error: unknown) => {
-    sheet = error instanceof Error ? [...missed.keys()].find((url) => url.endsWith('.css') && error.message.includes(new URL(url).pathname)) : undefined;
+  let retry = false;
+  return () => pending ??= (retry ? retryStyles().then(load) : load()).catch((error: unknown) => {
+    retry = true;
     pending = undefined;
     throw error;
   });

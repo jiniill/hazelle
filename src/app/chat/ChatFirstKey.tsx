@@ -1,20 +1,26 @@
 import { useState } from 'react';
 import type { ConnectionType, Model } from '../../connectors/types';
+import type { Chat } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import { grantReturn } from '../../runtime/account/grant';
 import { pickTrialModel, talkableModels } from '../../runtime/account/trial';
+import { chatModel } from '../../runtime/models/assignment';
 import { addConnection, providerConnection } from '../../runtime/models/connections';
 import { ACTS } from '../common/acts';
 import { describeCatalogFailure, describeFailure, describeKeyFailure } from '../common/failure';
 import { KeyForm, KeyPage, NO_KEY } from '../common/KeyForm';
 import { Connecting, ModelPick, useCatalog } from '../common/ModelPick';
 import { useAttempt } from '../common/useAttempt';
+import type { ChatSettingsActions } from '../common/useChatSettings';
 import { DIRECT_CONNECTION, FIRST_KEY, KEY_KEPT } from '../common/words';
 import { useConnections, useSession } from '../session';
 import { navigate } from '../shell/router';
 import { Button, Callout, ChoiceGroup, Dialog, Stack } from '../ui';
 
-export function ChatFirstKey({ onClose }: { onClose: () => void }) {
+type Props = { chat: Chat; pickModel: ChatSettingsActions['pickModel']; onClose: () => void };
+
+export function ChatFirstKey(props: Props) {
+  const { onClose } = props;
   const session = useSession();
   const connections = useConnections();
   const [typed, setTyped] = useState(NO_KEY);
@@ -45,14 +51,14 @@ export function ChatFirstKey({ onClose }: { onClose: () => void }) {
       ) : (
         <Stack>
           {connections.length > 1 && <ChoiceGroup label="연결" showLabel layout="fit" options={connections.map(({ id, value }) => ({ value: id, label: value.label }))} value={connection?.id ?? null} empty="연결 선택" onChange={setPicked} />}
-          {connection && <ConnectionModels key={connection.id} connection={connection} onClose={onClose} />}
+          {connection && <ConnectionModels key={connection.id} connection={connection} {...props} />}
         </Stack>
       )}
     </Dialog>
   );
 }
 
-function ConnectionModels({ connection, onClose }: { connection: Stored<'connection'>; onClose: () => void }) {
+function ConnectionModels({ connection, chat, pickModel, onClose }: Props & { connection: Stored<'connection'> }) {
   const session = useSession();
   const { id, value } = connection;
   const { catalog, retry } = useCatalog(connection);
@@ -62,7 +68,9 @@ function ConnectionModels({ connection, onClose }: { connection: Stored<'connect
     void run(async (signal) => {
       const added = await pickTrialModel(session, id, model);
       if (!added.ok) return describeFailure(added);
-      if (!signal.aborted) onClose();
+      if (signal.aborted) return null;
+      if ('kind' in chatModel(session.store, chat, 'main')) await pickModel({ connection: id, model: added.data }, onClose);
+      else onClose();
       return null;
     });
 

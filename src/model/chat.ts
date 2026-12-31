@@ -181,8 +181,6 @@ export type Translation = {
 // Language values are English names consumed by the prompt. model: 번역 모델, absent for the chat's 보조 모델.
 export type TranslateSwitches = { replies: boolean; input: boolean; reverse?: boolean; original?: boolean; ofSource?: boolean; replyLanguage?: string; inputLanguage?: string; prompt?: string; model?: ModelRef };
 
-export type VersionVisibility = { hide: string } | 'restore';
-
 // Entries are append-only; rev orders them, while at is display-only wall time.
 // Preserve seed across branches, edits and continuations so existing random tags never reroll.
 // staged text has already passed scripts, even after edits. Replay before writes before rendering it.
@@ -196,8 +194,8 @@ export type Entry =
   // replaces null appends a version; otherwise replace the same slot without growing the count.
   // Edits retain the replaced reply's receipt.
   | { type: 'version'; message: string; replaces: string | null; edit: boolean; at: number; text: string; receipt: Receipt | null; seed?: string; translation?: Translation; staged?: true; before?: Writes; reasoning?: string; greeting?: number; raw?: string; direction?: string }
-  // Older tabs see a plain switch to the neighbour, or back to the restored version. Never extend 'delete' for this.
-  | { type: 'select'; message: string; version: string; at: number; visibility?: VersionVisibility }
+  // hides: the version deleted for its neighbour here, which older tabs see as a plain switch. Never extend 'delete' for this.
+  | { type: 'select'; message: string; version: string; at: number; hides?: string }
   | { type: 'delete'; message: string; at: number }
   | { type: 'restore'; message: string; at: number }
   // A cost the provider booked after the reply, for every receipt with this replyId, those a continued reply
@@ -277,6 +275,18 @@ function replay(entries: Stored<'entry'>[]): Pick<FoldedMessage, 'message' | 'de
   let deleted = false;
   const hidden = new Set<Slot>();
   const places = new Map<string, Slot>();
+  const select = (message: Message, slot: Slot, hides?: string) => {
+    if (hides === undefined) {
+      // An undo's switch back, an older tab's pick, or a continuation or edit that finished after the deletion.
+      hidden.delete(slot);
+    } else {
+      const target = places.get(hides);
+      // Two devices may remove opposite versions. A deletion never revives its neighbour or takes the last slot.
+      if (target && target !== slot && message.versions.length - hidden.size > 1) hidden.add(target);
+      if (hidden.has(slot)) return;
+    }
+    message.selected = slot.index;
+  };
   // By a version's own id only: a translation of a replaced version is not its replacement's.
   const own = new Map<string, Version>();
   const edits = new Map<string, Version>();
@@ -360,17 +370,10 @@ function replay(entries: Stored<'entry'>[]): Pick<FoldedMessage, 'message' | 'de
       stand(id, version, edited && ids.get(edited));
       message.versions[slot.index] = version;
       places.set(id, slot);
-      if (!hidden.has(slot)) message.selected = slot.index;
+      select(message, slot);
     } else if (entry.type === 'select') {
       const slot = places.get(entry.version);
-      if (!slot) continue;
-      if (entry.visibility === 'restore') hidden.delete(slot);
-      else if (entry.visibility) {
-        const target = places.get(entry.visibility.hide);
-        // Two devices may remove opposite versions. Only a whole-message delete can take the last one.
-        if (target && target !== slot && message.versions.length - hidden.size > 1) hidden.add(target);
-      }
-      if (!hidden.has(slot)) message.selected = slot.index;
+      if (slot) select(message, slot, entry.hides);
     } else if (entry.type === 'delete') {
       deleted = true;
     } else if (entry.type === 'restore') {

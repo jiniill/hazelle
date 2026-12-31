@@ -41,7 +41,7 @@ export const pickTrialModel = (session: Session, connection: string, model: Mode
 export function startTrialChat(session: Session, id: string, text: string, starter: Starter): Promise<TurnFailure | null> {
   const added = addStarter(session.store, session.files, starter);
   const greetings = projectGreetings([starter.greeting], [crypto.randomUUID()], null)!;
-  const saved: Promise<ApiFailure | null> = added.then((kept) => (kept.ok ? startChat(session.store, id, { title: null, character: kept.data, models: {} }, greetings) : kept));
+  const saved: Promise<ApiFailure | null> = added.then((kept) => (kept.ok ? startChat(session.store, id, { title: null, character: kept.data.id, models: {} }, greetings) : kept));
   return takeTurn(session, id, { kind: 'send', text }, { greeting: greetings.choices[0]!.id, saved });
 }
 

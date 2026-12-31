@@ -1,4 +1,4 @@
-import { shown, type Message, type VersionVisibility } from '../../model/chat';
+import { shown, type Message } from '../../model/chat';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { Attached } from '../../model/illustration';
 import type { Stored } from '../../model/kinds';
@@ -27,8 +27,8 @@ export async function editShown(session: Acting, chat: string, message: Message,
   return told(await editMessage(session.store, chat, message, text, translation, id), () => tellAt(session, chat, message.id, { kind: 'edit', replaced: shown(message).id }));
 }
 
-async function switchVersion(session: Acting, chat: string, message: string, version: string, previous: string | undefined, visibility?: VersionVisibility) {
-  return told(await selectVersion(session.store, chat, message, version, visibility), () => tellAt(session, chat, message, { kind: 'select', previous }));
+async function switchVersion(session: Acting, chat: string, message: string, version: string, previous: string | undefined, hides?: string) {
+  return told(await selectVersion(session.store, chat, message, version, hides), () => tellAt(session, chat, message, { kind: 'select', previous }));
 }
 
 export const pickVersion = (session: Acting, chat: string, message: Message, index: number) =>
@@ -47,8 +47,9 @@ export function deleteMessage(session: Acting, chat: string, message: Message) {
   const removed = shown(message).id;
   return {
     version: true,
-    saved: switchVersion(session, chat, message.id, neighbour.id, removed, { hide: removed }),
-    undo: () => switchVersion(session, chat, message.id, removed, session.scriptCommands.at(chat, message.id)?.version, 'restore'),
+    saved: switchVersion(session, chat, message.id, neighbour.id, removed, removed),
+    undo: () => session.store.withChat(chat, () =>
+      switchVersion(session, chat, message.id, removed, session.scriptCommands.at(chat, message.id)?.version)),
   };
 }
 

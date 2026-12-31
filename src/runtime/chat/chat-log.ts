@@ -2,7 +2,7 @@ import type { Cost } from '../../connectors/types';
 import type { RisuChat } from '../../engine/import/types';
 import { coveredBy, memoryCarried, memoryThrough, placesOf, type Carry } from '../../engine/memory';
 import { defaultVariables, VARIABLE_LIMITS } from '../../engine/render';
-import { CAST_MAX, foldTree, shown, standing, translationOutdated, translationPurpose, type StatusWrite, type AgentRun, type Bookmark, type Chat, type Entry, type VersionVisibility, type Message, type Receipt, type RoomShown, type Translation, type Version, type Writes } from '../../model/chat';
+import { CAST_MAX, foldTree, shown, standing, translationOutdated, translationPurpose, type StatusWrite, type AgentRun, type Bookmark, type Chat, type Entry, type Message, type Receipt, type RoomShown, type Translation, type Version, type Writes } from '../../model/chat';
 import { cachePrintId } from '../../model/cache';
 import { isChatFolderOf } from '../../model/folders';
 import type { Illustration } from '../../model/illustration';
@@ -592,8 +592,8 @@ export const savedElsewhere = (store: ObjectStore, chat: string, id: string, fai
 
 // The user's own acts go through runtime/chat/message-acts, which tells the chat's tools once they are saved; editMessage
 // and copyChat above are its writes too.
-export const selectVersion = (store: ObjectStore, chat: string, message: string, version: string, visibility?: VersionVisibility) =>
-  append(store, chat, { type: 'select', message, version, at: Date.now(), ...(visibility && { visibility }) });
+export const selectVersion = (store: ObjectStore, chat: string, message: string, version: string, hides?: string) =>
+  append(store, chat, { type: 'select', message, version, at: Date.now(), ...(hides && { hides }) });
 
 // A run of messages deleted or restored as one act, in one batch, so a 되돌리기 brings back all of them or none.
 const markAll = (store: ObjectStore, chat: string, messages: string[], type: 'delete' | 'restore') => {

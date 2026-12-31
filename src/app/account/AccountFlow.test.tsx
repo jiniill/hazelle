@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { act, type ReactNode } from 'react';
+import { act, type ComponentProps, type ReactNode } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SessionFacts } from '../../contracts/accounts';
 import { randomBytes } from '../../vault/aead';
@@ -8,21 +8,21 @@ import { USERNAME_TAKEN } from '../common/failure';
 import { probeRoot } from '../ui/probe';
 import type { FirstDoors, Unlocked } from './AccountFlow';
 import type { Stop } from './PasswordScreen';
+import type { SignInScreen } from './SignInScreen';
 
 const seen = vi.hoisted(() => ({
   failure: null as { message: string; onRetry: () => void } | null,
   choice: false,
   password: null as { mode: string; username: string; password?: string; onBack?: () => void; onSignIn?: () => void; onDone: (username: string, password: string) => Promise<Stop | null> } | null,
   recovery: null as { username: string } | null,
-  signIn: null as { username?: string; solo?: boolean; onGuest?: () => void; onPrepare: () => void } | null,
+  signIn: null as ComponentProps<typeof SignInScreen> | null,
 }));
 vi.mock('./UnreachableScreen', () => ({ UnreachableScreen: (props: NonNullable<typeof seen.failure>) => { seen.failure = props; return null; } }));
 vi.mock('./GuestDataScreen', () => ({ GuestDataScreen: () => { seen.choice = true; return null; } }));
 vi.mock('./PasswordScreen', () => ({ PasswordScreen: (props: NonNullable<typeof seen.password>) => { seen.password = props; return null; } }));
 vi.mock('./RecoveryKeyScreen', () => ({ RecoveryKeyScreen: (props: NonNullable<typeof seen.recovery>) => { seen.recovery = props; return null; } }));
 vi.mock('./SignInScreen', () => ({ SignInScreen: (props: NonNullable<typeof seen.signIn>) => { seen.signIn = props; return null; } }));
-vi.mock('../ui', async (original) => ({
-  ...await original<typeof import('../ui')>(),
+vi.mock('../ui', () => ({
   Screen: ({ children }: { children: ReactNode }) => children,
   Brand: () => null,
   Progress: () => null,
@@ -36,8 +36,7 @@ vi.mock('../shell/router/history', () => ({
   },
 }));
 vi.mock('../common/download', () => ({ clearDownloads: vi.fn(async () => {}) }));
-vi.mock('../../runtime/account/guest-transfer', async (original) => ({
-  ...await original<typeof import('../../runtime/account/guest-transfer')>(),
+vi.mock('../../runtime/account/guest-transfer', () => ({
   guestWithContent: vi.fn(async () => ({ ok: true, data: null })),
 }));
 
@@ -192,6 +191,34 @@ it('stops before remembering a guest vault when its head write fails, shows the 
 });
 
 const signedIn = (): SessionFacts => ({ accountId: crypto.randomUUID(), username: 'tester', admin: false, suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0, localProviders: [], proxy: false });
+
+it('unlocks only with the current password of the account that was locked', async () => {
+  const session = signedIn();
+  const vaultKey = randomBytes(32);
+  const { loadSession, passwordCredentialFor } = await import('../../runtime/account/account');
+  const { wrapWithPassword } = await import('../../vault/keys');
+  const boot = async (account: SessionFacts, password: string) => {
+    const { passwordWrap } = await wrapWithPassword(account.accountId, vaultKey, await passwordCredentialFor(account.username, password));
+    return { ok: true, data: { session: account, vault: { passwordWrap, recoveryWrap: '' } } } as const;
+  };
+  vi.mocked(loadSession).mockResolvedValueOnce(await boot(session, 'old'))
+    .mockResolvedValueOnce(await boot(signedIn(), 'new')).mockResolvedValue(await boot(session, 'new'));
+  const { AccountFlow } = await import('./AccountFlow');
+  const children = vi.fn<(account: Unlocked) => null>(() => null);
+  const root = flowRoot();
+  try {
+    await act(() => root.render(<AccountFlow>{children}</AccountFlow>));
+    await waitFor(() => expect(seen.signIn?.account).toBe(session.username));
+    const unlock = (password: string) => act(() => seen.signIn!.onSubmit(session.username, 'password', password));
+    expect(await unlock('new')).toContain('다른 계정');
+    expect(await unlock('old')).toBe('비밀번호가 맞지 않아요.');
+    expect(children).not.toHaveBeenCalled();
+    expect(await unlock('new')).toBeNull();
+    expect(children.mock.lastCall![0]).toMatchObject({ accountId: session.accountId, vaultKey });
+  } finally {
+    await act(() => root.unmount());
+  }
+});
 
 it('checks the current password and wraps the same unlocked key with the new password', async () => {
   const session = signedIn();

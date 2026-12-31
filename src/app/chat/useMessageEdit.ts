@@ -4,6 +4,7 @@ import { shown } from '../../model/chat';
 import { deleteMessage, deleteMessages, editShown, undeleteMessages } from '../../runtime/chat/message-acts';
 import type { ApiResult } from '../../runtime/api';
 import type { Shown } from '../../runtime/chat/talk';
+import { lastDraftLine } from '../../runtime/device/drafts';
 import { linesOf, typeAt, withPart, type Part } from './editPart';
 import { useDraft } from './useDraft';
 import { useSession } from '../session';
@@ -17,27 +18,26 @@ export type Editing = { id: string; text: string; translation: string | null; pa
 // A key typed over a selected part, before: the drawn text ahead of the selection in its paragraph.
 export type Typed = { before: string; key: string };
 
-type OpenEdit = { key: string; revision: string; initial: Editing };
+type OpenEdit = { key: string; revision: number | null; initial: Editing };
 
 function editingOf(message: Shown): Editing {
   const version = shown(message);
   return { id: message.id, text: version.text, translation: version.translation?.text ?? null };
 }
 
+const editKey = (chat: string | null, message: Shown, part?: PartAt | null) =>
+  `edit:${chat}:${shown(message).id}${part ? `:${part.side}:${part.from}:${part.to}` : ''}`;
+
 // Retranslation can change an editable field without replacing the version.
-const revision = (message: Shown) => {
-  const version = shown(message);
-  return `${version.id}:${version.translation?.at ?? ''}`;
-};
+const revision = (message: Shown) => shown(message).translation?.at ?? null;
 
 const editText = (open: OpenEdit, fields: Pick<Editing, 'text' | 'translation'> | { value: string }) => JSON.stringify({ revision: open.revision, ...fields });
 
-// Drafts prepends a late device read to text typed since. Each edit is one complete line, including empty fields.
-function resumed({ initial, revision }: OpenEdit, draft: string): Editing {
-  if (!draft) return initial;
+function resumed({ initial, revision }: OpenEdit, line: string): Editing {
+  if (!line) return initial;
   let fields: unknown;
   try {
-    fields = JSON.parse(draft.slice(draft.lastIndexOf('\n') + 1));
+    fields = JSON.parse(line);
   } catch {
     return initial;
   }
@@ -57,17 +57,21 @@ export function useMessageEdit(id: string | null, messages: Shown[], regenerate:
   if (removal.pending !== null && !messages.some((message) => shown(message).id === removal.pending)) setRemoval({ pending: null, count: removal.count + 1 });
   const [open, setOpen] = useState<OpenEdit | null>(null);
   const draft = useDraft(open?.key ?? null);
-  const editing = useMemo(() => open && resumed(open, draft.text), [open, draft.text]);
+  const line = lastDraftLine(draft.text);
+  const editing = useMemo(() => open && resumed(open, line), [open, line]);
   // An edit left open on another version could overwrite it. An edit off the line keeps the phone composer folded.
-  if (open && !messages.some((message) => message.id === open.initial.id && revision(message) === open.revision)) setOpen(null);
+  if (open) {
+    const current = messages.find((message) => message.id === open.initial.id);
+    if (!current || editKey(id, current, open.initial.part) !== open.key || revision(current) !== open.revision) setOpen(null);
+  }
 
   function edit(message: Shown, part: PartAt | null, typed?: Typed) {
     const initial = editingOf(message);
-    const key = `edit:${id}:${message.id}${part ? `:${part.side}:${part.from}:${part.to}` : ''}`;
+    const key = editKey(id, message, part);
     const target = { key, revision: revision(message), initial };
     if (part) initial.part = { ...part, value: linesOf(initial[part.side]!, part) };
     if (typed) {
-      const value = resumed(target, session.drafts.text(key)).part!.value;
+      const value = resumed(target, lastDraftLine(session.drafts.text(key))).part!.value;
       const next = typeAt(value, typed.before, typed.key);
       initial.part!.caret = next.caret;
       session.drafts.set(key, editText(target, { value: next.value }));
@@ -80,20 +84,25 @@ export function useMessageEdit(id: string | null, messages: Shown[], regenerate:
     const [nextText, nextTranslation] = !part ? [text, translation] : part.side === 'text' ? [withPart(text, part, part.value), translation] : [text, withPart(translation!, part, part.value)];
     const version = crypto.randomUUID();
     edited(shown(message).id, version);
-    toast.settled(editShown(session, id, message, nextText, nextTranslation, version));
+    const saved = editShown(session, id, message, nextText, nextTranslation, version);
+    toast.settled(saved);
     setOpen(null);
     const next = messages[messages.findIndex(({ id: each }) => each === message.id) + 1];
     if (andReply && next?.role === 'assistant') regenerate(next);
+    return saved;
   }
 
   function saveEdit(message: Shown, andReply: boolean) {
-    if (!editing) return;
-    draft.set('');
-    save(message, editing, andReply);
+    if (!open || !editing) return;
+    void save(message, editing, andReply)?.then((result) => {
+      if (result.ok && lastDraftLine(session.drafts.text(open.key)) === line) draft.set('');
+    });
   }
 
   // Saved as an edit that empties the part: it takes the shown version's place, as any edit does.
-  const removePart = (message: Shown, part: PartAt) => save(message, { ...editingOf(message), part: { ...part, value: '' } }, false);
+  const removePart = (message: Shown, part: PartAt) => {
+    void save(message, { ...editingOf(message), part: { ...part, value: '' } }, false);
+  };
 
   async function reportRemoval(message: Shown, write: Promise<ApiResult<unknown>>) {
     const result = await write;

@@ -6,7 +6,7 @@ import type { Stored } from '../../model/kinds';
 import { Cues } from '../../runtime/chat/cues';
 import { withTurn, type Shown, type Turn } from '../../runtime/chat/talk';
 import { navigate } from '../shell/router';
-import { Button, EditBox, type StoryMessage } from '../ui';
+import { Button, EditBox, IconButton, MenuItem, type StoryMessage } from '../ui';
 import { probeRoot } from '../ui/probe';
 import { ChatLog } from './ChatLog';
 import { rowPart } from './rowPart';
@@ -183,6 +183,28 @@ function controls<T>(node: unknown, type: ComponentType<T>): T[] {
   if (node.type === type) return [node.props as T];
   return Object.values(node.props as Record<string, unknown>).flatMap((child) => controls(child, type));
 }
+
+it('disables version deletion in both places while busy and leaves whole-message deletion alone', async () => {
+  const root = probeRoot();
+  const version = (id: string) => ({ id, seed: id, text: id, at: 1, receipt: null, edited: false });
+  const multi: Shown = { id: 'a', role: 'assistant', at: 1, selected: 1, live: null, versions: [version('a'), version('b')] };
+  const single = { ...multi, id: 'c', selected: 0, versions: [version('c')] };
+  const tools = (id: string) => rendered.mock.calls.findLast(([props]) => props.id === id)![0].tools;
+  const button = (id: string) => controls(tools(id), IconButton).find(({ label }) => label === '삭제')!;
+  const item = (label: string) => controls(tools('a'), MenuItem).find((each) => each.label === label)!;
+  try {
+    await act(() => root.render(<ChatLog chat={frame([multi, single])} />));
+    expect(item('이 버전만 삭제').disabled).toBe(true);
+    expect(item('여기부터 끝까지 삭제').disabled).toBeFalsy();
+    expect(button('c').disabled).toBeFalsy();
+    await act(() => root.render(<ChatLog chat={frame([multi])} />));
+    expect(button('a').disabled).toBe(true);
+    await act(() => root.render(<ChatLog chat={{ ...frame([multi]), busy: false }} />));
+    expect(button('a').disabled).toBeFalsy();
+  } finally {
+    await act(() => root.unmount());
+  }
+});
 
 it('closes the editor on Escape and discards only on the explicit cancel button', async () => {
   const root = probeRoot();

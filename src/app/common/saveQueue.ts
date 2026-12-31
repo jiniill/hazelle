@@ -67,6 +67,8 @@ export class SaveQueue<T extends object> {
   remove = <R extends { ok: boolean }>(task: () => Promise<R>): Promise<R | null> => {
     clearTimeout(this.timer);
     const removed = this.chain.then(async () => {
+      // Leaving the last editor drops a failed patch, so an empty queue no longer proves it was saved.
+      if (this.ended && this.last === 'failed') return null;
       if (!(await this.step())) return null;
       this.removing = true;
       try {

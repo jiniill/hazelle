@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CONNECTION_TYPES, RETRIES } from '../../connectors/registry';
 import type { Connection } from '../../connectors/types';
 import openRouterKey from '../../connectors/fixtures/openrouter-key.json';
 import openRouterModels from '../../connectors/fixtures/openrouter-models.json';
 import { accountSettings } from '../account-settings';
+import { chatModel } from './assignment';
 import { addConnection, addCopy, addModel, changeKey, providerConnection, putModelBack, refreshStarred, removeModel, renameModel, retriesOf, routeFields, setModelHost, setSharedRetries } from './connections';
 import type { Stored } from '../../model/kinds';
 import { bareModel } from '../../connectors/chat-completions';
@@ -68,6 +69,32 @@ describe('changeKey', () => {
 });
 
 describe('addModel', () => {
+  it('replaces a removed default so a chat following it can send again', () =>
+    server.withSession(async ({ store }) => {
+      const connection = await store.create('connection', openRouter);
+      if (!connection.ok) throw new Error(connection.error);
+      const { id } = connection.data;
+      const route = () => chatModel(store, { title: null, character: null, models: {} }, 'main');
+      await addModel(store, id, bareModel('first'));
+      await removeModel(store, id, 'first');
+      expect(route()).toEqual({ kind: 'model-gone' });
+      await addModel(store, id, bareModel('replacement'));
+      expect(route()).toMatchObject({ connection: { id }, model: { id: 'replacement' } });
+    }));
+
+  it('reports a failed default write and lets the same pick finish it on retry', () =>
+    server.withSession(async ({ store }) => {
+      const connection = await store.create('connection', openRouter);
+      if (!connection.ok) throw new Error(connection.error);
+      const { id } = connection.data;
+      const failure = { ok: false, error: 'storage-full' } as const;
+      vi.spyOn(store, 'upsert').mockResolvedValueOnce(failure);
+      expect(await addModel(store, id, testModel)).toEqual(failure);
+      expect((await addModel(store, id, testModel)).ok).toBe(true);
+      expect(accountSettings(store).models.main).toEqual({ connection: id, model: testModel.id });
+      expect(store.get('connection', id)?.value.starred).toHaveLength(1);
+    }));
+
   it('makes the first model added that can talk the 대화 모델, and leaves one already set alone', () =>
     server.withSession(async ({ store }) => {
       const saved = await store.create('connection', openRouter);

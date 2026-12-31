@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appendUserMessage, importChat, startChat } from './chat-log';
+import { appendUserMessage, copyShown, importChat, startChat } from './chat-log';
 import { deleteMessage, deleteMessages, duplicateChat, pickVersion, undeleteMessages } from './message-acts';
 import { fold, shown } from '../../model/chat';
 import { takeTurn } from './turn';
@@ -40,6 +40,30 @@ it('switches to the previous line, rejects a retry of the removed version and un
   await store.projections.evaluate(chat);
   expect(gatherTurn(session, chat, { kind: 'retry', message: reply().id, version })).toBeNull();
   await removed.undo();
+  expect(messages()).toEqual(before);
+}));
+
+it.each(['version', 'message'])('undoes a %s deletion and tells tools after the chat unloads', (kind) => server.withSession(async (session) => {
+  const { store, scriptCommands } = session;
+  const chat = crypto.randomUUID();
+  const id = crypto.randomUUID();
+  const lease = store.retainChat(chat);
+  expect(await lease.ready).toBeNull();
+  await startChat(store, chat, { title: null, character: null, models: {} }, null);
+  await appendUserMessage(store, chat, { id, text: 'hello' });
+  const messages = () => store.foldedChat(chat).messages;
+  if (kind === 'version') await copyShown(store, chat, messages()[0]!);
+  const before = messages();
+  const deletion = deleteMessage(session, chat, before[0]!);
+  expect((await deletion.saved).ok).toBe(true);
+  lease.release();
+  await expect.poll(() => store.scopeState(chat)).toBe('unloaded');
+  const changed = vi.spyOn(scriptCommands, 'changed');
+  expect((await deletion.undo()).ok).toBe(true);
+  const event = kind === 'version' ? { kind: 'select', previous: id } : { kind: 'restore' };
+  expect(changed).toHaveBeenCalledWith(chat, expect.objectContaining({ ...event, id, version: shown(before[0]!).id }));
+  await expect.poll(() => store.scopeState(chat)).toBe('unloaded');
+  await server.hold(store, chat);
   expect(messages()).toEqual(before);
 }));
 

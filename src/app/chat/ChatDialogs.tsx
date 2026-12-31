@@ -17,7 +17,7 @@ import type { OpenChat } from './useChat';
 export function ChatDialogs({ chat }: { chat: OpenChat }) {
   const { dialog, item, reshaping, pictureSizes, actions } = chat;
   if (reshaping) return <SceneDialog reshaping={reshaping} sizes={pictureSizes} onDraw={actions.draw} onClose={() => actions.reshape(null)} />;
-  if (dialog === 'first-key') return <ChatFirstKey onClose={actions.closeDialog} />;
+  if (dialog === 'first-key') return <ChatFirstKey chat={chat.place} pickModel={actions.pickModel} onClose={actions.closeDialog} />;
   if (dialog === 'persona') return (
     <PersonaDialog
       persona={chat.persona}

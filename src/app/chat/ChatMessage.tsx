@@ -252,6 +252,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const mark = !translation || editing !== null ? undefined : sentTranslated ? `${withParticle(languageLabel(translation.sentIn!), '으로/로')} 보냄` : flipped ? '원문' : '번역';
 
   const count = message.versions.length;
+  const remove = { disabled: busy && count > 1, onClick: () => actions.remove(message) };
   // No call writes a greeting: its versions go round.
   const greeting = opening || version.greeting !== undefined;
   // Only then would 다시 생성 use notes again (runtime/tasks/agents preAgents).
@@ -387,10 +388,10 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
       )}
       <Divider variant="tools" />
       {last ? (
-        <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} onClick={() => actions.remove(message)} />
+        <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} {...remove} />
       ) : (
         <Menu place="end" label="메시지 삭제" trigger={(opener) => <IconButton icon={ACTS.remove.icon} size="sm" label={ACTS.remove.label} {...opener} />}>
-          <MenuItem label={count > 1 ? '이 버전만 삭제' : '이 메시지만 삭제'} tone="warn" onClick={() => actions.remove(message)} />
+          <MenuItem label={count > 1 ? '이 버전만 삭제' : '이 메시지만 삭제'} tone="warn" {...remove} />
           <MenuItem label="여기부터 끝까지 삭제" tone="warn" onClick={() => actions.removeFrom(message)} />
         </Menu>
       )}

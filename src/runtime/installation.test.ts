@@ -3,15 +3,15 @@ import { reloadScreen, screenImport, watchScreenFiles } from './installation';
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('waits for a replacement stylesheet before retrying and rechecks only remaining misses on reload', async () => {
+it('retries every missed stylesheet and waits for all before importing, leaving only scripts to recheck on reload', async () => {
   const origin = 'https://example.test';
   const reload = vi.fn();
   const fetch = vi.fn().mockRejectedValue(new Error('offline'));
   const listen = vi.fn();
-  let loaded!: () => void;
+  const replacements = new Map<string, () => void>();
   class Link {
     cloneNode() { return new Link(this.rel, this.href); }
-    replaceWith(next: { onload: () => void }) { loaded = next.onload; }
+    replaceWith(next: { onload: () => void }) { replacements.set(this.href, next.onload); }
     constructor(readonly rel: string, readonly href: string) {}
   }
   vi.stubGlobal('location', { origin, reload });
@@ -22,8 +22,10 @@ it('waits for a replacement stylesheet before retrying and rechecks only remaini
   expect(listen).toHaveBeenCalledExactlyOnceWith('error', expect.any(Function), true);
   const fail = (target: Link) => listen.mock.calls[0]![1]({ target });
   const sheet = origin + '/assets/welcome-a.css';
+  const second = origin + '/assets/shared-c.css';
   const script = origin + '/assets/chat-b.js';
   fail(new Link('stylesheet', sheet));
+  fail(new Link('stylesheet', second));
   fail(new Link('modulepreload', script));
   fail(new Link('modulepreload', script));
   fail(new Link('stylesheet', 'https://other.test/assets/other.css'));
@@ -35,7 +37,11 @@ it('waits for a replacement stylesheet before retrying and rechecks only remaini
   await expect(open()).rejects.toBe(error);
   const retry = open();
   expect(request).toHaveBeenCalledOnce();
-  loaded();
+  expect([...replacements.keys()]).toEqual([sheet, second]);
+  replacements.get(sheet)!();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(request).toHaveBeenCalledOnce();
+  replacements.get(second)!();
   await expect(retry).resolves.toEqual({});
   expect(request).toHaveBeenCalledTimes(2);
   expect(fetch).not.toHaveBeenCalled();

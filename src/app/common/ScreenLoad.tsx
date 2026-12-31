@@ -12,6 +12,23 @@ function Waiting() {
   return <Screen align="center"><Progress late steps={[{ label: '화면을 불러오는 중' }]} /></Screen>;
 }
 
+function FailedLoad({ retry, close }: { retry?: () => void; close?: () => void }) {
+  const actions = (
+    <>
+      {retry && <Button onClick={retry}>{ACTS.retry.label}</Button>}
+      <Button variant={retry ? 'link' : 'primary'} onClick={reloadScreen}>새로고침</Button>
+    </>
+  );
+  return close ? (
+    <Dialog title={FAILED} onClose={close}>{actions}</Dialog>
+  ) : (
+    <Screen align="center">
+      <Intro title={FAILED}>{!retry && RELOAD_RETRY}</Intro>
+      {actions}
+    </Screen>
+  );
+}
+
 // Suspense can hold its fallback for 300 ms after a fast import. Show the same progress while a screen loads and
 // switch as soon as it arrives. A failed import stays in the slot that requested it.
 export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (module: M) => FunctionComponent<P>, fallback: ReactNode = <Waiting />, close?: (props: P) => void) {
@@ -31,18 +48,7 @@ export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (
       return () => { active = false; };
     }, [result]);
     if (!result) return fallback;
-    if (result === 'failed') {
-      const retry = <Button onClick={() => setResult(null)}>{ACTS.retry.label}</Button>;
-      return close ? (
-        <Dialog title={FAILED} onClose={() => close(props)}>{retry}</Dialog>
-      ) : (
-        <Screen align="center">
-          <Intro title={FAILED} />
-          {retry}
-          <Button variant="link" onClick={reloadScreen}>새로고침</Button>
-        </Screen>
-      );
-    }
+    if (result === 'failed') return <FailedLoad retry={() => setResult(null)} close={close && (() => close(props))} />;
     return <result.View {...props} />;
   }
   return Object.assign(Chunk, { start: () => fetch().then(() => {}, () => {}) });
@@ -94,12 +100,7 @@ export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, 
   }
 
   render() {
-    if (this.state.failed) return (
-      <Screen align="center">
-        <Intro title={FAILED}>{RELOAD_RETRY}</Intro>
-        <Button onClick={reloadScreen}>새로고침</Button>
-      </Screen>
-    );
+    if (this.state.failed) return <FailedLoad />;
     return (
       <Suspense fallback={<Waiting />}>
         {this.props.children}

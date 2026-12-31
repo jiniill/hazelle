@@ -11,7 +11,6 @@ import { AssetUrls, UnfoundAssets } from './files/assets';
 import { SentPictures } from './files/attachments';
 import { Catalogs } from './models/catalog';
 import { ChatFinder } from './chat/chat-search';
-import { STARTER_CHARACTER_ID } from '../model/library';
 import { begun, SETTINGS_ID } from '../model/settings';
 import { addStarter, seedOrder, type Starter } from './library/characters';
 import { purgeExpired } from './library/removal';
@@ -140,9 +139,9 @@ export async function openSession(accountId: string, vaultKey: VaultKey, usernam
   const fresh = !store.cached && !store.get('settings', SETTINGS_ID);
   let addedStarter: string | null = null;
   if (!store.cached) {
-    const starter = fresh && !store.get('character', STARTER_CHARACTER_ID) && bindings.starter;
+    const starter = fresh && bindings.starter;
     const [, added] = await Promise.all([defaults(), starter && addStarter(store, files, starter)]);
-    if (added && added.ok) addedStarter = added.data;
+    if (added && added.ok && added.data.created) addedStarter = added.data.id;
   }
   // After the defaults, so the two never write the settings at once.
   if (fresh) await changeSettings(store, begun);

@@ -89,8 +89,8 @@ export type Starter = { name: string; description: string; greeting: string; pic
 
 // The character a new account starts with. Hers once: an account that held anything before never gets her, and one
 // that deleted her keeps her gone. Without her picture she still talks.
-export async function addStarter(store: ObjectStore, files: Files, { name, description, greeting, picture }: Starter): Promise<ApiResult<string>> {
-  if (store.get('character', STARTER_CHARACTER_ID)) return { ok: true, data: STARTER_CHARACTER_ID };
+export async function addStarter(store: ObjectStore, files: Files, { name, description, greeting, picture }: Starter): Promise<ApiResult<{ id: string; created: boolean }>> {
+  if (store.get('character', STARTER_CHARACTER_ID)) return { ok: true, data: { id: STARTER_CHARACTER_ID, created: false } };
   const added = await addCharacter(store, { card: { ...blankCard(name), description, greetings: [greeting] }, folder: null, loreFolders: [] }, { avatar: null, assets: [], lore: [], likeness: null }, () => {}, { id: STARTER_CHARACTER_ID });
   if (!added.ok) return added;
   const portrait = async () => {
@@ -100,7 +100,7 @@ export async function addStarter(store: ObjectStore, files: Files, { name, descr
     if (saved && saved.ok) await store.create('avatar', saved.data, { parent: STARTER_CHARACTER_ID, id: STARTER_AVATAR_ID });
   };
   void portrait().catch(() => {});
-  return added;
+  return { ok: true, data: { id: added.data, created: true } };
 }
 
 export async function setAvatar(store: ObjectStore, files: Files, id: string, bytes: Uint8Array<ArrayBuffer>): Promise<ApiResult<Stored<'avatar'>>> {
