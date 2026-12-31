@@ -1,4 +1,5 @@
 import { setLook } from '../../runtime/library/characters';
+import { ScopeTag } from '../common/ScopeTag';
 import { presetOf } from '../common/reading';
 import { GlideRows, HidePicturesRow, presetChoices, ReadingRows, ReplyRow } from '../common/ReadingRows';
 import { PRESET, PRESET_GONE, PRESET_GONE_CHIP, RESET, SAVE_FAILED, READING_SETTINGS } from '../common/words';
@@ -16,11 +17,12 @@ export function ReadingDialog({ character, onClose }: { character: Held; onClose
     <Dialog title={READING_SETTINGS} onClose={onClose}>
       <Stack gap="related">
         <PresetRow character={character} />
-        <HidePicturesRow />
-        <ReadingRows fontHeld={find(character?.look) !== undefined} />
-        <ReplyRow />
-        <GlideRows />
+        <HidePicturesRow dialog />
+        <ReadingRows dialog fontHeld={find(character?.look) !== undefined} />
+        <ReplyRow dialog />
+        <GlideRows dialog />
         <Row kind="actions">
+          <ScopeTag scope="device" />
           <Button variant="link" size="sm" onClick={reset}>
             {RESET}
           </Button>
@@ -44,6 +46,7 @@ function PresetRow({ character }: { character: Held }) {
     <>
       <SettingRow
         label={PRESET.noun}
+        action={<ScopeTag scope={held ? 'character' : 'device'} />}
         error={gone ? PRESET_GONE : undefined}
         control={
           <ChoiceGroup

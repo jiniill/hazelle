@@ -14,39 +14,25 @@ import { setDefaultPrompt } from '../../runtime/library/prompts';
 import { sendsNotes, translatorOf } from '../../runtime/tasks/translate';
 import { ChatTaskEditor, MemoryPromptNotice } from '../common/ChatTaskEditor';
 import { AgentSwitches } from '../common/AgentSwitches';
-import { aliased } from '../common/alias';
 import { DetailFold } from '../common/DetailFold';
 import { IllustrateRows } from '../common/IllustrateRows';
 import { SpeechRows } from '../common/SpeechRows';
 import { Missing } from '../common/Missing';
-import { AccountTaskModel, appliesTo, TaskPromptMenu, type PromptDoor } from '../common/TaskPrompt';
+import { AccountTaskModel, TaskPromptMenu, type PromptDoor } from '../common/TaskPrompt';
 import { taskRuns } from '../common/taskRuns';
 import { TranslateRows } from '../common/TranslateRows';
 import { TranslatorNoteField } from '../common/TranslatorNoteField';
 import { useTypedNumber } from '../common/typed';
 import { readWhole } from '../common/typedNumber';
-import { AGENTS_HELP, SCOPE, STATUS_HELP, EVERY_CHAT, FEATURE_NAMES, MODEL_ROLES, MODEL_SETTINGS, NOTE_UNSENT, noteLines, PICTURE_PLACE, PRE_READ, PRE_READ_HELP, PRE_READ_PARTS, SAVE_FAILED, TASK_MODELS } from '../common/words';
-import { useCaptured, useConnections, useProfiles, usePrompts, useSettings, useStore, useStored } from '../session';
-import { backBar, navigate, useAddress } from '../shell/router';
+import { AGENTS_HELP, SCOPE, STATUS_HELP, availability, FEATURE_NAMES, MODEL_ROLES, MODEL_SETTINGS, NOTE_UNSENT, noteLines, PICTURE_PLACE, PRE_READ, PRE_READ_HELP, PRE_READ_PARTS, SAVE_FAILED, TASK_MODELS } from '../common/words';
+import { useCaptured, useConnections, useProfiles, usePrompts, useSettings, useStore } from '../session';
+import { backBar, navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
 import { useToast } from '../toast';
 import { Button, Callout, Disclosure, NavBar, NumberInput, Screen, seekRow, SettingGroup, SettingRow, Stack, Switch, Text } from '../ui';
 
 import { useSettingsScope } from './SettingsScope';
 import { MemoryDefaults } from './MemoryDefaults';
-
-// Over a chat whose character keeps 번역, 삽화 or 음성 of its own, this page's values do not reach that chat:
-// said here, since a change made for it would seem to do nothing.
-const APART = { translate: translateSwitches, illustrate: illustrateSwitches, speech: speechSwitches };
-function Apart({ feature }: { feature: keyof typeof APART }) {
-  const store = useStore();
-  const { under } = useAddress();
-  const chat = useStored('chat', under?.kind === 'chat' ? under.id : null);
-  // A new chat is not stored until its first send; its address names its character.
-  const character = useStored('character', under?.kind === 'new-chat' ? under.character : (chat?.value.character ?? null));
-  if (!character || !APART[feature](store, character.id).own) return null;
-  return <Callout tone="tip">{`${aliased(character.value.card.name, character.value.alias)}의 채팅에는 '${SCOPE.character}' 설정이 적용돼요. ${SCOPE.default} 설정은 ${appliesTo(null)}`}</Callout>;
-}
 
 // What the feature is, for the two whose name does not say it.
 const HEAD_HELP: Partial<Record<Feature, string>> = { preread: PRE_READ_HELP, agents: AGENTS_HELP, status: STATUS_HELP };
@@ -70,7 +56,8 @@ export function FeatureScreen({ feature, back }: { feature: Feature; back: Back 
 function SharedFeature({ feature, back }: { feature: Feature; back: Back | null }) {
   const store = useStore();
   const toast = useToast();
-  const { overview } = useSettingsScope();
+  const { overview, override } = useSettingsScope();
+  const local = override(feature);
   const { prompt } = overview.talk;
   const allowed = useCaptured((store) => sharedFeatures(store)[feature], [feature]);
   const Defaults = DEFAULTS[feature];
@@ -81,15 +68,15 @@ function SharedFeature({ feature, back }: { feature: Feature; back: Back | null 
     <Screen width="form" top={<NavBar title={FEATURE_NAMES[feature]} description={SCOPE.default} help={HEAD_HELP[feature]} {...backBar(back)} actions={toggle} />}>
       {overview.sources[feature] === 'prompt' && prompt.kind === 'prompt' && (
         <Callout tone="tip" action={{ label: '프롬프트 설정 열기', onClick: () => navigate({ kind: 'prompt', id: prompt.prompt.id, pane: 'features' }) }}>
-          {`기본 프롬프트 '${prompt.prompt.value.name}'에서 이 기능을 ${overview.allowed[feature] ? '켜' : '꺼'} 두었어요. 공용보다 프롬프트 설정이 먼저 적용돼요.`}
+          {`기본 프롬프트 '${prompt.prompt.value.name}'의 '${availability(overview.allowed[feature])}'가 ${SCOPE.default}보다 먼저 적용돼요.`}
         </Callout>
       )}
-      {feature in APART && <Apart feature={feature as keyof typeof APART} />}
+      {local && <Callout tone="tip">{local}</Callout>}
       {feature === 'memory' && <MemoryPromptNotice overview={overview} />}
       {allowed ? <Defaults /> : (
         <Stack gap="related">
           <Text variant="note">공용 설정을 따르는 채팅에서는 이 기능을 쓰지 않아요.</Text>
-          <Disclosure label="켤 때 쓸 설정">
+          <Disclosure label="다시 쓸 때 적용할 설정">
             <Stack gap="section"><Defaults /></Stack>
           </Disclosure>
         </Stack>
@@ -195,7 +182,7 @@ function MascotDefaults() {
           <TaskPromptMenu
             task="mascot"
             chosen={settings.mascotPrompt}
-            heading={EVERY_CHAT}
+            heading={SCOPE.default}
             opens="down"
             onPick={(prompt) => toast.settled(setDefaultPrompt(store, prompt!))}
             onEdit={editPrompt('mascot')}
@@ -274,7 +261,7 @@ function PrereadDefaults() {
             <TaskPromptMenu
               task="preread"
               chosen={settings.prereadPrompt}
-              heading={EVERY_CHAT}
+              heading={SCOPE.default}
               opens="down"
               onPick={(prompt) => toast.settled(setDefaultPrompt(store, prompt!))}
               onEdit={editPrompt('preread')}
@@ -307,7 +294,7 @@ function StatusDefaults() {
       <SettingRow
         label="상태 프롬프트"
         control={
-          <TaskPromptMenu task="status" chosen={settings.statusPrompt} heading={EVERY_CHAT} opens="down" onPick={(prompt) => toast.settled(setDefaultPrompt(store, prompt!))} onEdit={editPrompt('status')} />
+          <TaskPromptMenu task="status" chosen={settings.statusPrompt} heading={SCOPE.default} opens="down" onPick={(prompt) => toast.settled(setDefaultPrompt(store, prompt!))} onEdit={editPrompt('status')} />
         }
       />
     </SettingGroup>

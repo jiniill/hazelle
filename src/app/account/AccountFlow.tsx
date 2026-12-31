@@ -22,7 +22,7 @@ import { PasswordScreen, type Stop } from './PasswordScreen';
 import { RecoveryKeyScreen } from './RecoveryKeyScreen';
 import { SignInScreen } from './SignInScreen';
 import { UnreachableScreen } from './UnreachableScreen';
-import { LOADING_TITLE, OPEN_STEPS } from '../common/words';
+import { CHANGE_FAILED, LOADING_TITLE, OPEN_STEPS } from '../common/words';
 
 type State =
   | { kind: 'loading' }
@@ -45,6 +45,18 @@ type State =
 type Loaded = State | { kind: 'landing'; session: SessionFacts; vaultKey: VaultKey };
 
 export type Unlocked = Account & { accountId: string; username: string; vaultKey: VaultKey };
+
+async function replacePassword({ session, vaultKey }: Extract<State, { kind: 'unlocked' | 'recovered' }>, current: Credential | string, password: string) {
+  try {
+    const proof = typeof current === 'string' ? await passwordCredentialFor(session.username, current) : current;
+    const next = await wrapWithPassword(session.accountId, vaultKey, await passwordCredentialFor(session.username, password));
+    const result = await changePassword(proof, next);
+    if (result.ok) return null;
+    return result.error === 'wrong-login' && proof.method === 'password' ? `현재 ${wrongSecret('password', false)}` : describeFailure(result);
+  } catch {
+    return CHANGE_FAILED;
+  }
+}
 
 const ELSEWHERE = '다른 탭에서 다른 계정으로 로그인해서 로그아웃됐어요.';
 const GUEST_NAME = '손님';
@@ -371,10 +383,9 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
         <PasswordScreen
           mode="reset"
           username={session.username}
-          onDone={async (username, password) => {
-            const next = await wrapWithPassword(session.accountId, vaultKey, await passwordCredentialFor(username, password));
-            const result = await changePassword(current, next);
-            if (!result.ok) return describeFailure(result);
+          onDone={async (_, password) => {
+            const failure = await replacePassword(state, current, password);
+            if (failure) return failure;
             await land(session, vaultKey);
             return null;
           }}
@@ -391,6 +402,7 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
         facts: state.facts,
         vaultKey: state.vaultKey,
         guest: null,
+        onChangePassword: (current, password) => replacePassword(state, current, password),
         onLock: () => void lockVault().then(() => reload()),
         onLogout: () => logout(state.session.accountId),
       });

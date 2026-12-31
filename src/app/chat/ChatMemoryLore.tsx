@@ -7,7 +7,7 @@ import { removeFacts, restoreFacts } from '../../runtime/tasks/memory';
 import { ACTS } from '../common/acts';
 import { describeFailure } from '../common/failure';
 import { LoreDraft } from '../common/LoreEditor';
-import { CHAT_LORE, LOREBOOK, loreName, NAME } from '../common/words';
+import { CHAT_LORE, SCOPE, LOREBOOK, loreName, NAME } from '../common/words';
 import { useChildren, useStore } from '../session';
 import { useToast } from '../toast';
 import { Button, Callout, Checkbox, ChoiceGroup, Dialog, Stack, TextField } from '../ui';
@@ -81,7 +81,7 @@ export function ChatMemoryLore({ chat, character, from, onClose }: { chat: strin
             layout="segmented"
             label="추가할 곳"
             showLabel
-            options={[{ value: 'character', label: CHARACTER_LORE, description: '이 캐릭터의 모든 채팅' }, { value: 'chat', label: CHAT_LORE, description: '이 채팅만' }]}
+            options={[{ value: 'character', label: CHARACTER_LORE, description: SCOPE.character }, { value: 'chat', label: CHAT_LORE, description: SCOPE.chat }]}
             value={where}
             onChange={setWhere}
           />
