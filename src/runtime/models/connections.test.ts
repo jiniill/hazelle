@@ -4,7 +4,7 @@ import type { Connection } from '../../connectors/types';
 import openRouterKey from '../../connectors/fixtures/openrouter-key.json';
 import openRouterModels from '../../connectors/fixtures/openrouter-models.json';
 import { accountSettings } from '../account-settings';
-import { chatModel } from './assignment';
+import { chatModel, setDefaultModel } from './assignment';
 import { addConnection, addCopy, addModel, changeKey, providerConnection, putModelBack, refreshStarred, removeModel, renameModel, retriesOf, routeFields, setModelHost, setSharedRetries } from './connections';
 import type { Stored } from '../../model/kinds';
 import { bareModel } from '../../connectors/chat-completions';
@@ -81,6 +81,24 @@ describe('addModel', () => {
       await addModel(store, id, bareModel('replacement'));
       expect(route()).toMatchObject({ connection: { id }, model: { id: 'replacement' } });
     }));
+
+  it('leaves the default another device picked while the model was added', async () => {
+    const { store, open } = await server.account();
+    const connection = await store.create('connection', openRouter);
+    const added = await store.create('connection', openRouter);
+    if (!connection.ok || !added.ok) throw new Error('no connection');
+    const { id } = connection.data;
+    for (const model of ['first', 'second']) await addModel(store, id, bareModel(model));
+    await removeModel(store, id, 'first');
+    const other = await open();
+    const upsert = other.upsert.bind(other);
+    vi.spyOn(other, 'upsert').mockImplementationOnce(async (...write) => {
+      await setDefaultModel(store, 'main', { connection: id, model: 'second' });
+      return upsert(...write);
+    });
+    expect((await addModel(other, added.data.id, bareModel('third'))).ok).toBe(true);
+    expect(accountSettings(other).models.main).toEqual({ connection: id, model: 'second' });
+  });
 
   it('reports a failed default write and lets the same pick finish it on retry', () =>
     server.withSession(async ({ store }) => {

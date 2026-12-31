@@ -7,7 +7,7 @@ import type { Stored } from '../../model/kinds';
 import { without } from '../../model/fields';
 import { firstTurns, groupOf, putBack, removeAccount as withoutAccount, signedIn } from '../../model/turns';
 import type { ApiFailure, ApiResult } from '../api';
-import { imageOnly, setDefaultModel, sharedModel, type Route } from './assignment';
+import { imageOnly, sharedModel, type Route } from './assignment';
 import { modelProfile, ownProfile } from './profiles';
 import type { CatalogFailure } from './catalog';
 import type { GenerateInput } from './generate';
@@ -83,7 +83,9 @@ export async function addModel(store: ObjectStore, id: string, model: Model, own
     current.starred.some((each) => entryKey(each) === key) ? current : { ...current, starred: [...current.starred, { ...snapshotOf(model), ...own }] });
   if (!saved.ok) return saved;
   if (fitsRole(model, 'main') && 'kind' in sharedModel(store, 'main')) {
-    const assigned = await setDefaultModel(store, 'main', { connection: id, model: key });
+    // One picked on another device can arrive while this is written, and stands.
+    const assigned = await changeSettings(store, (current) =>
+      'kind' in sharedModel(store, 'main', null, current.models) ? { ...current, models: { ...current.models, main: { connection: id, model: key } } } : current);
     if (!assigned.ok) return assigned;
   }
   return { ok: true, data: key };

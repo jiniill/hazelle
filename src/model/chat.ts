@@ -637,6 +637,9 @@ export const statusChanges = (chat: Pick<Chat, 'status'>, messages: readonly Mes
 export const standing = (messages: readonly Message[]): Map<string, string> =>
   new Map(messages.flatMap(({ versions }) => versions.flatMap(({ id, earlier = [] }) => [...earlier, id].map((each): [string, string] => [each, id]))));
 
+// Whether a version is the one an id named or an edit of it.
+export const standsFor = ({ id, earlier }: Version, named: string) => id === named || earlier?.includes(named) === true;
+
 // Agent polish is saved as an edit but retains raw; neither it nor a later user retouch counts as user-authored here.
 export const handEdited = (version: Version) => version.edited && version.raw === undefined;
 

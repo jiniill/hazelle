@@ -192,8 +192,9 @@ it('stops before remembering a guest vault when its head write fails, shows the 
 
 const signedIn = (): SessionFacts => ({ accountId: crypto.randomUUID(), username: 'tester', admin: false, suspended: false, state: 'active', storage: { bytes: 0, bytesCap: null, fileBytes: 0, fileBytesCap: null }, unreadNotices: 0, unreadBoard: 0, localProviders: [], proxy: false });
 
-it('unlocks only with the current password of the account that was locked', async () => {
+it('unlocks only with the current password, and leaves an account another tab signed out of', async () => {
   const session = signedIn();
+  const other = signedIn();
   const vaultKey = randomBytes(32);
   const { loadSession, passwordCredentialFor } = await import('../../runtime/account/account');
   const { wrapWithPassword } = await import('../../vault/keys');
@@ -202,7 +203,7 @@ it('unlocks only with the current password of the account that was locked', asyn
     return { ok: true, data: { session: account, vault: { passwordWrap, recoveryWrap: '' } } } as const;
   };
   vi.mocked(loadSession).mockResolvedValueOnce(await boot(session, 'old'))
-    .mockResolvedValueOnce(await boot(signedIn(), 'new')).mockResolvedValue(await boot(session, 'new'));
+    .mockResolvedValueOnce(await boot(session, 'new')).mockResolvedValue(await boot(other, 'new'));
   const { AccountFlow } = await import('./AccountFlow');
   const children = vi.fn<(account: Unlocked) => null>(() => null);
   const root = flowRoot();
@@ -210,11 +211,12 @@ it('unlocks only with the current password of the account that was locked', asyn
     await act(() => root.render(<AccountFlow>{children}</AccountFlow>));
     await waitFor(() => expect(seen.signIn?.account).toBe(session.username));
     const unlock = (password: string) => act(() => seen.signIn!.onSubmit(session.username, 'password', password));
-    expect(await unlock('new')).toContain('다른 계정');
     expect(await unlock('old')).toBe('비밀번호가 맞지 않아요.');
-    expect(children).not.toHaveBeenCalled();
     expect(await unlock('new')).toBeNull();
-    expect(children.mock.lastCall![0]).toMatchObject({ accountId: session.accountId, vaultKey });
+    expect(children).not.toHaveBeenCalled();
+    await waitFor(() => expect(seen.signIn?.notice).toContain('다른 계정'));
+    expect(await unlock('new')).toBeNull();
+    expect(children.mock.lastCall![0]).toMatchObject({ accountId: other.accountId, vaultKey });
   } finally {
     await act(() => root.unmount());
   }

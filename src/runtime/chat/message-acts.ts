@@ -11,7 +11,7 @@ import type { Session } from '../session';
 // The user's own acts on a chat's messages, each told to the chat's tools once it is saved (Hazelle change and branch
 // events). A script's writes, another device's and 다시 생성 (a reply event) tell nothing here.
 
-type Acting = Pick<Session, 'store' | 'scriptCommands'>;
+type Acting = Pick<Session, 'store' | 'scriptCommands' | 'talk'>;
 
 const told = <T>(saved: ApiResult<T>, tell: () => void): ApiResult<T> => {
   if (saved.ok) tell();
@@ -48,8 +48,11 @@ export function deleteMessage(session: Acting, chat: string, message: Message) {
   return {
     version: true,
     saved: switchVersion(session, chat, message.id, neighbour.id, removed, removed),
-    undo: () => session.store.withChat(chat, () =>
-      switchVersion(session, chat, message.id, removed, session.scriptCommands.at(chat, message.id)?.version)),
+    // A reply being written stands on the version shown, so the switch back waits for its end.
+    undo: () => session.store.withChat(chat, async () => {
+      await session.talk.idle(chat);
+      return switchVersion(session, chat, message.id, removed, session.scriptCommands.at(chat, message.id)?.version);
+    }),
   };
 }
 

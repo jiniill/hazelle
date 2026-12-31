@@ -189,6 +189,17 @@ export class Talk {
 
   readonly writing = (): ReadonlySet<string> => this.writingChats;
 
+  idle(chat: string): Promise<void> {
+    return new Promise((done) => {
+      if (!this.turns.has(chat)) return done();
+      const stop = this.changes.subscribe(() => {
+        if (this.turns.has(chat)) return;
+        stop();
+        done();
+      });
+    });
+  }
+
   // 멈추기: the call ends on the server too, and the text so far is saved as cut; a batch is canceled at the provider and
   // waited for until it ends. Reading stops first, so the server's end is never read as the stream's own.
   stop(chat: string) {

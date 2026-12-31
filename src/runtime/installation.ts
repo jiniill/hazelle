@@ -54,7 +54,8 @@ function retryStyles() {
 export function screenImport<M>(load: () => Promise<M>) {
   let pending: Promise<M> | undefined;
   let retry = false;
-  return () => pending ??= (retry ? retryStyles().then(load) : load()).catch((error: unknown) => {
+  // A sheet still missing holds back only the retry: the fonts' would hold back every screen.
+  return () => pending ??= (retry ? retryStyles() : retryStyles().catch(() => {})).then(load).catch((error: unknown) => {
     retry = true;
     pending = undefined;
     throw error;

@@ -375,7 +375,10 @@ export function AccountFlow({ first, onReturning, children }: { first?: (doors: 
             const result = await loadSession();
             if (!result.ok) return describeFailure(result);
             if (!result.data.session) return describeFailure({ ok: false, error: 'no-session' });
-            if (result.data.session.accountId !== session.accountId) return describeFailure({ ok: false, error: 'account-mismatch' });
+            if (result.data.session.accountId !== session.accountId) {
+              reload(ELSEWHERE);
+              return null;
+            }
             return open(result.data, credential);
           }}
           onLogout={() => void logout(session.accountId).then((failure) => failure && show({ kind: 'unreachable', message: failure }))}

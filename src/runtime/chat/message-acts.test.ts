@@ -6,7 +6,7 @@ import { takeTurn } from './turn';
 import { gatherTurn } from './turn-context';
 import { chatFile, readChatFile } from '../export/chat-file';
 import type { Session } from '../session';
-import { answerable, inTurn, saying, stubRelay, testServer } from '../testing';
+import { answerable, inTurn, saying, speaking, stubRelay, testServer } from '../testing';
 
 const server = testServer();
 
@@ -67,6 +67,26 @@ it.each(['version', 'message'])('undoes a %s deletion and tells tools after the 
   expect(messages()).toEqual(before);
 }));
 
+it('switches back only once the reply being written on the version shown has landed there', () => server.withSession(async (session) => {
+  const { chat, story, reply } = await twoLines(session);
+  const removed = deleteMessage(session, chat, reply());
+  await removed.saved;
+  const answer = speaking();
+  stubRelay(inTurn([answer.response]));
+  const turn = takeTurn(session, chat, { kind: 'send', text: 'c' });
+  answer.say('after c');
+  await expect.poll(() => session.talk.snapshot(chat)?.text).toBe('after c');
+  const undone = removed.undo();
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(story()).toEqual(['hello', 'one', 'a', 'after one', 'c']);
+  answer.end();
+  expect(await turn).toBeNull();
+  expect((await undone).ok).toBe(true);
+  expect(story()).toEqual(['hello', 'two', 'b', 'after two']);
+  await pickVersion(session, chat, reply(), 0);
+  expect(story()).toEqual(['hello', 'one', 'a', 'after one', 'c', 'after c']);
+}));
+
 it('copies and imports only the surviving versions and their continuations', () => server.withSession(async (session) => {
   const { store } = session;
   const { chat, messages, story, reply } = await twoLines(session);
@@ -119,7 +139,7 @@ describe('duplicateChat', () => {
     const said = crypto.randomUUID();
     await appendUserMessage(store, source, { id: said, text: '안녕' });
     const branched = vi.fn();
-    const copied = await duplicateChat({ store, scriptCommands: { branched } as unknown as Session['scriptCommands'] }, source, '사본');
+    const copied = await duplicateChat({ store, scriptCommands: { branched } } as unknown as Session, source, '사본');
     if (!copied.ok) throw new Error(copied.error);
     expect(branched).toHaveBeenCalledWith(copied.data, { from: source, messages: { [said]: expect.any(String) }, versions: { [said]: expect.any(String) }, kind: 'copy', after: null });
   });

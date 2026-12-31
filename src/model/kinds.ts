@@ -120,6 +120,7 @@ const str: Check = (value) => typeof value === 'string';
 const num: Check = (value) => typeof value === 'number';
 const bool: Check = (value) => typeof value === 'boolean';
 const speaker: Check = (value) => value === 'user' || value === 'assistant';
+const optStr: Check = (value) => value === undefined || str(value);
 const orNull = (check: Check): Check => (value) => value === null || check(value);
 const listOf = (check: Check): Check => (value) => Array.isArray(value) && value.every(check);
 const shape = (fields: Record<string, Check>): Check => (value) => isRecord(value) && Object.entries(fields).every(([key, check]) => check(value[key]));
@@ -142,7 +143,7 @@ const text = { at: num, text: str, receipt: orNull(isRecord) };
 const ENTRIES = {
   message: shape({ role: str, ...text }),
   version: shape({ message: str, replaces: orNull(str), edit: bool, ...text }),
-  select: shape({ message: str, version: str, at: num, hides: (value) => value === undefined || str(value) }),
+  select: shape({ message: str, version: str, at: num, hides: optStr }),
   delete: shape({ message: str, at: num }),
   restore: shape({ message: str, at: num }),
   cost: shape({ replyId: str, cost: orNull(isRecord), at: num }),
@@ -168,7 +169,6 @@ const status: Check = (value) =>
   value === undefined ||
   shape({ ...named, writer: (writer) => writer === 'after' || writer === 'with', fields: statusFields, groups: listOf(shape({ ...named, fields: statusFields, members: listOf(shape(named)) })), logs: listOf(shape({ ...named, fields: statusFields })), views: (views) => views === undefined || listOf(shape({ ...named, frame: str, mood: str, blocks: listOf(shape({ kind: str })) }))(views) })(value);
 const prompt = shape({ name: str, blocks: listOf(shape({ id: str, kind: str })), toggles: listOf(toggleLine) });
-const optStr: Check = (value) => value === undefined || str(value);
 const voice: Check = shape(all(str, 'connection', 'id', 'name'));
 const voicePick: Check = (value) => value === undefined || voice(value);
 const conversation = shape({ task: (value) => value === undefined, authorNote: str, models: isRecord, folder: optStr, variables: (value) => value === undefined || listOf(Array.isArray)(value), status });

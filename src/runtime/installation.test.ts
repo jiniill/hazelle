@@ -24,15 +24,17 @@ it('retries every missed stylesheet and waits for all before importing, leaving 
   const sheet = origin + '/assets/welcome-a.css';
   const second = origin + '/assets/shared-c.css';
   const script = origin + '/assets/chat-b.js';
-  fail(new Link('stylesheet', sheet));
-  fail(new Link('stylesheet', second));
-  fail(new Link('modulepreload', script));
-  fail(new Link('modulepreload', script));
-  fail(new Link('stylesheet', 'https://other.test/assets/other.css'));
-  fail(new Link('modulepreload', origin + '/api/example.js'));
-  fail(new Link('icon', origin + '/assets/icon.svg'));
   const error = new Error('Unable to preload CSS for ' + sheet);
-  const request = vi.fn().mockRejectedValueOnce(error).mockResolvedValue({});
+  const request = vi.fn().mockImplementationOnce(async () => {
+    fail(new Link('stylesheet', sheet));
+    fail(new Link('stylesheet', second));
+    fail(new Link('modulepreload', script));
+    fail(new Link('modulepreload', script));
+    fail(new Link('stylesheet', 'https://other.test/assets/other.css'));
+    fail(new Link('modulepreload', origin + '/api/example.js'));
+    fail(new Link('icon', origin + '/assets/icon.svg'));
+    throw error;
+  }).mockResolvedValue({});
   const open = screenImport(request);
   await expect(open()).rejects.toBe(error);
   const retry = open();
@@ -44,6 +46,15 @@ it('retries every missed stylesheet and waits for all before importing, leaving 
   replacements.get(second)!();
   await expect(retry).resolves.toEqual({});
   expect(request).toHaveBeenCalledTimes(2);
+
+  // Another screen that shares the sheet Vite took for loaded.
+  fail(new Link('stylesheet', sheet));
+  const sharing = vi.fn().mockResolvedValue({});
+  const shared = screenImport(sharing)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sharing).not.toHaveBeenCalled();
+  replacements.get(sheet)!();
+  await expect(shared).resolves.toEqual({});
   expect(fetch).not.toHaveBeenCalled();
   await reloadScreen();
   const head = expect.objectContaining({ method: 'HEAD', cache: 'reload', redirect: 'error' });
