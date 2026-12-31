@@ -26,6 +26,9 @@ function editingOf(message: Shown, part: PartAt | null, typed?: Typed): Editing 
 export function useMessageEdit(id: string | null, messages: Shown[], regenerate: (message: Shown) => void, edited: (from: string, to: string) => void) {
   const session = useSession();
   const toast = useToast();
+  // The display may still hold the deleted row and its focused button after the write succeeds.
+  const [removal, setRemoval] = useState<{ pending: string | null; count: number }>({ pending: null, count: 0 });
+  if (removal.pending !== null && !messages.some((message) => message.id === removal.pending)) setRemoval({ pending: null, count: removal.count + 1 });
   const [editing, setEditing] = useState<Editing | null>(null);
   // Its message left the line shown (deleted, here or elsewhere, or another version picked above it): kept, the edit
   // would hold a phone's composer folded with no edit box left to close it.
@@ -49,9 +52,15 @@ export function useMessageEdit(id: string | null, messages: Shown[], regenerate:
   // Saved as an edit that empties the part: it takes the shown version's place, as any edit does.
   const removePart = (message: Shown, part: PartAt) => save(message, { ...editingOf(message, null), part: { ...part, value: '' } }, false);
 
+  async function reportRemoval(message: Shown, write: ReturnType<typeof deleteMessage>) {
+    const result = await write;
+    if (result.ok) setRemoval(({ count }) => ({ pending: message.id, count }));
+    else toast.failed(result);
+  }
+
   function remove(message: Shown) {
     if (!id) return;
-    toast.settled(deleteMessage(session, id, message));
+    void reportRemoval(message, deleteMessage(session, id, message));
     toast.undoable('메시지를 삭제했어요.', () => undeleteMessage(session, id, message));
   }
 
@@ -61,12 +70,13 @@ export function useMessageEdit(id: string | null, messages: Shown[], regenerate:
     const from = messages.findIndex(({ id: each }) => each === message.id);
     if (from === -1) return;
     const gone = messages.slice(from);
-    toast.settled(deleteMessages(session, id, gone));
+    void reportRemoval(message, deleteMessages(session, id, gone));
     toast.undoable(`메시지 ${gone.length}개를 삭제했어요.`, () => undeleteMessages(session, id, gone));
   }
 
   return {
     editing,
+    removals: removal.count,
     actions: {
       edit: (message: Shown, part: PartAt | null, typed?: Typed) => setEditing(editingOf(message, part, typed)),
       changeEdit: (change: { text: string } | { translation: string }) => setEditing((current) => current && { ...current, ...change }),

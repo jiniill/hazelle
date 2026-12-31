@@ -7,7 +7,7 @@ export { backLayers, openingFocus, useFocusReturn } from './layers';
 export { MoreMenu } from './MoreMenu';
 export { STEP_KEYS, type Pages } from './pages';
 export { ZOOM_KEYS, PictureView, type PictureAction } from './PictureView';
-export { Menu, MenuBack, MenuHeading, MenuItem, useMenuClose, useMenuHandle, useMenuOpener, type MenuHandle } from './Menu';
+export { Menu, MenuBack, MenuGroup, MenuHeading, MenuItem, useMenuClose, useMenuHandle, useMenuOpener, type MenuHandle } from './Menu';
 export { useFileDrop } from './useFileDrop';
 export { Toast, type ToastAction, type ToastWord } from './Toast';
 export { ToastStack } from './ToastStack';

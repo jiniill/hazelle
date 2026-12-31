@@ -1,5 +1,5 @@
 import { Plus, type LucideIcon } from 'lucide-react';
-import { createContext, useId, type KeyboardEvent, type MouseEventHandler, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useId, type KeyboardEvent, type MouseEventHandler, type ReactNode, type RefObject } from 'react';
 import { classNames } from '../foundation/classNames';
 import { NO_AUTOFILL } from '../foundation/noAutofill';
 import { useShape, type Shapes } from '../foundation/theme';
@@ -185,6 +185,7 @@ export function Composer({ value, onChange, onKeyDown, placeholder, tools, more,
             <div className={styles.field}>
               <textarea
                 id={id}
+                data-composer=""
                 ref={inputRef}
                 className={styles.input}
                 rows={rows}
@@ -221,8 +222,13 @@ export function Composer({ value, onChange, onKeyDown, placeholder, tools, more,
 // menu is handed to it as tools.
 export const useToolRow = () => SHAPES[useShape('composer')].toolRow;
 
-// Whether the composer stands an aside. Where it does, what a screen would stand elsewhere is handed to it there.
-export const useAside = () => SHAPES[useShape('composer')].aside === true;
+export const StackedHeader = createContext(false);
+
+// The model stays with the prompt when the header gives them a line of their own.
+export function useAside() {
+  const stacked = useContext(StackedHeader);
+  return SHAPES[useShape('composer')].aside === true && !stacked;
+}
 
 // The menu of the composer's tools: ⋯ at the end of their row, or + before the field where there is no row.
 export function ComposerTools({ dot, children }: { dot: boolean; children: ReactNode }) {

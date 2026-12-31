@@ -75,10 +75,15 @@ export const SHORTCUT_GROUPS: readonly { title: string; note?: string; names: re
 ];
 
 const TEXT_INPUTS = new Set(['text', 'search', 'password']);
-// Ctrl+Z in a text field is the browser's own undo of what was typed there, which no shortcut takes.
 export function typing(event?: Event): boolean {
   const target = event?.target;
   return target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type)) || (target instanceof HTMLElement && target.isContentEditable);
+}
+
+// Story navigation and toast undo stay available from the empty composer. Paste still belongs to the field.
+export function typingForShortcut(event?: KeyboardEvent) {
+  const target = event?.target;
+  return typing(event) && !(target instanceof HTMLTextAreaElement && target.hasAttribute('data-composer') && target.value === '');
 }
 
 // false passes the key on, to the handler mounted before this one and then to the browser. Without an event it

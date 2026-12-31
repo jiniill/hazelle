@@ -5,7 +5,7 @@ import { editShown } from '../../runtime/chat/message-acts';
 import { probeRoot } from '../ui/probe';
 import { useMessageEdit } from './useMessageEdit';
 
-vi.mock('../../runtime/chat/message-acts', () => ({ editShown: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../runtime/chat/message-acts', () => ({ deleteMessage: vi.fn(async () => ({ ok: true })), deleteMessages: vi.fn(async () => ({ ok: true })), editShown: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../session', () => ({ useSession: () => ({}) }));
 vi.mock('../toast', () => ({ useToast: () => ({ failed: vi.fn(), settled: vi.fn(), undoable: vi.fn() }) }));
 
@@ -49,6 +49,34 @@ it('removes a part as a saved edit that empties its lines on the side it is on',
     await act(() => edit!.actions.removePart(reply, { from: 1, to: 1, side: 'translation', shown: { from: 1, to: 1 } }));
     expect(vi.mocked(editShown).mock.calls).toEqual([[{}, 'chat', reply, 'a\nb', '가\n다', 'next']]);
     expect(edited).toHaveBeenCalledWith('v', 'next');
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it('signals local deletions once their rows leave the display, including a deletion through the end', async () => {
+  let edit: ReturnType<typeof useMessageEdit>;
+  function Probe({ messages }: { messages: Shown[] }) {
+    edit = useMessageEdit('chat', messages, vi.fn(), vi.fn());
+    return null;
+  }
+  const root = probeRoot();
+  const draw = (messages: Shown[]) => act(() => root.render(<Probe messages={messages} />));
+  const first = message('first');
+  const last = message('last');
+  try {
+    await draw([first, last]);
+    await act(async () => edit!.actions.remove(last));
+    expect(edit!.removals).toBe(0);
+    await draw([first]);
+    expect(edit!.removals).toBe(1);
+    await draw([first, last]);
+    await act(async () => edit!.actions.removeFrom(first));
+    await draw([]);
+    expect(edit!.removals).toBe(2);
+    await draw([first]);
+    await draw([]);
+    expect(edit!.removals).toBe(2);
   } finally {
     await act(() => root.unmount());
   }

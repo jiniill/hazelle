@@ -3,7 +3,7 @@ import type { ApiFailure } from '../runtime/api';
 import { noteProblem } from '../runtime/diagnostics/diagnostics';
 import { describeFailure } from './common/failure';
 import { REPORT_FAILURE, UNDO, UNDO_FAILED } from './common/words';
-import { SHORTCUTS, typing, useShortcut } from './shortcuts';
+import { SHORTCUTS, typingForShortcut, useShortcut } from './shortcuts';
 import { Toast, ToastStack, type ToastAction, type ToastWord } from './ui';
 
 type Action = { label: string; onClick: () => void };
@@ -182,7 +182,7 @@ export function ToastProvider({ standing, onReport, children }: { standing: Stan
   // The newest 되돌리기 on screen; typing keeps the field's own undo.
   useShortcut('undoToast', (event) => {
     const newest = shown.find(({ undo }) => undo);
-    if (typing(event) || !newest) return false;
+    if (typingForShortcut(event) || !newest) return false;
     newest.action!.onClick();
   });
 

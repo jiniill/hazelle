@@ -86,3 +86,16 @@
     display: none;
   }
 }
+
+@container chat-header (width) {
+  .chip:not(.value) {
+    min-width: 0;
+    max-width: var(--chip-max-width);
+  }
+
+  @media (pointer: coarse) {
+    .chip {
+      height: var(--control-md);
+    }
+  }
+}

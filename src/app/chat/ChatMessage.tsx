@@ -63,7 +63,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
   const { character, me, modelName } = row.speakers.value;
   const { editing, replyNext } = row.edit.value;
   const { bookmarked } = row.bookmark.value;  const { found, marked, term } = row.search.value;
-  const otherModel = useMenuOpener(modelMenu);
+  const otherModel = useMenuOpener(modelMenu, () => actions.retry(message));
   const wide = useWide();
   const version = shown(message);
   const { text: translatingText, failed: untranslated, awaited: queued } = useTranslatingVersion(version.id);
@@ -170,7 +170,7 @@ export const ChatMessage = memo(function ChatMessage(props: Props) {
                   이어 쓰기
                 </Button>
               )}
-              <Button variant="secondary" size="sm" {...otherModel}>
+              <Button variant="secondary" size="sm" disabled={busy} {...otherModel}>
                 다른 모델로
               </Button>
             </>

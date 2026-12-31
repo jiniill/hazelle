@@ -1,5 +1,5 @@
 import { ImageOff, MessageSquareOff } from 'lucide-react';
-import { useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import type { GapCause } from '../../contracts/auto-diagnosis';
 import { refOf } from '../../connectors/assignment';
 import { importable } from '../../engine/import/extensions';
@@ -20,11 +20,11 @@ import { ANSWER, NO_PICTURES, UNKNOWN_PICTURES, PICK_MODEL, MESSAGE_FIELD, REGEX
 import { LEAVING } from './memory';
 import type { PromptDoor } from '../common/TaskPrompt';
 import { navigate } from '../shell/router';
-import { SHORTCUTS, typing, useSendKeys, useShortcut } from '../shortcuts';
+import { SHORTCUTS, typingForShortcut, useSendKeys, useShortcut } from '../shortcuts';
 import { useDisplay } from '../display';
 import { useConnections, useRemembering, useSettings, useTools } from '../session';
 import { useImport } from '../common/importing';
-import { Attachments, type Attached, Avatar, Callout, Composer, DropOverlay, Hint, pressed, pressedKey, SendButton, SendNote, titled, useAside, useFileDrop, useMenuOpener } from '../ui';
+import { Attachments, type Attached, Avatar, Callout, Composer, DropOverlay, hasFinePointer, Hint, pressed, pressedKey, SendButton, SendNote, titled, useAside, useFileDrop, useMenuOpener } from '../ui';
 import { ChatAsk } from './ChatAsk';
 import { characterFace } from './ChatMessage';
 import { attachTool } from './ChatAttach';
@@ -85,6 +85,21 @@ function speechPlayer({ messages, texts, names: { character }, flipped, heard, a
   };
 }
 
+export function useComposerFocus(removals: number, occupied: boolean) {
+  const input = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (occupied || !hasFinePointer()) return;
+    const active = document.activeElement;
+    // The sidebar and its opening control can survive the change of chat.
+    if (active && active !== document.body) {
+      if (removals || !active.matches('aside a[aria-current], aside button')) return;
+      if (active.closest('[data-side-panel], [role="dialog"], [role="menu"]')) return;
+    }
+    input.current?.focus({ preventScroll: true });
+  }, [removals]);
+  return input;
+}
+
 // fold: ChatScreen's, which the frame's footer measures by, so the two never disagree.
 export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFold }) {
   const { attachments, takenUp, busy, problem, skippable, stuck, translate, sendLanguage, modelMenu, shelf, route, actions } = chat;
@@ -129,7 +144,7 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
       onOpen: actions.tool,
     })),
   ];
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useComposerFocus(chat.removals, !!(keying || chat.search || chat.dialog || chat.editing || chat.reshaping));
   const remembering = useRemembering();
   const indexing = chat.features.memory && chat.id !== null ? remembering.indexing.get(chat.id) : undefined;
   const { enterSends } = useDisplay().display;
@@ -196,18 +211,15 @@ export function ChatComposer({ chat, fold }: { chat: OpenChat; fold: ComposerFol
 // The tools, menus and notes passed in stay mounted and untouched while the draft changes.
 function DraftComposer({ chat, ...parts }: { chat: OpenChat } & Omit<ComponentProps<typeof Composer>, 'value' | 'onChange' | 'onKeyDown' | 'actions'>) {
   const { messages, last, busy, actions } = chat;
-  const input = parts.inputRef;
   const draft = useDraft(chat.draftKey);
   const typed = draft.text.trim() !== '' || chat.attachments.draft.length > 0;
   const sendKeys = useSendKeys();
-  // Moving through the story works where no text is typed: outside a text field, or in this one while it is empty.
-  const free = (event?: globalThis.KeyboardEvent) => !typing(event) || (event!.target === input.current && draft.text === '');
   useShortcut('storyStep', (event) => {
-    if (!free(event)) return false;
+    if (typingForShortcut(event)) return false;
     actions.step(event?.key === 'ArrowDown' ? 'down' : 'up');
   });
   useShortcut('storyEnds', (event) => {
-    if (!free(event)) return false;
+    if (typingForShortcut(event)) return false;
     actions.toEnd(event?.key === 'End' ? 'down' : 'up');
   });
 

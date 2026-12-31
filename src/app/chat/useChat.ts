@@ -185,7 +185,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
   const { bookmarked, actions: bookmarkActions } = useChatBookmarks(id, chat.bookmarks, messages, busy, searchActions.find);
   const { actions: statusActions, ...status } = useChatStatus(chat, shelf?.character ?? null, view, messages, translation.flipped);
   const { actions: toggleActions } = useChatToggles(chat, prompt, toggles);
-  const { editing, actions: editActions } = useMessageEdit(id, messages, (message) => ask({ kind: 'regenerate', message: message.id }), translationActions.carryFlip);
+  const { editing, removals, actions: editActions } = useMessageEdit(id, messages, (message) => ask({ kind: 'regenerate', message: message.id }), translationActions.carryFlip);
   const sending = useRef(false);
   // After a pre-network refusal, derive the current blocker so fixes anywhere clear the composer warning.
   const [stopped, setStopped] = useState(false);
@@ -457,6 +457,7 @@ export function useChat(chatId: string, item: ChatItem | null, shelf: CharacterS
     problem,
     skippable,
     editing,
+    removals,
     timePin: timePin.value,
     branching,
     tools,

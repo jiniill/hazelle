@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, Hash } from 'lucide-react';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
+import { StackedHeader } from '../controls/Composer';
 import { IconButton } from '../controls/IconButton';
 import { faceStyle, FONTS } from '../foundation/fonts';
 import { Icon } from '../foundation/Icon';
@@ -30,6 +31,8 @@ export const FooterSpace = createContext(0);
 type Props = {
   back?: { label: string; dot?: string; onClick: () => void };
   title: ReactNode;
+  search?: ReactNode;
+  choices?: ReactNode;
   actions: ReactNode;
   children: ReactNode;
   above: ReactNode;
@@ -66,7 +69,7 @@ type Props = {
   onScroll: () => void;
 };
 
-export function ChatFrame({ back, title, actions, children, above, footer, dockRef, panel, beside, peek, backdrop, edge, pinned, reading, scheme, hideHeader, readingRail, stage, side, portrait, pictures, compact, scrollRef, onScroll }: Props) {
+export function ChatFrame({ back, title, search, choices, actions, children, above, footer, dockRef, panel, beside, peek, backdrop, edge, pinned, reading, scheme, hideHeader, readingRail, stage, side, portrait, pictures, compact, scrollRef, onScroll }: Props) {
   const scope = readingScope(reading);
   const theme = useContext(ThemeContext);
   // A theme's colours for a chat's column go over the scheme the chat is drawn in, a character's look or the app's.
@@ -85,7 +88,8 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
   const [space, setSpace] = useState(0);
   const [scrollbar, setScrollbar] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState({ stage: 0, lead: 0, text: 0, page: 0, story: 0 });
+  const [room, setRoom] = useState({ stage: 0, lead: 0, text: 0, page: 0, story: 0, narrow: false });
+  const stacked = room.narrow && !!choices;
   const staged = (stage || !!portrait) && room.stage >= room.text / 2;
   // lead is the gap on the stage's far side, so a stage on the left stands in the story's lead.
   const storyLead = side === 'right' ? room.lead : room.page - room.story - room.lead;
@@ -154,7 +158,7 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
       const least = tokenPx('--read-stage-least', content);
       const stage = Math.max(0, Math.min(content.offsetWidth, element.clientWidth - content.offsetWidth - least - tokenPx('--space-16', content) - tokenPx('--peek-tab-width', content)));
       const lead = Math.max(least, (element.clientWidth - content.offsetWidth - stage) / 2);
-      setRoom({ stage, lead, text: content.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), page: element.clientWidth, story: content.offsetWidth });
+      setRoom({ stage, lead, text: content.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), page: element.clientWidth, story: content.offsetWidth, narrow: element.offsetWidth < tokenPx('--chat-header-inline-min', content) });
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -181,7 +185,7 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
       <main
         ref={columnRef}
         {...(own ?? (scheme && schemeAttributes(scheme, theme)))}
-        className={`${styles.column} ${scope.className} ${staged ? styles.staged : ''} ${backdrop ? styles.backdropped : ''}`}
+        className={`${styles.column} ${stacked && !search ? styles.stacked : ''} ${scope.className} ${staged ? styles.staged : ''} ${backdrop ? styles.backdropped : ''}`}
         style={
           {
             ...scope.style,
@@ -198,11 +202,7 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
       >
         {backdrop && <div className={styles.backdrop}>{backdrop}</div>}
         <div className={`${styles.top} ${shown || !hides ? styles.shown : ''}`}>
-          <header className={styles.header}>
-            {back && <IconButton icon={ChevronLeft} label={back.label} dot={back.dot} onClick={back.onClick} />}
-            <div className={styles.title}>{title}</div>
-            <div className={styles.actions}>{actions}</div>
-          </header>
+          <ChatBar stacked={stacked} back={back} title={title} choices={choices} search={search} actions={actions} />
         </div>
         <div className={styles.scroll} ref={scrollRef} onScroll={scrolled}>
           <div ref={contentRef} className={styles.content}>
@@ -227,7 +227,7 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
         </div>
         <div ref={footerRef} className={`${styles.footer} ${compact ? styles.compact : ''}`}>
           <div className={styles.above}>{above}</div>
-          <div ref={dockRef} className={styles.dock}>{footer}</div>
+          <div ref={dockRef} className={styles.dock}><StackedHeader value={stacked}>{footer}</StackedHeader></div>
         </div>
       </main>
       {panel}
@@ -236,8 +236,21 @@ export function ChatFrame({ back, title, actions, children, above, footer, dockR
   );
 }
 
-// name: the character's, with its face; description: the chat's name under them. Two targets: the face and name open the
-// character (onClick, expanded), and the chat's name renames it (onRename).
+export function ChatBar({ stacked, back, title, choices, actions, search }: Pick<Props, 'back' | 'title' | 'choices' | 'actions' | 'search'> & { stacked: boolean }) {
+  const alone = stacked && !!search;
+  return (
+    <header className={styles.header}>
+      <StackedHeader value={stacked}>
+        {!alone && back && <IconButton icon={ChevronLeft} label={back.label} dot={back.dot} onClick={back.onClick} />}
+        <div className={styles.title}>{search || title}</div>
+        {/* A failed reply can still open the model menu by its handle while search has the row. */}
+        {choices && <div className={alone ? styles.hiddenChoices : styles.choices}>{choices}</div>}
+        {!alone && <div className={styles.actions}>{actions}</div>}
+      </StackedHeader>
+    </header>
+  );
+}
+
 type TitleProps = {
   name: string;
   description?: string;
@@ -258,10 +271,10 @@ const titlePart = (className: string, content: ReactNode, onPress: (() => void) 
 
 const chevronOf = (onClick: TitleProps['onClick']) => onClick && <ChevronRight className={styles.chevron} size={16} aria-hidden />;
 
-function plainTitle({ name, description, face, expanded, onClick, onRename }: TitleProps) {
-  const under = face ? `${styles.sub} ${styles.beside}` : styles.sub;
-  return (
-    <h1 className={styles.heading}>
+// With no chat name, topic and bare have nothing to lead with.
+const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
+  plain: ({ name, description, face, expanded, onClick, onRename }) => (
+    <>
       {titlePart(
         styles.who,
         <>
@@ -272,61 +285,58 @@ function plainTitle({ name, description, face, expanded, onClick, onRename }: Ti
         onClick,
         expanded,
       )}
-      {description && titlePart(under, description, onRename)}
-    </h1>
-  );
-}
-
-// plain: the face and the character's name over the chat's. topic: the chat's name leads after a #, and the
-// character's follows a line, quiet, with no face; on a phone, with no room for both on a line, it goes under. A
-// title with no chat's name has nothing to lead with, and is plain. bare: the chat's name alone; the character's is
-// not drawn, and names the mark after it that opens the character.
-const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
-  plain: plainTitle,
-  topic: (props) => {
-    const { name, description, expanded, onClick, onRename } = props;
-    if (!description) return plainTitle(props);
-    return (
-      <h1 className={`${styles.heading} ${styles.topic}`}>
-        {titlePart(
-          styles.who,
-          <>
-            <span className={styles.hash}>
-              <Icon icon={Hash} size="sm" />
-            </span>
-            <span className={styles.name}>{description}</span>
-          </>,
-          onRename,
-        )}
-        <span className={styles.split} />
-        {titlePart(
-          styles.after,
-          <>
-            <span className={styles.name}>{name}</span>
-            {chevronOf(onClick)}
-          </>,
-          onClick,
-          expanded,
-        )}
-      </h1>
-    );
-  },
-  bare: (props) => {
-    const { name, description, expanded, onClick, onRename } = props;
-    if (!description) return plainTitle(props);
-    return (
-      <h1 className={`${styles.heading} ${styles.bare}`}>
-        {titlePart(styles.who, <span className={styles.name}>{description}</span>, onRename)}
-        {onClick && (
-          <button type="button" className={`${styles.open} ${styles.press}`} aria-label={name} title={name} aria-expanded={expanded} onClick={onClick}>
-            <ChevronRight size={16} aria-hidden />
-          </button>
-        )}
-      </h1>
-    );
-  },
+      {description && titlePart(face ? `${styles.sub} ${styles.beside}` : styles.sub, description, onRename)}
+    </>
+  ),
+  topic: ({ name, description, expanded, onClick, onRename }) => (
+    <>
+      {titlePart(
+        styles.who,
+        <>
+          <span className={styles.hash}>
+            <Icon icon={Hash} size="sm" />
+          </span>
+          <span className={styles.name}>{description}</span>
+        </>,
+        onRename,
+      )}
+      <span className={styles.split} />
+      {titlePart(
+        styles.after,
+        <>
+          <span className={styles.name}>{name}</span>
+          {chevronOf(onClick)}
+        </>,
+        onClick,
+        expanded,
+      )}
+    </>
+  ),
+  bare: ({ name, description, expanded, onClick, onRename }) => (
+    <>
+      {titlePart(styles.who, <span className={styles.name}>{description}</span>, onRename)}
+      {onClick && (
+        <button type="button" className={`${styles.open} ${styles.press}`} aria-label={name} title={name} aria-expanded={expanded} onClick={onClick}>
+          <ChevronRight size={16} aria-hidden />
+        </button>
+      )}
+    </>
+  ),
 };
 
 export function ChatTitle(props: TitleProps) {
-  return TITLES[useShape('header')](props);
+  const header = useShape('header');
+  const shape = props.description ? header : 'plain';
+  const stacked = useContext(StackedHeader);
+  const parts = TITLES[shape](stacked ? { ...props, onClick: undefined, onRename: undefined } : props);
+  return (
+    <h1 className={shape === 'plain' ? styles.heading : `${styles.heading} ${styles[shape]}`}>
+      {stacked && props.onClick ? (
+        <button type="button" className={`${styles.combined} ${styles.press}`} aria-expanded={props.expanded} aria-label={shape === 'bare' ? `${props.description} · ${props.name}` : undefined} onClick={props.onClick}>
+          {parts}
+          {shape === 'bare' && <span className={styles.open}><ChevronRight size={16} aria-hidden /></span>}
+        </button>
+      ) : parts}
+    </h1>
+  );
 }
