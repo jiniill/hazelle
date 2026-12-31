@@ -26,7 +26,7 @@ const RECENT = 3;
 // (runtime/models/assignment pinnedBy), marked on the button and opened from the menu's head.
 // place: the side it opens to, for a button at a screen's foot. head: its owner's rows over the models, such as a
 // chat's presets. named: what its owner calls what is in use, shown on the button in the model's place.
-export function ModelMenu({ route, pin, head, named, onPick, handle, place = 'below-end' }: Pick<Props, 'onPick' | 'handle'> & { route: Route | RouteFailure; pin?: { name: string; open: () => void } | null; head?: ReactNode; named?: string; place?: 'below-end' | 'above-end' }) {
+export function ModelMenu({ route, pin, head, named, onPick, handle, phone = 'icon', place = 'below-end' }: Pick<Props, 'onPick' | 'handle'> & { route: Route | RouteFailure; pin?: { name: string; open: () => void } | null; head?: ReactNode; named?: string; phone?: 'full' | 'icon'; place?: 'below-end' | 'above-end' }) {
   const current = 'kind' in route ? null : refOf(route.connection.id, route.model);
   const model = 'kind' in route ? PICK_MODEL : entryName(route.model);
   const title = ['모델 바꾸기', named && model, pin && MODEL_PINNED].filter(Boolean).join(' · ');
@@ -37,7 +37,7 @@ export function ModelMenu({ route, pin, head, named, onPick, handle, place = 'be
       place={place}
       size="lg"
       label="모델"
-      trigger={(opener) => <ChipButton label={named ?? model} title={title} leading={<Icon icon={pin ? Pin : Layers} size="sm" />} phone="icon" {...opener} />}
+      trigger={(opener) => <ChipButton label={named ?? model} title={title} leading={<Icon icon={pin ? Pin : Layers} size="sm" />} phone={phone} {...opener} />}
     >
       {head}
       {pin && (

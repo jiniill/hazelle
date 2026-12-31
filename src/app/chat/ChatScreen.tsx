@@ -16,7 +16,7 @@ import { ChatAutopilot } from './ChatAutopilot';
 import { ChatBookmarks } from './ChatBookmarks';
 import { ChatLineage } from './ChatLineage';
 import { ChatComposer } from './ChatComposer';
-import { ChatHeaderActions, ChatHeading } from './ChatHeader';
+import { ChatChoices, ChatHeaderActions, ChatHeading } from './ChatHeader';
 import { ChatLog } from './ChatLog';
 import { ChatState } from './ChatState';
 import { ChatSearch } from './ChatSearch';
@@ -104,7 +104,9 @@ export function ChatScreen({ id: chatId, item, shelf, find, back, side, onPaired
       <ChatToolLayers chat={chatId} scrollRef={scroll.scrollRef} />
       <ChatFrame
         back={back ? { label: back.label, dot: back.dot, onClick: () => navigate(back.to) } : undefined}
-        title={chat.search ? <ChatSearch search={chat.search} onSearch={actions.searchFor} onStep={actions.stepSearch} onClose={actions.closeSearch} /> : <ChatHeading chat={chat} />}
+        title={<ChatHeading chat={chat} />}
+        choices={<ChatChoices chat={chat} />}
+        search={chat.search && <ChatSearch search={chat.search} onSearch={actions.searchFor} onStep={actions.stepSearch} onClose={actions.closeSearch} />}
         actions={<ChatHeaderActions chat={chat} />}
         above={scroll.pill && <Pill label={scroll.pill} live={busy} onClick={actions.follow} />}
         footer={<ChatComposer chat={chat} fold={fold} />}

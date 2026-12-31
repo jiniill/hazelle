@@ -123,6 +123,7 @@
 }
 
 .top {
+  container: chat-header / inline-size;
   position: absolute;
   top: 0;
   left: 0;
@@ -164,20 +165,55 @@
 }
 
 .title {
-  flex-grow: 1;
+  flex: 1 1 var(--chat-title-max-width);
   min-width: 0;
   display: flex;
 }
 
-/* The title's menu wraps it, and without this would not let a long title shrink to its ellipsis. */
-.title > * {
+.title > *,
+.choices > * {
   min-width: 0;
 }
 
+.choices,
 .actions {
   display: flex;
   align-items: center;
   gap: var(--space-4);
+}
+
+.choices {
+  flex-shrink: 2;
+  min-width: 0;
+}
+
+.hiddenChoices {
+  composes: choices;
+  position: absolute;
+  right: var(--space-8);
+  visibility: hidden;
+}
+
+.stacked {
+  --header-height: var(--chat-header-stacked);
+}
+
+.stacked .header {
+  flex-wrap: wrap;
+  row-gap: 0;
+  align-content: stretch;
+  padding-inline: var(--space-8);
+}
+
+.stacked .title {
+  flex-basis: 0;
+}
+
+.stacked .choices {
+  order: 1;
+  flex: 0 0 100%;
+  min-height: var(--control-md);
+  justify-content: center;
 }
 
 .scroll {
@@ -328,6 +364,16 @@
   font-weight: var(--weight-bold);
 }
 
+.combined {
+  display: flex;
+  flex-direction: inherit;
+  align-items: inherit;
+  justify-content: center;
+  min-height: var(--control-md);
+  min-width: 0;
+  border-radius: var(--radius-sm);
+}
+
 .who {
   min-width: 0;
   display: flex;
@@ -376,7 +422,7 @@
   padding-block: var(--space-2);
 }
 
-/* bare (a header shape): the chat's name, and the mark that opens the character after it, at every width. */
+/* bare (a header shape): the chat's name and a mark for the character. */
 .bare {
   flex-direction: row;
   align-items: center;
@@ -391,7 +437,7 @@
 }
 
 /* Beside a bare title the header's chips are their words alone, until pointed at. */
-.header:has(.bare) .actions {
+.header:has(.bare) .choices {
   --chip-bare: transparent;
 }
 
@@ -424,27 +470,27 @@
   font-weight: var(--weight-regular);
 }
 
+.stacked .topic {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.stacked .topic .who {
+  padding-block: var(--space-2) 0;
+}
+
+.stacked .split {
+  display: none;
+}
+
+.stacked .topic .after {
+  padding-block: 0 var(--space-2);
+}
+
 @media (max-width: 959px) {
   .header {
     padding: 0 var(--space-8) 0 var(--space-4);
-  }
-
-  .topic {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-
-  .topic .who {
-    padding-block: var(--space-2) 0;
-  }
-
-  .split {
-    display: none;
-  }
-
-  .topic .after {
-    padding-block: 0 var(--space-2);
   }
 
   .content {

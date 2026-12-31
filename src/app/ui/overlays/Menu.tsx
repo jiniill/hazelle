@@ -17,7 +17,7 @@ import styles from './Menu.module.css';
 export type MenuOpener = { ref: RefObject<HTMLButtonElement | null>; popup: 'menu' | 'dialog'; expanded: boolean; onClick: () => void };
 
 // at: where a right-click opened it (MoreMenu's slot), instead of beside its button.
-type State = { open: boolean; from: HTMLElement | null; at?: { x: number; y: number } };
+type State = { open: boolean; from: HTMLElement | null; afterPick?: () => void; at?: { x: number; y: number } };
 const CLOSED: State = { open: false, from: null };
 
 export type MenuHandle = { read: () => State; subscribe: (listener: () => void) => () => void; set: (state: State) => void };
@@ -39,10 +39,10 @@ export function useMenuHandle() {
   return useState(menuHandle)[0];
 }
 
-export function useMenuOpener(handle: MenuHandle): MenuOpener {
+export function useMenuOpener(handle: MenuHandle, afterPick?: () => void): MenuOpener {
   const ref = useRef<HTMLButtonElement>(null);
   const { open } = useSyncExternalStore(handle.subscribe, handle.read);
-  return { ref, popup: 'menu', expanded: open, onClick: () => handle.set(handle.read().open ? CLOSED : { open: true, from: ref.current }) };
+  return { ref, popup: 'menu', expanded: open, onClick: () => handle.set(handle.read().open ? CLOSED : { open: true, from: ref.current, afterPick }) };
 }
 
 type Props = {
@@ -183,6 +183,18 @@ export function firstStop(panel: ParentNode, kind: 'menu' | 'dialog', fine: bool
 export function moveByKey(panel: HTMLElement, event: KeyboardEvent) {
   const steps = event.key === 'ArrowDown' || event.key === 'ArrowUp';
   if (event.defaultPrevented || isComposing(event.nativeEvent) || (event.target as Element).matches(steps ? 'input:not([type="search"]), textarea' : 'input, textarea')) return;
+  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+    const target = event.target as HTMLElement;
+    const button = target.closest('[role="group"]')?.querySelector<HTMLElement>(':scope > [role="menuitem"][aria-expanded]');
+    if (!button || button.closest('[role="menu"]') !== panel) return;
+    const expand = event.key === 'ArrowRight';
+    if (expand && target !== button) return;
+    if (expand === (button.ariaExpanded === 'true')) return;
+    event.preventDefault();
+    button.focus();
+    button.click();
+    return;
+  }
   const items = [...panel.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)')].filter((item) => item.closest('[role="menu"]') === panel);
   // -1 while the focus is on none of them, such as on MenuBack or in a search among them: it then steps from where it
   // stands, to the first item after it or the last before it.
@@ -272,6 +284,21 @@ export function MenuItem({ label, description, face, icon, avatar, tag, tags, so
         }}
       />
     </RowControl>
+  );
+}
+
+export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (expanded) group.current!.querySelector<HTMLElement>('[role^="menuitem"]:not(:disabled)')?.focus();
+  }, [expanded]);
+
+  return (
+    <div role="group" aria-label={label}>
+      <Item role="menuitem" density="compact" scheme="list" title={label} expanded={expanded} onClick={() => setExpanded(!expanded)} />
+      {expanded && <div ref={group} className={styles.group}>{children}</div>}
+    </div>
   );
 }
 

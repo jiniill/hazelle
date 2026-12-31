@@ -25,7 +25,6 @@ export function ChatPromptPicker({ prompt, out, open, onOpen }: { prompt: Prompt
       title="이 채팅의 프롬프트"
       leading={<Icon icon={FileText} size="sm" />}
       tone={prompt.kind === 'missing' && !out ? 'warn' : 'plain'}
-      phone="icon"
       popup="dialog"
       expanded={open}
       ref={null}

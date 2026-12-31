@@ -624,6 +624,8 @@
   --mascot-portrait-width: 132px;
   --mascot-portrait-width-phone: 100px;
   --header-height: 60px;
+  --chat-header-inline-min: 800px;
+  --chat-header-stacked: 96px;
   --control-compact: 38px;
   /* A compact row under a mouse: a menu's, and a window's sidebar's (hover.module.css dense). */
   --control-compact-fine: 32px;
