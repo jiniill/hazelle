@@ -1,30 +1,55 @@
-import { Component, Suspense, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type FunctionComponent, type ReactNode } from 'react';
 import { noteStep } from '../../runtime/diagnostics/auto-diagnosis';
 import { noteThrown } from '../../runtime/diagnostics/diagnostics';
 import { releaseMoved, reloadScreen, screenImport } from '../../runtime/installation';
-import { Button, Intro, Progress, Screen } from '../ui';
+import { Button, Dialog, Intro, Progress, Screen } from '../ui';
+import { ACTS } from './acts';
 import { RELOAD_RETRY } from './failure';
+
+const FAILED = '화면을 열지 못했어요';
 
 function Waiting() {
   return <Screen align="center"><Progress late steps={[{ label: '화면을 불러오는 중' }]} /></Screen>;
 }
 
 // Suspense can hold its fallback for 300 ms after a fast import. Show the same progress while a screen loads and
-// switch as soon as it arrives. A failure on screen reaches ScreenLoad.
-export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (module: M) => ComponentType<P>, fallback: ReactNode = <Waiting />) {
-  type Loaded = { View: ComponentType<P> };
+// switch as soon as it arrives. A failed import stays in the slot that requested it.
+export function screenChunk<M, P extends object>(load: () => Promise<M>, pick: (module: M) => FunctionComponent<P>, fallback: ReactNode = <Waiting />, close?: (props: P) => void) {
+  type Loaded = { View: FunctionComponent<P> };
   let arrived: Loaded | null = null;
   const fetch = screenImport(() => load().then((module) => (arrived = { View: pick(module) })));
-  function Screen(props: P) {
-    const [result, setResult] = useState<Loaded | { error: unknown } | null>(arrived);
+  function Chunk(props: P) {
+    const [result, setResult] = useState<Loaded | 'failed' | null>(arrived);
     useEffect(() => {
-      if (!result) void fetch().then(setResult, (error: unknown) => setResult({ error }));
+      if (result) return;
+      let active = true;
+      void fetch().then(setResult, (error: unknown) => {
+        if (!active) return;
+        report(error);
+        setResult('failed');
+      });
+      return () => { active = false; };
     }, [result]);
     if (!result) return fallback;
-    if ('error' in result) throw result.error;
+    if (result === 'failed') {
+      const retry = <Button onClick={() => setResult(null)}>{ACTS.retry.label}</Button>;
+      return close ? (
+        <Dialog title={FAILED} onClose={() => close(props)}>{retry}</Dialog>
+      ) : (
+        <Screen align="center">
+          <Intro title={FAILED} />
+          {retry}
+          <Button variant="link" onClick={reloadScreen}>새로고침</Button>
+        </Screen>
+      );
+    }
     return <result.View {...props} />;
   }
-  return Object.assign(Screen, { start: () => fetch().then(() => {}, () => {}) });
+  return Object.assign(Chunk, { start: () => fetch().then(() => {}, () => {}) });
+}
+
+export function overlayChunk<M, P extends object>(load: () => Promise<M>, pick: (module: M) => FunctionComponent<P>, fallback: ReactNode = null) {
+  return screenChunk<M, P & { onClose: () => void }>(load, pick, fallback, ({ onClose }) => onClose());
 }
 
 // A tab left open across a deploy asks for chunks the new release no longer serves. A screen that failed reloads the
@@ -43,6 +68,15 @@ async function reloadsForRelease(): Promise<boolean> {
   }
 }
 
+// Told once the answer is in, so the report says whether the page reloaded.
+function report(error: unknown) {
+  void reloadsForRelease().then((reloads) => {
+    if (reloads) noteStep('release:reload');
+    noteThrown(error, 'screen');
+    if (reloads) location.reload();
+  });
+}
+
 // at: the place the screen stands for. A failure is that place's, so another place is tried anew.
 export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -52,12 +86,7 @@ export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, 
   }
 
   componentDidCatch(error: unknown) {
-    // Told once the answer is in, so the report says whether the page reloaded.
-    void reloadsForRelease().then((reloads) => {
-      if (reloads) noteStep('release:reload');
-      noteThrown(error, 'screen');
-      if (reloads) location.reload();
-    });
+    report(error);
   }
 
   componentDidUpdate(previous: { at?: string }) {
@@ -67,7 +96,7 @@ export class ScreenLoad extends Component<{ at?: string; children: ReactNode }, 
   render() {
     if (this.state.failed) return (
       <Screen align="center">
-        <Intro title="화면을 열지 못했어요">{RELOAD_RETRY}</Intro>
+        <Intro title={FAILED}>{RELOAD_RETRY}</Intro>
         <Button onClick={reloadScreen}>새로고침</Button>
       </Screen>
     );

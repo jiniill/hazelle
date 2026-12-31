@@ -11,11 +11,15 @@ const FAILURE: Record<ImportFailure['kind'], string> = {
   unreadable: UNREADABLE_FILE,
 };
 
+const NO_CARD = '캐릭터 정보가 없는 파일이에요. 원본 파일을 가져와 주세요.';
+
 // Importer detail codes not listed here use the generic unreadable-file message.
 const DETAIL_FAILURE: Record<string, string> = {
   'other-version': '이전 버전에서 만든 채팅 파일이라 가져올 수 없어요.',
   'not-risu-chat': 'Risu에서 HTML로 내보낸 채팅 파일이 아니에요.',
   'not-sillytavern-chat': 'SillyTavern 채팅 파일(.jsonl)이 아니에요.',
+  'the PNG holds no card': NO_CARD,
+  'not a character card': NO_CARD,
   'not-preset': 'Risu 파일이지만 프리셋 파일이 아니에요.',
   'decrypt-failed': '프리셋을 열지 못했어요. 파일이 깨졌을 수 있어요.',
   'sillytavern-order': '프롬프트 순서가 없는 SillyTavern 프리셋이에요.',

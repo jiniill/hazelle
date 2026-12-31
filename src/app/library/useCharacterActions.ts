@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ChatSummary } from '../../model/chat';
 import type { Stored } from '../../model/kinds';
 import type { CharacterShelf, Removable } from '../../model/library';
@@ -13,7 +13,8 @@ import { BIN_KEEPS, COPY_SAID, copyName, moduleName, namedObject, promptName, RI
 import { useFiles, useStore } from '../session';
 import { navigate } from '../shell/router';
 import { useMaking } from '../common/useMaking';
-import { useRemoval } from '../common/useRemoval';
+import { filedObject } from '../common/folders/filing';
+import { removePicked, useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
 import type { Editing } from './editing';
 import { describeStep } from './saving';
@@ -36,27 +37,15 @@ export const binnedPrompt = ({ id, value }: Stored<'prompt'>): Binned => one('pr
 export const binnedPersona = ({ id, value }: Stored<'persona'>): Binned => one('persona', id, value.name);
 export const binnedProfile = ({ id, value }: Stored<'profile'>): Binned => one('profile', id, value.name);
 
-// Characters just made, until their editor opens with the name to type over.
-const made = new Set<string>();
-
 export function useNewCharacter() {
   const store = useStore();
   const making = useMaking();
   return () =>
     making.create(
       'character',
-      (id) => {
-        made.add(id);
-        return createCharacter(store, newOf(THINGS.character.noun), id);
-      },
+      (id) => createCharacter(store, newOf(THINGS.character.noun), id),
       (id) => navigate({ kind: 'edit', character: id, part: 'profile' }),
     );
-}
-
-export function useJustMade(id: string) {
-  const just = made.has(id);
-  useEffect(() => void made.delete(id), [id]);
-  return just;
 }
 
 // editing: the open editor's queues, when the actions run from it.
@@ -83,7 +72,13 @@ export function useCharacterActions(editing?: Editing) {
     runExport(
       toast,
       fileNamed(character.card.name, THINGS.character.noun, 'charx'),
-      (output, progress) => exportCharacter(store, files, id, output, progress),
+      async (output, progress) => {
+        if (editing && !(await editing.flush())) {
+          await output.abort();
+          return { ok: false, error: 'stopped' };
+        }
+        return exportCharacter(store, files, id, output, progress);
+      },
       (label) => setBusy(label === null ? null : { id, label }),
       ({ tools }) => toast.show(`${namedObject(character.card.name, THINGS.character.noun)} 내보냈어요.`, tools ? { detail: `${TOOL} ${tools}개는 빼고 내보냈어요.` } : undefined),
     );
@@ -99,8 +94,15 @@ export function useCharacterActions(editing?: Editing) {
     );
   }
 
+  async function share(shelf: Shelf) {
+    if (!editing || await editing.flush()) setSharing(shelf);
+  }
+
   const remove = (shelf: Shelf) =>
     removal({ name: () => shelf.character.card.name, noun: withChats(shelf), task: () => setDeleted(store, shelf.id, Date.now()), queue: editing?.remove, restore: () => setDeleted(store, shelf.id, null), detail: BIN_KEEPS });
+
+  const removeMany = (ids: string[]) =>
+    removePicked(toast, ids, (id) => setDeleted(store, id, Date.now()), ({ id }) => setDeleted(store, id, null), (count) => filedObject('character', count), BIN_KEEPS);
 
   function restore({ kind, id, name }: Binned) {
     toast.settled(markDeleted(store, kind, id, null));
@@ -115,5 +117,5 @@ export function useCharacterActions(editing?: Editing) {
     else toast.failed(removed, '일부 항목을 삭제하지 못했어요.');
   }
 
-  return { busy, copy, exportFile, exportChats, remove, restore, purge, sharing, share: setSharing, stopSharing: () => setSharing(null) };
+  return { busy, copy, exportFile, exportChats, remove, removeMany, restore, purge, sharing, share, stopSharing: () => setSharing(null) };
 }

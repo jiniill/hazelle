@@ -9,6 +9,7 @@ import { Icon } from '../foundation/Icon';
 import { Press } from '../foundation/Press';
 import { Tag } from '../foundation/Tag';
 import { useVeil } from '../foundation/veil';
+import { Row } from '../layout/Row';
 import { MenuSlot, useMenuSlot } from '../overlays/menuSlot';
 import styles from './CardGrid.module.css';
 import { classNames } from '../foundation/classNames';
@@ -199,6 +200,11 @@ function Face({ image, video = false, name, still = false }: { image: string | n
   return video ? <video className={styles.image} src={image} aria-hidden="true" muted playsInline preload="metadata" draggable={still ? false : undefined} /> : <img className={styles.image} src={image} alt="" draggable={still ? false : undefined} />;
 }
 
-export function SelectionBar({ children }: { children: ReactNode }) {
-  return <div className={styles.bar}>{children}</div>;
+export function SelectionBar({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className={styles.bar}>
+      <span>{label}</span>
+      <Row kind="actions">{children}</Row>
+    </div>
+  );
 }

@@ -18,7 +18,7 @@ import { useIdentityFields } from '../common/useIdentityFields';
 import { BIN_KEEPS, cannotRemove, THINGS } from '../common/words';
 import { navigate } from '../shell/router';
 import type { Back } from '../shell/routes';
-import { useMaking } from '../common/useMaking';
+import { useJustMade, useMaking } from '../common/useMaking';
 import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
 import { Avatar, Facts, MenuItem } from '../ui';
@@ -39,7 +39,7 @@ export function PersonaEditor({ stored, back }: { stored: Stored<'persona'>; bac
   const chats = useChats();
   const holding = useMemo(() => chatsHolding(store, id).length, [store, id, chats]);
   const held = { ...stored.value, ...autosave.unsaved };
-  const identity = useIdentityFields({ name: held.name, alias: held.alias ?? '', nameHelp: '채팅에서 {{user}}가 이 이름으로 바뀌어요.', aliasExample: '부자 스티브', onChange: autosave.change });
+  const identity = useIdentityFields({ focus: useJustMade(id), name: held.name, alias: held.alias ?? '', nameHelp: '채팅에서 {{user}}가 이 이름으로 바뀌어요.', aliasExample: '부자 스티브', onChange: autosave.change });
   const persona = { ...held, name: identity.name };
 
   async function picture(file: File): Promise<{ ok: true } | ApiFailure> {

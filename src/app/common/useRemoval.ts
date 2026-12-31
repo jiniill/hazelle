@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { ChangeSignal } from '../../change-signal';
-import type { ApiResult } from '../../runtime/api';
+import { allWritten, type ApiFailure, type ApiResult } from '../../runtime/api';
 import { useToast, type Toasts } from '../toast';
 import { namedObject, REMOVE_FAILED } from './words';
 
@@ -47,4 +47,13 @@ export function useRemoval() {
       if (then) shift(-1);
     }
   };
+}
+
+// Each delete can fail independently. Undo owns exactly the snapshots that were taken.
+export async function removePicked<T>(toast: Pick<Toasts, 'failed' | 'undoable'>, ids: readonly string[], take: (id: string) => Promise<ApiResult<T> | null>, restore: (item: T) => Promise<ApiResult<unknown>>, counted: (count: number) => string, detail?: string) {
+  const results = await Promise.all(ids.map(take));
+  const failure = results.find((result): result is ApiFailure => result !== null && !result.ok);
+  if (failure) toast.failed(failure, REMOVE_FAILED);
+  const removed = results.flatMap((result) => result?.ok ? [result.data] : []);
+  if (removed.length) toast.undoable(`${counted(removed.length)} 삭제했어요.`, () => allWritten(removed.map(restore)), detail);
 }

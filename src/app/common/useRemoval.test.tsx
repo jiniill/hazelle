@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { probeRoot } from '../ui/probe';
-import { useLeaving, useRemoval } from './useRemoval';
+import { removePicked, useLeaving, useRemoval } from './useRemoval';
 import { REMOVE_FAILED } from './words';
 
 const toast = { failed: vi.fn(), undoable: vi.fn() };
@@ -70,4 +70,17 @@ it('reads as leaving while a removal that leaves its page waits for its answer, 
     await removed;
   });
   act(() => root.unmount());
+});
+
+it('undoes all successful removals together with their ids and folders, leaving a failed row alone', async () => {
+  const restore = vi.fn(async (entry: { id: string; folder: string | null }) => ({ ok: true as const, data: entry }));
+  const entries = [{ id: 'a', folder: null }, { id: 'b', folder: 'book' }];
+  await removePicked(toast, ['a', 'missing', 'b'], async (id) => {
+    const entry = entries.find((row) => row.id === id);
+    return entry ? { ok: true, data: entry } : { ok: false, error: 'gone' };
+  }, restore, (count) => `항목 ${count}개를`);
+  expect(toast.failed).toHaveBeenCalledOnce();
+  expect(toast.undoable).toHaveBeenCalledExactlyOnceWith('항목 2개를 삭제했어요.', expect.any(Function), undefined);
+  await toast.undoable.mock.calls[0]![1]();
+  expect(restore.mock.calls.map(([row]) => row)).toEqual(entries);
 });

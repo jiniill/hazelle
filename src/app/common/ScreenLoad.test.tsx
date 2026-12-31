@@ -1,12 +1,14 @@
-import { act } from 'react';
+import { act, useEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { releaseMoved } from '../../runtime/installation';
 import { recentProblems } from '../../runtime/diagnostics/diagnostics';
 import { probeRoot } from '../ui/probe';
-import { ScreenLoad, screenChunk } from './ScreenLoad';
+import { ScreenLoad, overlayChunk, screenChunk } from './ScreenLoad';
 
 let failures = 0;
 let waits = 0;
+let retry: () => void;
+let close: () => void;
 vi.mock('../../runtime/installation', async (actual) => ({ ...(await actual<object>()), releaseMoved: vi.fn(async () => null) }));
 vi.mock('../ui', () => ({
   Screen: ({ children }: { children: unknown }) => children,
@@ -14,7 +16,14 @@ vi.mock('../ui', () => ({
     failures++;
     return null;
   },
-  Button: () => null,
+  Button: ({ children, onClick }: { children: string; onClick: () => void }) => {
+    if (children === '다시 시도') retry = onClick;
+    return null;
+  },
+  Dialog: ({ children, onClose }: { children: unknown; onClose: () => void }) => {
+    close = onClose;
+    return children;
+  },
   Progress: () => {
     waits++;
     return null;
@@ -83,25 +92,43 @@ it('shares an in-flight start and draws the latest props as soon as the chunk ar
   await act(() => root.unmount());
 });
 
-it('keeps a pending panel quiet and routes its rejected load through the screen boundary', async () => {
-  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const Done = vi.fn(() => null);
-  const load = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ Done });
-  const Panel = screenChunk(load, (module: { Done: typeof Done }) => module.Done, null);
-  const root = probeRoot();
-  waits = 0;
-  failures = 0;
-  try {
-    await act(() => root.render(<ScreenLoad at="/a"><Panel /></ScreenLoad>));
-    expect(failures).toBeGreaterThan(0);
-    expect(waits).toBe(0);
-    await act(() => root.render(<ScreenLoad at="/b"><Panel /></ScreenLoad>));
-    expect(load).toHaveBeenCalledTimes(2);
-    expect(Done).toHaveBeenCalledOnce();
-  } finally {
-    await act(() => root.unmount());
-    quiet.mockRestore();
+it('closes or retries a failed panel without taking down its chat, and reports the error', async () => {
+  const left = vi.fn();
+  function Chat() {
+    useEffect(() => left, []);
+    return null;
   }
+  const Done = vi.fn(() => null);
+  const load = vi.fn().mockRejectedValueOnce(new Error('panel offline')).mockResolvedValue({ Done });
+  const Panel = overlayChunk(load, (module: { Done: typeof Done }) => module.Done);
+  const dismiss = vi.fn();
+  const root = probeRoot();
+  waits = failures = 0;
+  await act(() => root.render(<ScreenLoad><Chat /><Panel onClose={dismiss} /></ScreenLoad>));
+  expect(failures).toBe(0);
+  expect(waits).toBe(0);
+  expect(left).not.toHaveBeenCalled();
+  expect(recentProblems().some(({ text }) => text.includes('panel offline'))).toBe(true);
+  close();
+  expect(dismiss).toHaveBeenCalledOnce();
+  await act(() => retry());
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(Done).toHaveBeenCalledOnce();
+  expect(left).not.toHaveBeenCalled();
+  await act(() => root.unmount());
+});
+
+it('retries the whole page where it failed without navigating or reloading', async () => {
+  const Done = vi.fn(() => null);
+  const load = vi.fn().mockRejectedValueOnce(new Error('page offline')).mockResolvedValue({ Done });
+  const Page = screenChunk(load, (module: { Done: typeof Done }) => module.Done);
+  const root = probeRoot();
+  failures = 0;
+  await act(() => root.render(<ScreenLoad><Page /></ScreenLoad>));
+  expect(failures).toBe(1);
+  await act(() => retry());
+  expect(Done).toHaveBeenCalledOnce();
+  await act(() => root.unmount());
 });
 
 it('reloads a failed screen once for a release the server moved on to, and shows the failure otherwise', async () => {
