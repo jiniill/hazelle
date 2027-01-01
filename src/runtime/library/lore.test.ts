@@ -164,12 +164,12 @@ describe('removeLoreItems', () => {
     const [sea, first, second, port] = folders();
     const entry = await added(store, owner.id, first!.id);
     const { removed } = await removeLoreItems(store, owner, { entries: [entry.id], folders: [first!.id] }, 'branch');
-    await removeLoreFolder(store, owner, loreFolderRemoval(store, owner, sea!.id)!);
+    for (const gone of [sea!, second!]) await removeLoreFolder(store, owner, loreFolderRemoval(store, owner, gone.id)!);
     await restoreLoreItems(store, owner, removed);
-    expect(folders()).toEqual([first, second, port]);
+    expect(folders()).toEqual([first, port]);
     await editLore(store, entry.id, { content: '그 뒤에 씀' });
     await restoreLoreItems(store, owner, removed);
-    expect(folders()).toEqual([first, second, port]);
+    expect(folders()).toEqual([first, port]);
     expect(store.get('lore', entry.id)!.value.content).toBe('그 뒤에 씀');
   });
 

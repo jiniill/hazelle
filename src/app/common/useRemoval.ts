@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from 'react';
 import { ChangeSignal } from '../../change-signal';
-import { allWritten, type ApiFailure, type ApiResult } from '../../runtime/api';
+import type { ApiFailure, ApiResult } from '../../runtime/api';
 import { useToast, type Toasts } from '../toast';
-import { namedObject, REMOVE_FAILED } from './words';
+import { ACTS } from './acts';
+import { describeFailure } from './failure';
+import { namedObject, REMOVE_FAILED, UNDO_FAILED } from './words';
 
 // name: read from what was deleted, which the queue (useAutosave's remove) saved its pending edits to first. then:
 // leaving the deleted thing, before its 되돌리기 shows. detail: under the 되돌리기, such as BIN_KEEPS.
@@ -49,23 +51,28 @@ export function useRemoval() {
   };
 }
 
-type RemovalToast = Pick<Toasts, 'failed' | 'undoable'>;
+type RemovalToast = Pick<Toasts, 'failed' | 'undoable' | 'error'>;
 
-// undo: safe to run again. One that fails is offered again, or what it did not bring back would be lost for good.
+// undo: run again, it takes up only what is still gone. Its failure holds until closed and offers that, or what it did
+// not bring back would be lost for good.
 export function reportRemoval(toast: RemovalToast, failure: ApiFailure | undefined, object: string | null, undo: () => Promise<ApiResult<unknown>>, detail?: string) {
-  const offer = () => toast.undoable(`${object} 삭제했어요.`, async () => {
+  const putBack = async () => {
     const undone = await undo();
-    if (!undone.ok) offer();
-    return undone;
-  }, detail);
+    if (!undone.ok) toast.error(`${object} ${UNDO_FAILED}`, { detail: describeFailure(undone), rank: 'must', action: { label: ACTS.retry.label, onClick: () => void putBack() } });
+  };
   if (failure) toast.failed(failure, REMOVE_FAILED);
-  if (object) offer();
+  if (object) toast.undoable(`${object} 삭제했어요.`, () => void putBack(), detail);
 }
 
 // Each delete can fail independently. Undo owns exactly the snapshots that were taken.
 export async function removePicked<T>(toast: RemovalToast, ids: readonly string[], take: (id: string) => Promise<ApiResult<T>>, restore: (item: T) => Promise<ApiResult<unknown>>, counted: (count: number) => string, detail?: string) {
   const results = await Promise.all(ids.map(take));
   const failure = results.find((result) => !result.ok);
-  const removed = results.flatMap((result) => result.ok ? [result.data] : []);
-  reportRemoval(toast, failure, removed.length ? counted(removed.length) : null, () => allWritten(removed.map(restore)), detail);
+  let gone = results.flatMap((result) => result.ok ? [result.data] : []);
+  async function undo() {
+    const restored = await Promise.all(gone.map(restore));
+    gone = gone.filter((_, index) => !restored[index]!.ok);
+    return restored.find((result) => !result.ok) ?? { ok: true as const, data: null };
+  }
+  reportRemoval(toast, failure, gone.length ? counted(gone.length) : null, undo, detail);
 }

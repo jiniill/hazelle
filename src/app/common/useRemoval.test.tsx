@@ -2,9 +2,9 @@ import { act } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { probeRoot } from '../ui/probe';
 import { removePicked, useLeaving, useRemoval } from './useRemoval';
-import { REMOVE_FAILED } from './words';
+import { REMOVE_FAILED, UNDO_FAILED } from './words';
 
-const toast = { failed: vi.fn(), undoable: vi.fn() };
+const toast = { failed: vi.fn(), undoable: vi.fn(), error: vi.fn() };
 vi.mock('../toast', () => ({ useToast: () => toast }));
 
 afterEach(() => vi.clearAllMocks());
@@ -85,11 +85,19 @@ it('undoes all successful removals together with their ids and folders, leaving 
   expect(restore.mock.calls.map(([row]) => row)).toEqual(entries);
 });
 
-it('offers the 되돌리기 again when it fails, and no more once it lands', async () => {
-  const restore = vi.fn().mockResolvedValueOnce({ ok: false, error: 'browser-full' }).mockResolvedValue({ ok: true, data: null });
-  await removePicked(toast, ['a'], async (id) => ({ ok: true, data: id }), restore, (count) => `항목 ${count}개를`);
-  expect((await toast.undoable.mock.calls[0]![1]()).ok).toBe(false);
-  expect(toast.undoable).toHaveBeenCalledTimes(2);
-  expect((await toast.undoable.mock.calls[1]![1]()).ok).toBe(true);
-  expect(toast.undoable).toHaveBeenCalledTimes(2);
+it('holds a failed 되돌리기 with a retry that takes up only what is still gone', async () => {
+  const back: string[] = [];
+  let full = true;
+  const restore = async (id: string) => {
+    if (id === 'b' && full) return { ok: false as const, error: 'browser-full' as const };
+    back.push(id);
+    return { ok: true as const, data: null };
+  };
+  await removePicked(toast, ['a', 'b'], async (id) => ({ ok: true, data: id }), restore, (count) => `항목 ${count}개를`);
+  await act(async () => toast.undoable.mock.calls[0]![1]());
+  expect(toast.error).toHaveBeenCalledExactlyOnceWith(`항목 2개를 ${UNDO_FAILED}`, { detail: expect.any(String), rank: 'must', action: { label: '다시 시도', onClick: expect.any(Function) } });
+  full = false;
+  await act(async () => toast.error.mock.calls[0]![1].action.onClick());
+  expect(back).toEqual(['a', 'b']);
+  expect(toast.error).toHaveBeenCalledOnce();
 });

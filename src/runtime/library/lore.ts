@@ -188,7 +188,9 @@ const idsOf = (folders: readonly LoreFolder[]) => folders.map(({ id }) => id);
 function putFoldersBack(store: ObjectStore, owner: LoreOwner, { folders, order }: RemovedFolders) {
   return setFolders(store, owner, (current) => {
     const all = new Map([...folders, ...current].map((folder) => [folder.id, folder]));
-    return putBack(idsOf(current), order, idsOf(folders)).map((id) => all.get(id)!);
+    // A neighbour gone since gives its place to the next one still there.
+    const standing = order.filter((id) => all.has(id));
+    return putBack(idsOf(current), standing, idsOf(folders)).map((id) => all.get(id)!);
   });
 }
 
