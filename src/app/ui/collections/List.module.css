@@ -61,6 +61,10 @@
   margin-inline: calc(-1 * var(--space-8));
 }
 
+.tree .detail {
+  padding-block: var(--space-8) var(--space-16);
+}
+
 .tree .note {
   white-space: nowrap;
   opacity: var(--note-opacity, 1);

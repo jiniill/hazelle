@@ -54,11 +54,11 @@
     inset-inline-end: var(--space-4);
   }
 
-  .swap:has(> .control:not(:empty)):is(:hover, :focus-within, :has(> .control [aria-expanded='true'])) {
+  .swap:has(> .control:not(:empty)):is(:hover, :has(:focus-visible), :has(> .control [aria-expanded='true'])) {
     --note-opacity: 0;
   }
 
-  .swap:not(:hover, :focus-within, :has(> .control [aria-expanded='true'])) > .control {
+  .swap:not(:hover, :has(:focus-visible), :has(> .control [aria-expanded='true'])) > .control {
     opacity: 0;
     pointer-events: none;
   }
