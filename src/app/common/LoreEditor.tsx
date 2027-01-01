@@ -429,7 +429,7 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
               onPick={(to) => void changePicked('move', { folder: to?.id ?? null }, (object) => movedToFolder(object, to))}
             />
           )}
-          <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
+          <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button variant="secondary" size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
             {LORE_WHEN.map((choice) => (
               <MenuItem key={choice.value} label={choice.label} disabled={!entries.some(({ id, value }) => picked.has(id) && whenOf(value) !== choice.value)} onClick={() => void changePicked('switch', whenPatch(choice.value), (object) => `${object} ${choice.done}.`)} />
             ))}

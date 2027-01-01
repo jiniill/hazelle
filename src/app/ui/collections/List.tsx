@@ -59,7 +59,8 @@ type ItemProps = {
   onClick?: () => void;
   detail?: ReactNode;
   children?: ReactNode;
-  // selected: the one chosen of a set, marked ✓ after its trailing. current: the item open beside the list (ListDetail). expanded: the row opens
+  // selected: the one chosen of a set, marked ✓ after its trailing, or in a tree, where several are picked, by a checkbox
+  // beside the row that does what the row's press does. current: the item open beside the list (ListDetail). expanded: the row opens
   // its detail in place.
   selected?: boolean;
   current?: boolean;
@@ -76,6 +77,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
   const { places, tree } = useContext(Form);
   const self = useSeekRow<HTMLLIElement>(title);
   const end = trailing ?? (selected === undefined && expanded === undefined && (places || folder) && onClick ? <Icon icon={ChevronRight} /> : undefined);
+  const pick = groupPick ?? (tree && selected !== undefined && onClick ? { label: title, checked: selected, onChange: onClick } : undefined);
   const meta =
     code || tags.length > 0 ? (
       <>
@@ -104,12 +106,12 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
       meta={meta}
       preview={description === undefined ? undefined : <LitWords words={description} />}
       trailing={
-        (note || error || end || selected) && (
+        (note || error || end || (selected && !pick)) && (
           <span className={styles.end}>
             {error && <ErrorMark why={error} />}
             {note && <span className={styles.note}>{note}</span>}
             {end}
-            {selected && <CheckMark />}
+            {selected && !pick && <CheckMark />}
           </span>
         )
       }
@@ -123,7 +125,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
   );
   const content = (
     <>
-      <RowControl control={groupPick ? <Checkbox {...groupPick} hideLabel /> : control} swap={tree && folder && !groupPick}>{row}</RowControl>
+      <RowControl control={pick ? <Checkbox {...pick} hideLabel /> : control} swap={tree && folder && !pick}>{row}</RowControl>
       {detail && <div className={leading ? `${styles.detail} ${styles.underTitle}` : styles.detail}>{detail}</div>}
       {children && <ul className={styles.nested}>{children}</ul>}
     </>
