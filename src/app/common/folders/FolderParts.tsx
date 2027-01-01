@@ -1,12 +1,12 @@
 import { ArrowDownToLine, ArrowUpToLine, FolderInput, FolderPlus, FolderTree as SubfolderIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { kindOf, pathName, pathOf, withInside, type Filed, type FolderContents, type FolderIndex, type FolderSet, type FolderTree } from '../../../model/folders';
+import { kindOf, type Filed, type FolderContents, type FolderIndex, type FolderSet, type FolderTree } from '../../../model/folders';
 import { Button, Divider, FolderCard, IconButton, Menu, MenuItem, MoreMenu, PathBar, Row, useWide, type TableColumn } from '../../ui';
 import { ACTS, newOf } from '../acts';
 import { NameDialog } from '../NameDialog';
 import { useSelection } from '../useSelection';
 import { THINGS } from '../words';
-import { filedCount, folderNote } from './filing';
+import { filedCount, folderNote, folderPaths } from './filing';
 import { useFolderActions } from './useFolderActions';
 
 const newFolderIn = (parent: string | undefined) => (parent === undefined ? newOf('폴더') : `'${parent}' 안에 ${newOf('폴더')}`);
@@ -103,7 +103,21 @@ export function FolderPath({ kind, path, onGo, onName, dropInto, trail, children
 }
 
 // depth: the folder's level, 1 at the top. onRemoved: after it is removed, its things gone up to its parent.
-export function FolderMenu({ actions, folder, depth, onName, onRemoved, order, children }: { children?: ReactNode; actions: FolderActions; folder: NamedFolder; depth: number; onName: (naming: Naming) => void; onRemoved?: () => void; order?: Ordering }) {
+type FolderMenuProps = {
+  children?: ReactNode;
+  actions: FolderActions;
+  folder: NamedFolder;
+  depth: number;
+  onName: (naming: Naming) => void;
+  onRemoved?: () => void;
+  order?: Ordering;
+  onRemoveAll?: () => void;
+};
+
+export function FolderMenu(props: FolderMenuProps | { level: string; onRemoveAll: () => void }) {
+  const removeAll = props.onRemoveAll && <MenuItem icon={ACTS.remove.icon} label="폴더와 항목 삭제" tone="warn" onClick={props.onRemoveAll} />;
+  if ('level' in props) return <MoreMenu of={`${props.level} 폴더`}>{removeAll}</MoreMenu>;
+  const { actions, folder, depth, onName, onRemoved, order, children } = props;
   return (
     <MoreMenu of={`${folder.name} 폴더`}>
       {children}
@@ -118,6 +132,7 @@ export function FolderMenu({ actions, folder, depth, onName, onRemoved, order, c
           if (actions.remove(folder)) onRemoved?.();
         }}
       />
+      {removeAll}
     </MoreMenu>
   );
 }
@@ -146,15 +161,25 @@ export const MOVE_TO_FOLDER = '폴더로 옮기기';
 const NO_FOLDER = '옮길 폴더가 없어요';
 
 // A move's places: every folder by its path, then out of every folder.
-export function FolderChoices<T>({ index, onPick }: { index: FolderIndex<T>; onPick: (to: FolderTree | null) => void }) {
+type Choices = { folders: readonly NamedFolder[]; onPick: (to: NamedFolder | null) => void };
+
+export function FolderChoices({ folders, onPick }: Choices) {
   return (
     <>
-      {index.folders.flatMap(withInside).map((folder) => (
-        <MenuItem key={folder.id} label={pathName(pathOf(index.byFolder, folder.id))} onClick={() => onPick(folder)} />
+      {folders.map((folder) => (
+        <MenuItem key={folder.id} label={folder.name} onClick={() => onPick(folder)} />
       ))}
       <Divider variant="menu" />
       <MenuItem label="폴더에서 빼기" onClick={() => onPick(null)} />
     </>
+  );
+}
+
+export function MoveMenu({ label, disabled, ...choices }: Choices & { label: string; disabled: boolean }) {
+  return (
+    <Menu place="above-end" label="이동할 폴더" trigger={(opener) => <Button size="sm" disabled={disabled} {...opener}>{label}</Button>}>
+      <FolderChoices {...choices} />
+    </Menu>
   );
 }
 
@@ -181,7 +206,7 @@ export function useMoving<T>(set: FolderSet, index: FolderIndex<T>, folderOf: (i
   } : undefined;
 
   // Only the bar, shown while picking, moves the pick.
-  const moveTo = (to: FolderTree | null) => {
+  const moveTo = (to: NamedFolder | null) => {
     moveIds([...picked!], to?.id ?? null);
     selection.clear();
   };
@@ -191,17 +216,7 @@ export function useMoving<T>(set: FolderSet, index: FolderIndex<T>, folderOf: (i
     { counted: (count) => filedCount(kind, count), why: remove || foldered ? undefined : NO_FOLDER },
     <>
       {(!remove || foldered) && (
-        <Menu
-          place="above-end"
-          label="이동할 폴더"
-          trigger={(opener) => (
-            <Button size="sm" disabled={!picked?.size || !foldered} {...opener}>
-              {MOVE_TO_FOLDER}
-            </Button>
-          )}
-        >
-          <FolderChoices index={index} onPick={moveTo} />
-        </Menu>
+        <MoveMenu label={MOVE_TO_FOLDER} disabled={!picked?.size || !foldered} folders={folderPaths(index)} onPick={moveTo} />
       )}
       {remove && (
         <Button size="sm" variant="danger" disabled={!picked?.size} onClick={() => {

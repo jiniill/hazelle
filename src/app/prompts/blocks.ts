@@ -2,6 +2,7 @@ import { Sparkle, Text, User, type LucideIcon } from 'lucide-react';
 import { autoCachePoints } from '../../engine/cache-points';
 import type { Block, ChatRange, Role, TextBlock } from '../../model/prompt';
 import { MESSAGE_ROLES, SLOT, textName } from '../common/prompt-words';
+import { snippetAt } from '../common/search';
 import { count } from '../common/typedNumber';
 import type { Marked, OutlineKind } from '../ui';
 import { toggleUses } from './rekey';
@@ -73,10 +74,6 @@ export const isText = (block: Block): block is TextBlock => block.kind === 'text
 export type CacheMark = 'set' | 'auto';
 export const CACHE_WORDS: Record<CacheMark, string> = { set: '여기까지 캐시', auto: '자동 캐시' };
 
-// How much of a block's text stands before the first place found and after it: a line or two of its row.
-const LEAD = 24;
-const TAIL = 120;
-
 // Where a block holds what is looked for. name: its place in the outline and its name, lit where the name holds it.
 // snippet: the text around the first place in its text. first: that place, to select. count: the places in its text.
 export type BlockHit = { name: Marked; snippet: Marked | null; first: [number, number] | null; count: number };
@@ -93,12 +90,8 @@ export function blockHit(block: Block, index: number, words: string): BlockHit {
   if (at < 0) return { name, snippet: null, first: null, count: 0 };
   let count = 0;
   for (let next = at; next >= 0; next = lower.indexOf(term, next + term.length)) count++;
-  const start = at > LEAD ? at - LEAD : 0;
-  const lead = start ? '…' : '';
-  const from = lead.length + at - start;
-  // A line break is a space in a row's one or two lines; the places keep their offsets.
-  const shown = lead + text.slice(start, at + term.length + TAIL).replace(/\s/g, ' ');
-  return { name, snippet: { text: shown, from, to: from + term.length }, first: [at, at + term.length], count };
+  const end = at + term.length;
+  return { name, snippet: snippetAt(text, at, end), first: [at, end], count };
 }
 
 // The cache point after each block: its own, or one the engine sets itself.

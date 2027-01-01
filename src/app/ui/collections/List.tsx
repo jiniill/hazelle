@@ -1,11 +1,13 @@
 import { ChevronRight } from 'lucide-react';
-import { createContext, useContext, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { Checkbox } from '../controls/Checkbox';
 import { classNames } from '../foundation/classNames';
 import { CheckMark, ErrorMark, Icon } from '../foundation/Icon';
 import { useSeekRow } from '../foundation/seek';
 import { Tag } from '../foundation/Tag';
 import { FolderMark } from './FolderMark';
 import { Item } from './Item';
+import { LitWords, type Marked } from './LitWords';
 import { RowControl } from './RowControl';
 import { Viewport } from './Viewport';
 import styles from './List.module.css';
@@ -46,7 +48,7 @@ type ItemProps = {
   title: string;
   badge?: string;
   code?: string;
-  description?: string;
+  description?: Marked;
   tags?: string[];
   // Quiet words at the row's end: where it is used (an unused thing says nothing), when, how much.
   note?: string;
@@ -55,7 +57,6 @@ type ItemProps = {
   trailing?: ReactNode;
   // With onClick the whole row is one button, so trailing must not hold a control then.
   onClick?: () => void;
-  control?: ReactNode;
   detail?: ReactNode;
   children?: ReactNode;
   // selected: the one chosen of a set, marked ✓ after its trailing. current: the item open beside the list (ListDetail). expanded: the row opens
@@ -65,9 +66,12 @@ type ItemProps = {
   expanded?: boolean;
   // muted: a row standing in for a thing gone, such as a deleted post kept over its comments.
   tone?: 'plain' | 'muted';
-};
+} & (
+  | { control?: ReactNode; groupPick?: never }
+  | { control?: never; groupPick: Pick<ComponentProps<typeof Checkbox>, 'checked' | 'mixed' | 'disabled' | 'label' | 'onChange'> }
+);
 
-export function ListItem({ ref, leading, folder = false, title, badge, code, description, tags = [], note, error, trailing, onClick, control, detail, children, selected, current, expanded, tone }: ItemProps) {
+export function ListItem({ ref, leading, folder = false, title, badge, code, description, tags = [], note, error, trailing, onClick, control, groupPick, detail, children, selected, current, expanded, tone }: ItemProps) {
   const windowed = useContext(Windowed);
   const { places, tree } = useContext(Form);
   const self = useSeekRow<HTMLLIElement>(title);
@@ -98,7 +102,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
         )
       }
       meta={meta}
-      preview={description}
+      preview={description === undefined ? undefined : <LitWords words={description} />}
       trailing={
         (note || error || end || selected) && (
           <span className={styles.end}>
@@ -119,7 +123,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
   );
   const content = (
     <>
-      <RowControl control={control} swap={tree && folder}>{row}</RowControl>
+      <RowControl control={groupPick ? <Checkbox {...groupPick} hideLabel /> : control} swap={tree && folder && !groupPick}>{row}</RowControl>
       {detail && <div className={leading ? `${styles.detail} ${styles.underTitle}` : styles.detail}>{detail}</div>}
       {children && <ul className={styles.nested}>{children}</ul>}
     </>

@@ -1,7 +1,7 @@
 import { Fragment, useState, type FragmentInstance, type ReactNode, type Ref } from 'react';
 import type { ApiResult } from '../../runtime/api';
 import { useToast } from '../toast';
-import { Button, ListItem, openingFocus, Row, Stack, Tag, Text } from '../ui';
+import { Button, ListItem, openingFocus, Row, Stack, Tag, Text, type Marked } from '../ui';
 import { withParticle } from './particles';
 import { useRemoval, type Removal } from './useRemoval';
 
@@ -48,7 +48,7 @@ export type RowEdits = ReturnType<typeof useRowEdits>;
 type OpenRowProps = {
   ref?: Ref<HTMLButtonElement>;
   title: string;
-  description?: string;
+  description?: Marked;
   tone?: 'muted';
   tagTone?: 'accent' | 'faint';
   note?: string;

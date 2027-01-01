@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Stored } from './kinds';
 import type { Lore } from './library';
-import { loreTree, whenOf, whenPatch } from './lore';
+import { branchIds, loreTree, whenOf, whenPatch } from './lore';
 
 const entry = (id: string, folder: string | null, insertionOrder: number): Stored<'lore'> => ({ id, kind: 'lore', parent: 'owner', rev: 1, value: { name: id, folder, insertionOrder } as Lore });
 
@@ -23,6 +23,15 @@ describe('loreTree', () => {
       ] },
       { key: 'other', count: 0 },
     ]);
+  });
+
+  it('collects stored folders and entries below both a path level and a stored parent', () => {
+    const tree = loreTree([entry('a', 'sea', 1), entry('b', 'town', 2), entry('c', null, 3)], [
+      { id: 'sea', name: '지역 › 마을 › 바다' }, { id: 'town', name: '지역 › 마을' }, { id: 'hill', name: '지역 › 산' }, { id: 'other', name: '기타' },
+    ]);
+    const region = tree.folders[0]!;
+    expect(branchIds(region)).toEqual({ folders: ['town', 'sea', 'hill'], entries: ['b', 'a'] });
+    expect(branchIds(region.inside[0]!)).toEqual({ folders: ['town', 'sea'], entries: ['b', 'a'] });
   });
 
   it('keeps duplicate paths separate and gives children to the first', () => {

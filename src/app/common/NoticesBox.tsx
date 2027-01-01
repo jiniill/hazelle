@@ -4,7 +4,7 @@ import { useNotices, type Filed } from '../toast';
 import { Avatar, Button, Dialog, Empty, IconButton, List, ListItem, Section, Stack } from '../ui';
 import { PLACES } from './places';
 import { ago } from './time';
-import { NOTICE_BOX } from './words';
+import { NOTICE_BOX, REMOVE_ALL } from './words';
 
 // How many wait in 알림함, unread or unclosed.
 export function useWaitingNotices(): number {
@@ -46,7 +46,7 @@ export function NoticesBox({ onClose }: { onClose: () => void }) {
             </Section>
           )}
           {past.length > 0 && (
-            <Section level={3} title={NOTICE_BOX.past} action={<Button variant="ghost" onClick={clear}>{NOTICE_BOX.clear}</Button>}>
+            <Section level={3} title={NOTICE_BOX.past} action={<Button variant="ghost" onClick={clear}>{REMOVE_ALL}</Button>}>
               <List label={NOTICE_BOX.past} box>{past.map(row)}</List>
             </Section>
           )}

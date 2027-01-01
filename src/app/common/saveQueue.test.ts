@@ -153,37 +153,18 @@ function page() {
 const nothingUnsent = () => 0;
 
 describe('Saves', () => {
-  it('refuses a queued removal when the last editor leaves before its autosave fails', async () => {
+  it('reports a failed flush when the last editor leaves before its autosave fails', async () => {
     const saves = new Saves(page().target, nothingUnsent);
     const leave = saves.watch('note', () => {});
     let answer!: (result: Answer) => void;
     const note = saves.queue<Note>('note', () => new Promise<Answer>((resolve) => { answer = resolve; }), () => {});
     const saved = note.save({ title: 'edit' });
     await settle();
-    const remove = vi.fn(async () => ({ ok: true }));
-    const removed = saves.remove('note', remove);
+    const flushed = saves.flush('note');
     leave();
     answer({ ok: false, error: 'storage-full' });
     expect(await saved).toBe(false);
-    expect(await removed).toBeNull();
-    expect(remove).not.toHaveBeenCalled();
-    saves.close();
-  });
-
-  it('takes a picked row after its pending edit and skips a row whose save failed', async () => {
-    const saves = new Saves(page().target, nothingUnsent);
-    const calls: string[] = [];
-    for (const key of ['first', 'second']) {
-      saves.queue<Note>(key, async () => {
-        calls.push(`write ${key}`);
-        return key === 'first' ? { ok: true } : { ok: false, error: 'gone' };
-      }, () => {}).change({ title: 'a' });
-      await saves.remove(key, async () => {
-        calls.push(`delete ${key}`);
-        return { ok: true };
-      });
-    }
-    expect(calls).toEqual(['write first', 'delete first', 'write second']);
+    expect(await flushed).toBe(false);
     saves.close();
   });
 

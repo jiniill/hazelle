@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowRightFromLine, ArrowUp, BookUp, CircleArrowUp, CopyPlus, Copy, Crop, Crosshair, Download, Flag, MessageSquarePlus, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, RotateCw, Save, Settings, SquareCheck, Star, Trash2, Unlink, Upload, Volume2, type LucideIcon } from 'lucide-react';
-import { EXPORT, SHARE, TAKE_UP } from './words';
+import { EXPORT, REMOVE_ALL, SHARE, TAKE_UP } from './words';
 
 // Keep action icons synchronized across screens (lint-enforced). Retry, regenerate and restore are distinct acts.
 // Import means into the app, export to device; lucide Import visually conflicts with Download.
@@ -10,6 +10,7 @@ export const ACTS = {
   import: { label: '가져오기', icon: Upload },
   export: { label: EXPORT, icon: Download },
   remove: { label: '삭제', icon: Trash2 },
+  removeAll: { label: REMOVE_ALL, icon: Trash2 },
   duplicate: { label: '사본 만들기', icon: CopyPlus },
   // A chat that goes on from this one with its 장기 기억 in the place of its messages.
   carry: { label: '이어가기', icon: ArrowRightFromLine },

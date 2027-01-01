@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { indexFolders } from '../../model/folders';
+import { folderPaths } from '../common/folders/filing';
 import { FolderChoices, MOVE_TO_FOLDER } from '../common/folders/FolderParts';
 import { useFolderActions } from '../common/folders/useFolderActions';
 import { useFolders } from '../session';
@@ -21,9 +22,9 @@ export function ChatFolderMenu({ handle, chat, folder, folders }: Props) {
   return (
     <Menu handle={handle} place="below-end" label={MOVE_TO_FOLDER} trigger={() => null}>
       <FolderChoices
-        index={folders.index}
+        folders={folderPaths(folders.index)}
         onPick={(to) => {
-          if ((to?.id ?? null) !== folder) move([chat], to && { id: to.id, name: to.value.name });
+          if ((to?.id ?? null) !== folder) move([chat], to);
         }}
       />
     </Menu>
