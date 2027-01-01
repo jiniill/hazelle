@@ -48,11 +48,10 @@ type Parts = Record<'label' | 'attachments' | 'input' | 'tools' | 'more' | 'note
 // on the ground, the menu, the tools and at the line's end the aside; folded, that line goes.
 // toolRow: the tools stand in a row by the field. aside: it stands the aside. sign, place: the menu's button and
 // the side it opens to.
-type Shape = { rows: number; root: string; toolRow: boolean; aside?: true; sign?: LucideIcon; place: 'above-end' | 'above-start'; lay: (parts: Parts) => ReactNode };
+type Shape = { root: string; toolRow: boolean; aside?: true; sign?: LucideIcon; place: 'above-end' | 'above-start'; lay: (parts: Parts) => ReactNode };
 
 const SHAPES: Record<Shapes['composer'], Shape> = {
   box: {
-    rows: 2,
     root: styles.box,
     toolRow: true,
     place: 'above-end',
@@ -75,7 +74,6 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     ),
   },
   bar: {
-    rows: 1,
     root: styles.bar,
     toolRow: false,
     sign: Plus,
@@ -95,7 +93,6 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     ),
   },
   toolbar: {
-    rows: 1,
     root: styles.toolbar,
     toolRow: true,
     sign: Plus,
@@ -125,7 +122,6 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
     ),
   },
   tray: {
-    rows: 1,
     root: styles.tray,
     toolRow: true,
     aside: true,
@@ -159,7 +155,7 @@ const SHAPES: Record<Shapes['composer'], Shape> = {
 export function Composer({ value, onChange, onKeyDown, placeholder, tools, more, actions, notes, inputRef, compact, onOpen, readOnly, enterKeyHint, attachments, onFiles, aside }: Props) {
   const id = useId();
   const shape = useShape('composer');
-  const { rows, root, lay } = SHAPES[shape];
+  const { root, lay } = SHAPES[shape];
   // Each shape mounts a textarea of its own, which has no height measured yet.
   useAutosize(inputRef, value, shape);
   // A press on the box's own edge, around the text, is a press on the text. Folded while it is written in, a press
@@ -188,7 +184,7 @@ export function Composer({ value, onChange, onKeyDown, placeholder, tools, more,
                 data-composer=""
                 ref={inputRef}
                 className={styles.input}
-                rows={rows}
+                rows={1}
                 {...NO_AUTOFILL}
                 value={value}
                 readOnly={readOnly}

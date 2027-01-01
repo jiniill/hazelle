@@ -1,25 +1,18 @@
 .chip {
-  composes: fillOpen reach from '../foundation/hover.module.css';
+  composes: fillOpen from '../foundation/hover.module.css';
   display: flex;
   align-items: center;
   gap: var(--space-4);
   max-width: var(--chip-max-width);
   height: var(--control-chip);
-  padding: 0 var(--space-8) 0 var(--chip-lead, var(--space-12));
-  /* --chip-bare: transparent where a chip stands as its words alone (a bare chat header, a tray composer's aside).
-     --chip-words: none where it stands as its icon alone (a narrow chat header), with --chip-lead to centre it. */
+  padding: 0 var(--space-8) 0 var(--space-12);
+  /* --chip-bare: transparent where a chip stands as its words alone (a bare chat header, a tray composer's aside). */
   border: var(--border-thin) solid var(--chip-bare, var(--color-border));
   border-radius: var(--radius-full);
   background: var(--chip-bare, var(--color-surface));
   color: var(--color-text);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
-}
-
-@media (pointer: coarse) {
-  .chip::after {
-    content: var(--chip-reach, none);
-  }
 }
 
 .field {
@@ -32,7 +25,7 @@
 }
 
 .ghost {
-  composes: inkOpen from '../foundation/hover.module.css';
+  composes: inkOpen reach from '../foundation/hover.module.css';
   gap: var(--space-8);
   padding: 0 var(--space-8) 0 var(--space-4);
   border-color: transparent;
@@ -73,11 +66,6 @@
   composes: ellipsis from '../foundation/a11y.module.css';
 }
 
-.label,
-.label + svg {
-  display: var(--chip-words, block);
-}
-
 /* Match SettingGroup stacking at 440px; keep --screen-narrow/--dialog-width synchronized because container queries cannot read var(). */
 @container (max-width: 440px) {
   .field {
@@ -94,8 +82,24 @@
     max-width: 100%;
   }
 
-  .phoneIcon .label {
+  .phoneIcon .label,
+  .ghost.phoneIcon .label + svg {
     display: none;
+  }
+
+  .ghost.phoneIcon {
+    padding-inline: var(--space-4);
+  }
+}
+
+@container composer (max-width: 599px) {
+  .phoneIcon .label,
+  .ghost.phoneIcon .label + svg {
+    display: none;
+  }
+
+  .ghost.phoneIcon {
+    padding-inline: var(--space-4);
   }
 }
 
@@ -107,7 +111,7 @@
 
   @media (pointer: coarse) {
     .chip {
-      height: var(--chat-chip-height, var(--control-md));
+      height: var(--control-md);
     }
   }
 }

@@ -1,11 +1,12 @@
-import { ChevronLeft, ChevronRight, Hash } from 'lucide-react';
-import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Hash } from 'lucide-react';
+import { createContext, Fragment, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
 import { IconButton } from '../controls/IconButton';
 import { faceStyle, FONTS } from '../foundation/fonts';
 import { Icon } from '../foundation/Icon';
 import { schemeAttributes, type Scheme } from '../foundation/scheme';
 import { ThemeContext, usePart, useShape, type Reading, type Shapes, type Spacing, type Width } from '../foundation/theme';
 import { usePanelsBeside, useShortWide } from '../foundation/media';
+import type { MenuOpener } from '../overlays/Menu';
 import { useReadingRail } from '../story/readingRail';
 import styles from './ChatFrame.module.css';
 import { tokenPx } from '../foundation/tokenPx';
@@ -27,8 +28,9 @@ export const useMarginRoom = () => useContext(MarginRoom);
 // the composer grows would restyle every element of every story.
 export const FooterSpace = createContext(0);
 
-// A header with no room for the names on its choices, which stand as their icons.
+// A header with no room for its choices, whose names the title says and opens instead (ChatTitle's setup).
 const NarrowHeader = createContext(false);
+export const useNarrowHeader = () => useContext(NarrowHeader);
 
 type Props = {
   back?: { label: string; dot?: string; onClick: () => void };
@@ -186,7 +188,7 @@ export function ChatFrame({ back, title, search, choices, actions, children, abo
       <main
         ref={columnRef}
         {...(own ?? (scheme && schemeAttributes(scheme, theme)))}
-        className={`${styles.column} ${room.narrow ? styles.narrow : ''} ${scope.className} ${staged ? styles.staged : ''} ${backdrop ? styles.backdropped : ''}`}
+        className={`${styles.column} ${scope.className} ${staged ? styles.staged : ''} ${backdrop ? styles.backdropped : ''}`}
         style={
           {
             ...scope.style,
@@ -244,8 +246,8 @@ export function ChatBar({ narrow, back, title, choices, actions, search }: Pick<
       <NarrowHeader value={narrow}>
         {!alone && back && <IconButton icon={ChevronLeft} label={back.label} dot={back.dot} onClick={back.onClick} />}
         <div className={styles.title}>{search || title}</div>
-        {/* A failed reply can still open the model menu by its handle while search has the row. */}
-        {choices && <div className={alone ? styles.hiddenChoices : styles.choices}>{choices}</div>}
+        {/* Mounted while narrow too: the title and a failed reply open the model menu by its handle. */}
+        {choices && <div className={narrow ? styles.hiddenChoices : styles.choices}>{choices}</div>}
         {!alone && <div className={styles.actions}>{actions}</div>}
       </NarrowHeader>
     </header>
@@ -255,8 +257,9 @@ export function ChatBar({ narrow, back, title, choices, actions, search }: Pick<
 type TitleProps = {
   name: string;
   description?: string;
-  // Takes the quiet line while the header is narrow, where the model's own button is an icon.
-  model?: string;
+  // What the chat talks with, said on the quiet line and opened by a press on the words while the header is narrow,
+  // where its choices do not stand. The face opens the character there.
+  setup?: { names: string[]; opener: MenuOpener };
   face?: ReactNode;
   expanded?: boolean;
   onClick?: () => void;
@@ -276,7 +279,7 @@ const chevronOf = (onClick: TitleProps['onClick']) => onClick && <ChevronRight c
 
 // With no chat name, topic and bare have nothing to lead with.
 const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
-  plain: ({ name, description, model, face, expanded, onClick, onRename }) => (
+  plain: ({ name, description, face, expanded, onClick, onRename }) => (
     <>
       {titlePart(
         styles.who,
@@ -288,10 +291,10 @@ const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
         onClick,
         expanded,
       )}
-      {description && titlePart(face ? `${styles.sub} ${styles.beside}` : styles.sub, model ?? description, onRename)}
+      {description && titlePart(face ? `${styles.sub} ${styles.beside}` : styles.sub, description, onRename)}
     </>
   ),
-  topic: ({ name, description, model, expanded, onClick, onRename }) => (
+  topic: ({ name, description, expanded, onClick, onRename }) => (
     <>
       {titlePart(
         styles.who,
@@ -307,7 +310,7 @@ const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
       {titlePart(
         styles.after,
         <>
-          <span className={styles.name}>{model ?? name}</span>
+          <span className={styles.name}>{name}</span>
           {chevronOf(onClick)}
         </>,
         onClick,
@@ -327,15 +330,41 @@ const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
   ),
 };
 
-export function ChatTitle(props: TitleProps) {
+function SetupTitle({ name, description, face, expanded, onClick, setup, topic }: TitleProps & { setup: NonNullable<TitleProps['setup']>; topic: boolean }) {
+  const { ref, popup, expanded: open, onClick: onOpen } = setup.opener;
+  return (
+    <h1 className={`${styles.heading} ${styles.setup}`}>
+      {face && onClick && (
+        <button type="button" className={`${styles.face} ${styles.press}`} aria-label={name} title={name} aria-expanded={expanded} onClick={onClick}>
+          {face}
+        </button>
+      )}
+      <button ref={ref} type="button" className={`${styles.words} ${styles.press}`} aria-label={[description, name, ...setup.names].filter(Boolean).join(' · ')} aria-haspopup={popup} aria-expanded={open} onClick={onOpen}>
+        <span className={styles.name}>{topic ? description : name}</span>
+        <span className={styles.uses}>
+          {setup.names.map((each, at) => (
+            <Fragment key={at}>
+              {at > 0 && '·'}
+              <span className={styles.name}>{each}</span>
+            </Fragment>
+          ))}
+          <Icon icon={ChevronDown} size="sm" />
+        </span>
+      </button>
+    </h1>
+  );
+}
+
+export function ChatTitle({ setup, ...props }: TitleProps) {
   const header = useShape('header');
   const shape = props.description ? header : 'plain';
-  const narrow = useContext(NarrowHeader);
-  const parts = TITLES[shape](narrow ? { ...props, onClick: undefined, onRename: undefined } : { ...props, model: undefined });
+  const narrow = useNarrowHeader();
+  if (narrow && setup) return <SetupTitle {...props} setup={setup} topic={shape !== 'plain'} />;
+  const parts = TITLES[shape](narrow ? { ...props, onClick: undefined, onRename: undefined } : props);
   return (
     <h1 className={shape === 'plain' ? styles.heading : `${styles.heading} ${styles[shape]}`}>
       {narrow && props.onClick ? (
-        <button type="button" className={`${styles.combined} ${styles.press}`} aria-expanded={props.expanded} aria-label={shape === 'bare' || props.model ? [props.description, props.name, props.model].filter(Boolean).join(' · ') : undefined} onClick={props.onClick}>
+        <button type="button" className={`${styles.combined} ${styles.press}`} aria-expanded={props.expanded} aria-label={shape === 'bare' ? [props.description, props.name].join(' · ') : undefined} onClick={props.onClick}>
           {parts}
           {shape === 'bare' && <span className={styles.open}><ChevronRight size={16} aria-hidden /></span>}
         </button>

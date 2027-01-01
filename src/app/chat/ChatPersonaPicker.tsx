@@ -21,6 +21,7 @@ function ChatPersonaPicker({ persona, open, onOpen }: PickerProps) {
       label={shown ? aliased(shown.name, shown.alias) : MISSING[persona.from]}
       title="이 채팅의 페르소나"
       variant="ghost"
+      phone="icon"
       opens="up"
       popup="dialog"
       expanded={open}

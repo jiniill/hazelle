@@ -32,7 +32,7 @@
 .input {
   /* The fold moves the height itself, from the text's (--autosize, useAutosize.ts), so the field folds on the tools'
      curve: bounds moving past a fixed height would hold it still, then snap. */
-  height: clamp(var(--control-lg), var(--autosize), var(--composer-max-height));
+  height: clamp(2 * var(--one-line), var(--autosize), var(--composer-max-height));
   overflow: auto;
   /* Restore scrolling only after the unfolding height can hold the text. */
   transition:
@@ -184,6 +184,15 @@
 
   .foot > .toolRow {
     flex-basis: 0;
+  }
+
+  .toolRow {
+    gap: var(--space-4);
+  }
+
+  /* One line till there is more: a phone's height goes to the story. */
+  .box:not(.compact) > .field .input {
+    height: clamp(var(--one-line), var(--autosize), var(--composer-max-height));
   }
 }
 

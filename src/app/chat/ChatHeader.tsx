@@ -1,7 +1,6 @@
 import { FEATURE_ICONS } from '../common/featureIcons';
 import { toolMenu } from './toolMenu';
 import { BookKey, BookOpen, Bookmark, ClipboardList, FolderInput, GitGraph, Keyboard, Package, PanelRight, PlaneTakeoff, ScanSearch, Search, SlidersHorizontal, Smartphone, SquarePen, ToggleRight, UsersRound } from 'lucide-react';
-import { entryName } from '../../connectors/types';
 import { ACTS } from '../common/acts';
 import { FeatureSwitches } from '../common/FeatureSwitches';
 import { useWaitingNotices } from '../common/NoticesBox';
@@ -17,21 +16,21 @@ import { MOVE_TO_FOLDER } from '../common/folders/FolderParts';
 import { ChatFolderMenu, useChatFolders } from './ChatFolderMenu';
 import { useFamily } from './ChatLineage';
 import { alone } from './lineage';
-import { ChatModel } from './ChatModel';
-import { useChatPresets } from './ChatPresets';
+import { ChatModel, useChatSetup } from './ChatModel';
 import { ChatPromptPicker } from '../common/ChatPromptPicker';
 import type { OpenChat } from './useChat';
 
 export function ChatHeading({ chat }: { chat: OpenChat }) {
-  const { item, card, shelf, panel, route, actions } = chat;
+  const { item, card, shelf, panel, actions } = chat;
   const aside = useAside();
-  const preset = useChatPresets(chat).current;
+  const names = useChatSetup(chat);
+  const opener = useMenuOpener(chat.modelMenu);
   const open = panel?.kind === 'character';
   return (
     <ChatTitle
       name={card?.name ?? NO_CHARACTER}
       description={item?.title ?? ACTS.newChat.label}
-      model={aside || 'kind' in route ? undefined : (preset?.name ?? entryName(route.model))}
+      setup={aside ? undefined : { names, opener }}
       face={shelf && card && <Avatar face={card.name} image={shelf.face} size="sm" />}
       expanded={shelf ? open : undefined}
       onClick={shelf ? () => (open ? actions.closePanel() : actions.side({ kind: 'character', id: shelf.id, part: null })) : undefined}

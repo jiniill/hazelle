@@ -193,14 +193,6 @@
   visibility: hidden;
 }
 
-.narrow .choices {
-  flex-shrink: 0;
-  --chip-words: none;
-  --chip-lead: var(--space-8);
-  --chip-reach: '';
-  --chat-chip-height: var(--control-chip);
-}
-
 .scroll {
   flex-grow: 1;
   min-height: 0;
@@ -396,6 +388,42 @@
   margin-inline-start: calc(var(--avatar-sm) + var(--space-8));
 }
 
+/* A narrow header's title: the face opens the character, the words what the chat talks with. */
+.setup {
+  flex-direction: row;
+  align-items: center;
+}
+
+.face {
+  --avatar-sm: var(--avatar-md);
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--control-md);
+  height: var(--control-md);
+  border-radius: var(--radius-sm);
+}
+
+.words {
+  min-width: 0;
+  height: var(--control-md);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: var(--space-4) var(--space-8);
+  border-radius: var(--radius-sm);
+  text-align: start;
+}
+
+.uses {
+  composes: detail from '../foundation/type.module.css';
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  font-family: var(--font-sans);
+  font-weight: var(--weight-regular);
+}
+
 /* topic (a header shape): one line, the chat's name first. */
 .topic {
   flex-direction: row;
@@ -421,7 +449,6 @@
   padding-block: var(--space-2);
 }
 
-.narrow .choices,
 .header:has(.bare) .choices {
   --chip-bare: transparent;
 }
@@ -453,24 +480,6 @@
   padding: var(--space-2) var(--space-8);
   border-radius: var(--radius-sm);
   font-weight: var(--weight-regular);
-}
-
-.narrow .topic {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-}
-
-.narrow .topic .who {
-  padding-block: var(--space-2) 0;
-}
-
-.narrow .split {
-  display: none;
-}
-
-.narrow .topic .after {
-  padding-block: 0 var(--space-2);
 }
 
 @media (max-width: 959px) {
