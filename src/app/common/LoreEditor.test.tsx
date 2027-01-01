@@ -1,4 +1,4 @@
-import { act, useImperativeHandle, useLayoutEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { act, useImperativeHandle, useLayoutEffect, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Lore } from '../../model/library';
@@ -33,7 +33,7 @@ vi.mock('../session', () => ({
   useStored: (_: string, id: string) => entries.find((entry) => entry.id === id) ?? null,
 }));
 const undoable = vi.fn();
-vi.mock('../toast', () => ({ useToast: () => ({ undoable }) }));
+vi.mock('../toast', () => ({ useToast: () => ({ undoable, failed: vi.fn() }) }));
 
 const actions = new Map<string, () => void>();
 function Action({ label, children, onClick }: { label?: string; children?: string; onClick: () => void }) {
@@ -141,24 +141,24 @@ it('picks a folded path level, keeps folding separate and shows a mixed pick aft
   try {
     await act(() => root.render(<Book />));
     await choose('선택');
-    expect(pick()).toMatchObject({ checked: false, mixed: false });
+    expect(pick()).toMatchObject({ ticked: 0, rows: entries.length });
     await act(() => pick().onChange(true));
-    expect(pick().checked).toBe(true);
+    expect(pick().ticked).toBe(entries.length);
     await press('지역');
     await press('마을');
     for (const entry of entries) expect(rows.get(entry.value.name)?.selected).toBe(true);
     await press('인물0');
-    expect(pick()).toMatchObject({ checked: false, mixed: true });
-    expect(rows.get('마을')!.groupPick!.mixed).toBe(true);
+    expect(pick().ticked).toBe(entries.length - 1);
+    expect(rows.get('마을')!.groupPick!.ticked).toBe(entries.length - 1);
     await press('지역');
     expect(rows.has('마을')).toBe(false);
-    expect(pick().mixed).toBe(true);
+    expect(pick().ticked).toBe(entries.length - 1);
     const kit = await vi.importActual<typeof import('../ui')>('../ui');
     const markup = renderToStaticMarkup(<kit.List tree label="목록"><kit.ListItem {...rows.get('지역')!} /></kit.List>);
     expect(markup).toMatch(/<\/button>.*type="checkbox"/);
     expect(markup).not.toContain('메뉴');
     await act(() => pick().onChange(false));
-    expect(pick()).toMatchObject({ checked: false, mixed: false });
+    expect(pick()).toMatchObject({ ticked: 0, rows: entries.length });
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();
@@ -184,7 +184,7 @@ it('lists names and keywords first, lights only content hits and picks every res
     await choose('선택');
     await choose('모두 선택');
     await act(() => search.onChange(''));
-    expect(rows.get('지역')!.groupPick!.mixed).toBe(true);
+    expect(rows.get('지역')!.groupPick!.ticked).toBe(4);
     await press('지역');
     await press('마을');
     for (const [i, entry] of entries.entries()) expect(rows.get(entry.value.name)?.selected).toBe(i < 4);
@@ -228,6 +228,24 @@ it('moves a live pick to a full path, skipping entries already there or gone, an
     expect(undoable).toHaveBeenCalledExactlyOnceWith("항목 1개를 '지역 › 마을' 폴더로 옮겼어요.", expect.any(Function));
     await undoable.mock.calls[0]![1]();
     expect(entries[0]!.value.folder).toBeNull();
+  } finally {
+    await act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+it('leaves out of 폴더와 항목 삭제 an entry that a waiting edit moved to another folder', async () => {
+  const root = probeRoot();
+  batch.mockResolvedValue({ ok: false, error: 'bad-input' });
+  try {
+    await act(() => root.render(<Book />));
+    saves.queue<Lore>('lore:0', async () => {
+      entries[0]!.value.folder = 'hill';
+      return { ok: true };
+    }, () => {}).change({ folder: 'hill' });
+    const menu = rows.get('지역')!.control as ReactElement<{ onRemoveAll: () => void }>;
+    await act(() => menu.props.onRemoveAll());
+    expect(batch.mock.calls[0]![0].map(({ id }: { id: string }) => id)).toEqual(entries.slice(1).map(({ id }) => id));
   } finally {
     await act(() => root.unmount());
     vi.unstubAllGlobals();

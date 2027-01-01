@@ -268,12 +268,13 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
     selection.starter.current?.focus({ preventScroll: true });
   }
 
-  async function deleteItems(ids: LoreIds, action: 'delete' | 'clear' | LoreBranch) {
+  async function deleteItems({ entries, folders }: LoreIds, act: 'delete' | 'clear' | 'branch', branch?: LoreBranch) {
     selection.clear();
-    const branch = typeof action === 'string' ? undefined : action;
     if (branch) focusMenu();
-    if (!(await flush(ids.entries))) return;
-    const { removed, failure } = await removeLoreItems(store, owner, ids, typeof action === 'string' ? action : 'branch');
+    if (!(await flush(entries))) return;
+    // An edit that waited until now may have moved an entry out of the folder.
+    const inside = branch ? entries.filter((id) => folders.includes(store.get('lore', id)?.value.folder ?? '')) : entries;
+    const { removed, failure } = await removeLoreItems(store, owner, { entries: inside, folders }, act);
     const object = deletedObject(removed.entries.length, removed.folders.length, branch);
     reportRemoval(toast, failure, object, () => restoreLoreItems(store, owner, removed));
   }
@@ -284,7 +285,7 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
     if (!(await flush(ids))) return;
     const { changed, failure } = await patchLore(store, ids, patch, act);
     if (failure) toast.failed(failure, '항목을 바꾸지 못했어요.');
-    if (changed.length) toast.undoable(done(withParticle(entryCount(changed.length), '을/를')), () => undoLorePatch(store, changed, act));
+    if (changed.length) toast.undoable(done(withParticle(entryCount(changed.length), '을/를')), () => undoLorePatch(store, changed, patch, act));
   }
 
   async function undoImport(ids: LoreIds) {
@@ -334,12 +335,10 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
 
   function groupPick(level: LoreBranch, picked: ReadonlySet<string>) {
     const { entries: ids } = branchIds(level);
-    const selected = ids.filter((id) => picked.has(id)).length;
     return {
       label: `${level.name} 항목 모두 선택`,
-      checked: selected > 0 && selected === ids.length,
-      mixed: selected > 0 && selected < ids.length,
-      disabled: !ids.length,
+      ticked: ids.filter((id) => picked.has(id)).length,
+      rows: ids.length,
       onChange: (on: boolean) => {
         const next = new Set(picked);
         for (const id of ids) {
@@ -354,7 +353,7 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
   function branch(level: LoreBranch): ReactNode {
     const { key, name, folder, count, inside, entries } = level;
     const expanded = branches.isOpen(key);
-    const removeAll = () => void deleteItems(branchIds(level), level);
+    const removeAll = () => void deleteItems(branchIds(level), 'branch', level);
     const menu = folder ? (
       <FolderMenu actions={folderActions} folder={folder} depth={1} onName={naming.name} onRemoved={focusMenu} onRemoveAll={count || inside.length ? removeAll : undefined}>
         <MenuItem icon={ACTS.create.icon} label={addOf(ENTRY)} onClick={() => add(folder.id)} />

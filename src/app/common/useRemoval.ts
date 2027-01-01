@@ -51,9 +51,15 @@ export function useRemoval() {
 
 type RemovalToast = Pick<Toasts, 'failed' | 'undoable'>;
 
-export function reportRemoval(toast: RemovalToast, failure: ApiFailure | undefined, object: string | null, undo: Parameters<Toasts['undoable']>[1], detail?: string) {
+// undo: safe to run again. One that fails is offered again, or what it did not bring back would be lost for good.
+export function reportRemoval(toast: RemovalToast, failure: ApiFailure | undefined, object: string | null, undo: () => Promise<ApiResult<unknown>>, detail?: string) {
+  const offer = () => toast.undoable(`${object} 삭제했어요.`, async () => {
+    const undone = await undo();
+    if (!undone.ok) offer();
+    return undone;
+  }, detail);
   if (failure) toast.failed(failure, REMOVE_FAILED);
-  if (object) toast.undoable(`${object} 삭제했어요.`, undo, detail);
+  if (object) offer();
 }
 
 // Each delete can fail independently. Undo owns exactly the snapshots that were taken.

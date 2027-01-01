@@ -12,7 +12,7 @@ type Props = {
   note?: string;
   tag?: string;
   checked: boolean;
-  // Over rows of its own (CheckGroup), only some of which are ticked.
+  // Over rows of its own (HeadCheckbox), only some of which are ticked.
   mixed?: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
@@ -37,4 +37,11 @@ export function Checkbox({ label, icon, hideLabel = false, note, tag, checked, m
       {tag && <Tag tone="faint">{tag}</Tag>}
     </label>
   );
+}
+
+type HeadProps = Pick<Props, 'label' | 'hideLabel' | 'note' | 'tag' | 'onChange'> & { ticked: number; rows: number };
+
+// Over rows of its own: checked while every one is ticked, mixed while only some are.
+export function HeadCheckbox({ ticked, rows, ...props }: HeadProps) {
+  return <Checkbox {...props} checked={rows > 0 && ticked === rows} mixed={ticked > 0 && ticked < rows} disabled={rows === 0} />;
 }

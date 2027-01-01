@@ -12,7 +12,12 @@ export function sweepChecks(root: Document) {
   // from: the box the mouse went down on. to: what the sweep sets, null until it reaches a second box.
   let from: HTMLInputElement | null = null;
   let to: boolean | null = null;
-  const set = (box: HTMLInputElement) => { if (box.checked !== to) box.click(); };
+  // A mixed box reads unchecked and a click ticks it, so clearing one takes two.
+  const set = (box: HTMLInputElement) => {
+    if (box.checked === to && !box.indeterminate) return;
+    box.click();
+    if (box.checked !== to) queueMicrotask(() => box.click());
+  };
   root.addEventListener('pointerdown', (event) => {
     from = event.pointerType === 'mouse' && event.button === 0 ? boxAt(event) : null;
     to = null;
