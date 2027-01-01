@@ -5,10 +5,10 @@ import { enterActs } from '../foundation/keys';
 import { NO_AUTOFILL } from '../foundation/noAutofill';
 import styles from './PhraseField.module.css';
 
-type Props = { label: string; showLabel?: boolean; phrases: string[]; onChange: (phrases: string[]) => void };
+type Props = { label: string; showLabel?: boolean; exact?: boolean; placeholder?: string; phrases: string[]; onChange: (phrases: string[]) => void };
 
 // A phrase is kept exactly as typed: a stop phrase's spaces are part of it.
-export function PhraseField({ label, showLabel = false, phrases, onChange }: Props) {
+export function PhraseField({ label, showLabel = false, exact = false, placeholder = '입력 후 Enter', phrases, onChange }: Props) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const commit = () => {
@@ -22,7 +22,7 @@ export function PhraseField({ label, showLabel = false, phrases, onChange }: Pro
   const onExit = useEffectEvent(commit);
   useLayoutEffect(() => () => onExit(), []);
   const field = (
-    <div className={styles.field} role="group" aria-label={label}>
+    <div className={exact ? `${styles.field} ${styles.exact}` : styles.field} role="group" aria-label={label}>
       {phrases.map((phrase) => (
         <span key={phrase} className={styles.chip}>
           <span className={styles.text}>{phrase}</span>
@@ -37,7 +37,7 @@ export function PhraseField({ label, showLabel = false, phrases, onChange }: Pro
         type="text"
         {...NO_AUTOFILL}
         aria-label={`${label} 추가`}
-        placeholder="입력 후 Enter"
+        placeholder={placeholder}
         ref={input}
         onBlur={commit}
         {...enterActs(commit)}

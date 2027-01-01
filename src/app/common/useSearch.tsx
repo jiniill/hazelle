@@ -19,6 +19,7 @@ export function useSearch<T>(items: readonly T[], label: string, texts: (item: T
   const none = words !== '' && found.length === 0 ? noResults(words) : null;
   return {
     words,
+    clear: () => setQuery(''),
     found,
     field: (items.length >= SEARCH_FROM || words !== '') && (
       <SearchField

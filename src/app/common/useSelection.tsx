@@ -36,6 +36,7 @@ export function useSelection() {
     setPicked(new Set([...(picked ?? []), ...order.slice(Math.min(from, to), Math.max(from, to) + 1)]));
   };
   return {
+    starter,
     picked,
     start,
     clear,

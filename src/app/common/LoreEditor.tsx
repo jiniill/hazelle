@@ -1,35 +1,35 @@
 import { FolderPlus } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Card } from '../../engine/import/types';
 import { lorebookFile, readLorebookText } from '../../engine/import/lorebook';
 import type { Stored } from '../../model/kinds';
 import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
-import { loreGroups } from '../../model/lore';
+import { loreTree, whenOf, whenPatch, type LoreBranch } from '../../model/lore';
 import { lorebookOf } from '../../runtime/export/card-file';
 import { sharedLoreScan } from '../../runtime/chat/chat-context';
-import { addLore, addLoreFolder, editLore, loreFoldersOf, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, switchLore, undoLoreImport } from '../../runtime/library/lore';
+import { addLore, addLoreFolder, editLore, loreFoldersOf, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, setLoreWhen, undoLoreWhen, undoLoreImport } from '../../runtime/library/lore';
 import type { ObjectStore } from '../../runtime/store/store';
 import { useChildren, useSaves, useSettings, useStore, useStored } from '../session';
 import { SHORTCUTS } from '../shortcuts';
 import { useToast } from '../toast';
-import { Button, ChipButton, ChoiceGroup, Empty, FileButton, List, ListItem, Menu, MenuItem, NumberInput, PhraseField, Row, Section, SettingGroup, SettingRow, Stack, Switch, TextField, type CodeAside, type CodeLanguage } from '../ui';
+import { Button, ChipButton, ChoiceGroup, Empty, List, ListItem, Menu, MenuItem, MoreMenu, NumberInput, PhraseField, pickFiles, Section, SettingRow, Switch, TextField, type CodeAside, type CodeLanguage, type NavBarProps } from '../ui';
 import { ACTS, addOf, newOf } from './acts';
 import { cbsLanguage } from './code/cbs';
 import { useTrial } from './code/Trial';
 import type { Defaults } from './code/variables';
 import { DetailFold } from './DetailFold';
 import { download, fileNamed } from './download';
-import { FolderMenu, useNaming, type FolderActions, type Naming } from './folders/FolderParts';
-import { OpenRow, RowFoot, useOpenRows, type OpenRows } from './OpenRows';
+import { FolderMenu, useNaming, type FolderActions } from './folders/FolderParts';
+import { OpenRow, RowFoot, useOpenRows, useRowEdits, type RowEdits } from './OpenRows';
 import { TranslatableField } from './TranslatableField';
 import { SLOT } from './prompt-words';
 import { typedText, useTypedNumber } from './typed';
 import { count, readCount, readOptional, reader } from './typedNumber';
-import { useAutosave } from './useAutosave';
+import { useAutosave, useOptionalAutosave } from './useAutosave';
 import { removePicked } from './useRemoval';
 import { useSearch } from './useSearch';
 import { useSelection } from './useSelection';
-import { firstOf, follows, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
+import { ALWAYS, OFF, CHAT_LORE, follows, LORE_WHEN, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
 
 type Position = Lore['position'];
 const POSITIONS: { value: NonNullable<Position> | 'lorebook'; label: string }[] = [
@@ -39,18 +39,7 @@ const POSITIONS: { value: NonNullable<Position> | 'lorebook'; label: string }[] 
 ];
 const NO_FOLDER = '폴더 없음';
 const ENTRY = '항목';
-const KEYS_SHOWN = 3;
-const ENABLED = '켬';
-const CONSTANT = '항상 삽입';
-
-// What a pick of entries is switched to at once. done: what the notice says was done to them.
-type Switching = { label: string; field: 'enabled' | 'constant'; on: boolean; done: string };
-const SWITCHINGS: Switching[] = [
-  { label: CONSTANT, field: 'constant', on: true, done: '항상 삽입으로 바꿨어요' },
-  { label: '키워드로 삽입', field: 'constant', on: false, done: '키워드로 삽입되도록 바꿨어요' },
-  { label: '켜기', field: 'enabled', on: true, done: '켰어요' },
-  { label: '끄기', field: 'enabled', on: false, done: '껐어요' },
-];
+const NO_ENTRIES = '항목이 없어요.';
 
 const readNumber = (draft: string) => readOptional(draft, false);
 // undefined: empty, which follows the account's value.
@@ -85,7 +74,7 @@ function LoreScanFold({ id }: { id: string }) {
             layout="fit"
             label={label}
             options={[
-              { value: 'default', label: `${follows(SCOPE.default)} (${shared[key] ? '켜짐' : '꺼짐'})` },
+              { value: 'default', label: `${follows(SCOPE.default)} (${shared[key] ? '켜짐' : OFF})` },
               { value: 'on', label: '켜기' },
               { value: 'off', label: '끄기' },
             ]}
@@ -134,11 +123,6 @@ function ownerName(store: ObjectStore, { kind, id }: LoreOwner): string {
   }
 }
 
-function when({ enabled, constant, keys }: Lore) {
-  const named = keys.filter((key) => key.trim());
-  return !enabled ? '꺼짐' : constant ? '항상' : named.length ? firstOf(named, KEYS_SHOWN) : '키워드 없음';
-}
-
 // An owner's lorebook folders, which hold no folders.
 function useLoreFolders(owner: LoreOwner): FolderActions {
   const store = useStore();
@@ -158,21 +142,103 @@ function useLoreFolders(owner: LoreOwner): FolderActions {
   };
 }
 
-// folders: the owner's loreFolders as stored now. variables: a character's 기본 변수, offered in an entry's text.
-export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; folders: LoreFolder[]; variables?: Defaults }) {
+const entryKey = (id: string) => `lore:${id}`;
+
+type PageProps = {
+  owner: LoreOwner;
+  folders: LoreFolder[];
+  variables?: Defaults;
+  drill: boolean;
+  open: string | null;
+  onOpen: (id: string | null) => void;
+};
+
+function useEntry(stored: Stored<'lore'> | null, rows: RowEdits) {
+  const store = useStore();
+  const save = useOptionalAutosave<Lore>(stored && entryKey(stored.id), (patch) => editLore(store, stored!.id, patch));
+  if (!stored || !save) return null;
+  const { id } = stored;
+  const shown = { ...stored.value, ...save.unsaved };
+  const remove = () => void rows.remove({ id, noun: ENTRY, name: loreName(shown.name), task: () => removeLore(store, id), queue: save.remove, restore: (removed) => restoreLore(store, removed) });
+  return { id, shown, save, remove };
+}
+
+export function useLorePage({ owner, folders, variables, drill, open, onOpen }: PageProps) {
+  const stored = useStored('lore', drill && open ? open : null);
+  const inline = useOpenRows();
+  const setOpen = (id: string, on: boolean) => {
+    if (!drill) inline.setOpen(id, on);
+    else if (on) onOpen(id);
+  };
+  const rows = useRowEdits(setOpen);
+  const page = useEntry(stored?.parent === owner.id ? stored : null, rows);
+  const head: NavBarProps | undefined = page ? {
+    title: page.shown.name,
+    rename: {
+      label: NAME,
+      placeholder: loreName(''),
+      blank: `비워 두면 '${loreName('')}'으로 표시돼요.`,
+      focus: rows.added === page.id,
+      onChange: (name) => page.save.change({ name }),
+    },
+    description: folders.find(({ id }) => id === page.shown.folder)?.name,
+    status: page.save.words,
+    backLabel: owner.kind === 'chat' ? CHAT_LORE : LOREBOOK,
+    onBack: () => onOpen(null),
+    menu: {
+      of: ENTRY,
+      items: (
+        <MenuItem
+          icon={ACTS.remove.icon}
+          label={ACTS.remove.label}
+          tone="warn"
+          onClick={() => {
+            page.remove();
+            onOpen(null);
+          }}
+        />
+      ),
+    },
+  } : undefined;
+  const body = <LoreEditor owner={owner} folders={folders} variables={variables} drill={drill} page={page} rows={{ ...rows, isOpen: inline.isOpen, setOpen }} />;
+  return { head, body };
+}
+
+type Rows = RowEdits & ReturnType<typeof useOpenRows>;
+type EditorProps = Pick<PageProps, 'owner' | 'folders' | 'variables' | 'drill'> & { page: ReturnType<typeof useEntry>; rows: Rows };
+
+function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProps) {
   const store = useStore();
   const trial = useTrial(owner, variables);
   const language = useMemo(() => cbsLanguage({ variables: trial.variables }), [trial.variables]);
+  const fields = { folders, language, trial: trial.cbs };
   const entries = useChildren('lore', owner.id);
-  const groups = useMemo(() => loreGroups(entries, folders), [entries, folders]);
-  const openRows = useOpenRows();
+  const tree = useMemo(() => loreTree(entries, folders), [entries, folders]);
+  const branches = useOpenRows();
   const folderActions = useLoreFolders(owner);
   const naming = useNaming(folderActions);
-  const add = (folder: string | null) => openRows.add(ENTRY, (id) => addLore(store, owner.id, folder, id));
   const saves = useSaves();
   const toast = useToast();
   const selection = useSelection();
   const { picked } = selection;
+  const search = useSearch(entries, searchOf(LOREBOOK), ({ value }) => [loreName(value.name), ...value.keys]);
+
+  // Refs attach before the panel resets its scroll. A folded or filtered row has no button to return to.
+  const last = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    last.current = page?.id;
+  }, [page?.id]);
+
+  if (page) return <EntryFields key={page.id} {...fields} page shown={page.shown} change={page.save.change} />;
+
+  function add(folder: string | null) {
+    if (folder !== null) branches.setOpen(folder, true);
+    if (!drill) {
+      search.clear();
+      selection.clear();
+    }
+    void rows.add(ENTRY, (id) => addLore(store, owner.id, folder, id));
+  }
 
   function deletePicked() {
     const ids = [...picked!];
@@ -180,14 +246,14 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
     void removePicked(toast, ids, (id) => saves.remove(entryKey(id), () => removeLore(store, id)), (entry) => restoreLore(store, entry), (count) => `항목 ${count}개를`);
   }
 
-  // A row's edit still waiting is written first, so it never lands over the switch.
-  async function switchPicked({ field, on, done }: Switching) {
+  async function changePicked({ value, done }: typeof LORE_WHEN[number]) {
     const ids = [...picked!];
     selection.clear();
-    await Promise.all(ids.map((id) => saves.flush(entryKey(id))));
-    const switched = await switchLore(store, ids, field, on);
-    if (!switched.ok) return toast.failed(switched, '항목을 바꾸지 못했어요.');
-    toast.undoable(`항목 ${switched.data.length}개를 ${done}.`, () => switchLore(store, switched.data, field, !on));
+    const saved = await Promise.all(ids.map((id) => saves.flush(entryKey(id))));
+    if (saved.includes(false)) return;
+    const { changed, failure } = await setLoreWhen(store, ids, value);
+    if (failure) toast.failed(failure, '항목을 바꾸지 못했어요.');
+    if (changed.length) toast.undoable(`항목 ${changed.length}개를 ${done}.`, () => undoLoreWhen(store, changed));
   }
 
   async function importFile(file: File) {
@@ -207,86 +273,87 @@ export function LoreEditor({ owner, folders, variables }: { owner: LoreOwner; fo
     download(fileNamed(`${name} 로어북`, '로어북', 'json'), new Blob([JSON.stringify(lorebookFile(name, lore, loreFolders), null, 2)], { type: 'application/json' }));
   }
 
-  const rows = (list: readonly Stored<'lore'>[]) =>
-    list.map((entry) => <EntryRow key={entry.id} stored={entry} folders={folders} language={language} trial={trial.cbs} rows={openRows} picked={picked?.has(entry.id)} onPick={() => selection.toggle(entry.id)} />);
-  const [loose, ...grouped] = groups;
-  const search = useSearch(entries, searchOf(LOREBOOK), ({ value }) => [loreName(value.name), ...value.keys]);
+  const entryRows = (list: readonly Stored<'lore'>[]) =>
+    list.map((entry) => (
+      <EntryRow
+        key={entry.id}
+        {...fields}
+        ref={(button) => {
+          if (!button || last.current !== entry.id) return;
+          requestAnimationFrame(() => {
+            if (!button.isConnected) return;
+            button.focus({ preventScroll: true });
+            button.scrollIntoView({ block: 'nearest' });
+          });
+        }}
+        stored={entry}
+        rows={rows}
+        open={drill ? undefined : rows.isOpen(entry.id)}
+        picked={picked?.has(entry.id)}
+        onPick={() => selection.toggle(entry.id)}
+      />
+    ));
+
+  function branch({ key, name, folder, count, inside, entries }: LoreBranch): ReactNode {
+    const expanded = branches.isOpen(key);
+    const menu = folder && (
+      <FolderMenu actions={folderActions} folder={folder} depth={1} onName={naming.name}>
+        <MenuItem icon={ACTS.create.icon} label={addOf(ENTRY)} onClick={() => add(folder.id)} />
+      </FolderMenu>
+    );
+    return (
+      <ListItem key={key} folder title={name} note={`${count}개`} expanded={expanded} onClick={() => branches.setOpen(key, !expanded)} control={menu}>
+        {expanded && (
+          <>
+            {inside.map(branch)}
+            {entryRows(entries)}
+            {!inside.length && !entries.length && <ListItem tone="muted" title={NO_ENTRIES} />}
+          </>
+        )}
+      </ListItem>
+    );
+  }
+
+  const title = owner.kind === 'chat' ? ENTRY : LOREBOOK;
+  const actions = (
+    <>
+      <Button variant="secondary" icon={ACTS.create.icon} onClick={() => add(null)}>{addOf(ENTRY)}</Button>
+      <MoreMenu ref={selection.starter} of={LOREBOOK}>
+        {entries.length > 0 && <MenuItem icon={ACTS.pick.icon} label={picked ? '완료' : ACTS.pick.label} onClick={picked ? selection.clear : selection.start} />}
+        <MenuItem icon={FolderPlus} label={newOf('폴더')} onClick={() => naming.name({ id: null, name: '' })} />
+        <MenuItem icon={ACTS.import.icon} label={ACTS.import.label} onClick={() => pickFiles('.json,.lorebook,application/json', false, ([file]) => void importFile(file!))} />
+        {entries.length > 0 && <MenuItem icon={ACTS.export.icon} label={ACTS.export.label} onClick={() => void exportFile()} />}
+      </MoreMenu>
+    </>
+  );
   const listed = entries.length === 0 && folders.length === 0 ? (
-    <Empty variant="section">항목이 없어요.</Empty>
+    <Empty variant="section">{NO_ENTRIES}</Empty>
   ) : (
-    <List box label="로어북 항목">
-      {rows(loose!.entries)}
-      {grouped.map(({ folder, entries: inside }) => (
-        <FolderItem key={folder!.id} folder={folder!} count={inside.length} actions={folderActions} onName={naming.name}>
-          {inside.length > 0 && <List label={`${folder!.name} 항목`}>{rows(inside)}</List>}
-          <Row kind="actions">
-            <Button variant="secondary" size="sm" icon={ACTS.create.icon} onClick={() => void add(folder!.id)}>
-              {addOf('항목')}
-            </Button>
-          </Row>
-        </FolderItem>
-      ))}
+    <List tree places={drill} label="로어북 항목">
+      {entryRows(tree.loose)}
+      {tree.folders.map(branch)}
     </List>
   );
   return (
-    <Section title={owner.kind === 'chat' ? '항목' : '로어북'} note={`${entries.length}개`} help={{ text: `대화에 키워드가 나오면 그 항목의 내용이 프롬프트에 들어가요.${owner.kind === 'chat' ? ' 현재 채팅에서만 사용돼요.' : ''}`, demo: { name: 'lorebook' } }}>
-      <Stack gap="related">
-        {owner.kind === 'character' && <LoreScanFold id={owner.id} />}
-        <Row kind="toolbar">
-          {search.field}
-          {entries.length > 0 && selection.button(ACTS.pick.icon, ACTS.pick.label)}
-          <Button variant="secondary" size="sm" icon={ACTS.create.icon} onClick={() => void add(null)}>
-            {addOf('항목')}
-          </Button>
-          <Button variant="secondary" size="sm" icon={FolderPlus} onClick={() => naming.name({ id: null, name: '' })}>
-            {newOf('폴더')}
-          </Button>
-          <FileButton accept=".json,.lorebook,application/json" size="sm" icon={ACTS.import.icon} onFiles={([file]) => void importFile(file!)}>
-            {ACTS.import.label}
-          </FileButton>
-          {entries.length > 0 && (
-            <Button variant="secondary" size="sm" icon={ACTS.export.icon} onClick={() => void exportFile()}>
-              {ACTS.export.label}
-            </Button>
-          )}
-        </Row>
-        {search.shown(listed, (found) => (
-          <List box label="찾은 로어북 항목">
-            {rows(found)}
-          </List>
-        ))}
-        {picked &&
-          selection.bar(
-            { counted: (count) => `${count}개`, every: search.found.map(({ id }) => id) },
-            <>
-              <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
-                {SWITCHINGS.map((switching) => (
-                  <MenuItem key={switching.label} label={switching.label} disabled={!entries.some(({ id, value }) => picked.has(id) && value[switching.field] !== switching.on)} onClick={() => void switchPicked(switching)} />
-                ))}
-              </Menu>
-              <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={deletePicked}>{ACTS.remove.label}</Button>
-            </>,
-          )}
-      </Stack>
+    <Section title={title} note={`${entries.length}개`} action={actions} help={{ text: `대화에 키워드가 나오면 그 항목의 내용이 프롬프트에 들어가요.${owner.kind === 'chat' ? ' 현재 채팅에서만 사용돼요.' : ''}`, demo: { name: 'lorebook' } }}>
+      {search.field}
+      {search.shown(listed, (found) => (
+        <List tree places={drill} label="찾은 로어북 항목">{entryRows(found)}</List>
+      ))}
+      {picked && selection.bar(
+        { counted: (count) => `${count}개`, every: search.found.map(({ id }) => id) },
+        <>
+          <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
+            {LORE_WHEN.map((choice) => (
+              <MenuItem key={choice.value} label={choice.label} disabled={!entries.some(({ id, value }) => picked.has(id) && whenOf(value) !== choice.value)} onClick={() => void changePicked(choice)} />
+            ))}
+          </Menu>
+          <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={deletePicked}>{ACTS.remove.label}</Button>
+        </>,
+      )}
+      {owner.kind === 'character' && <LoreScanFold id={owner.id} />}
       {naming.dialog}
     </Section>
-  );
-}
-
-// Folds in place, unlike the library's folders, which are places: expanded keeps the kit's folder row from drawing
-// the › a place's row takes.
-function FolderItem({ folder, count, actions, onName, children }: { folder: LoreFolder; count: number; actions: FolderActions; onName: (naming: Naming) => void; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <ListItem
-      folder
-      title={folder.name}
-      note={`${count}개`}
-      expanded={open}
-      onClick={() => setOpen(!open)}
-      control={<FolderMenu actions={actions} folder={folder} depth={1} onName={onName} />}
-      detail={open && <Stack gap="related">{children}</Stack>}
-    />
   );
 }
 
@@ -298,26 +365,42 @@ export function LoreDraft({ owner, entry, onChange }: { owner: LoreOwner; entry:
   return <EntryFields shown={entry} folders={loreFoldersOf(store, owner.id)} language={language} trial={trial.cbs} change={onChange} />;
 }
 
-const entryKey = (id: string) => `lore:${id}`;
+type RowProps = Pick<FieldsProps, 'folders' | 'language' | 'trial'> & {
+  ref: Ref<HTMLButtonElement>;
+  stored: Stored<'lore'>;
+  rows: Rows;
+  open: boolean | undefined;
+  picked: boolean | undefined;
+  onPick: () => void;
+};
 
-type RowProps = { stored: Stored<'lore'>; folders: LoreFolder[]; language: CodeLanguage; trial: (text: string) => CodeAside; rows: OpenRows; picked: boolean | undefined; onPick: () => void };
-
-// Its edits wait in its own save queue, so the line shows them before they are stored.
-function EntryRow({ stored, folders, language, trial, rows, picked, onPick }: RowProps) {
-  const store = useStore();
-  const save = useAutosave<Lore>(entryKey(stored.id), (patch) => editLore(store, stored.id, patch));
-  const shown: Lore = { ...stored.value, ...save.unsaved };
-  const name = loreName(shown.name);
-  const remove = () => void rows.remove({ id: stored.id, noun: ENTRY, name, task: () => removeLore(store, stored.id), queue: save.remove, restore: (removed) => restoreLore(store, removed) });
+function EntryRow({ ref, stored, rows, open, picked, onPick, ...fields }: RowProps) {
+  const { id, shown, save, remove } = useEntry(stored, rows)!;
+  const when = whenOf(shown);
+  const keys = shown.keys.filter((key) => key.trim());
+  const others = keys.filter((key) => key !== shown.name).join(', ');
   return (
-    <OpenRow title={name} tag={when(shown)} open={rows.isOpen(stored.id)} onOpen={(on) => rows.setOpen(stored.id, on)} opening={rows.opening(stored.id)} picked={picked} onPick={onPick}>
-      <EntryFields shown={shown} folders={folders} language={language} trial={trial} change={save.change} />
+    <OpenRow
+      ref={ref}
+      title={loreName(shown.name)}
+      description={others || (when === 'keys' && !keys.length ? '키워드 없음' : undefined)}
+      tag={when === 'always' ? ALWAYS : when === 'off' ? OFF : null}
+      tagTone={when === 'always' ? 'accent' : 'faint'}
+      tone={when === 'off' ? 'muted' : undefined}
+      open={open}
+      onOpen={(on) => rows.setOpen(id, on)}
+      opening={rows.opening(id)}
+      picked={picked}
+      onPick={onPick}
+    >
+      <EntryFields {...fields} shown={shown} change={save.change} />
       <RowFoot noun={ENTRY} words={save.words} onRemove={remove} />
     </OpenRow>
   );
 }
 
 type FieldsProps = {
+  page?: boolean;
   shown: Lore;
   folders: LoreFolder[];
   language: CodeLanguage;
@@ -325,7 +408,7 @@ type FieldsProps = {
   change: (patch: Partial<Lore>, valid?: boolean) => void;
 };
 
-function EntryFields({ shown, folders, language, trial, change }: FieldsProps) {
+function EntryFields({ page = false, shown, folders, language, trial, change }: FieldsProps) {
   const [typed, setTyped] = useState<{ order?: string; priority?: string }>({});
   const order = typedText(typed.order, (draft) => readNumber(draft) ?? null, shown.insertionOrder, String);
   const priority = typedText(typed.priority, readNumber, shown.priority ?? undefined, (value) => (value === undefined ? '' : String(value)));
@@ -345,26 +428,31 @@ function EntryFields({ shown, folders, language, trial, change }: FieldsProps) {
     change({ priority: value ?? null }, value !== null);
   }
 
-  const toggle = (field: 'enabled' | 'constant' | 'selective' | 'useRegex' | 'caseSensitive', label: string, help?: string) => (
+  const toggle = (field: 'selective' | 'useRegex' | 'caseSensitive', label: string, help?: string) => (
     <SettingRow label={label} help={help} control={<Switch label={label} checked={shown[field]} onChange={(on) => change({ [field]: on })} />} />
   );
 
+  const when = whenOf(shown);
+  const keys = when === 'keys';
+  const phrases = { exact: shown.useRegex, placeholder: '키워드 입력 후 Enter' };
+  const set = [keys && shown.selective, keys && shown.useRegex, keys && shown.caseSensitive, shown.priority !== null, shown.position !== null].filter(Boolean).length;
   return (
     <>
-      <TextField label={NAME} value={shown.name} onChange={(name) => change({ name })} />
-      <SettingGroup label="키워드">
-        <SettingRow label="키워드" help="최근 대화에 이 중 하나라도 나오면 내용이 프롬프트에 들어가요." wide control={<PhraseField label="키워드" phrases={shown.keys} onChange={(keys) => change({ keys })} />} />
-        {toggle('selective', `${SECONDARY_KEYS} 사용`, `키워드 하나와 ${SECONDARY_KEYS} 하나가 함께 나와야 프롬프트에 들어가요.`)}
-        {shown.selective && (
-          <SettingRow label={SECONDARY_KEYS} wide control={<PhraseField label={SECONDARY_KEYS} phrases={shown.secondaryKeys} onChange={(secondaryKeys) => change({ secondaryKeys })} />} />
+      {!page && <TextField label={NAME} value={shown.name} onChange={(name) => change({ name })} />}
+      <ChoiceGroup label="언제 넣을지" layout="segmented" options={LORE_WHEN} value={when} onChange={(choice) => change(whenPatch(choice))} />
+      {keys && <PhraseField label="키워드" {...phrases} phrases={shown.keys} onChange={(keys) => change({ keys })} />}
+      <TranslatableField label="내용" lines={page ? 12 : 8} fill={page} expand={SHORTCUTS.bigEdit.keys} language={language} aside={trial} value={shown.content} onChange={(content) => change({ content })} help="@@로 시작하는 줄은 삽입 방식을 정하는 명령이에요. 예: @@depth 0" />
+      <DetailFold set={set}>
+        {keys && (
+          <>
+            {toggle('selective', `${SECONDARY_KEYS} 사용`, `키워드 하나와 ${SECONDARY_KEYS} 하나가 함께 나와야 프롬프트에 들어가요.`)}
+            {shown.selective && (
+              <SettingRow label={SECONDARY_KEYS} wide control={<PhraseField {...phrases} label={SECONDARY_KEYS} phrases={shown.secondaryKeys} onChange={(secondaryKeys) => change({ secondaryKeys })} />} />
+            )}
+            {toggle('useRegex', '정규식 사용', '키워드를 /패턴/ 또는 /패턴/플래그 형식의 정규식으로 인식해요.')}
+            {toggle('caseSensitive', '대소문자 구분')}
+          </>
         )}
-        {toggle('useRegex', '정규식 사용', '키워드를 /패턴/ 또는 /패턴/플래그 형식의 정규식으로 인식해요.')}
-        {toggle('caseSensitive', '대소문자 구분')}
-      </SettingGroup>
-      <TranslatableField label="내용" lines={8} expand={SHORTCUTS.bigEdit.keys} language={language} aside={trial} value={shown.content} onChange={(content) => change({ content })} help="@@로 시작하는 줄은 삽입 방식을 정하는 명령이에요. 예: @@depth 0" />
-      <SettingGroup label="삽입">
-        {toggle('enabled', ENABLED)}
-        {toggle('constant', CONSTANT, '키워드와 상관없이 항상 넣어요.')}
         <SettingRow
           label="순서"
           help="숫자가 클수록 프롬프트 뒤쪽에 들어가요."
@@ -396,7 +484,7 @@ function EntryFields({ shown, folders, language, trial, change }: FieldsProps) {
             }
           />
         )}
-      </SettingGroup>
+      </DetailFold>
     </>
   );
 }

@@ -34,6 +34,16 @@
   border-radius: var(--radius-md);
 }
 
+.tree {
+  composes: regular;
+  min-height: var(--control-md);
+  padding-block: var(--space-4);
+}
+
+.tree.muted .title {
+  color: inherit;
+}
+
 .tall {
   gap: var(--space-8);
   min-height: var(--row-min-height);

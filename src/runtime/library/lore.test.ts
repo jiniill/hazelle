@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_ORDER } from '../../engine/import/convert';
 import { without } from '../../model/fields';
 import type { Character } from '../../model/library';
-import { addLore, addLoreFolder, blankLore, editLore, putLore, undoLorePut, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, switchLore, upsertChatLore } from './lore';
+import { addLore, addLoreFolder, blankLore, editLore, putLore, undoLorePut, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, restoreLore, restoreLoreFolder, setLoreWhen, undoLoreWhen, upsertChatLore } from './lore';
 import type { PackOwner } from '../../model/library';
 import type { ObjectStore } from '../store/store';
 import { testServer } from '../testing';
@@ -46,21 +46,45 @@ describe('editLore', () => {
   });
 });
 
-describe('switchLore', () => {
-  it('sets one switch of the entries named, leaves one already so alone, and its answer undoes just what it changed', async () => {
+describe('setLoreWhen', () => {
+  it('writes only changed entries and restores both switches without rolling back later text edits', async () => {
     const { store } = await server.account();
     const owner = await owned(store);
-    const [keyed, always, other] = [await added(store, owner.id, null), await added(store, owner.id, 'sea'), await added(store, owner.id, null)];
-    await editLore(store, always.id, { constant: true, keys: ['등대'] });
-    const constants = () => [keyed, always, other].map(({ id }) => store.get('lore', id)!.value.constant);
+    const ids: string[] = [];
+    for (let i = 0; i < 4; i++) ids.push((await added(store, owner.id, null)).id);
+    await editLore(store, ids[1]!, { constant: true });
+    await editLore(store, ids[2]!, { enabled: false });
+    await editLore(store, ids[3]!, { enabled: false, constant: true });
+    const read = (id: string) => store.get('lore', id)!;
+    const switches = () => ids.map((id) => {
+      const { enabled, constant } = read(id).value;
+      return [enabled, constant];
+    });
+    const before = switches();
+    const unchanged = read(ids[0]!).rev;
+    const { changed, failure } = await setLoreWhen(store, ids, 'keys');
+    expect(failure).toBeUndefined();
+    expect(changed.map(({ id }) => id)).toEqual(ids.slice(1));
+    expect(read(ids[0]!).rev).toBe(unchanged);
+    expect(switches()).toEqual(ids.map(() => [true, false]));
+    await editLore(store, ids[1]!, { content: '등대' });
+    expect((await undoLoreWhen(store, changed)).ok).toBe(true);
+    expect(switches()).toEqual(before);
+    expect(read(ids[1]!).value.content).toBe('등대');
+  });
 
-    const switched = await switchLore(store, [keyed.id, always.id], 'constant', true);
-    expect(switched).toEqual({ ok: true, data: [keyed.id] });
-    expect(constants()).toEqual([true, true, false]);
-    expect(store.get('lore', always.id)?.value).toMatchObject({ keys: ['등대'], enabled: true });
-
-    await switchLore(store, [keyed.id], 'constant', false);
-    expect(constants()).toEqual([false, true, false]);
+  it('keeps undo for the entries that landed when another write failed', async () => {
+    const { store } = await server.account();
+    const owner = await owned(store);
+    const first = await added(store, owner.id, null);
+    const second = await added(store, owner.id, null);
+    vi.spyOn(store, 'update').mockResolvedValueOnce({ ok: false, error: 'gone' });
+    const { changed, failure } = await setLoreWhen(store, [first.id, second.id], 'off');
+    expect(failure?.error).toBe('gone');
+    expect(changed).toEqual([{ id: second.id, enabled: true, constant: false }]);
+    expect(store.get('lore', second.id)?.value.enabled).toBe(false);
+    await undoLoreWhen(store, changed);
+    expect(store.get('lore', second.id)?.value.enabled).toBe(true);
   });
 });
 

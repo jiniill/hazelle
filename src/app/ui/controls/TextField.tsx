@@ -34,6 +34,7 @@ type Props = {
   tag?: { words: string; tone: 'accent' | 'faint' };
   error?: string;
   lines?: number;
+  fill?: boolean;
   readOnly?: boolean;
   action?: ReactNode;
   // A text area's keys for its big editor, which a button by its label opens too.
@@ -48,7 +49,7 @@ type Props = {
   focus?: boolean | 'select';
 };
 
-export function TextField({ label, showLabel = true, kind = 'text', value, onChange, placeholder, hint, count, help, tag, error, lines, readOnly, action, expand, language, aside, onFiles, focus = false }: Props) {
+export function TextField({ label, showLabel = true, kind = 'text', value, onChange, placeholder, hint, count, help, tag, error, lines, fill, readOnly, action, expand, language, aside, onFiles, focus = false }: Props) {
   const id = useId();
   const noteId = `${id}-note`;
   const note = error ?? hint;
@@ -67,7 +68,7 @@ export function TextField({ label, showLabel = true, kind = 'text', value, onCha
   const own = { id, 'aria-label': showLabel ? undefined : label, 'aria-describedby': note ? noteId : undefined, autoFocus: focus !== false, 'data-autofocus': focus === 'select' || undefined, onFocus: focus === 'select' ? (event: FocusEvent<HTMLInputElement | HTMLTextAreaElement>) => event.currentTarget.select() : undefined, ...shared };
   return (
     <>
-      <div className={styles.field} {...big.wrap}>
+      <div className={fill ? `${styles.field} ${styles.fill}` : styles.field} {...big.wrap}>
         {showLabel && <div className={styles.head}>
           <span className={styles.name}>
             <label className={styles.label} htmlFor={id}>

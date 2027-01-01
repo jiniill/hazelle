@@ -1,16 +1,52 @@
+import { grouped } from './fields';
+import { PATH_SEPARATOR } from './folders';
 import type { Stored } from './kinds';
-import type { LoreFolder } from './library';
+import type { Lore, LoreFolder } from './library';
 
-export type LoreGroup = { folder: LoreFolder | null; entries: Stored<'lore'>[] };
+export type LoreWhen = 'keys' | 'always' | 'off';
 
-// A lorebook as its editor lists it: the entries in no folder first, then each folder in the owner's order, each group
-// in the order the entries go into the prompt. An entry naming a folder the owner no longer has (another device
-// removed it meanwhile) is in no folder.
-export function loreGroups(entries: Stored<'lore'>[], folders: LoreFolder[]): LoreGroup[] {
+export const whenOf = ({ enabled, constant }: Pick<Lore, 'enabled' | 'constant'>): LoreWhen => !enabled ? 'off' : constant ? 'always' : 'keys';
+
+export const whenPatch = (when: LoreWhen) => when === 'off' ? { enabled: false } : { enabled: true, constant: when === 'always' };
+
+export type LoreBranch = {
+  key: string;
+  name: string;
+  folder: LoreFolder | null;
+  entries: Stored<'lore'>[];
+  inside: LoreBranch[];
+  count: number;
+};
+
+export function loreTree(entries: readonly Stored<'lore'>[], folders: readonly LoreFolder[]) {
   const known = new Set(folders.map(({ id }) => id));
   const sorted = entries.toSorted((a, b) => a.value.insertionOrder - b.value.insertionOrder || a.value.name.localeCompare(b.value.name, 'ko'));
-  return [
-    { folder: null, entries: sorted.filter(({ value }) => value.folder === null || !known.has(value.folder)) },
-    ...folders.map((folder) => ({ folder, entries: sorted.filter(({ value }) => value.folder === folder.id) })),
-  ];
+  const filed = grouped(sorted, ({ value }) => value.folder !== null && known.has(value.folder) ? value.folder : null);
+  const roots: LoreBranch[] = [];
+  const first = new Map<string, LoreBranch>();
+  for (const folder of folders) {
+    const direct = filed.get(folder.id) ?? [];
+    const parts = folder.name.split(PATH_SEPARATOR);
+    let level = roots;
+    let path = '';
+    for (const name of parts.every((part) => part.trim()) ? parts : [folder.name]) {
+      path = path ? path + PATH_SEPARATOR + name : name;
+      const last = path === folder.name;
+      let branch = first.get(path);
+      // A later parent takes the missing level's place. A duplicate gets its own row, but never takes the children.
+      if (!branch || (last && branch.folder)) {
+        branch = { key: path, name, folder: null, entries: [], inside: [], count: 0 };
+        level.push(branch);
+        if (!first.has(path)) first.set(path, branch);
+      }
+      if (last) {
+        branch.key = folder.id;
+        branch.folder = folder;
+        branch.entries = direct;
+      }
+      branch.count += direct.length;
+      level = branch.inside;
+    }
+  }
+  return { loose: filed.get(null) ?? [], folders: roots };
 }

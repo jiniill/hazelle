@@ -59,3 +59,10 @@ it('labels the add input before the chips only when standing as a field', () => 
   expect(draw(true)).toMatch(/<label[^>]*for="([^"]+)">태그<\/label>.*판타지.*<input[^>]*id="\1"/);
   expect(draw(false)).not.toContain('<label');
 });
+
+it('allows an exact face and a custom prompt independently of the label', () => {
+  const draw = (exact: boolean, placeholder?: string) => renderToStaticMarkup(<PhraseField label="키워드" exact={exact} placeholder={placeholder} phrases={['a']} onChange={vi.fn()} />);
+  expect(draw(false)).toContain('placeholder="입력 후 Enter"');
+  expect(draw(true, '키워드 입력 후 Enter')).toContain('placeholder="키워드 입력 후 Enter"');
+  expect(draw(true)).not.toBe(draw(false));
+});

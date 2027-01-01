@@ -42,7 +42,8 @@ export function pathOf<T>(byFolder: ReadonlyMap<string, FolderContents<T>>, id: 
   return path;
 }
 
-export const pathName = (path: FolderTree[]) => path.map(({ value }) => value.name).join(' › ');
+export const PATH_SEPARATOR = ' › ';
+export const pathName = (path: FolderTree[]) => path.map(({ value }) => value.name).join(PATH_SEPARATOR);
 
 // Preserve input order; missing folder ids leave items unfiled.
 export function indexFolders<T>(items: readonly T[], folders: FolderTree[], folderOf: (item: T) => string | null): FolderIndex<T> {

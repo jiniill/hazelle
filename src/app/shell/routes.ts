@@ -13,8 +13,15 @@ const PROMPT_PANES = ['read', 'toggles', 'status', 'model', 'picture', 'variable
 export type PromptPane = (typeof PROMPT_PANES)[number];
 const CHARACTER_PARTS = ['profile', 'character', 'greetings', 'instructions', 'lore', 'modules', 'features', 'scripts', 'toggles', 'status', 'variables', 'assets', 'illustration', 'display'] as const;
 const MODULE_PANES = ['toggles', 'status'] as const;
-export type ModulePane = (typeof MODULE_PANES)[number];
+type ModulePane = (typeof MODULE_PANES)[number];
 export type CharacterPart = (typeof CHARACTER_PARTS)[number];
+
+type Closed = { script?: never; entry?: never };
+type ScriptOpen = { script?: string; entry?: never };
+type EntryOpen = { entry?: string; script?: never };
+// What of a character's editor or a module's page is open: no part is the editor's list of parts.
+export type CharacterAt = ({ part?: CharacterPart } & Closed) | ({ part: 'scripts' } & ScriptOpen) | ({ part: 'lore' } & EntryOpen);
+export type ModuleAt = ({ pane: ModulePane | null } & Closed) | ({ pane: null } & (ScriptOpen | EntryOpen));
 
 // These paths are what a reload, a bookmark and the browser's back button land on, so an existing one never changes.
 export type Route =
@@ -22,8 +29,7 @@ export type Route =
   | { kind: 'gallery'; place: string | null }
   // character null is 캐릭터 없이.
   | { kind: 'shelf'; character: string | null }
-  // part: the part of the character's editor that is open, none for its list of parts; script: the script open in 스크립트.
-  | { kind: 'edit'; character: string; part?: CharacterPart; script?: string }
+  | ({ kind: 'edit'; character: string } & CharacterAt)
   | { kind: 'new-chat'; character: string | null }
   // find: opened from 채팅 검색, at the message holding the term, the chat's own search seeded with it.
   | { kind: 'chat'; id: string; find?: { term: string; at: string } }
@@ -43,7 +49,7 @@ export type Route =
   | { kind: 'personas'; place: string | null }
   | { kind: 'persona'; id: string }
   | { kind: 'modules'; place: string | null }
-  | { kind: 'module'; id: string; pane: ModulePane | null; script?: string }
+  | ({ kind: 'module'; id: string } & ModuleAt)
   // A plugin is stored as a module that holds a tool; id is that module's.
   | { kind: 'plugins' }
   | { kind: 'plugin'; id: string }
@@ -140,7 +146,10 @@ export function parseRoute(at: string): Route {
     if (sub === 'edit' || sub === 'about') {
       const part = CHARACTER_PARTS.find((each) => each === params.get('part'));
       const script = params.get('script');
-      return part ? { kind: 'edit', character: id, part, ...(part === 'scripts' && script && { script }) } : { kind: 'edit', character: id };
+      const entry = params.get('entry');
+      if (part === 'scripts' && script) return { kind: 'edit', character: id, part, script };
+      if (part === 'lore' && entry) return { kind: 'edit', character: id, part, entry };
+      return part ? { kind: 'edit', character: id, part } : { kind: 'edit', character: id };
     }
     if (sub === 'new') return { kind: 'new-chat', character: id };
     return HOME;
@@ -183,7 +192,9 @@ export function parseRoute(at: string): Route {
     const pane = MODULE_PANES.find((each) => each === params.get('pane'));
     if (pane) return { kind: 'module', id, pane };
     const script = params.get('script');
-    return { kind: 'module', id, pane: null, ...(script && { script }) };
+    if (script) return { kind: 'module', id, pane: null, script };
+    const entry = params.get('entry');
+    return { kind: 'module', id, pane: null, ...(entry && { entry }) };
   }
   if (top === 'plugins') {
     if (id === undefined) return { kind: 'plugins' };
@@ -275,7 +286,7 @@ export function href(route: Route): string {
     case 'shelf':
       return `/characters/${route.character ?? NONE}`;
     case 'edit':
-      return `/characters/${route.character}/edit${query({ part: route.part, script: route.script })}`;
+      return `/characters/${route.character}/edit${query({ part: route.part, script: route.script, entry: route.entry })}`;
     case 'new-chat':
       return route.character === null ? '/chats/new' : `/characters/${route.character}/new`;
     case 'chat':
@@ -303,7 +314,7 @@ export function href(route: Route): string {
     case 'modules':
       return placed('/modules', route.place);
     case 'module':
-      return `/modules/${route.id}${query({ pane: route.pane ?? undefined, script: route.script })}`;
+      return `/modules/${route.id}${query({ pane: route.pane ?? undefined, script: route.script, entry: route.entry })}`;
     case 'plugins':
       return '/plugins';
     case 'plugin':

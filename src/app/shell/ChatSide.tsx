@@ -34,9 +34,10 @@ export function ChatSide(props: SideAt) {
 function CharacterSide({ open, onOpen, onClose }: Props<'character'>) {
   // The chat is gone from the page with its character, so the character is there while this is.
   const shelf = useCharacter(open.id)!;
-  // The panel's own: a chat's panels name no script.
+  // The panel's own: a chat's panels name no entry and no script.
+  const [entry, setEntry] = useState<string | null>(null);
   const [script, setScript] = useState<string | null>(null);
-  return <CharacterEditor shelf={shelf} layout="drill" part={open.part} onPart={(part) => onOpen({ ...open, part, fromToggles: undefined })} script={script} onScript={setScript} partBack={open.fromToggles && { label: '채팅 토글', onBack: () => onOpen({ kind: 'toggles' }) }} frame={panel('캐릭터', onClose)} />;
+  return <CharacterEditor shelf={shelf} layout="drill" part={open.part} onPart={(part) => onOpen({ ...open, part, fromToggles: undefined })} entry={entry} onEntry={setEntry} script={script} onScript={setScript} partBack={open.fromToggles && { label: '채팅 토글', onBack: () => onOpen({ kind: 'toggles' }) }} frame={panel('캐릭터', onClose)} />;
 }
 
 // A module deleted elsewhere while open goes back to the 토글 panel, which no longer lists it.

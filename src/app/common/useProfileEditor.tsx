@@ -285,7 +285,7 @@ export function useProfileEditor(stored: Stored<'profile'>, { model, retries }: 
       help="이 문구가 나오면 그 자리에서 응답 생성을 멈춰요"
       changed={shown.stop !== undefined}
       note={noteFor('stop')}
-      control={<PhraseField label={PROFILE_ROWS.stop} phrases={shown.stop ?? []} onChange={(next) => set({ stop: next.length ? next : undefined })} />}
+      control={<PhraseField exact label={PROFILE_ROWS.stop} phrases={shown.stop ?? []} onChange={(next) => set({ stop: next.length ? next : undefined })} />}
     />
   );
 

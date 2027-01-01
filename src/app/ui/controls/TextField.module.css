@@ -65,3 +65,12 @@
 .error {
   composes: error from '../foundation/type.module.css';
 }
+
+.fill,
+.fill .area {
+  flex: 1 0 auto;
+}
+
+.fill .area {
+  resize: none;
+}

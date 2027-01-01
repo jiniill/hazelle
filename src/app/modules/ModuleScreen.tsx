@@ -11,7 +11,7 @@ import { holdsLine, howMany } from '../common/pack';
 import { AssetsEditor } from '../common/AssetsEditor';
 import { BackgroundField } from '../common/BackgroundField';
 import { cbsLanguage } from '../common/code/cbs';
-import { LoreEditor } from '../common/LoreEditor';
+import { useLorePage } from '../common/LoreEditor';
 import { useLab } from '../common/labs';
 import { PackToggles } from '../common/PackToggles';
 import { StatusPane } from '../common/StatusPane';
@@ -21,7 +21,7 @@ import { useAutosave } from '../common/useAutosave';
 import { ALWAYS, BIN_KEEPS, moduleName, PAGES, promptName, SAVE_FAILED, STATUS } from '../common/words';
 import { useCaptured, useChildren, useLibrary, useSettings, useStore, useStored } from '../session';
 import { backBar, navigate, openPart } from '../shell/router';
-import { characterPage, type Back, type ModulePane } from '../shell/routes';
+import { characterPage, type Back, type ModuleAt } from '../shell/routes';
 import { useJustMade, useMaking } from '../common/useMaking';
 import { useRemoval } from '../common/useRemoval';
 import { useToast } from '../toast';
@@ -127,14 +127,15 @@ export function UsedBy({ id }: { id: string }) {
   ));
 }
 
-export function ModuleScreen({ stored, at: { pane, script }, back }: { stored: Stored<'module'>; at: { pane: ModulePane | null; script?: string }; back: Back }) {
+export function ModuleScreen({ stored, at: { pane, script, entry }, back }: { stored: Stored<'module'>; at: ModuleAt; back: Back }) {
   const statusLab = useLab('status');
   const wide = useWide();
   const [exporting, setExporting] = useState(false);
   const { id, value } = stored;
   const holds = holdsLine(useModuleParts([stored])[0]!);
   // A module of scripts alone describes no one, so it offers no 삽화 profiles.
-  const describes = useChildren('lore', id).length + useChildren('asset', id).length > 0 || useStored('likeness', likenessId(id)) !== null;
+  const likeness = useStored('likeness', likenessId(id));
+  const describes = useChildren('lore', id).length + useChildren('asset', id).length > 0 || likeness !== null;
   const store = useStore();
   const making = useMaking();
   const language = useMemo(() => cbsLanguage(), []);
@@ -148,6 +149,10 @@ export function ModuleScreen({ stored, at: { pane, script }, back }: { stored: S
       <MenuItem icon={ACTS.export.icon} label={ACTS.export.label} onClick={() => setExporting(true)} />
     </>
   ));
+
+  const owner = { kind: 'module', id } as const;
+  const openEntry = (next: string | null) => openPart({ kind: 'module', id, pane: null, ...(next && { entry: next }) }, wide);
+  const lore = useLorePage({ owner, folders: value.loreFolders, drill: !wide, open: entry ?? null, onOpen: openEntry });
 
   if (pane === 'toggles')
     return (
@@ -164,7 +169,7 @@ export function ModuleScreen({ stored, at: { pane, script }, back }: { stored: S
     );
 
   const openScript = (next: string | null) => openPart({ kind: 'module', id, pane: null, ...(next && { script: next }) }, wide);
-  const scripts = scriptsPage({ owner: { kind: 'module', id }, pack: value, drill: !wide, open: script ?? null, onOpen: openScript });
+  const scripts = scriptsPage({ owner, pack: value, drill: !wide, open: script ?? null, onOpen: openScript });
   if (scripts.back)
     return (
       <Screen width="form" top={<NavBar title={moduleName(name)} {...scripts.back} />}>
@@ -173,23 +178,31 @@ export function ModuleScreen({ stored, at: { pane, script }, back }: { stored: S
     );
 
   return (
-    <Screen width="form" top={top}>
-      {describing}
-      <Text variant="note">{holds}</Text>
-      {value.madeBy !== undefined && <MadeBy maker={value.madeBy} />}
-      <AlwaysSwitch id={id} />
-      <ModelsConsent module={stored} />
-      <UsedBy id={id} />
-      <List box places label="토글">
-        <ListItem title="토글" note={howMany(value.toggles.filter(isToggle).length)} onClick={() => navigate({ kind: 'module', id, pane: 'toggles' })} />
-        {statusLab && <ListItem title={STATUS} note={value.status?.name} onClick={() => navigate({ kind: 'module', id, pane: 'status' })} />}
-      </List>
-      <LoreEditor owner={{ kind: 'module', id }} folders={value.loreFolders} />
-      {scripts.body}
-      <BackgroundField owner={{ kind: 'module', id }} html={value.background} language={language} />
-      <AssetsEditor owner={id} />
-      {describes && <PortraitsEditor owner={id} />}
-      {exporting && <ModuleExport id={id} name={name} onClose={() => setExporting(false)} />}
+    <Screen width="form" fill={!!lore.head} top={lore.head ? <NavBar key={entry} {...lore.head} /> : top}>
+      {!lore.head && (
+        <>
+          {describing}
+          <Text variant="note">{holds}</Text>
+          {value.madeBy !== undefined && <MadeBy maker={value.madeBy} />}
+          <AlwaysSwitch id={id} />
+          <ModelsConsent module={stored} />
+          <UsedBy id={id} />
+          <List box places label="토글">
+            <ListItem title="토글" note={howMany(value.toggles.filter(isToggle).length)} onClick={() => navigate({ kind: 'module', id, pane: 'toggles' })} />
+            {statusLab && <ListItem title={STATUS} note={value.status?.name} onClick={() => navigate({ kind: 'module', id, pane: 'status' })} />}
+          </List>
+        </>
+      )}
+      {lore.body}
+      {!lore.head && (
+        <>
+          {scripts.body}
+          <BackgroundField owner={{ kind: 'module', id }} html={value.background} language={language} />
+          <AssetsEditor owner={id} />
+          {describes && <PortraitsEditor owner={id} />}
+          {exporting && <ModuleExport id={id} name={name} onClose={() => setExporting(false)} />}
+        </>
+      )}
     </Screen>
   );
 }

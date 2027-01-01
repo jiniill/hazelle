@@ -14,6 +14,7 @@ type Props = {
   control?: ReactNode;
   // The control in the row's top end corner, over it, where the row is a card (LineageCard).
   corner?: boolean;
+  swap?: boolean;
   // The control before the row's button, where it acts on what the row names (a voice's 미리 듣기 in a menu).
   lead?: boolean;
   // The row can be dragged onto a folder row, carrying this key.
@@ -26,12 +27,12 @@ type Props = {
 };
 
 // The row alone when nothing stands beside it or acts on it.
-export function RowControl({ control, corner = false, lead = false, drag, onDropCard, menu, children }: Props) {
+export function RowControl({ control, swap, corner = false, lead = false, drag, onDropCard, menu, children }: Props) {
   const drop = useCardDrop(onDropCard);
   const slot = useMenuSlot();
-  if (!control && drag === undefined && !onDropCard && !menu) return children;
-  const classes = classNames(corner ? styles.corner : styles.beside, drop.over && styles.dropping);
-  const held = control && (
+  if (!control && !swap && drag === undefined && !onDropCard && !menu) return children;
+  const classes = classNames(corner ? styles.corner : styles.beside, swap && styles.swap, drop.over && styles.dropping);
+  const held = (control || swap) && (
     <span className={styles.control}>
       <MenuSlot value={slot.held}>{control}</MenuSlot>
     </span>

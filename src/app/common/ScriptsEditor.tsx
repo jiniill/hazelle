@@ -18,7 +18,7 @@ import { choices } from './reading';
 import { OpenRow, RowFoot, useRowEdits, type RowEdits } from './OpenRows';
 import { useAutosave } from './useAutosave';
 import { useSearch } from './useSearch';
-import { COMMAND, NAME, SAVE_FAILED, scriptName, SCRIPTS, STAGES, TRIAL } from './words';
+import { COMMAND, NAME, OFF, SAVE_FAILED, scriptName, SCRIPTS, STAGES, TRIAL } from './words';
 
 type Lua = Extract<Trigger, { kind: 'lua' }>;
 type Blocks = Extract<Trigger, { kind: 'blocks' }>;
@@ -26,7 +26,6 @@ type Blocks = Extract<Trigger, { kind: 'blocks' }>;
 const STAGE_OPTIONS = choices(STAGES);
 const CHECKS: Record<ScriptCheck, string> = { empty: '패턴 없음', invalid: '패턴 오류', unsupported: '지원하지 않음' };
 const ON: Record<string, string> = { start: '채팅 시작', input: STAGES.input, output: STAGES.output, manual: '버튼' };
-const OFF = '꺼짐';
 const ADDED: Record<ScriptList, string> = { regex: SCRIPTS.regex, triggers: 'Lua' };
 
 // The list holding the script open; none where the id names none, such as a script deleted, and then the lists show.

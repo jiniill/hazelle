@@ -38,3 +38,28 @@
 .dropping {
   composes: dropping from '../foundation/surface.module.css';
 }
+
+.swap {
+  --control-room: var(--control-chip);
+}
+
+/* The control stays in the tab order. Its menu may keep the focus outside the row. */
+@media (hover: hover) and (pointer: fine) {
+  .swap {
+    position: relative;
+  }
+
+  .swap > .control {
+    position: absolute;
+    inset-inline-end: var(--space-4);
+  }
+
+  .swap:has(> .control:not(:empty)):is(:hover, :focus-within, :has(> .control [aria-expanded='true'])) {
+    --note-opacity: 0;
+  }
+
+  .swap:not(:hover, :focus-within, :has(> .control [aria-expanded='true'])) > .control {
+    opacity: 0;
+    pointer-events: none;
+  }
+}

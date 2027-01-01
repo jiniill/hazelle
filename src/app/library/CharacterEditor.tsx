@@ -26,7 +26,7 @@ import { AssetsEditor } from '../common/AssetsEditor';
 import { BackgroundField } from '../common/BackgroundField';
 import { DefaultVariables } from '../common/DefaultVariables';
 import { EntryList } from '../common/EntryList';
-import { LoreEditor } from '../common/LoreEditor';
+import { useLorePage } from '../common/LoreEditor';
 import { howMany, scriptHolds } from '../common/pack';
 import { featureHolds, FeatureSwitches } from '../common/FeatureSwitches';
 import { CharacterVoices } from '../common/SpeechRows';
@@ -109,6 +109,8 @@ type Props = {
   // The script open in 스크립트.
   script: string | null;
   onScript: (script: string | null) => void;
+  entry: string | null;
+  onEntry: (entry: string | null) => void;
   // Where the part goes back to when it was opened from outside the editor; the list is a link under its head.
   partBack?: { label: string; onBack: () => void };
   frame: Frame;
@@ -116,7 +118,7 @@ type Props = {
 
 // Unmount flushes edits; moving between parts must keep the editor mounted.
 // Show current stored shelf under queued patches, writing only changed fields.
-export function CharacterEditor({ shelf, layout, part, onPart, script, onScript, partBack, frame }: Props) {
+export function CharacterEditor({ shelf, layout, part, onPart, script, onScript, entry, onEntry, partBack, frame }: Props) {
   const { id, character, face } = shelf;
   const { card, origin } = character;
   const trial = useTrial({ kind: 'character', id }, card.variables);
@@ -221,6 +223,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
   const notesTranslated = translation.translationOf(card.creatorNotes);
   const split = layout === 'split';
   const lead = notUsed && <Callout tone="warn">{notUsed}</Callout>;
+  const book = useLorePage({ owner: { kind: 'character', id }, folders: character.loreFolders, variables: card.variables, drill: !split, open: entry, onOpen: onEntry });
   const scripts = scriptsPage({ owner: { kind: 'character', id }, pack: card, drill: !split, open: script, onOpen: onScript, status: character.statusScripts, variables: card.variables });
   const pages: Record<CharacterPart, ReactNode> = {
     profile: (
@@ -356,7 +359,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
         />
       </Section>
     ),
-    lore: <LoreEditor owner={{ kind: 'character', id }} folders={character.loreFolders} variables={card.variables} />,
+    lore: book.body,
     modules: <ModuleSwitches owner={{ kind: 'character', id }} own={ownModules} />,
     features: (
       <>
@@ -450,6 +453,7 @@ export function CharacterEditor({ shelf, layout, part, onPart, script, onScript,
     ));
     return frame({ head: { title, description: subtitle, status: state, menu }, side, body: <>{pages[open]}{shareDialog}</>, open });
   }
+  if (part === 'lore' && book.head) return frame({ head: book.head, body: book.body, open: entry!, fill: true });
   if (part === 'scripts' && scripts.back) return frame({ head: { title, ...scripts.back, status: state }, body: scripts.body, open: script! });
   if (part && partBack) {
     const toList = (
