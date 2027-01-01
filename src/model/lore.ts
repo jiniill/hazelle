@@ -18,6 +18,19 @@ export type LoreBranch = {
   count: number;
 };
 
+export type LoreIds = { folders: string[]; entries: string[] };
+
+export function branchIds(branch: LoreBranch): LoreIds {
+  const ids: LoreIds = { folders: [], entries: [] };
+  function visit({ folder, entries, inside }: LoreBranch) {
+    if (folder) ids.folders.push(folder.id);
+    for (const entry of entries) ids.entries.push(entry.id);
+    inside.forEach(visit);
+  }
+  visit(branch);
+  return ids;
+}
+
 export function loreTree(entries: readonly Stored<'lore'>[], folders: readonly LoreFolder[]) {
   const known = new Set(folders.map(({ id }) => id));
   const sorted = entries.toSorted((a, b) => a.value.insertionOrder - b.value.insertionOrder || a.value.name.localeCompare(b.value.name, 'ko'));

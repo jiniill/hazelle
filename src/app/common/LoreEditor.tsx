@@ -4,32 +4,35 @@ import type { Card } from '../../engine/import/types';
 import { lorebookFile, readLorebookText } from '../../engine/import/lorebook';
 import type { Stored } from '../../model/kinds';
 import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
-import { loreTree, whenOf, whenPatch, type LoreBranch } from '../../model/lore';
+import { branchIds, loreTree, whenOf, whenPatch, type LoreBranch, type LoreIds } from '../../model/lore';
+import { noteStep } from '../../runtime/diagnostics/auto-diagnosis';
 import { lorebookOf } from '../../runtime/export/card-file';
 import { sharedLoreScan } from '../../runtime/chat/chat-context';
-import { addLore, addLoreFolder, editLore, loreFoldersOf, loreFolderRemoval, removeLore, removeLoreFolder, renameLoreFolder, importLore, restoreLore, restoreLoreFolder, setCharacterLoreScan, setLoreWhen, undoLoreWhen, undoLoreImport } from '../../runtime/library/lore';
+import { addLore, addLoreFolder, editLore, importLore, loreFoldersOf, loreFolderRemoval, patchLore, removeLore, removeLoreFolder, removeLoreItems, renameLoreFolder, restoreLore, restoreLoreFolder, restoreLoreItems, setCharacterLoreScan, undoLorePatch } from '../../runtime/library/lore';
 import type { ObjectStore } from '../../runtime/store/store';
 import { useChildren, useSaves, useSettings, useStore, useStored } from '../session';
 import { SHORTCUTS } from '../shortcuts';
 import { useToast } from '../toast';
-import { Button, ChipButton, ChoiceGroup, Empty, List, ListItem, Menu, MenuItem, MoreMenu, NumberInput, PhraseField, pickFiles, Section, SettingRow, Switch, TextField, type CodeAside, type CodeLanguage, type NavBarProps } from '../ui';
+import { Button, ChipButton, ChoiceGroup, Divider, Empty, List, ListItem, Menu, MenuItem, MoreMenu, NumberInput, PhraseField, pickFiles, Section, SettingRow, Switch, TextField, type CodeAside, type CodeLanguage, type Marked, type NavBarProps } from '../ui';
 import { ACTS, addOf, newOf } from './acts';
 import { cbsLanguage } from './code/cbs';
 import { useTrial } from './code/Trial';
 import type { Defaults } from './code/variables';
 import { DetailFold } from './DetailFold';
 import { download, fileNamed } from './download';
-import { FolderMenu, useNaming, type FolderActions } from './folders/FolderParts';
+import { folderWithInside, movedToFolder } from './folders/filing';
+import { FolderMenu, MoveMenu, useNaming, type FolderActions } from './folders/FolderParts';
 import { OpenRow, RowFoot, useOpenRows, useRowEdits, type RowEdits } from './OpenRows';
 import { TranslatableField } from './TranslatableField';
+import { withParticle } from './particles';
 import { SLOT } from './prompt-words';
 import { typedText, useTypedNumber } from './typed';
 import { count, readCount, readOptional, reader } from './typedNumber';
 import { useAutosave, useOptionalAutosave } from './useAutosave';
-import { removePicked } from './useRemoval';
+import { reportRemoval } from './useRemoval';
 import { useSearch } from './useSearch';
 import { useSelection } from './useSelection';
-import { ALWAYS, OFF, CHAT_LORE, follows, LORE_WHEN, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS } from './words';
+import { ALWAYS, OFF, CHAT_LORE, follows, LORE_WHEN, LORE_SCAN_WORDS, loreName, NAME, SAVE_FAILED, SCOPE, searchOf, LOREBOOK, FIELD_ERRORS, SECONDARY_KEYS, UNDO_FAILED } from './words';
 
 type Position = Lore['position'];
 const POSITIONS: { value: NonNullable<Position> | 'lorebook'; label: string }[] = [
@@ -40,6 +43,20 @@ const POSITIONS: { value: NonNullable<Position> | 'lorebook'; label: string }[] 
 const NO_FOLDER = '폴더 없음';
 const ENTRY = '항목';
 const NO_ENTRIES = '항목이 없어요.';
+
+const entryCount = (count: number) => `${ENTRY} ${count}개`;
+
+function deletedObject(entries: number, folders: number, branch?: LoreBranch) {
+  const parts: string[] = [];
+  if (entries) parts.push(entryCount(entries));
+  if (folders) {
+    if (!branch) parts.push(`폴더 ${folders}개`);
+    else parts.unshift(branch.folder ? folderWithInside(branch.name, folders - 1) : `'${branch.name}' 안의 폴더 ${folders}개`);
+  }
+  if (!parts.length) return null;
+  const object = parts.reduce((a, b) => `${withParticle(a, '과/와')} ${b}`);
+  return withParticle(object, '을/를');
+}
 
 const readNumber = (draft: string) => readOptional(draft, false);
 // undefined: empty, which follows the account's value.
@@ -219,9 +236,9 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
   const naming = useNaming(folderActions);
   const saves = useSaves();
   const toast = useToast();
-  const selection = useSelection();
+  const selection = useSelection(entries);
   const { picked } = selection;
-  const search = useSearch(entries, searchOf(LOREBOOK), ({ value }) => [loreName(value.name), ...value.keys]);
+  const search = useSearch(entries, searchOf(LOREBOOK), ({ value }) => [loreName(value.name), ...value.keys], { content: ({ value }) => value.content });
 
   // Refs attach before the panel resets its scroll. A folded or filtered row has no button to return to.
   const last = useRef<string | undefined>(undefined);
@@ -240,20 +257,40 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
     void rows.add(ENTRY, (id) => addLore(store, owner.id, folder, id));
   }
 
-  function deletePicked() {
-    const ids = [...picked!];
-    selection.clear();
-    void removePicked(toast, ids, (id) => saves.remove(entryKey(id), () => removeLore(store, id)), (entry) => restoreLore(store, entry), (count) => `항목 ${count}개를`);
+  async function flush(ids: readonly string[]) {
+    const saved = await Promise.all(ids.map((id) => saves.flush(entryKey(id))));
+    if (!saved.includes(false)) return true;
+    noteStep('lore-save:failed', ids.length);
+    return false;
   }
 
-  async function changePicked({ value, done }: typeof LORE_WHEN[number]) {
+  function focusMenu() {
+    selection.starter.current?.focus({ preventScroll: true });
+  }
+
+  async function deleteItems(ids: LoreIds, action: 'delete' | 'clear' | LoreBranch) {
+    selection.clear();
+    const branch = typeof action === 'string' ? undefined : action;
+    if (branch) focusMenu();
+    if (!(await flush(ids.entries))) return;
+    const { removed, failure } = await removeLoreItems(store, owner, ids, typeof action === 'string' ? action : 'branch');
+    const object = deletedObject(removed.entries.length, removed.folders.length, branch);
+    reportRemoval(toast, failure, object, () => restoreLoreItems(store, owner, removed));
+  }
+
+  async function changePicked(act: 'switch' | 'move', patch: Partial<Lore>, done: (object: string) => string) {
     const ids = [...picked!];
     selection.clear();
-    const saved = await Promise.all(ids.map((id) => saves.flush(entryKey(id))));
-    if (saved.includes(false)) return;
-    const { changed, failure } = await setLoreWhen(store, ids, value);
+    if (!(await flush(ids))) return;
+    const { changed, failure } = await patchLore(store, ids, patch, act);
     if (failure) toast.failed(failure, '항목을 바꾸지 못했어요.');
-    if (changed.length) toast.undoable(`항목 ${changed.length}개를 ${done}.`, () => undoLoreWhen(store, changed));
+    if (changed.length) toast.undoable(done(withParticle(entryCount(changed.length), '을/를')), () => undoLorePatch(store, changed, act));
+  }
+
+  async function undoImport(ids: LoreIds) {
+    if (!(await flush(ids.entries))) return;
+    const { failure } = await removeLoreItems(store, owner, ids, 'unimport');
+    if (failure) toast.failed(failure, UNDO_FAILED);
   }
 
   async function importFile(file: File) {
@@ -263,11 +300,11 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
     const imported = await importLore(store, owner, read.lore, read.loreFolders);
     if (!imported.ok) return toast.failed(imported, '가져오지 못했어요.');
     const folderCount = imported.data.folders.length;
-    toast.undoable(`항목 ${read.lore.length}개를 가져왔어요.`, () => undoLoreImport(store, owner, imported.data), folderCount > 0 ? `폴더 ${folderCount}개도 함께 만들었어요.` : undefined);
+    toast.undoable(`${entryCount(read.lore.length)}를 가져왔어요.`, () => void undoImport(imported.data), folderCount > 0 ? `폴더 ${folderCount}개도 함께 만들었어요.` : undefined);
   }
 
   async function exportFile() {
-    await Promise.all(entries.map(({ id }) => saves.flush(entryKey(id))));
+    if (!(await flush(entries.map(({ id }) => id)))) return;
     const name = ownerName(store, owner);
     const { lore, loreFolders } = lorebookOf(store, owner.id, folders);
     download(fileNamed(`${name} 로어북`, '로어북', 'json'), new Blob([JSON.stringify(lorebookFile(name, lore, loreFolders), null, 2)], { type: 'application/json' }));
@@ -287,6 +324,7 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
           });
         }}
         stored={entry}
+        snippet={search.snippets.get(entry)}
         rows={rows}
         open={drill ? undefined : rows.isOpen(entry.id)}
         picked={picked?.has(entry.id)}
@@ -294,15 +332,44 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
       />
     ));
 
-  function branch({ key, name, folder, count, inside, entries }: LoreBranch): ReactNode {
+  function groupPick(level: LoreBranch, picked: ReadonlySet<string>) {
+    const { entries: ids } = branchIds(level);
+    const selected = ids.filter((id) => picked.has(id)).length;
+    return {
+      label: `${level.name} 항목 모두 선택`,
+      checked: selected > 0 && selected === ids.length,
+      mixed: selected > 0 && selected < ids.length,
+      disabled: !ids.length,
+      onChange: (on: boolean) => {
+        const next = new Set(picked);
+        for (const id of ids) {
+          if (on) next.add(id);
+          else next.delete(id);
+        }
+        selection.all(next);
+      },
+    };
+  }
+
+  function branch(level: LoreBranch): ReactNode {
+    const { key, name, folder, count, inside, entries } = level;
     const expanded = branches.isOpen(key);
-    const menu = folder && (
-      <FolderMenu actions={folderActions} folder={folder} depth={1} onName={naming.name}>
+    const removeAll = () => void deleteItems(branchIds(level), level);
+    const menu = folder ? (
+      <FolderMenu actions={folderActions} folder={folder} depth={1} onName={naming.name} onRemoved={focusMenu} onRemoveAll={count || inside.length ? removeAll : undefined}>
         <MenuItem icon={ACTS.create.icon} label={addOf(ENTRY)} onClick={() => add(folder.id)} />
       </FolderMenu>
-    );
+    ) : <FolderMenu level={name} onRemoveAll={removeAll} />;
     return (
-      <ListItem key={key} folder title={name} note={`${count}개`} expanded={expanded} onClick={() => branches.setOpen(key, !expanded)} control={menu}>
+      <ListItem
+        key={key}
+        folder
+        title={name}
+        note={`${count}개`}
+        expanded={expanded}
+        onClick={() => branches.setOpen(key, !expanded)}
+        {...(picked ? { groupPick: groupPick(level, picked) } : { control: menu })}
+      >
         {expanded && (
           <>
             {inside.map(branch)}
@@ -315,6 +382,7 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
   }
 
   const title = owner.kind === 'chat' ? ENTRY : LOREBOOK;
+  const empty = entries.length === 0 && folders.length === 0;
   const actions = (
     <>
       <Button variant="secondary" icon={ACTS.create.icon} onClick={() => add(null)}>{addOf(ENTRY)}</Button>
@@ -323,10 +391,20 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
         <MenuItem icon={FolderPlus} label={newOf('폴더')} onClick={() => naming.name({ id: null, name: '' })} />
         <MenuItem icon={ACTS.import.icon} label={ACTS.import.label} onClick={() => pickFiles('.json,.lorebook,application/json', false, ([file]) => void importFile(file!))} />
         {entries.length > 0 && <MenuItem icon={ACTS.export.icon} label={ACTS.export.label} onClick={() => void exportFile()} />}
+        {!empty && (
+          <>
+            <Divider variant="menu" />
+            <MenuItem
+              {...ACTS.removeAll}
+              tone="warn"
+              onClick={() => void deleteItems({ entries: entries.map(({ id }) => id), folders: folders.map(({ id }) => id) }, 'clear')}
+            />
+          </>
+        )}
       </MoreMenu>
     </>
   );
-  const listed = entries.length === 0 && folders.length === 0 ? (
+  const listed = empty ? (
     <Empty variant="section">{NO_ENTRIES}</Empty>
   ) : (
     <List tree places={drill} label="로어북 항목">
@@ -343,12 +421,20 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
       {picked && selection.bar(
         { counted: (count) => `${count}개`, every: search.found.map(({ id }) => id) },
         <>
+          {folders.length > 0 && (
+            <MoveMenu
+              label="옮기기"
+              disabled={!picked.size}
+              folders={folders}
+              onPick={(to) => void changePicked('move', { folder: to?.id ?? null }, (object) => movedToFolder(object, to))}
+            />
+          )}
           <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
             {LORE_WHEN.map((choice) => (
-              <MenuItem key={choice.value} label={choice.label} disabled={!entries.some(({ id, value }) => picked.has(id) && whenOf(value) !== choice.value)} onClick={() => void changePicked(choice)} />
+              <MenuItem key={choice.value} label={choice.label} disabled={!entries.some(({ id, value }) => picked.has(id) && whenOf(value) !== choice.value)} onClick={() => void changePicked('switch', whenPatch(choice.value), (object) => `${object} ${choice.done}.`)} />
             ))}
           </Menu>
-          <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={deletePicked}>{ACTS.remove.label}</Button>
+          <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={() => void deleteItems({ entries: [...picked], folders: [] }, 'delete')}>{ACTS.remove.label}</Button>
         </>,
       )}
       {owner.kind === 'character' && <LoreScanFold id={owner.id} />}
@@ -368,13 +454,14 @@ export function LoreDraft({ owner, entry, onChange }: { owner: LoreOwner; entry:
 type RowProps = Pick<FieldsProps, 'folders' | 'language' | 'trial'> & {
   ref: Ref<HTMLButtonElement>;
   stored: Stored<'lore'>;
+  snippet?: Marked;
   rows: Rows;
   open: boolean | undefined;
   picked: boolean | undefined;
   onPick: () => void;
 };
 
-function EntryRow({ ref, stored, rows, open, picked, onPick, ...fields }: RowProps) {
+function EntryRow({ ref, stored, snippet, rows, open, picked, onPick, ...fields }: RowProps) {
   const { id, shown, save, remove } = useEntry(stored, rows)!;
   const when = whenOf(shown);
   const keys = shown.keys.filter((key) => key.trim());
@@ -383,7 +470,7 @@ function EntryRow({ ref, stored, rows, open, picked, onPick, ...fields }: RowPro
     <OpenRow
       ref={ref}
       title={loreName(shown.name)}
-      description={others || (when === 'keys' && !keys.length ? '키워드 없음' : undefined)}
+      description={snippet ?? (others || (when === 'keys' && !keys.length ? '키워드 없음' : undefined))}
       tag={when === 'always' ? ALWAYS : when === 'off' ? OFF : null}
       tagTone={when === 'always' ? 'accent' : 'faint'}
       tone={when === 'off' ? 'muted' : undefined}

@@ -1,10 +1,11 @@
 import { DEFAULT_ORDER } from '../../engine/import/convert';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { Card, LoreEntry } from '../../engine/import/types';
-import { whenOf, whenPatch, type LoreWhen } from '../../model/lore';
+import { sameJson } from '../../model/fields';
+import type { LoreIds } from '../../model/lore';
 import type { Stored } from '../../model/kinds';
 import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
-import { allWritten, type ApiResult } from '../api';
+import { allWritten, type ApiFailure, type ApiResult } from '../api';
 import type { Outcome } from '../../engine/script-api';
 import type { Write } from '../store/object-writes';
 import type { ObjectStore } from '../store/store';
@@ -33,26 +34,28 @@ export const addLore = (store: ObjectStore, owner: string, folder: string | null
 export const editLore = (store: ObjectStore, id: string, patch: Partial<Lore>): Promise<ApiResult<Stored<'lore'>>> =>
   store.update('lore', id, (current) => ({ ...current, ...patch }));
 
-type FormerWhen = Pick<Lore, 'enabled' | 'constant'> & { id: string };
+type FormerLore = { id: string; patch: Partial<Lore> };
 
-export async function setLoreWhen(store: ObjectStore, ids: readonly string[], when: LoreWhen) {
-  const before: FormerWhen[] = [];
+// act: what the patch does, for the trail of 자동 진단.
+type PatchAct = 'switch' | 'move';
+
+export async function patchLore(store: ObjectStore, ids: readonly string[], patch: Partial<Lore>, act: PatchAct) {
+  const fields = Object.keys(patch) as (keyof Lore)[];
+  const before: FormerLore[] = [];
   for (const id of ids) {
     const entry = store.get('lore', id);
-    if (!entry || whenOf(entry.value) === when) continue;
-    const { enabled, constant } = entry.value;
-    before.push({ id, enabled, constant });
+    if (!entry || fields.every((key) => sameJson(entry.value[key], patch[key]))) continue;
+    before.push({ id, patch: Object.fromEntries(fields.map((key) => [key, entry.value[key]])) });
   }
-  const patch = whenPatch(when);
   const results = await Promise.all(before.map(({ id }) => editLore(store, id, patch)));
   const failure = results.find((result) => !result.ok);
-  noteStep(`lore-switch:${failure?.error ?? when}`, results.length);
+  noteStep(`lore-${act}:${failure?.error ?? 'done'}`, results.length);
   return { changed: before.filter((_, index) => results[index]!.ok), failure };
 }
 
-export async function undoLoreWhen(store: ObjectStore, before: readonly FormerWhen[]) {
-  const written = await allWritten(before.map(({ id, ...patch }) => editLore(store, id, patch)));
-  noteStep(`lore-switch:${written.ok ? 'undo' : written.error}`, before.length);
+export async function undoLorePatch(store: ObjectStore, before: readonly FormerLore[], act: PatchAct) {
+  const written = await allWritten(before.map(({ id, patch }) => editLore(store, id, patch)));
+  noteStep(`lore-${act}:${written.ok ? 'undo' : written.error}`, before.length);
   return written;
 }
 
@@ -157,11 +160,9 @@ function setFolders(store: ObjectStore, { kind, id }: LoreOwner, change: (folder
   }
 }
 
-type ImportedLore = { entries: string[]; folders: string[] };
-
 // A lorebook file's entries added after the owner's own, its folders after the owner's. The entries go first: one naming
 // a folder not yet written sits in no folder until it is.
-export async function importLore(store: ObjectStore, owner: LoreOwner, lore: LoreEntry[], names: string[]): Promise<ApiResult<ImportedLore>> {
+export async function importLore(store: ObjectStore, owner: LoreOwner, lore: LoreEntry[], names: string[]): Promise<ApiResult<LoreIds>> {
   const { folders, writes } = importedLore(owner.id, lore, names);
   const saved = await store.batch(writes);
   if (!saved.ok) return saved;
@@ -169,17 +170,63 @@ export async function importLore(store: ObjectStore, owner: LoreOwner, lore: Lor
   return filed.ok ? { ok: true, data: { entries: writes.map(({ id }) => id), folders: folders.map(({ id }) => id) } } : filed;
 }
 
-export const undoLoreImport = (store: ObjectStore, owner: LoreOwner, { entries, folders }: ImportedLore) =>
-  allWritten([...entries.map((id) => store.take('lore', id)), ...(folders.length > 0 ? [setFolders(store, owner, (current) => current.filter(({ id }) => !folders.includes(id)))] : [])]);
-
 export const addLoreFolder = (store: ObjectStore, owner: LoreOwner, name: string) => setFolders(store, owner, (folders) => [...folders, { id: crypto.randomUUID(), name }]);
 
 export const renameLoreFolder = (store: ObjectStore, owner: LoreOwner, folder: string, name: string) =>
   setFolders(store, owner, (folders) => folders.map((each) => (each.id === folder ? { ...each, name } : each)));
 
-type RemovedLoreFolder = { folder: LoreFolder; at: number; entries: string[] };
+type FolderPlace = { folder: LoreFolder; at: number };
+type RemovedLore = { entries: Stored<'lore'>[]; folders: FolderPlace[] };
 
-const place = (store: ObjectStore, entries: string[], folder: string | null) => allWritten(entries.map((id) => store.update('lore', id, (current) => ({ ...current, folder }))));
+function putFoldersBack(store: ObjectStore, owner: LoreOwner, places: FolderPlace[]) {
+  return setFolders(store, owner, (current) => {
+    const folders = [...current];
+    for (const { folder, at } of places) folders.splice(at, 0, folder);
+    return folders;
+  });
+}
+
+export async function removeLoreItems(store: ObjectStore, owner: LoreOwner, ids: LoreIds, act: 'clear' | 'branch' | 'delete' | 'unimport') {
+  const entries = ids.entries.flatMap((id) => {
+    const entry = store.get('lore', id);
+    return entry?.parent === owner.id ? [entry] : [];
+  });
+  const removed: RemovedLore = { entries, folders: [] };
+  let failure: ApiFailure | undefined;
+  if (entries.length) {
+    // The store previews every delete together, but confirms only the requests that landed, in order.
+    let confirmed = 0;
+    const result = await store.batch(entries.map(({ id }) => ({ type: 'remove', id })), () => confirmed++);
+    if (!result.ok) {
+      removed.entries = entries.slice(0, confirmed);
+      failure = result;
+    }
+  }
+  if (!failure && ids.folders.length) {
+    const deleting = new Set(ids.folders);
+    const places = loreFoldersOf(store, owner.id).flatMap((folder, at) => deleting.has(folder.id) ? [{ folder, at }] : []);
+    const saved = await setFolders(store, owner, (folders) => folders.filter(({ id }) => !deleting.has(id)));
+    if (saved.ok) removed.folders = places;
+    else failure = saved;
+  }
+  noteStep(`lore-${act}:${failure?.error ?? 'done'}`, removed.entries.length + removed.folders.length);
+  return { removed, failure };
+}
+
+export async function restoreLoreItems(store: ObjectStore, owner: LoreOwner, { entries, folders }: RemovedLore) {
+  let restored: ApiResult<unknown> = { ok: true, data: null };
+  if (folders.length) restored = await putFoldersBack(store, owner, folders);
+  if (restored.ok && entries.length) restored = await store.batch(entries.map(({ id, kind, parent, value }) => ({ type: 'restore', id, kind, parent, value })));
+  noteStep(`lore-delete:${restored.ok ? 'undo' : restored.error}`, entries.length + folders.length);
+  return restored;
+}
+
+type RemovedLoreFolder = FolderPlace & { entries: string[] };
+
+async function place(store: ObjectStore, entries: string[], folder: string | null): Promise<ApiResult<null>> {
+  const { failure } = await patchLore(store, entries, { folder }, 'move');
+  return failure ?? { ok: true, data: null };
+}
 
 // Its entries move out of every folder as it goes. Both go at once: an entry left naming a gone folder sits in no
 // folder (model/lore loreTree). null: the folder is gone.
@@ -196,4 +243,4 @@ export const removeLoreFolder = (store: ObjectStore, owner: LoreOwner, { folder,
   allWritten([place(store, entries, null), setFolders(store, owner, (folders) => folders.filter((each) => each.id !== folder.id))]);
 
 export const restoreLoreFolder = (store: ObjectStore, owner: LoreOwner, { folder, at, entries }: RemovedLoreFolder) =>
-  allWritten([setFolders(store, owner, (folders) => folders.toSpliced(at, 0, folder)), place(store, entries, folder.id)]);
+  allWritten([putFoldersBack(store, owner, [{ folder, at }]), place(store, entries, folder.id)]);

@@ -8,32 +8,33 @@ type Bar = { counted: (count: number) => string; every?: readonly string[]; why?
 
 // Picking several things on a screen: null while not picking. A plain press on a thing toggles it only while picking;
 // toggle and range start a pick (Ctrl and Shift).
-export function useSelection() {
-  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+export function useSelection(available?: readonly { id: string }[]) {
+  const [chosen, setChosen] = useState<ReadonlySet<string> | null>(null);
+  const picked = chosen && available ? new Set(available.filter(({ id }) => chosen.has(id)).map(({ id }) => id)) : chosen;
   // Where a Shift range starts: the thing last toggled, kept across ranges as a file list keeps it.
   const anchor = useRef<string | null>(null);
   // The bar's 취소 or a move takes the focus with the bar; it goes back to the button that started the pick.
   const starter = useRef<HTMLButtonElement>(null);
   useFocusReturn(picked !== null, () => starter.current);
-  const start = () => setPicked(new Set());
+  const start = () => setChosen(new Set());
   const clear = () => {
     anchor.current = null;
-    setPicked(null);
+    setChosen(null);
   };
-  const all = (ids: readonly string[]) => setPicked(new Set(ids));
+  const all = (ids: Iterable<string>) => setChosen(new Set(ids));
   const toggle = (id: string) => {
     const next = new Set(picked);
     if (next.has(id)) next.delete(id);
     else next.add(id);
     anchor.current = id;
-    setPicked(next);
+    setChosen(next);
   };
   // order: the things as the screen lists them now.
   const range = (id: string, order: readonly string[]) => {
     const from = order.indexOf(anchor.current ?? id);
     const to = order.indexOf(id);
     if (from < 0 || to < 0) return toggle(id);
-    setPicked(new Set([...(picked ?? []), ...order.slice(Math.min(from, to), Math.max(from, to) + 1)]));
+    setChosen(new Set([...(picked ?? []), ...order.slice(Math.min(from, to), Math.max(from, to) + 1)]));
   };
   return {
     starter,

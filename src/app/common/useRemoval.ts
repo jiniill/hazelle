@@ -49,11 +49,17 @@ export function useRemoval() {
   };
 }
 
-// Each delete can fail independently. Undo owns exactly the snapshots that were taken.
-export async function removePicked<T>(toast: Pick<Toasts, 'failed' | 'undoable'>, ids: readonly string[], take: (id: string) => Promise<ApiResult<T> | null>, restore: (item: T) => Promise<ApiResult<unknown>>, counted: (count: number) => string, detail?: string) {
-  const results = await Promise.all(ids.map(take));
-  const failure = results.find((result): result is ApiFailure => result !== null && !result.ok);
+type RemovalToast = Pick<Toasts, 'failed' | 'undoable'>;
+
+export function reportRemoval(toast: RemovalToast, failure: ApiFailure | undefined, object: string | null, undo: Parameters<Toasts['undoable']>[1], detail?: string) {
   if (failure) toast.failed(failure, REMOVE_FAILED);
-  const removed = results.flatMap((result) => result?.ok ? [result.data] : []);
-  if (removed.length) toast.undoable(`${counted(removed.length)} 삭제했어요.`, () => allWritten(removed.map(restore)), detail);
+  if (object) toast.undoable(`${object} 삭제했어요.`, undo, detail);
+}
+
+// Each delete can fail independently. Undo owns exactly the snapshots that were taken.
+export async function removePicked<T>(toast: RemovalToast, ids: readonly string[], take: (id: string) => Promise<ApiResult<T>>, restore: (item: T) => Promise<ApiResult<unknown>>, counted: (count: number) => string, detail?: string) {
+  const results = await Promise.all(ids.map(take));
+  const failure = results.find((result) => !result.ok);
+  const removed = results.flatMap((result) => result.ok ? [result.data] : []);
+  reportRemoval(toast, failure, removed.length ? counted(removed.length) : null, () => allWritten(removed.map(restore)), detail);
 }

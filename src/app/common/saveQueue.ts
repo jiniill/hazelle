@@ -67,8 +67,6 @@ export class SaveQueue<T extends object> {
   remove = <R extends { ok: boolean }>(task: () => Promise<R>): Promise<R | null> => {
     clearTimeout(this.timer);
     const removed = this.chain.then(async () => {
-      // Leaving the last editor drops a failed patch, so an empty queue no longer proves it was saved.
-      if (this.ended && this.last === 'failed') return null;
       if (!(await this.step())) return null;
       this.removing = true;
       try {
@@ -92,6 +90,8 @@ export class SaveQueue<T extends object> {
   };
 
   private async step(): Promise<boolean> {
+    // Leaving the last editor drops a failed patch, so an empty queue no longer proves it was saved.
+    if (this.ended && this.last === 'failed') return false;
     const patch = this.pending;
     if (empty(patch)) return true;
     this.pending = {};
@@ -162,11 +162,6 @@ export class Saves {
     const entry = made as unknown as Entry<object>;
     this.queues.set(key, entry);
     return made.queue;
-  }
-
-  remove<R extends { ok: boolean }>(key: string, task: () => Promise<R>): Promise<R | null> {
-    const entry = this.queues.get(key);
-    return entry ? entry.queue.remove(task) : task();
   }
 
   flush(key: string): Promise<boolean> {
