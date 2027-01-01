@@ -160,9 +160,9 @@ export function FolderTile<T>({ kind, contents, depth, faces, onOpen, onName, dr
 export const MOVE_TO_FOLDER = '폴더로 옮기기';
 const NO_FOLDER = '옮길 폴더가 없어요';
 
-// A move's places: every folder by its path, then out of every folder.
 type Choices = { folders: readonly NamedFolder[]; onPick: (to: NamedFolder | null) => void };
 
+// A move's places: every folder by its path, then out of every folder.
 export function FolderChoices({ folders, onPick }: Choices) {
   return (
     <>
