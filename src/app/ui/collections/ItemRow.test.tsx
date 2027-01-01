@@ -17,7 +17,7 @@ it.each(['cards', 'channels', 'titles', 'people'] as const)('distinguishes picke
   expect(row(true)).toContain('lucide-check');
 });
 
-it('keeps the selection words separate from a wrapping group of actions', () => {
-  const bar = renderToStaticMarkup(<SelectionBar label="0개 선택됨"><button>취소</button><button>삭제</button></SelectionBar>);
-  expect(bar).toMatch(/<span>0개 선택됨<\/span><div[^>]*><button>취소<\/button><button>삭제<\/button><\/div>/);
+it('keeps the selection words and what changes the count apart from a wrapping group of actions', () => {
+  const bar = renderToStaticMarkup(<SelectionBar label="0개 선택됨" beside={<button>모두 선택</button>}><button>취소</button><button>삭제</button></SelectionBar>);
+  expect(bar).toMatch(/<span>0개 선택됨<\/span><button>모두 선택<\/button><\/div><div[^>]*><button>취소<\/button><button>삭제<\/button><\/div>/);
 });

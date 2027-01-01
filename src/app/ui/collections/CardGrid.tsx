@@ -200,10 +200,14 @@ function Face({ image, video = false, name, still = false }: { image: string | n
   return video ? <video className={styles.image} src={image} aria-hidden="true" muted playsInline preload="metadata" draggable={still ? false : undefined} /> : <img className={styles.image} src={image} alt="" draggable={still ? false : undefined} />;
 }
 
-export function SelectionBar({ label, children }: { label: string; children: ReactNode }) {
+// beside: what changes the count itself, next to its words, so the acts on the pick keep one row on a phone.
+export function SelectionBar({ label, beside, children }: { label: string; beside?: ReactNode; children: ReactNode }) {
   return (
     <div className={styles.bar}>
-      <span>{label}</span>
+      <div className={styles.count}>
+        <span>{label}</span>
+        {beside}
+      </div>
       <Row kind="actions">{children}</Row>
     </div>
   );
