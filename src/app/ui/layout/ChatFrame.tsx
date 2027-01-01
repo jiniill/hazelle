@@ -1,6 +1,5 @@
 import { ChevronLeft, ChevronRight, Hash } from 'lucide-react';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref, type RefObject } from 'react';
-import { StackedHeader } from '../controls/Composer';
 import { IconButton } from '../controls/IconButton';
 import { faceStyle, FONTS } from '../foundation/fonts';
 import { Icon } from '../foundation/Icon';
@@ -27,6 +26,9 @@ export const useMarginRoom = () => useContext(MarginRoom);
 // The composer's settled height, read by the pictures in the story alone (StoryPicture): set on the column, each line
 // the composer grows would restyle every element of every story.
 export const FooterSpace = createContext(0);
+
+// A header with no room for the names on its choices, which stand as their icons.
+const NarrowHeader = createContext(false);
 
 type Props = {
   back?: { label: string; dot?: string; onClick: () => void };
@@ -89,7 +91,6 @@ export function ChatFrame({ back, title, search, choices, actions, children, abo
   const [scrollbar, setScrollbar] = useState(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ stage: 0, lead: 0, text: 0, page: 0, story: 0, narrow: false });
-  const stacked = room.narrow && !!choices;
   const staged = (stage || !!portrait) && room.stage >= room.text / 2;
   // lead is the gap on the stage's far side, so a stage on the left stands in the story's lead.
   const storyLead = side === 'right' ? room.lead : room.page - room.story - room.lead;
@@ -185,7 +186,7 @@ export function ChatFrame({ back, title, search, choices, actions, children, abo
       <main
         ref={columnRef}
         {...(own ?? (scheme && schemeAttributes(scheme, theme)))}
-        className={`${styles.column} ${stacked && !search ? styles.stacked : ''} ${scope.className} ${staged ? styles.staged : ''} ${backdrop ? styles.backdropped : ''}`}
+        className={`${styles.column} ${room.narrow ? styles.narrow : ''} ${scope.className} ${staged ? styles.staged : ''} ${backdrop ? styles.backdropped : ''}`}
         style={
           {
             ...scope.style,
@@ -202,7 +203,7 @@ export function ChatFrame({ back, title, search, choices, actions, children, abo
       >
         {backdrop && <div className={styles.backdrop}>{backdrop}</div>}
         <div className={`${styles.top} ${shown || !hides ? styles.shown : ''}`}>
-          <ChatBar stacked={stacked} back={back} title={title} choices={choices} search={search} actions={actions} />
+          <ChatBar narrow={room.narrow} back={back} title={title} choices={choices} search={search} actions={actions} />
         </div>
         <div className={styles.scroll} ref={scrollRef} onScroll={scrolled}>
           <div ref={contentRef} className={styles.content}>
@@ -227,7 +228,7 @@ export function ChatFrame({ back, title, search, choices, actions, children, abo
         </div>
         <div ref={footerRef} className={`${styles.footer} ${compact ? styles.compact : ''}`}>
           <div className={styles.above}>{above}</div>
-          <div ref={dockRef} className={styles.dock}><StackedHeader value={stacked}>{footer}</StackedHeader></div>
+          <div ref={dockRef} className={styles.dock}>{footer}</div>
         </div>
       </main>
       {panel}
@@ -236,17 +237,17 @@ export function ChatFrame({ back, title, search, choices, actions, children, abo
   );
 }
 
-export function ChatBar({ stacked, back, title, choices, actions, search }: Pick<Props, 'back' | 'title' | 'choices' | 'actions' | 'search'> & { stacked: boolean }) {
-  const alone = stacked && !!search;
+export function ChatBar({ narrow, back, title, choices, actions, search }: Pick<Props, 'back' | 'title' | 'choices' | 'actions' | 'search'> & { narrow: boolean }) {
+  const alone = narrow && !!search;
   return (
     <header className={styles.header}>
-      <StackedHeader value={stacked}>
+      <NarrowHeader value={narrow}>
         {!alone && back && <IconButton icon={ChevronLeft} label={back.label} dot={back.dot} onClick={back.onClick} />}
         <div className={styles.title}>{search || title}</div>
         {/* A failed reply can still open the model menu by its handle while search has the row. */}
         {choices && <div className={alone ? styles.hiddenChoices : styles.choices}>{choices}</div>}
         {!alone && <div className={styles.actions}>{actions}</div>}
-      </StackedHeader>
+      </NarrowHeader>
     </header>
   );
 }
@@ -254,6 +255,8 @@ export function ChatBar({ stacked, back, title, choices, actions, search }: Pick
 type TitleProps = {
   name: string;
   description?: string;
+  // Takes the quiet line while the header is narrow, where the model's own button is an icon.
+  model?: string;
   face?: ReactNode;
   expanded?: boolean;
   onClick?: () => void;
@@ -273,7 +276,7 @@ const chevronOf = (onClick: TitleProps['onClick']) => onClick && <ChevronRight c
 
 // With no chat name, topic and bare have nothing to lead with.
 const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
-  plain: ({ name, description, face, expanded, onClick, onRename }) => (
+  plain: ({ name, description, model, face, expanded, onClick, onRename }) => (
     <>
       {titlePart(
         styles.who,
@@ -285,10 +288,10 @@ const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
         onClick,
         expanded,
       )}
-      {description && titlePart(face ? `${styles.sub} ${styles.beside}` : styles.sub, description, onRename)}
+      {description && titlePart(face ? `${styles.sub} ${styles.beside}` : styles.sub, model ?? description, onRename)}
     </>
   ),
-  topic: ({ name, description, expanded, onClick, onRename }) => (
+  topic: ({ name, description, model, expanded, onClick, onRename }) => (
     <>
       {titlePart(
         styles.who,
@@ -304,7 +307,7 @@ const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
       {titlePart(
         styles.after,
         <>
-          <span className={styles.name}>{name}</span>
+          <span className={styles.name}>{model ?? name}</span>
           {chevronOf(onClick)}
         </>,
         onClick,
@@ -327,12 +330,12 @@ const TITLES: Record<Shapes['header'], (props: TitleProps) => ReactNode> = {
 export function ChatTitle(props: TitleProps) {
   const header = useShape('header');
   const shape = props.description ? header : 'plain';
-  const stacked = useContext(StackedHeader);
-  const parts = TITLES[shape](stacked ? { ...props, onClick: undefined, onRename: undefined } : props);
+  const narrow = useContext(NarrowHeader);
+  const parts = TITLES[shape](narrow ? { ...props, onClick: undefined, onRename: undefined } : { ...props, model: undefined });
   return (
     <h1 className={shape === 'plain' ? styles.heading : `${styles.heading} ${styles[shape]}`}>
-      {stacked && props.onClick ? (
-        <button type="button" className={`${styles.combined} ${styles.press}`} aria-expanded={props.expanded} aria-label={shape === 'bare' ? `${props.description} · ${props.name}` : undefined} onClick={props.onClick}>
+      {narrow && props.onClick ? (
+        <button type="button" className={`${styles.combined} ${styles.press}`} aria-expanded={props.expanded} aria-label={shape === 'bare' || props.model ? [props.description, props.name, props.model].filter(Boolean).join(' · ') : undefined} onClick={props.onClick}>
           {parts}
           {shape === 'bare' && <span className={styles.open}><ChevronRight size={16} aria-hidden /></span>}
         </button>

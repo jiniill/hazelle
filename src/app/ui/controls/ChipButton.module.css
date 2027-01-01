@@ -5,8 +5,9 @@
   gap: var(--space-4);
   max-width: var(--chip-max-width);
   height: var(--control-chip);
-  padding: 0 var(--space-8) 0 var(--space-12);
-  /* --chip-bare: transparent where a chip stands as its words alone (a bare chat header, a tray composer's aside). */
+  padding: 0 var(--space-8) 0 var(--chip-lead, var(--space-12));
+  /* --chip-bare: transparent where a chip stands as its words alone (a bare chat header, a tray composer's aside).
+     --chip-words: none where it stands as its icon alone (a narrow chat header), with --chip-lead to centre it. */
   border: var(--border-thin) solid var(--chip-bare, var(--color-border));
   border-radius: var(--radius-full);
   background: var(--chip-bare, var(--color-surface));
@@ -70,6 +71,11 @@
 
 .label {
   composes: ellipsis from '../foundation/a11y.module.css';
+}
+
+.label,
+.label + svg {
+  display: var(--chip-words, block);
 }
 
 /* Match SettingGroup stacking at 440px; keep --screen-narrow/--dialog-width synchronized because container queries cannot read var(). */

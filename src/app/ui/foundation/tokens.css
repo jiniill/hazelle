@@ -625,9 +625,7 @@
   --mascot-portrait-width: 132px;
   --mascot-portrait-width-phone: 100px;
   --header-height: 60px;
-  --chat-header-inline-min: 800px;
-  /* readingRail reads --header-height as px. Leave the top line clear of a chip's touch reach. */
-  --chat-header-stacked: 86px;
+  --chat-header-inline-min: 640px;
   --control-compact: 38px;
   /* A compact row under a mouse: a menu's, and a window's sidebar's (hover.module.css dense). */
   --control-compact-fine: 32px;
