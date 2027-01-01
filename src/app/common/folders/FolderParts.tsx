@@ -126,7 +126,7 @@ export function FolderMenu(props: FolderMenuProps | { level: string; onRemoveAll
       {order && <OrderItems order={order} />}
       <MenuItem
         icon={ACTS.remove.icon}
-        label="폴더 삭제"
+        label={removeAll ? '폴더만 삭제' : '폴더 삭제'}
         tone="warn"
         onClick={() => {
           if (actions.remove(folder)) onRemoved?.();
@@ -175,9 +175,9 @@ export function FolderChoices({ folders, onPick }: Choices) {
   );
 }
 
-export function MoveMenu({ label, disabled, ...choices }: Choices & { label: string; disabled: boolean }) {
+export function MoveMenu({ disabled, ...choices }: Choices & { disabled: boolean }) {
   return (
-    <Menu place="above-end" label="이동할 폴더" trigger={(opener) => <Button size="sm" disabled={disabled} {...opener}>{label}</Button>}>
+    <Menu place="above-end" label="이동할 폴더" trigger={(opener) => <Button size="sm" disabled={disabled} {...opener}>{MOVE_TO_FOLDER}</Button>}>
       <FolderChoices {...choices} />
     </Menu>
   );
@@ -216,7 +216,7 @@ export function useMoving<T>(set: FolderSet, index: FolderIndex<T>, folderOf: (i
     { counted: (count) => filedCount(kind, count), why: remove || foldered ? undefined : NO_FOLDER },
     <>
       {(!remove || foldered) && (
-        <MoveMenu label={MOVE_TO_FOLDER} disabled={!picked?.size || !foldered} folders={folderPaths(index)} onPick={moveTo} />
+        <MoveMenu disabled={!picked?.size || !foldered} folders={folderPaths(index)} onPick={moveTo} />
       )}
       {remove && (
         <Button size="sm" variant="danger" disabled={!picked?.size} onClick={() => {

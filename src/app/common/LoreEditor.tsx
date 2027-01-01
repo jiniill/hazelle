@@ -24,7 +24,6 @@ import { folderWithInside, movedToFolder } from './folders/filing';
 import { FolderMenu, MoveMenu, useNaming, type FolderActions } from './folders/FolderParts';
 import { OpenRow, RowFoot, useOpenRows, useRowEdits, type RowEdits } from './OpenRows';
 import { TranslatableField } from './TranslatableField';
-import { withParticle } from './particles';
 import { SLOT } from './prompt-words';
 import { typedText, useTypedNumber } from './typed';
 import { count, readCount, readOptional, reader } from './typedNumber';
@@ -47,15 +46,14 @@ const NO_ENTRIES = '항목이 없어요.';
 const entryCount = (count: number) => `${ENTRY} ${count}개`;
 
 function deletedObject(entries: number, folders: number, branch?: LoreBranch) {
+  const nested = branch?.folder && folders > 1;
   const parts: string[] = [];
   if (entries) parts.push(entryCount(entries));
   if (folders) {
     if (!branch) parts.push(`폴더 ${folders}개`);
     else parts.unshift(branch.folder ? folderWithInside(branch.name, folders - 1) : `'${branch.name}' 안의 폴더 ${folders}개`);
   }
-  if (!parts.length) return null;
-  const object = parts.reduce((a, b) => `${withParticle(a, '과/와')} ${b}`);
-  return withParticle(object, '을/를');
+  return parts.length ? `${parts.join(nested ? ', ' : '와 ')}를` : null;
 }
 
 const readNumber = (draft: string) => readOptional(draft, false);
@@ -279,13 +277,13 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
     reportRemoval(toast, failure, object, () => restoreLoreItems(store, owner, removed));
   }
 
-  async function changePicked(act: 'switch' | 'move', patch: Partial<Lore>, done: (object: string) => string) {
+  async function changePicked(act: 'switch' | 'move', patch: Partial<Lore>, done: (counted: string) => string) {
     const ids = [...picked!];
     selection.clear();
     if (!(await flush(ids))) return;
     const { changed, failure } = await patchLore(store, ids, patch, act);
     if (failure) toast.failed(failure, '항목을 바꾸지 못했어요.');
-    if (changed.length) toast.undoable(done(withParticle(entryCount(changed.length), '을/를')), () => undoLorePatch(store, changed, patch, act));
+    if (changed.length) toast.undoable(done(entryCount(changed.length)), () => undoLorePatch(store, changed, patch, act));
   }
 
   async function undoImport(ids: LoreIds) {
@@ -336,7 +334,7 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
   function groupPick(level: LoreBranch, picked: ReadonlySet<string>) {
     const { entries: ids } = branchIds(level);
     return {
-      label: `${level.name} 항목 모두 선택`,
+      label: `'${level.name}' 폴더의 항목 모두 선택`,
       ticked: ids.filter((id) => picked.has(id)).length,
       rows: ids.length,
       onChange: (on: boolean) => {
@@ -394,7 +392,8 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
           <>
             <Divider variant="menu" />
             <MenuItem
-              {...ACTS.removeAll}
+              icon={ACTS.remove.icon}
+              label="항목과 폴더 모두 삭제"
               tone="warn"
               onClick={() => void deleteItems({ entries: entries.map(({ id }) => id), folders: folders.map(({ id }) => id) }, 'clear')}
             />
@@ -422,15 +421,14 @@ function LoreEditor({ owner, folders, variables, drill, page, rows }: EditorProp
         <>
           {folders.length > 0 && (
             <MoveMenu
-              label="옮기기"
               disabled={!picked.size}
               folders={folders}
-              onPick={(to) => void changePicked('move', { folder: to?.id ?? null }, (object) => movedToFolder(object, to))}
+              onPick={(to) => void changePicked('move', { folder: to?.id ?? null }, (counted) => movedToFolder(`${counted}를`, to))}
             />
           )}
           <Menu place="above-end" label="선택한 항목 바꾸기" trigger={(opener) => <Button variant="secondary" size="sm" disabled={picked.size === 0} {...opener}>바꾸기</Button>}>
             {LORE_WHEN.map((choice) => (
-              <MenuItem key={choice.value} label={choice.label} disabled={!entries.some(({ id, value }) => picked.has(id) && whenOf(value) !== choice.value)} onClick={() => void changePicked('switch', whenPatch(choice.value), (object) => `${object} ${choice.done}.`)} />
+              <MenuItem key={choice.value} label={choice.label} disabled={!entries.some(({ id, value }) => picked.has(id) && whenOf(value) !== choice.value)} onClick={() => void changePicked('switch', whenPatch(choice.value), choice.done)} />
             ))}
           </Menu>
           <Button variant="danger" size="sm" disabled={picked.size === 0} onClick={() => void deleteItems({ entries: [...picked], folders: [] }, 'delete')}>{ACTS.remove.label}</Button>
@@ -525,7 +523,7 @@ function EntryFields({ page = false, shown, folders, language, trial, change }: 
   return (
     <>
       {!page && <TextField label={NAME} value={shown.name} onChange={(name) => change({ name })} />}
-      <ChoiceGroup label="언제 넣을지" layout="segmented" options={LORE_WHEN} value={when} onChange={(choice) => change(whenPatch(choice))} />
+      <ChoiceGroup label="프롬프트에 언제 넣을지" layout="segmented" options={LORE_WHEN} value={when} onChange={(choice) => change(whenPatch(choice))} />
       {keys && <PhraseField label="키워드" {...phrases} phrases={shown.keys} onChange={(keys) => change({ keys })} />}
       <TranslatableField label="내용" lines={page ? 12 : 8} fill={page} expand={SHORTCUTS.bigEdit.keys} language={language} aside={trial} value={shown.content} onChange={(content) => change({ content })} help="@@로 시작하는 줄은 삽입 방식을 정하는 명령이에요. 예: @@depth 0" />
       <DetailFold set={set}>

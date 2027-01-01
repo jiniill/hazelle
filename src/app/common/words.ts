@@ -332,9 +332,8 @@ export const makeFailed = (kind: Removable) => `${withParticle(THINGS[kind].noun
 // Always name message direction: operator → account, account → operator, or operator sending.
 export const ARRIVAL_ALERT = '새 응답 알림';
 export const NOTICES = { from: '운영자가 보낸 알림', received: '신고', send: '알림 보내기' };
-export const REMOVE_ALL = '모두 삭제';
 // 알림함: the notices that hold until closed, over the ones filed with no toast.
-export const NOTICE_BOX = { title: '알림', needs: '확인이 필요해요', past: '지난 알림', close: '확인', empty: '알림이 없어요.' };
+export const NOTICE_BOX = { title: '알림', needs: '확인이 필요해요', past: '지난 알림', close: '확인', clear: '모두 삭제', empty: '알림이 없어요.' };
 
 export const REPORT_FAILURE = '오류 제보';
 export const PICTURE_NOTE = '사진은 암호화되지 않고 운영자가 볼 수 있어요. 대화 내용이 찍혔는지 확인하고 올려 주세요.';
@@ -611,10 +610,11 @@ export const RETRYING = `${RESENDING}.`;
 export const RETRY_COUNT = '실패하면 다시 보내기';
 export const RETRY_HELP = '응답이 오기 전에 실패하면 이 횟수만큼 다시 시도해요.';
 export const LORE_BUDGET_LABEL = '로어북 최대 분량';
-export const LORE_WHEN: { value: LoreWhen; label: string; done: string }[] = [
-  { value: 'keys', label: '키워드 나오면', done: '키워드가 나오면 넣도록 바꿨어요' },
-  { value: 'always', label: ALWAYS, done: '항상 넣도록 바꿨어요' },
-  { value: 'off', label: '끔', done: '껐어요' },
+// done: what changing several entries says; counted: how many, such as 항목 3개.
+export const LORE_WHEN: { value: LoreWhen; label: string; done: (counted: string) => string }[] = [
+  { value: 'keys', label: '키워드 감지', done: (counted) => `${counted}는 키워드가 나오면 넣어요.` },
+  { value: 'always', label: ALWAYS, done: (counted) => `${counted}는 항상 넣어요.` },
+  { value: 'off', label: OFF, done: (counted) => `${counted}를 껐어요.` },
 ];
 export const LOREBOOK = '로어북';
 export const CHAT_DETAIL = { reply: '응답', lore: LOREBOOK };

@@ -194,14 +194,14 @@ it('lists names and keywords first, lights only content hits and picks every res
   }
 });
 
-it('stops 모두 삭제 before the batch when a queued entry cannot be saved', async () => {
+it('stops 항목과 폴더 모두 삭제 before the batch when a queued entry cannot be saved', async () => {
   const root = probeRoot();
   const failed = vi.fn();
   try {
     await act(() => root.render(<Book />));
     saves.queue<Lore>('lore:0', async () => ({ ok: false, error: 'storage-full' }), failed).change({ content: '편집' });
     await choose('선택');
-    await choose('모두 삭제');
+    await choose('항목과 폴더 모두 삭제');
     expect(failed).toHaveBeenCalledOnce();
     expect(batch).not.toHaveBeenCalled();
     expect(rows.get('지역')!.groupPick).toBeUndefined();
