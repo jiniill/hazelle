@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Checkbox } from '../controls/Checkbox';
+import { Checkbox, HeadCheckbox } from '../controls/Checkbox';
 import { FoldButton } from '../controls/FoldButton';
 import styles from './CheckGroup.module.css';
 
@@ -22,12 +22,12 @@ export function CheckGroup({ label, tag, rows, checked, onCheck }: Props) {
   return (
     <div className={styles.group}>
       <div className={styles.head}>
-        <Checkbox
+        <HeadCheckbox
           label={label}
           note={count === rows.length ? undefined : `${count}개 선택`}
           tag={tag}
-          checked={count === rows.length}
-          mixed={count > 0 && count < rows.length}
+          ticked={count}
+          rows={rows.length}
           onChange={(on) => onCheck(rows.map(({ id }) => id), on)}
         />
         <FoldButton open={open} onToggle={() => setOpen(!open)} noun={label} count={rows.length} brief />

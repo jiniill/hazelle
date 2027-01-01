@@ -71,7 +71,7 @@ describe('patchLore', () => {
     expect(unchanged.map((id) => read(id).rev)).toEqual(revisions);
     expect(switches()).toEqual(before.map(([, constant]) => when === 'off' ? [false, constant] : [true, when === 'always']));
     await editLore(store, ids[1]!, { content: '등대' });
-    expect((await undoLorePatch(store, changed, 'switch')).ok).toBe(true);
+    expect((await undoLorePatch(store, changed, whenPatch(when), 'switch')).ok).toBe(true);
     expect(switches()).toEqual(before);
     expect(read(ids[1]!).value.content).toBe('등대');
   });
@@ -88,9 +88,19 @@ describe('patchLore', () => {
     expect(changed.map(({ id }) => id)).toEqual(ids.slice(1));
     expect(folders()).toEqual(['sea', 'sea', 'sea']);
     await editLore(store, ids[1]!, { constant: true });
-    await undoLorePatch(store, changed, 'move');
+    await undoLorePatch(store, changed, { folder: 'sea' }, 'move');
     expect(folders()).toEqual(['sea', null, hill]);
     expect(store.get('lore', ids[1]!)!.value.constant).toBe(true);
+  });
+
+  it('leaves an entry moved again since where it stands when the first move is undone', async () => {
+    const { store } = await server.account();
+    const owner = await owned(store);
+    const ids = [await added(store, owner.id, null), await added(store, owner.id, null)].map(({ id }) => id);
+    const { changed } = await patchLore(store, ids, { folder: 'sea' }, 'move');
+    await editLore(store, ids[0]!, { folder: 'hill' });
+    await undoLorePatch(store, changed, { folder: 'sea' }, 'move');
+    expect(ids.map((id) => store.get('lore', id)!.value.folder)).toEqual(['hill', null]);
   });
 
   it('keeps undo for the entries that landed when another write failed', async () => {
@@ -103,7 +113,7 @@ describe('patchLore', () => {
     expect(failure?.error).toBe('gone');
     expect(changed).toEqual([{ id: second.id, patch: { enabled: true } }]);
     expect(store.get('lore', second.id)?.value.enabled).toBe(false);
-    await undoLorePatch(store, changed, 'switch');
+    await undoLorePatch(store, changed, whenPatch('off'), 'switch');
     expect(store.get('lore', second.id)?.value.enabled).toBe(true);
   });
 });
@@ -139,11 +149,28 @@ describe('removeLoreItems', () => {
     vi.spyOn(store, 'update').mockResolvedValueOnce({ ok: false, error: 'conflict' });
     const { removed, failure } = await removeLoreItems(store, owner, { entries: [entry.id], folders: ['sea'] }, 'branch');
     expect(failure?.error).toBe('conflict');
-    expect(removed).toEqual({ entries: [entry], folders: [] });
+    expect(removed).toMatchObject({ entries: [entry], folders: [] });
     expect(store.get('lore', entry.id)).toBeNull();
     await restoreLoreItems(store, owner, removed);
     expect(store.get('lore', entry.id)?.value).toEqual(entry.value);
     expect(store.get('character', owner.id)!.value.loreFolders).toHaveLength(1);
+  });
+
+  it('puts folders back beside the ones they stood by, and run again adds no folder twice and keeps an entry edited since', async () => {
+    const { store } = await server.account();
+    const owner = await owned(store);
+    for (const name of ['쌍둥이', '쌍둥이', '쌍둥이 › 항구']) await addLoreFolder(store, owner, name);
+    const folders = () => store.get('character', owner.id)!.value.loreFolders;
+    const [sea, first, second, port] = folders();
+    const entry = await added(store, owner.id, first!.id);
+    const { removed } = await removeLoreItems(store, owner, { entries: [entry.id], folders: [first!.id] }, 'branch');
+    await removeLoreFolder(store, owner, loreFolderRemoval(store, owner, sea!.id)!);
+    await restoreLoreItems(store, owner, removed);
+    expect(folders()).toEqual([first, second, port]);
+    await editLore(store, entry.id, { content: '그 뒤에 씀' });
+    await restoreLoreItems(store, owner, removed);
+    expect(folders()).toEqual([first, second, port]);
+    expect(store.get('lore', entry.id)!.value.content).toBe('그 뒤에 씀');
   });
 
   it('clears and restores an empty folder without sending an entry batch', async () => {

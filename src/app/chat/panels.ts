@@ -6,8 +6,8 @@ import type { CharacterPart, PromptPane } from '../shell/routes';
 import type { ToggleSection } from './toggles';
 
 // fromToggles routes editor back to chat toggles; modules open beside chat only through that route.
-// block selects a prompt block, absent for its list.
-export type Side = { kind: 'prompts'; id: string | null; pane: PromptPane | null; block?: string; fromToggles?: true } | { kind: 'character'; id: string; part: CharacterPart | null; fromToggles?: true } | { kind: 'module'; id: string };
+// block selects a prompt block and entry a lorebook entry, absent for their lists.
+export type Side = { kind: 'prompts'; id: string | null; pane: PromptPane | null; block?: string; fromToggles?: true } | { kind: 'character'; id: string; part: CharacterPart | null; entry?: string; fromToggles?: true } | { kind: 'module'; id: string };
 export type InspectTab = 'request' | 'cache' | 'variables' | 'modules' | 'scripts' | 'log';
 // The request log entry the 기록 tab opens with, by its receipt's id. press tells one ask from the next, so asking for the
 // entry already asked for opens it again.
@@ -53,7 +53,7 @@ export function editorOf(from: From, prompt: { id: string; blocks: Block[] } | n
       return prompt && from.slot === null && prompt.blocks.some((block) => block.id === from.id) ? { kind: 'prompts', id: prompt.id, pane: null, block: from.id } : null;
     case 'lore':
     case 'depth':
-      return character !== null && from.id !== undefined && loreOwner(from.id) === character ? { kind: 'character', id: character, part: 'lore' } : null;
+      return character !== null && from.id !== undefined && loreOwner(from.id) === character ? { kind: 'character', id: character, part: 'lore', entry: from.id } : null;
     default:
       return null;
   }

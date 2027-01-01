@@ -8,7 +8,7 @@ function page() {
   const root = { addEventListener: (type: string, listener: (event: object) => void) => { heard.set(type, listener); }, removeEventListener: (type: string) => { heard.delete(type); }, getSelection: () => ({ removeAllRanges: cleared }) };
   sweepChecks(root as unknown as Document);
   const box = (checked: boolean, is = true) => {
-    const made = { checked, clicks: 0, matches: () => is, closest: () => null, click: () => { made.checked = !made.checked; made.clicks++; } };
+    const made = { checked, indeterminate: false, clicks: 0, matches: () => is, closest: () => null, click: () => { made.checked = !made.checked; made.indeterminate = false; made.clicks++; } };
     return made;
   };
   const tell = (type: string, target: object, more: object = {}) => heard.get(type)?.({ target, pointerType: 'mouse', button: 0, buttons: 1, ...more });
@@ -62,4 +62,15 @@ it('leaves a plain click, a finger, a switch and a mouse no longer held alone, a
   tell('pointerover', label);
   await Promise.resolve();
   expect([first.checked, second.checked]).toEqual([true, true]);
+});
+
+it('clears a mixed box with the others, and ticks it with the others', async () => {
+  for (const ticked of [true, false]) {
+    const { box, tell } = page();
+    const [first, mixed] = [box(ticked), Object.assign(box(false), { indeterminate: true })];
+    tell('pointerdown', first);
+    tell('pointerover', mixed);
+    await new Promise((done) => setTimeout(done));
+    expect([first.checked, mixed.checked, mixed.indeterminate]).toEqual([!ticked, !ticked, false]);
+  }
 });

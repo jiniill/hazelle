@@ -37,7 +37,7 @@ describe('the editor a cache row opens', () => {
   it('opens a block of the chat prompt, the character’s 설명 and its own lorebook entries, and nothing else', () => {
     expect(editorOf({ kind: 'block', id: 'main', name: null, slot: null }, prompt, 'c', owner)).toEqual({ kind: 'prompts', id: 'p', pane: null, block: 'main' });
     expect(editorOf({ kind: 'block', id: 'utility:description', name: null, slot: 'description' }, prompt, 'c', owner)).toEqual({ kind: 'character', id: 'c', part: 'character' });
-    expect(editorOf({ kind: 'depth', id: 'mine', name: 'mood', depth: 1 }, prompt, 'c', owner)).toEqual({ kind: 'character', id: 'c', part: 'lore' });
+    expect(editorOf({ kind: 'depth', id: 'mine', name: 'mood', depth: 1 }, prompt, 'c', owner)).toEqual({ kind: 'character', id: 'c', part: 'lore', entry: 'mine' });
     expect(editorOf({ kind: 'lore', id: 'theirs', name: 'x', slot: 'lorebook' }, prompt, 'c', owner)).toBeNull();
     expect(editorOf({ kind: 'block', id: 'utility:main', name: null, slot: null }, prompt, 'c', owner)).toBeNull();
     expect(editorOf({ kind: 'block', name: null, slot: 'description' }, prompt, null, owner)).toBeNull();

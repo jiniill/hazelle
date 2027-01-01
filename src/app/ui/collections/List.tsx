@@ -1,6 +1,6 @@
 import { ChevronRight } from 'lucide-react';
 import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react';
-import { Checkbox } from '../controls/Checkbox';
+import { Checkbox, HeadCheckbox } from '../controls/Checkbox';
 import { classNames } from '../foundation/classNames';
 import { CheckMark, ErrorMark, Icon } from '../foundation/Icon';
 import { useSeekRow } from '../foundation/seek';
@@ -69,7 +69,7 @@ type ItemProps = {
   tone?: 'plain' | 'muted';
 } & (
   | { control?: ReactNode; groupPick?: never }
-  | { control?: never; groupPick: Pick<ComponentProps<typeof Checkbox>, 'checked' | 'mixed' | 'disabled' | 'label' | 'onChange'> }
+  | { control?: never; groupPick: Pick<ComponentProps<typeof HeadCheckbox>, 'label' | 'ticked' | 'rows' | 'onChange'> }
 );
 
 export function ListItem({ ref, leading, folder = false, title, badge, code, description, tags = [], note, error, trailing, onClick, control, groupPick, detail, children, selected, current, expanded, tone }: ItemProps) {
@@ -77,7 +77,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
   const { places, tree } = useContext(Form);
   const self = useSeekRow<HTMLLIElement>(title);
   const end = trailing ?? (selected === undefined && expanded === undefined && (places || folder) && onClick ? <Icon icon={ChevronRight} /> : undefined);
-  const pick = groupPick ?? (tree && selected !== undefined && onClick ? { label: title, checked: selected, onChange: onClick } : undefined);
+  const pick = groupPick ? <HeadCheckbox {...groupPick} hideLabel /> : tree && selected !== undefined && onClick ? <Checkbox label={title} checked={selected} onChange={onClick} hideLabel /> : undefined;
   const meta =
     code || tags.length > 0 ? (
       <>
@@ -125,7 +125,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
   );
   const content = (
     <>
-      <RowControl control={pick ? <Checkbox {...pick} hideLabel /> : control} swap={tree && folder && !pick}>{row}</RowControl>
+      <RowControl control={pick ?? control} swap={tree && folder && !pick}>{row}</RowControl>
       {detail && <div className={leading ? `${styles.detail} ${styles.underTitle}` : styles.detail}>{detail}</div>}
       {children && <ul className={styles.nested}>{children}</ul>}
     </>
