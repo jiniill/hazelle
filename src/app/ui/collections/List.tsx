@@ -116,7 +116,7 @@ export function ListItem({ ref, leading, folder = false, title, badge, code, des
         )
       }
       trailingWraps={!tree && Boolean(note)}
-      pressed={selected}
+      pressed={pick ? undefined : selected}
       current={current && 'page'}
       expanded={expanded}
       tone={tone}
