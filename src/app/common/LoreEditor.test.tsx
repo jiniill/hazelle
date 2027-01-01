@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { Lore } from '../../model/library';
 import type { Stored } from '../../model/kinds';
 import { blankLore } from '../../runtime/library/lore';
-import type { ListItem, NavBarProps, SearchField, TextField } from '../ui';
+import type { ListItem, NavBarProps, SearchField, SelectionBar, TextField } from '../ui';
 import { probeRoot } from '../ui/probe';
 import { useLorePage } from './LoreEditor';
 import { Saves } from './saveQueue';
@@ -57,7 +57,7 @@ vi.mock('../ui', async (original) => ({
   MenuItem: Action,
   Button: Action,
   Menu: Column,
-  SelectionBar: Column,
+  SelectionBar: ({ beside, children }: ComponentProps<typeof SelectionBar>) => <>{beside}{children}</>,
   Divider: () => null,
   List: Column,
   Stack: Column,
