@@ -56,3 +56,12 @@
   margin-block: 0 var(--space-8);
   list-style: none;
 }
+
+.tree {
+  margin-inline: calc(-1 * var(--space-8));
+}
+
+.tree .note {
+  white-space: nowrap;
+  opacity: var(--note-opacity, 1);
+}

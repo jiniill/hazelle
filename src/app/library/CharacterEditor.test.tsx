@@ -23,7 +23,7 @@ vi.mock('../display', () => ({ useDisplay: () => ({ display: {} }) }));
 vi.mock('../common/FaceChange', () => ({ FaceChange: () => null }));
 vi.mock('../common/code/Trial', () => ({ useTrial: () => ({ variables: [] }) }));
 vi.mock('../common/FeatureSwitches', () => ({ featureHolds: () => '', FeatureSwitches: () => null }));
-vi.mock('../common/useAutosave', () => ({ useAutosave: () => ({ unsaved: {}, change }), mergeStatus: vi.fn(), saveWords: vi.fn() }));
+vi.mock('../common/useAutosave', () => ({ useOptionalAutosave: () => null, useAutosave: () => ({ unsaved: {}, change }), mergeStatus: vi.fn(), saveWords: vi.fn() }));
 vi.mock('../../runtime/chat/chat-context', () => ({ packsOf: () => [] }));
 vi.mock('./useCharacterActions', () => ({ useCharacterActions: () => ({}) }));
 vi.mock('./useNoteDraft', () => ({ useNoteDraft: () => ({}) }));
@@ -34,7 +34,7 @@ it.each([{}, { creator: '원작자', creatorNotes: '원문', tags: ['바다'] }]
   const shelf = { id: 'a', character: { card, folder: null, loreFolders: [] }, face: null, avatar: null, chats: [] };
   fields.clear();
   change.mockClear();
-  renderToStaticMarkup(<CharacterEditor shelf={shelf} layout="split" part="profile" onPart={vi.fn()} script={null} onScript={vi.fn()} frame={({ body }) => body} />);
+  renderToStaticMarkup(<CharacterEditor shelf={shelf} layout="split" part="profile" onPart={vi.fn()} entry={null} onEntry={vi.fn()} script={null} onScript={vi.fn()} frame={({ body }) => body} />);
   expect(fields.get('제작자')!.value).toBe(card.creator);
   expect(fields.get('소개')!.value).toBe(card.creatorNotes);
   expect(fields.get('태그')!.value).toEqual(card.tags);

@@ -3,6 +3,7 @@ import type { LeftOut } from '../../runtime/export/risu-export';
 import type { Role } from '../../connectors/assignment';
 import type { RegexScript } from '../../engine/import/types';
 import type { Feature } from '../../model/features';
+import type { LoreWhen } from '../../model/lore';
 import type { PrereadParts } from '../../model/settings';
 import type { SpeechPart, SpeechVoices } from '../../model/speech';
 import type { AgentStage } from '../../model/prompt';
@@ -301,6 +302,7 @@ export const CALL_ROUTE = {
 
 // Keep always-on module wording consistent: editable only in global settings, read-only marks elsewhere.
 export const ALWAYS = '항상';
+export const OFF = '꺼짐';
 export const NOT_USED = '사용 안 함';
 
 export const DEFAULT_MODELS = '기본 모델';
@@ -608,6 +610,11 @@ export const RETRYING = `${RESENDING}.`;
 export const RETRY_COUNT = '실패하면 다시 보내기';
 export const RETRY_HELP = '응답이 오기 전에 실패하면 이 횟수만큼 다시 시도해요.';
 export const LORE_BUDGET_LABEL = '로어북 최대 분량';
+export const LORE_WHEN: { value: LoreWhen; label: string; done: string }[] = [
+  { value: 'keys', label: '키워드 나오면', done: '키워드가 나오면 넣도록 바꿨어요' },
+  { value: 'always', label: ALWAYS, done: '항상 넣도록 바꿨어요' },
+  { value: 'off', label: '끔', done: '껐어요' },
+];
 export const LOREBOOK = '로어북';
 export const CHAT_DETAIL = { reply: '응답', lore: LOREBOOK };
 // A reply's own panel and what it shows of the request and the answer.

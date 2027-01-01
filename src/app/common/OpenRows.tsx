@@ -5,8 +5,7 @@ import { Button, ListItem, openingFocus, Row, Stack, Tag, Text } from '../ui';
 import { withParticle } from './particles';
 import { useRemoval, type Removal } from './useRemoval';
 
-// Lore opens several for side-by-side reading/copying (user ruling, not a kit limit); a script editor's one open row is
-// its caller's.
+// On wide layouts several lore entries stay open for reading and copying (owner ruling). Narrow layouts drill into one.
 export function useOpenRows() {
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const setOpen = (id: string, on: boolean) =>
@@ -16,7 +15,7 @@ export function useOpenRows() {
       else next.delete(id);
       return next;
     });
-  return { isOpen: (id: string) => opened.has(id), setOpen, ...useRowEdits(setOpen) };
+  return { isOpen: (id: string) => opened.has(id), setOpen };
 }
 
 // setOpen: how a row opens and closes. opening: the ref for a row's fields, by which the row the add just made takes
@@ -41,17 +40,20 @@ export function useRowEdits(setOpen: (id: string, on: boolean) => void) {
     if (await removal({ ...removing, name: () => name })) setOpen(id, false);
   }
 
-  return { opening, add, remove };
+  return { added, opening, add, remove };
 }
 
 export type RowEdits = ReturnType<typeof useRowEdits>;
-export type OpenRows = ReturnType<typeof useOpenRows>;
 
 type OpenRowProps = {
+  ref?: Ref<HTMLButtonElement>;
   title: string;
+  description?: string;
+  tone?: 'muted';
+  tagTone?: 'accent' | 'faint';
   note?: string;
   tag: string | null;
-  open: boolean;
+  open: boolean | undefined;
   onOpen: (open: boolean) => void;
   opening: Ref<FragmentInstance> | undefined;
   // While the list's rows are picked (useSelection), whether this one is: it stays shut, and a press picks it.
@@ -60,13 +62,16 @@ type OpenRowProps = {
   children: ReactNode;
 };
 
-export function OpenRow({ title, note, tag, open, onOpen, opening, picked, onPick, children }: OpenRowProps) {
+export function OpenRow({ ref, title, description, tone, note, tag, tagTone, open, onOpen, opening, picked, onPick, children }: OpenRowProps) {
   const picking = picked !== undefined;
   return (
     <ListItem
+      ref={ref}
       title={title}
+      description={description}
+      tone={tone}
       note={note}
-      trailing={tag && <Tag>{tag}</Tag>}
+      trailing={tag && <Tag tone={tagTone}>{tag}</Tag>}
       selected={picked}
       expanded={picking ? undefined : open}
       onClick={picking ? onPick : () => onOpen(!open)}

@@ -103,9 +103,10 @@ export function FolderPath({ kind, path, onGo, onName, dropInto, trail, children
 }
 
 // depth: the folder's level, 1 at the top. onRemoved: after it is removed, its things gone up to its parent.
-export function FolderMenu({ actions, folder, depth, onName, onRemoved, order }: { actions: FolderActions; folder: NamedFolder; depth: number; onName: (naming: Naming) => void; onRemoved?: () => void; order?: Ordering }) {
+export function FolderMenu({ actions, folder, depth, onName, onRemoved, order, children }: { children?: ReactNode; actions: FolderActions; folder: NamedFolder; depth: number; onName: (naming: Naming) => void; onRemoved?: () => void; order?: Ordering }) {
   return (
     <MoreMenu of={`${folder.name} 폴더`}>
+      {children}
       <MenuItem icon={ACTS.rename.icon} label={ACTS.rename.label} onClick={() => onName({ id: folder.id, name: folder.name })} />
       {depth < actions.deepest && <MenuItem icon={SubfolderIcon} label={newOf('하위 폴더')} onClick={() => onName({ id: null, name: '', parent: folder })} />}
       {order && <OrderItems order={order} />}

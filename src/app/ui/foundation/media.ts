@@ -26,6 +26,7 @@ export const MEDIA = {
   coarsePointer: '(pointer: coarse)',
   // A touch screen keeps :hover on whatever was tapped last.
   hover: '(hover: hover)',
+  mouse: '(hover: hover) and (pointer: fine)',
   reducedMotion: '(prefers-reduced-motion: reduce)',
   // Opened from the home screen rather than a browser tab.
   installed: '(display-mode: standalone)',

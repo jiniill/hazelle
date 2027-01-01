@@ -17,6 +17,7 @@ const EXAMPLES = {
   edit: [
     { kind: 'edit', character: CHARACTER },
     { kind: 'edit', character: CHARACTER, part: 'profile' },
+    { kind: 'edit', character: CHARACTER, part: 'lore', entry: CHAT },
     { kind: 'edit', character: CHARACTER, part: 'scripts', script: 'regex-0' },
   ],
   'new-chat': [
@@ -54,6 +55,7 @@ const EXAMPLES = {
     { kind: 'module', id: CHAT, pane: null },
     { kind: 'module', id: CHAT, pane: 'toggles' },
     { kind: 'module', id: CHAT, pane: 'status' },
+    { kind: 'module', id: CHAT, pane: null, entry: CHARACTER },
     { kind: 'module', id: CHAT, pane: null, script: 'trigger-0' },
   ],
   plugins: [{ kind: 'plugins' }],
@@ -121,6 +123,14 @@ describe('routes', () => {
     expect(parseRoute(`/modules/${CHAT}/page`)).toEqual({ kind: 'plugin-page', id: CHAT });
     expect(href({ kind: 'prompt', id: CHAT, pane: 'toggles' })).toBe(`/prompts/${CHAT}?pane=toggles`);
     expect(href({ kind: 'module', id: CHAT, pane: 'toggles' })).toBe(`/modules/${CHAT}?pane=toggles`);
+  });
+
+  it('only opens an entry in lore or the main module page, keeping a script if both are named', () => {
+    expect(parseRoute(`/characters/${CHARACTER}/edit?part=profile&entry=a`)).toEqual({ kind: 'edit', character: CHARACTER, part: 'profile' });
+    expect(parseRoute(`/characters/${CHARACTER}/edit?part=lore&entry=a&script=b`)).toEqual({ kind: 'edit', character: CHARACTER, part: 'lore', entry: 'a' });
+    expect(parseRoute(`/modules/${CHAT}?pane=status&entry=a`)).toEqual({ kind: 'module', id: CHAT, pane: 'status' });
+    expect(parseRoute(`/modules/${CHAT}?entry=a&script=b`)).toEqual({ kind: 'module', id: CHAT, pane: null, script: 'b' });
+    expect(parseRoute(`/modules/${CHAT}?entry=`)).toEqual({ kind: 'module', id: CHAT, pane: null });
   });
 
   it('opens a part, a block or a script only where it can stand, as it does a pane', () => {

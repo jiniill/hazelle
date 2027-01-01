@@ -2,7 +2,6 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--space-8);
 }
 
@@ -14,8 +13,8 @@
   composes: fieldLabel from '../foundation/type.module.css';
 }
 
-.labelled .field {
-  justify-content: flex-start;
+.exact {
+  font-family: var(--font-mono);
 }
 
 .chip {
@@ -26,16 +25,12 @@
   padding: 0 var(--space-2) 0 var(--space-8);
   border-radius: var(--radius-sm);
   background: var(--color-surface-raised);
-  font-family: var(--font-mono);
+  max-width: 100%;
   font-size: var(--text-sm);
 }
 
-/* Names, not strings whose every space counts. */
-.labelled .chip {
-  font-family: inherit;
-}
-
 .text {
+  composes: ellipsis from '../foundation/a11y.module.css';
   white-space: pre;
 }
 
@@ -52,6 +47,7 @@
 
 .input {
   composes: compactField from '../foundation/surface.module.css';
-  width: var(--phrase-input-width);
+  flex: 1 0 var(--phrase-input-width);
+  min-width: var(--phrase-input-width);
   font-size: max(var(--text-sm), var(--text-entry-min));
 }

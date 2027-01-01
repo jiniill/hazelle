@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useSaves } from '../session';
 import { useToast } from '../toast';
 import type { SaveStatus, Write } from './saveQueue';
@@ -14,13 +14,21 @@ export const mergeStatus = (...statuses: (SaveStatus | null)[]) =>
 
 // Use the same session save key on every editor of an object; unsaved includes preceding screens' pending edits.
 export function useAutosave<T extends object>(key: string, write: Write<T>) {
+  return useOptionalAutosave(key, write)!;
+}
+
+export function useOptionalAutosave<T extends object>(key: string | null, write: Write<T>) {
   const toast = useToast();
   const saves = useSaves();
-  const latest = useRef(write);
+  // A departing key may still flush after this render. It must keep its own writer.
+  const latest = useMemo(() => ({ current: write }), [key]);
   latest.current = write;
-  const subscribe = useCallback((listener: () => void) => saves.watch(key, listener), [saves, key]);
-  const view = useSyncExternalStore(subscribe, () => saves.view<T>(key));
-  useEffect(() => () => void saves.flush(key), [saves, key]);
+  const subscribe = useCallback((listener: () => void) => key === null ? () => {} : saves.watch(key, listener), [saves, key]);
+  const view = useSyncExternalStore(subscribe, () => key === null ? null : saves.view<T>(key));
+  useEffect(() => {
+    if (key !== null) return () => void saves.flush(key);
+  }, [saves, key]);
+  if (key === null || !view) return null;
 
   const queue = () => saves.queue<T>(key, (patch) => latest.current(patch), (failure) => toast.failed(failure, SAVE_FAILED));
   return {

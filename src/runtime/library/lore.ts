@@ -1,6 +1,7 @@
 import { DEFAULT_ORDER } from '../../engine/import/convert';
 import { noteStep } from '../diagnostics/auto-diagnosis';
 import type { Card, LoreEntry } from '../../engine/import/types';
+import { whenOf, whenPatch, type LoreWhen } from '../../model/lore';
 import type { Stored } from '../../model/kinds';
 import type { Lore, LoreFolder, LoreOwner } from '../../model/library';
 import { allWritten, type ApiResult } from '../api';
@@ -32,13 +33,27 @@ export const addLore = (store: ObjectStore, owner: string, folder: string | null
 export const editLore = (store: ObjectStore, id: string, patch: Partial<Lore>): Promise<ApiResult<Stored<'lore'>>> =>
   store.update('lore', id, (current) => ({ ...current, ...patch }));
 
-// 여러 항목 한꺼번에 바꾸기: one switch of several entries at once. Resolves the ids it changed, so 되돌리기 is the same
-// call with the switch the other way; an entry already so is not written.
-export async function switchLore(store: ObjectStore, ids: readonly string[], field: 'enabled' | 'constant', on: boolean): Promise<ApiResult<string[]>> {
-  const changed = ids.filter((id) => store.get('lore', id)?.value[field] === !on);
-  const written = await allWritten(changed.map((id) => editLore(store, id, { [field]: on })));
-  noteStep(`lore-switch:${written.ok ? field : written.error}`, changed.length);
-  return written.ok ? { ok: true, data: changed } : written;
+type FormerWhen = Pick<Lore, 'enabled' | 'constant'> & { id: string };
+
+export async function setLoreWhen(store: ObjectStore, ids: readonly string[], when: LoreWhen) {
+  const before: FormerWhen[] = [];
+  for (const id of ids) {
+    const entry = store.get('lore', id);
+    if (!entry || whenOf(entry.value) === when) continue;
+    const { enabled, constant } = entry.value;
+    before.push({ id, enabled, constant });
+  }
+  const patch = whenPatch(when);
+  const results = await Promise.all(before.map(({ id }) => editLore(store, id, patch)));
+  const failure = results.find((result) => !result.ok);
+  noteStep(`lore-switch:${failure?.error ?? when}`, results.length);
+  return { changed: before.filter((_, index) => results[index]!.ok), failure };
+}
+
+export async function undoLoreWhen(store: ObjectStore, before: readonly FormerWhen[]) {
+  const written = await allWritten(before.map(({ id, ...patch }) => editLore(store, id, patch)));
+  noteStep(`lore-switch:${written.ok ? 'undo' : written.error}`, before.length);
+  return written;
 }
 
 export const blankLore = (store: Pick<ObjectStore, 'children'>, owner: string): Lore => newLore(store.children('lore', owner).map(({ value }) => value), null);
@@ -167,7 +182,7 @@ type RemovedLoreFolder = { folder: LoreFolder; at: number; entries: string[] };
 const place = (store: ObjectStore, entries: string[], folder: string | null) => allWritten(entries.map((id) => store.update('lore', id, (current) => ({ ...current, folder }))));
 
 // Its entries move out of every folder as it goes. Both go at once: an entry left naming a gone folder sits in no
-// folder (model/lore loreGroups). null: the folder is gone.
+// folder (model/lore loreTree). null: the folder is gone.
 export function loreFolderRemoval(store: ObjectStore, owner: LoreOwner, id: string): RemovedLoreFolder | null {
   const folders = store.get(owner.kind, owner.id)?.value.loreFolders ?? [];
   const at = folders.findIndex((each) => each.id === id);

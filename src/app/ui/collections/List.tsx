@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode, type Ref } from 'react';
+import { classNames } from '../foundation/classNames';
 import { CheckMark, ErrorMark, Icon } from '../foundation/Icon';
 import { useSeekRow } from '../foundation/seek';
 import { Tag } from '../foundation/Tag';
@@ -11,12 +12,12 @@ import styles from './List.module.css';
 
 // In the windowed form the Viewport's rows are the li, so an item renders none of its own.
 const Windowed = createContext(false);
-const Places = createContext(false);
+const Form = createContext<{ tree?: boolean; places?: boolean }>({});
 
 // box: the rows in one box, as SettingGroup's are, for a list on a page or a short list a screen leads with. places:
 // rows that open a page, the pane beside or a side panel, each with a ›, whatever they hold; rows that act where
 // they stand take none.
-export function List(props: { label: string; box?: boolean; places?: boolean; children: ReactNode } | { label: string; keys: readonly string[]; box?: boolean; children: (index: number) => ReactNode }) {
+export function List(props: ({ label: string; places?: boolean; children: ReactNode } & ({ tree: true; box?: never } | { tree?: false; box?: boolean })) | { label: string; keys: readonly string[]; box?: boolean; children: (index: number) => ReactNode }) {
   if ('keys' in props) {
     const rows = (
       <Windowed value>
@@ -28,15 +29,16 @@ export function List(props: { label: string; box?: boolean; places?: boolean; ch
     return props.box ? <div className={styles.box}>{rows}</div> : rows;
   }
   return (
-    <Places value={props.places ?? false}>
-      <ul className={props.box ? `${styles.list} ${styles.box}` : styles.list} aria-label={props.label}>
+    <Form value={{ tree: props.tree, places: props.places }}>
+      <ul className={classNames(styles.list, props.box && styles.box, props.tree && styles.tree)} aria-label={props.label}>
         {props.children}
       </ul>
-    </Places>
+    </Form>
   );
 }
 
 type ItemProps = {
+  ref?: Ref<HTMLButtonElement>;
   leading?: ReactNode;
   // A folder among the things: its mark in leading's place, and a › at the end where it opens as a place; one that
   // folds in place (expanded) takes none.
@@ -65,11 +67,11 @@ type ItemProps = {
   tone?: 'plain' | 'muted';
 };
 
-export function ListItem({ leading, folder = false, title, badge, code, description, tags = [], note, error, trailing, onClick, control, detail, children, selected, current, expanded, tone }: ItemProps) {
+export function ListItem({ ref, leading, folder = false, title, badge, code, description, tags = [], note, error, trailing, onClick, control, detail, children, selected, current, expanded, tone }: ItemProps) {
   const windowed = useContext(Windowed);
-  const places = useContext(Places);
+  const { places, tree } = useContext(Form);
   const self = useSeekRow<HTMLLIElement>(title);
-  const end = trailing ?? (!selected && (places || (folder && expanded === undefined)) && onClick ? <Icon icon={ChevronRight} /> : undefined);
+  const end = trailing ?? (selected === undefined && expanded === undefined && (places || folder) && onClick ? <Icon icon={ChevronRight} /> : undefined);
   const meta =
     code || tags.length > 0 ? (
       <>
@@ -81,7 +83,8 @@ export function ListItem({ leading, folder = false, title, badge, code, descript
     ) : undefined;
   const row = (
     <Item
-      density="tall"
+      ref={ref}
+      density={tree ? 'tree' : 'tall'}
       scheme="list"
       leading={folder ? <FolderMark /> : leading}
       title={
@@ -106,7 +109,7 @@ export function ListItem({ leading, folder = false, title, badge, code, descript
           </span>
         )
       }
-      trailingWraps={Boolean(note)}
+      trailingWraps={!tree && Boolean(note)}
       pressed={selected}
       current={current && 'page'}
       expanded={expanded}
@@ -116,10 +119,10 @@ export function ListItem({ leading, folder = false, title, badge, code, descript
   );
   const content = (
     <>
-      <RowControl control={control}>{row}</RowControl>
+      <RowControl control={control} swap={tree && folder}>{row}</RowControl>
       {detail && <div className={leading ? `${styles.detail} ${styles.underTitle}` : styles.detail}>{detail}</div>}
       {children && <ul className={styles.nested}>{children}</ul>}
     </>
   );
-  return windowed ? content : <li ref={self} className={styles.item}>{content}</li>;
+  return windowed ? content : <li ref={self} className={tree ? undefined : styles.item}>{content}</li>;
 }
